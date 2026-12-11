@@ -86,7 +86,7 @@ export default function FirstRunChoice({slug,company,companyName,personName,lead
  const choices:[Mode,string,string][]=[['alone',t('firstRunAlone'),t('firstRunAloneHint',name)],['team',t('firstRunTeam'),t('firstRunTeamHint',name)]];
  // While the Invite links are on their way the step stays: going back then would not stop the answer being saved (#186).
  const back=()=>{ if(pending||links.length) return; focusTo.current='fr-mode-team'; setStep('mode'); };
- const addRow=()=>{ const added=freshRow(nextRow.current++); focusTo.current=`fr-label-${added.id}`; setRows(current=>[...current,added]); };
+ const addRow=()=>{ const id=nextRow.current; nextRow.current=id+1; const added=freshRow(id); focusTo.current=`fr-label-${added.id}`; setRows(current=>[...current,added]); };
  const removeRow=(index:number)=>{
   const remaining=rows.filter((_,i)=>i!==index);
   const next=remaining[Math.min(index,remaining.length-1)];

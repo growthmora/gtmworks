@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 // The jobs `check` judges (scripts/ci-verdict.mjs), by their names in ci.yml: the integration matrix's legs and the
 // install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here.
-const judged = name => /^(changes|fast|database|image|chat-open|cloud-verify|specs|integration( \([^)]*\))?)$/.test(name)
+const judged = name => /^(changes|fast|database|smoke|boot|image|chat-open|cloud-verify|specs|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure');
 
 /**

@@ -55,6 +55,10 @@ export function issueOf(record, { sha, runUrl }) {
   const body = [
     `\`${record.where}\` failed and then passed on CI's one retry. Each run on main or in the merge queue where it did so adds a comment below.`,
     '',
+    'Shape: unknown',
+    '',
+    'The pull request that closes this issue sets the shape above to the kind of fault it fixed (docs/testing.md, "The shape of a flaky issue", #2757); `check` fails a closing pull request that leaves it unknown.',
+    '',
     'Nothing is set aside by itself. Triage fixes the test at its cause, or sets it aside for 7 days by the rule in docs/testing.md ("Setting a test aside"). While it is in `needs-info` and no repeat arrives, this issue closes by itself after 7 days (#2398); a later failure opens a fresh issue.',
   ].join('\n');
   return { title: issueTitle(record.name), body, comment };

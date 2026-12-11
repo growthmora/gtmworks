@@ -186,7 +186,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const send=async(message:string,sendKey:string):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
-  const mine:ConversationMessage={id:nextId.current--,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued'};
+  const id=nextId.current; nextId.current=id-1;
+  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued'};
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   const response=await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);

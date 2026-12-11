@@ -266,13 +266,13 @@ async function watchingShown(context:BrowserContext,scope:string) {
  const worker=context.serviceWorkers().find(one=>one.url().endsWith(`${scope}/sw.js`));
  if(!worker) throw new Error('The Plan board\'s service worker is not running.');
  await worker.evaluate(()=>{
-  const shown:{at:number,error:string|null}=((self as unknown as {shown?:{at:number,error:string|null}}).shown={at:0,error:null});
+  const shown:{at:number,count:number,error:string|null}=((self as unknown as {shown?:{at:number,count:number,error:string|null}}).shown={at:0,count:0,error:null});
   const real=ServiceWorkerRegistration.prototype.showNotification;
   ServiceWorkerRegistration.prototype.showNotification=function(this:ServiceWorkerRegistration,...args:Parameters<ServiceWorkerRegistration['showNotification']>) {
-   return real.apply(this,args).then(made=>{ shown.at=Date.now(); return made; },(error:unknown)=>{ shown.error=String(error); throw error; });
+   return real.apply(this,args).then(made=>{ shown.at=Date.now(); shown.count++; return made; },(error:unknown)=>{ shown.error=String(error); throw error; });
   };
  });
- return () => worker.evaluate(()=>(self as unknown as {shown:{at:number,error:string|null}}).shown);
+ return () => worker.evaluate(()=>(self as unknown as {shown:{at:number,count:number,error:string|null}}).shown);
 }
 
 /** The browser's push, as headless Chromium has no push service: a subscription with its own keys, as one gives it. */
@@ -433,6 +433,19 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const deliver=(endpoint=row.endpoint)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
     for:people.manager,neutral:en.pushNeutral,endpoint,made:row.made,mark:installKeys.mark(String(row.company_id),people.manager,String(endpoint),String(row.made))})});
+  // Each push is read once the worker's own showNotification has settled, as the bell test does (#1833, #2370): a read
+  // before Chrome has displayed the notification makes Chrome delete it, and then no read finds it.
+  const watching=await watchingShown(reader.context,addon);
+  const deliverAndAwaitShown=async(endpoint=row.endpoint)=>{
+   const before=(await watching()).count;
+   await deliver(endpoint);
+   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
+   // call succeeded.
+   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(before); } catch(wait) {
+    const {error}=await watching();
+    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
+   }
+  };
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
@@ -445,19 +458,19 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const seen=async()=>{ let got:string[][]=[]; await expect.poll(async()=>(got=await shown()).length,{timeout:10000}).toBeGreaterThan(0); return got; };
 
   // The same person signed in: the board's name and the sentence, as before.
-  await deliver();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([['Launch plan','Sara mentioned you on Brief',`card-${card}`]]);
 
   // Their session ended (its cookies gone): the neutral line alone, and the browser stays theirs for when they are back.
   await reader.context.clearCookies();
-  await deliver();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
   await expect(inside(reader.page).getByRole('button',{name:en.notifications,exact:true})).toBeVisible();
-  await deliver();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   await expect.poll(()=>laneRows('select count(*)::int as n from plan_board.push_subscriptions'),{timeout:10000}).toEqual([{n:0}]);
 
@@ -469,7 +482,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
   const [theirs]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
   expect(theirs.person_id).toBe(people.reviewer);
-  await deliver(theirs.endpoint);
+  await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
  } finally { await reader.context.close(); }

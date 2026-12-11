@@ -2,7 +2,7 @@
 /* A reply's steps (#141; design-reference: .steps, .step, the chevron turning, the steps rising and the check drawing): the
    Engine's tool calls for the reply's Run, between the sender line and the bubble. A failed call reads Failed in the
    danger colour, its dot filled, with the first line of its error under it (#1640). */
-.gw .steps { display: flex; flex-direction: column; align-items: flex-start; }
+.gw .steps { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0; }
 .gw .steps__toggle {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--gw-r-full);
   font-size: var(--gw-fs-xs); line-height: 18px; color: var(--gw-text-3);
@@ -12,7 +12,7 @@
 .gw .steps__toggle .chev { transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .steps__toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .gw .steps__list {
-  list-style: none; margin: 6px 0 4px; margin-inline-start: 12px; padding: 0; padding-inline-start: 12px;
+  list-style: none; margin: 6px 0 4px; margin-inline-start: 12px; padding: 0; padding-inline-start: 12px; max-width: calc(100% - 12px); min-width: 0;
   border-inline-start: 1px solid var(--gw-border-2); display: flex; flex-direction: column; gap: 6px;
 }
 .gw .steps__list[hidden] { display: none; }
@@ -33,13 +33,14 @@
 @media (max-width: 767px) { .gw .step__open { display: inline-flex; align-items: center; min-height: 44px; } }
 .gw .step__raw { display: block; color: var(--gw-text-3); }
 .gw .step__raw[hidden] { display: none; }
-.gw .step__state { display: inline-flex; align-items: center; gap: 3px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
+.gw .step__state { display: inline-flex; align-items: center; gap: 3px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; white-space: nowrap; }
 /* A failed Step (#1640): "Failed" with its alert in the danger colour, and the first line of the Engine's error under its
-   row, one line cut with an ellipsis, never an empty line when the Engine gave none. */
+   row, never an empty line when the Engine gave none. The line wraps inside the column, a path breaking anywhere, so it never
+   widens the list past the messages (#2742). */
 .gw .step__state--fail { color: var(--gw-danger-text); }
 .gw .step__state--fail > .gw-icon { width: 12px; height: 12px; }
 .gw .step__error {
-  flex: 1 0 100%; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  flex: 1 0 100%; min-width: 0; margin: 0; overflow-wrap: anywhere;
   font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text);
 }
 /* A Step opened (#1475; design-reference-conversation 5-reading-a-reply.html, "Steps, each one a row that opens", "a Step

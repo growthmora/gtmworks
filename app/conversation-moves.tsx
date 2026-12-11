@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { clockOf, useZone } from '@/app/agent-made';
 import { useConversationText } from '@/app/conversation/text';
-import { prefersReducedMotion } from '@/lib/motion';
+import { prefersReducedMotion, reflow } from '@/lib/motion';
 import { firstLine, newBelow, placeOf, promptsOf, railFrom, type Drawn, type Place, type Prompt } from '@/lib/conversation-moves';
 
 // Moving inside a long Conversation (#1480; design-reference-conversation/7-conversations-list.html, "The long
@@ -94,7 +94,7 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
   view.scrollTo({top,behavior});
   // Its bubble rings where it lands, once (the animation's own end takes the mark away).
   if(behavior==='smooth') {
-   delete element.dataset.flash; void element.offsetWidth; element.dataset.flash='';
+   delete element.dataset.flash; reflow(element); element.dataset.flash='';
    element.addEventListener('animationend',()=>{ delete element.dataset.flash; },{once:true});
   }
   const prompt=prompts.find(each=>each.id===id);
@@ -179,7 +179,7 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
  const total=prompts.length;
  const hinted=hint&&prompts.findIndex(prompt=>prompt.id===hint.id);
  const below=fresh?c(fresh===1?'movesNewOne':'movesNewMany',fresh):'';
- return <div className={`transcript-pane${rail?' has-rail':''}`}>
+ return <div className={`transcript-pane${rail?' has-rail':''}${kept?' has-kept':''}`}>
   {children}
   {rail&&<button type="button" className="circle-btn moves-prompts" aria-label={c('movesPrompts')} aria-haspopup="dialog" aria-expanded={sheet} onClick={()=>setSheet(true)}><ShellIcon name="prompts"/></button>}
   {rail&&<nav className="rail" aria-label={c('movesRail')}><ol ref={list} className="rail__list" onKeyDown={event=>moveIn(event,'.rail__m')} onScroll={()=>setHint(null)}>{prompts.map((prompt,index)=>{

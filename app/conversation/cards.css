@@ -18,9 +18,17 @@
 .gw .ac-never { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .gw .ac-never li { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
 .gw .ac-never .gw-icon { width: 13px; height: 13px; color: var(--gw-text-2); }
+.gw .ac-apps__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.gw .ac-apps__list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 36px; }
+.gw .ac-apps__list li + li { border-top: 1px solid var(--gw-border-3); }
+.gw .ac-apps__who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.gw .ac-apps__name { font-weight: var(--gw-fw-semibold); }
+.gw .ac-apps__state { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .ac-apps__state--wait { color: var(--gw-wait-text); }
+.gw .ac-apps__err { flex-basis: 100%; font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 .gw .ac-seen__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.gw .ac-seen .link-btn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-weight: var(--gw-fw-semibold); color: var(--gw-primary); cursor: pointer; }
-@media (hover: hover) { .gw .ac-seen .link-btn:hover { background: var(--gw-bg-hover); } }
+.gw :is(.ac-seen, .ac-apps) .link-btn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-weight: var(--gw-fw-semibold); color: var(--gw-primary); cursor: pointer; }
+@media (hover: hover) { .gw :is(.ac-seen, .ac-apps) .link-btn:hover { background: var(--gw-bg-hover); } }
 .gw .ac-seers { display: flex; flex-direction: column; margin: 6px 0 0; padding: 0; list-style: none; }
 .gw .ac-seers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 36px; }
 .gw .ac-seers li + li { border-top: 1px solid var(--gw-border-3); }

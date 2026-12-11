@@ -261,6 +261,8 @@ test('on the import page, a board of a host the install does not list for keys h
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`the Company's Administrator imports a board on its page, matching its people, and reads what came in, in ${language==='en'?'English':'Arabic'} (#1398)`,async({browser})=>{
+  // The journey is 20 s on a quiet runner; the board's cold load at its end may take 45 s of its own on a loaded one.
+  test.setTimeout(120_000);
   query(`update public.people set language='${language}' where id='${people.owner}'`);
   const owner=await signedIn(browser,'omar@example.com');
   try {
@@ -307,7 +309,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('#import-key')).toHaveCount(0);
    await owner.page.screenshot({path:test.info().outputPath(`import-report-${language}.png`),fullPage:true});
    await inner.locator('#import-open').click();
-   for(const name of ['Ideas','Doing','Review']) await expect(inner.locator('.list-name',{hasText:name})).toBeVisible();
+   // The board's page is read from nothing: its 137 files each go through the gate, and the board is read once the last
+   // module is in. That took 9.3 to 9.8 s from this click on a shard whose four lanes ran this file together (#2686, traces
+   // of run 48844935182), where every wait gets 10 s, so the first draw is given the time its own load needs.
+   await expect(inner.locator('.list-name',{hasText:'Ideas'})).toBeVisible({timeout:45_000});
+   for(const name of ['Doing','Review']) await expect(inner.locator('.list-name',{hasText:name})).toBeVisible();
    await expect(inner.getByText('Ramadan series')).toBeVisible();
    await owner.page.screenshot({path:test.info().outputPath(`import-board-${language}.png`)});
   } finally {

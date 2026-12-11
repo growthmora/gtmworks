@@ -63,6 +63,10 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toHaveAttribute('draggable','true');
+ // The list names a Conversation by its Engine session's own words, read behind the page (ADR 0030), so a row drawn
+ // before that read lands is titled by its Agent's name ("Juno") and the sidebar's next poll renames it (#2410). The
+ // title is read once the row has its words, so the linked tile, the layer and the chip after the reload name the same.
+ await expect(row(page,launch)).toHaveAttribute('title',/^Our launch subject line is Cold & Bold\./,{timeout:40000});
  const title=(await row(page,launch).getAttribute('title'))??'';
  // Dragged over the Conversation, the layer names it; the row is faded while it is dragged.
  // The list's head can load after the row and move it down under a pressed pointer, so the gesture is begun again until

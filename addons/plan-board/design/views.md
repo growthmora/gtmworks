@@ -122,6 +122,9 @@ spacing:
   # The Table's Add menu (#2453): its Card and List, over the Add button.
   pb-view-add-menu-w: 200px
   pb-inbox-add-h: 36px
+  # The Drawer's More menu sources (#2596): a source's tile and the circle of its icon.
+  pb-inbox-source-w: 72px
+  pb-inbox-source-icon: 44px
   # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
   pb-switch-row-h: 48px
   pb-switch-input-h: 36px

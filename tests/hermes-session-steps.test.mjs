@@ -190,12 +190,12 @@ test('a turn\'s make call carries the Agent it made: its profile and the Apps it
   fake.settings.sessions.set('session-m',{profile,messages:[
    user(1000,'Make an agent for Reels ideas'),
    asked(1001,[call('m1','gtmworks_make_agent',{name:'Reels Ideas'}),call('m2','gtmworks_make_agent',{name:'Reels Ideas'}),call('m3','gtmworks_make_agent',{name:'Odd'})]),
-   result(1002,'m1','gtmworks_make_agent',{success:true,profile:made,name:'Reels Ideas',seen:'Only the Company\'s Administrators see Reels Ideas…',apps:[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'../x',state:'working'}]}),
+   result(1002,'m1','gtmworks_make_agent',{success:true,profile:made,name:'Reels Ideas',seen:'Only the Company\'s Administrators see Reels Ideas…',apps:[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'../x',state:'working'},{app:'odd',state:'surprise'}]}),
    result(1003,'m2','gtmworks_make_agent',{success:false,error:'An Agent named Reels Ideas already exists. Choose another name.'}),
    result(1004,'m3','gtmworks_make_agent',{success:true,profile:'co-0123',name:'Odd',apps:[]}),
    replied(1005,'I made Reels Ideas.')]});
   const read=await engineFor(connection(fake)).session('session-m');
-  assert.deepEqual(read.turns[0].steps.map(step=>step.made??null),[{profile:made,apps:['meta-ads','klaviyo']},null,null]);
+  assert.deepEqual(read.turns[0].steps.map(step=>step.made??null),[{profile:made,apps:[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'}]},null,null]);
  } finally { await fake.close(); }
 });
 

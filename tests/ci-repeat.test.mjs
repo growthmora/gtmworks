@@ -91,7 +91,7 @@ test('the workflow takes the inputs and gives each entry a shard of the browser 
   assert.equal(integration.steps.find(step => step.name === "upload the shard's test times").if, "${{ always() && needs.changes.outputs.repeat != 'true' }}");
   assert.equal(shard.env.CI_REPEAT_EACH, '${{ inputs.repeat_each }}');
   assert.equal(changes.steps.find(step => step.id === 'repeat').run, 'node scripts/ci-repeat.mjs plan');
-  assert.match(changes.steps.find(step => step.id === 'classify').run, /if \[\[ \$REPEAT == true \]\]; then\n\s+areas=\$\(printf '%s\\n' components=false database=false integration=true specs=false install=false\)/);
+  assert.match(changes.steps.find(step => step.id === 'classify').run, /if \[\[ \$REPEAT == true \]\]; then\n\s+areas=\$\(printf '%s\\n' components=false database=false integration=true specs=false install=false smoke=false boot=false\)/);
 });
 
 test('a manual run that repeats skips every other stage', () => {
