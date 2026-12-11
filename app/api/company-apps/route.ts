@@ -10,6 +10,7 @@ import { engineOf } from '@/lib/company-engine.mjs';
 import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { readAppHistory } from '@/lib/app-history.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
 // Engine cannot be read), for the Connect apps sheet and the sidebar's count (#201); with `agent`, that Agent's connected
@@ -39,6 +40,9 @@ export async function GET(request:NextRequest) {
   // until it answers.
   const test=request.nextUrl.searchParams.get('test');
   if(test!==null) { const tested=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(test)?agent?await agentToolTest(company,agent,test):await companyAppTest(company,test):null; return tested?reply(tested):reply({error:'appsFailed'},503); }
+  // Who added one App and who last signed it in (#2519): the Activity log's own rows, read with the reader's session.
+  const history=request.nextUrl.searchParams.get('history');
+  if(history!==null) { const read=await readAppHistory(db,{company,app:history}); return read?reply({history:read}):reply({error:'appsFailed'},503); }
   const {language}=await getI18n();
   if(agent) return reply(await inReadScope(async()=>({tools:await agentToolItems(company,agent,language)})));
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.

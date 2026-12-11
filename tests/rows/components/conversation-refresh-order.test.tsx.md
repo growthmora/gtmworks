@@ -10,3 +10,4 @@ also guarded by; conversation-read.spec.ts (the older page read on a scroll to t
 also guarded by; conversation-steer.spec.ts (a question a page before its Run's reply stays beside it)
 decision: new (#1699)
 decision, extended (#2373)
+decision, extended (#2754): the hook over the Conversation store, its rules also tested through the store itself (`conversation-store.test.tsx`)

@@ -26,7 +26,7 @@ export default defineConfig({
   resolve: { alias: { '@': import.meta.dirname, 'server-only': 'next/dist/compiled/server-only/empty.js' } },
   test: {
     include: ['tests/components/**/*.test.tsx'],
-    setupFiles: ['tests/components/offline-setup.ts', 'tests/components/fresh-storage.ts'],
+    setupFiles: ['tests/components/offline-setup.ts', 'tests/components/fresh-storage.ts', 'tests/components/fresh-pointer.ts'],
     browser: {
       enabled: true, headless: true, provider: playwright({ launchOptions: { proxy: nowhere } }), instances: [{ browser: 'chromium' }],
       commands: {
@@ -39,6 +39,8 @@ export default defineConfig({
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.
         outsideRequests: async ({ context, page }) => { await page.evaluate(() => 0); return outside.get(context)?.splice(0) ?? []; },
+        // The pointer just outside the window, which the test frame fills (#2713, tests/components/fresh-pointer.ts).
+        parkPointer: async ({ page }) => { await page.mouse.move(-1, -1); },
         // The address of every frame in the page (#1489): an Agent's page that moved its own frame elsewhere shows there.
         frameUrls: ({ page }) => page.frames().map(frame => frame.url()),
         // What's new as the server reads it from its files (#1231): the browser cannot read a folder.

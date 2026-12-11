@@ -1,15 +1,21 @@
 'use client';
-import { lazy, Suspense, type ComponentProps } from 'react';
-import type { CompanyProviders as Providers } from './settings-providers';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
+import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
-import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, ImagesMadeWith as Images, SideJobs as Jobs, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
+import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
 // note (Your account), the Company knowledge's editor and edit time, and an Agent's About, instructions, voice, model and
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React
 // replays a click made before their code arrives; the note form stays read-only until it is hydrated (member-note.tsx).
-const LazyProviders=lazy(()=>import('./settings-providers').then(module=>({default:module.CompanyProviders})));
+// Settings → Models is one lazy unit with no boundary of its own (#2564). A boundary around a lazy part makes the server send
+// the part late: the shell goes out with a pending boundary and the part follows in a hidden segment that a script moves
+// into place. Until it does, any change of context above the boundary makes React draw the part itself, and the server's
+// copy arriving after holds every id of the section twice for a moment (`section#md-jobs` on #2504's run). With none, the
+// server holds the shell back the few milliseconds the part's code takes, and sends it in the page. The parts inside it are
+// drawn directly, so each read lands in state below this one lazy.
+const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
 const LazyNote=lazy(()=>import('./member-note'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
 const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
@@ -25,47 +31,53 @@ const LazyVoice=lazy(()=>import('./settings-agent-voice').then(module=>({default
 const LazyVoiceSpeed=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoiceSpeed})));
 const LazyEffort=lazy(()=>import('./settings-agent-effort').then(module=>({default:module.AgentEffort})));
 const LazyArchive=lazy(()=>import('./settings-agent-archive').then(module=>({default:module.AgentArchive})));
-const LazySpeech=lazy(()=>import('./settings-models').then(module=>({default:module.SpeechToText})));
-const LazyDefault=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultModel})));
-const LazyFallback=lazy(()=>import('./settings-models').then(module=>({default:module.FallbackModel})));
-const LazyImages=lazy(()=>import('./settings-models').then(module=>({default:module.ImagesMadeWith})));
-const LazyJobs=lazy(()=>import('./settings-models').then(module=>({default:module.SideJobs})));
 const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({default:module.AgentFallbackModel})));
-const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
 const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
-const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultEffort})));
-export function CompanyProviders(props:ComponentProps<typeof Providers>) { return <Suspense fallback={null}><LazyProviders {...props}/></Suspense>; }
-export function MemberNote(props:{company:string,note:string}) { return <Suspense fallback={null}><LazyNote {...props}/></Suspense>; }
-export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Suspense fallback={null}><LazyKnowledge {...props}/></Suspense>; }
-export function KnowledgeEditedAt(props:{at:string}) { return <Suspense fallback={null}><LazyEditedAt {...props}/></Suspense>; }
+// A part drawn on the server can reach the browser in a segment of its own that React reveals a moment later (#2818):
+// React's server puts a finished part of more than 500 bytes after the page's first bytes, and the browser batches the
+// reveals, up to 300 ms apart. A part given new props before its boundary has hydrated is drawn again by the browser while
+// the server's copy still waits, hidden, in that segment: two of each of its sections and ids at one moment (#2564). So a
+// part keeps the props it was first drawn with until its own boundary has hydrated, then takes the ones it is given;
+// meanwhile it is the same element, which React leaves to hydrate.
+// True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
+const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
+// Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
+// they are, so a part whose code arrives after its props changed never starts from the older ones.
+function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
+ const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
+ const [held]=useState(()=>hydrating?props:null);
+ const [live,setLive]=useState(false);
+ const shown=live||!held?props:held;
+ // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
+ return useMemo(()=><Suspense fallback={null}><Part {...shown}/><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shown]);
+}
+// Inside the part's boundary: its layout effect runs once the boundary has hydrated (or mounted), before the browser paints.
+function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[done]); return null; }
+export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyModelsParts {...props}/>; }
+export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
+export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Held part={LazyKnowledge} props={props}/>; }
+export function KnowledgeEditedAt(props:{at:string}) { return <Held part={LazyEditedAt} props={props}/>; }
 /** @param {{agent:string,name:string,description:string}} props */
-export function AgentAbout(props:{agent:string,name:string,description:string}) { return <Suspense fallback={null}><LazyAbout {...props}/></Suspense>; }
+export function AgentAbout(props:{agent:string,name:string,description:string}) { return <Held part={LazyAbout} props={props}/>; }
 /** @param {{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean}} props */
-export function AgentSkills(props:{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean}) { return <Suspense fallback={null}><LazySkills {...props}/></Suspense>; }
+export function AgentSkills(props:{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean}) { return <Held part={LazySkills} props={props}/>; }
 /** @param {{agent:string,name:string,instructions:string,sectionChars:number,limit:number}} props */
-export function AgentInstructions(props:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) { return <Suspense fallback={null}><LazyInstructions {...props}/></Suspense>; }
+export function AgentInstructions(props:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) { return <Held part={LazyInstructions} props={props}/>; }
 /** @param {{instructions:string,empty:string}} props */
-export function AgentInstructionsReadOnly(props:{instructions:string,empty:string}) { return <Suspense fallback={null}><LazyInstructionsRead {...props}/></Suspense>; }
+export function AgentInstructionsReadOnly(props:{instructions:string,empty:string}) { return <Held part={LazyInstructionsRead} props={props}/>; }
 /** @param {{agent:string,name:string}} props */
-export function AgentName(props:{agent:string,name:string}) { return <Suspense fallback={null}><LazyName {...props}/></Suspense>; }
+export function AgentName(props:{agent:string,name:string}) { return <Held part={LazyName} props={props}/>; }
 /** @param {{company:string,agent:string,name:string}} props */
-export function AgentSaveBar(props:{company:string,agent:string,name:string}) { return <Suspense fallback={null}><LazySaveBar {...props}/></Suspense>; }
+export function AgentSaveBar(props:{company:string,agent:string,name:string}) { return <Held part={LazySaveBar} props={props}/>; }
 /** @param {{company:string,agent:string,personName:string,voice:import('@/lib/agent-voice.mjs').AgentVoice}} props */
-export function AgentVoice(props:{company:string,agent:string,personName:string,voice:import('@/lib/agent-voice.mjs').AgentVoice}) { return <Suspense fallback={null}><LazyVoice {...props}/></Suspense>; }
+export function AgentVoice(props:{company:string,agent:string,personName:string,voice:import('@/lib/agent-voice.mjs').AgentVoice}) { return <Held part={LazyVoice} props={props}/>; }
 /** @param {{agent:string,speed:number|null,editable:boolean}} props */
-export function AgentVoiceSpeed(props:{agent:string,speed:number|null,editable:boolean}) { return <Suspense fallback={null}><LazyVoiceSpeed {...props}/></Suspense>; }
+export function AgentVoiceSpeed(props:{agent:string,speed:number|null,editable:boolean}) { return <Held part={LazyVoiceSpeed} props={props}/>; }
 /** @param {{agent:string,effort:string|null,editable:boolean}} props */
-export function AgentEffort(props:{agent:string,effort:string|null,editable:boolean}) { return <Suspense fallback={null}><LazyEffort {...props}/></Suspense>; }
+export function AgentEffort(props:{agent:string,effort:string|null,editable:boolean}) { return <Held part={LazyEffort} props={props}/>; }
 /** @param {{agent:string,on:boolean,days:number}} props */
-export function AgentArchive(props:{agent:string,on:boolean,days:number}) { return <Suspense fallback={null}><LazyArchive {...props}/></Suspense>; }
-export function SpeechToText(props:ComponentProps<typeof Speech>) { return <Suspense fallback={null}><LazySpeech {...props}/></Suspense>; }
-export function DefaultModel(props:ComponentProps<typeof Default>) { return <Suspense fallback={null}><LazyDefault {...props}/></Suspense>; }
-export function FallbackModel(props:ComponentProps<typeof Fallback>) { return <Suspense fallback={null}><LazyFallback {...props}/></Suspense>; }
-export function ImagesMadeWith(props:ComponentProps<typeof Images>) { return <Suspense fallback={null}><LazyImages {...props}/></Suspense>; }
-export function SideJobs(props:ComponentProps<typeof Jobs>) { return <Suspense fallback={null}><LazyJobs {...props}/></Suspense>; }
-export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Suspense fallback={null}><LazyAgentFallback {...props}/></Suspense>; }
-export function EachAgent(props:ComponentProps<typeof Each>) { return <Suspense fallback={null}><LazyEach {...props}/></Suspense>; }
-export function AgentModel(props:ComponentProps<typeof Model>) { return <Suspense fallback={null}><LazyModel {...props}/></Suspense>; }
-export function DefaultEffort() { return <Suspense fallback={null}><LazyDefaultEffort/></Suspense>; }
-export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Suspense fallback={null}><LazyVoiceSettings {...props}/></Suspense>; }
-export function ToolKeys(props:{company:string,asked:number}) { return <Suspense fallback={null}><LazyToolKeys {...props}/></Suspense>; }
+export function AgentArchive(props:{agent:string,on:boolean,days:number}) { return <Held part={LazyArchive} props={props}/>; }
+export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Held part={LazyAgentFallback} props={props}/>; }
+export function AgentModel(props:ComponentProps<typeof Model>) { return <Held part={LazyModel} props={props}/>; }
+export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Held part={LazyVoiceSettings} props={props}/>; }
+export function ToolKeys(props:{company:string,asked:number}) { return <Held part={LazyToolKeys} props={props}/>; }

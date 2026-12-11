@@ -1,0 +1,6 @@
+{
+ "issue": 2082,
+ "date": "2026-12-11",
+ "en": { "title": "Anyone who can write stops a team chat turn", "body": "A Member who may write in a team chat can now stop the agent's turn while it works, and the chat says who stopped it. A Viewer sees the turn and has no stop." },
+ "ar": { "title": "أي حد يقدر يكتب بيوقّف دور في شات الفريق", "body": "أي عضو مسموحله يكتب في شات الفريق بقى يقدر يوقّف دور الوكيل وهو شغال، والشات بيقول مين اللي وقّفه. والمشاهد بيشوف الدور ومعاه مفيش زرار وقف." }
+}

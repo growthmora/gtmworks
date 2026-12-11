@@ -999,6 +999,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
+  // Each call a caller sent that route (#2082), the method and params as sent, in order.
+  teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
+  teamCallDelay:0,
+  interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")
@@ -3541,7 +3545,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
-   ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}}));
+   // The route names one method so far, the Stop (#2082): `interrupt` with the Turn's execution generation, run as the
+   // Engine's `session.interrupt` on the profile's own Bot Chat, whatever session a caller names. Every other is refused.
+   settings.teamCalls.push({profile,method:call.method,params:call.params});
+   if(call.method!=='interrupt') { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   const generation=call.params?.execution_generation;
+   if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
+   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does).
+   setTimeout(()=>chat.call(ws,'session.interrupt',{session_id:bot.id,execution_generation:generation},
+    result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
+    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0);
   });
  };
  management.on('upgrade',(request,socket,head)=>{

@@ -804,7 +804,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
    expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true,aiActs:true,aiAgent:null});
   expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
   expect((await call(viewer.page.request,'PUT','me/settings',{shortcuts:'yes'})).body).toEqual({error:'shortcutsInvalid'});
   expect((await call(viewer.page.request,'PUT','me/settings',{})).body).toEqual({error:'settingsInvalid'});

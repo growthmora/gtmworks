@@ -106,7 +106,7 @@ case "${1:-check}" in
   # Playwright's own --shard, which splits by test count (#653).
   # --light=<base> is for a session's own run (#2364): the specs the change touches or that import a changed file, chosen
   # by the same script, with no image and no proxy suite. No CI job runs it: a pull request runs no browser suite and the
-  # push to main runs every shard (#2494, #2800).
+  # full suite after the merge runs every shard (#2494, #2800).
   shift
   shard='' light='' args=()
   for arg in "$@"; do
@@ -257,7 +257,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names
   # (scripts/smoke.mjs reads and checks the list), on as many lanes as GTMWORKS_TEST_LANES, with no image and no proxy
   # suite, as one build of the app from the checkout. The merge queue's run leaves out the tests of tests/quarantine.json
-  # (#2747, GTMWORKS_QUARANTINE). The whole browser suite runs on the push to main.
+  # (#2747, GTMWORKS_QUARANTINE). The whole browser suite runs after the merge, in `Full suite after merge`.
   mapfile -t files < <(node scripts/smoke.mjs files)
   ((${#files[@]})) || { echo 'tests/smoke.json names no spec file' >&2; exit 1; }
   echo "smoke set: ${files[*]}"

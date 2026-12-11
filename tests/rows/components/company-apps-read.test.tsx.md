@@ -1,0 +1,7 @@
+file: `components/company-apps-read.test.tsx`
+promise: One page draw makes one read of the Company's apps and one test of each app that is on, however many parts of the page show them: the Shell's button and Settings › Apps share one read (#2634).
+promise; a test asked again for an app is the one that answers, whichever of the two answers lands last, so an older test answer never replaces a newer one (#2634, ADR 0055).
+runtime: 2 s
+also guarded by: apps-sheet.test.tsx (the sheet and the count over the same store)
+also guarded by; settings-apps.spec.ts (the section through the server)
+decision: new (#2634)

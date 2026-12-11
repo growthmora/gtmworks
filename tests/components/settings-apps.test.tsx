@@ -37,6 +37,8 @@ function answers(...bodies: [number, object][]) {
   reads = 0;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (!init?.body && url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
+    // An app's page reads who added it (#2519): that read is not the list's.
+    if (!init?.body && url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
     if (!init?.body) { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); }
     sent.push(JSON.parse(String(init.body))); const [status, body] = bodies.shift() ?? [200, { status: 'waiting' }]; return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });
@@ -982,4 +984,29 @@ test('the Connected heading names no number while an app is checked, and a card 
   expect(document.activeElement).toBe(document.body);
   await again.rerender(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
   expect(document.activeElement?.id).not.toBe('app-btn-klaviyo');
+});
+
+// #2519 (review of #2806): an App's page shows only the history read for that App; a page that changes App in place
+// never shows the last App's lines, and a read again that fails leaves the lines out rather than keeping old ones.
+test('an App\'s history lines are its own, and a failed read again leaves them out', async () => {
+ const answer: Record<string, number> = { klaviyo: 200, notion: 200 };
+ vi.stubGlobal('fetch', (url: string) => {
+  const app = new URL(url, 'http://gtm.test').searchParams.get('history');
+  if (app) return Promise.resolve(answer[app] === 200
+   ? Response.json({ history: { added: { by: `Adder of ${app}`, at: '2026-12-01T10:00:00Z' }, connected: null } })
+   : Response.json({ error: 'appsFailed' }, { status: 503 }));
+  return Promise.resolve(Response.json({ apps: items }));
+ });
+ const page = (key: string, agents = item(key).agents) => <AppDetail place={settings} company="c-1" owner rtl={false} item={{ ...item(key), agents }} text={text} failed={false}/>;
+ const screen = await render(page('klaviyo'));
+ await expect.element(screen.getByText('Adder of klaviyo', { exact: false })).toBeVisible();
+ answer.notion = 503;
+ await screen.rerender(page('notion'));
+ await expect.poll(() => document.querySelector('#app-added')).toBeNull();
+ expect(document.body.textContent).not.toContain('Adder of klaviyo');
+ await screen.rerender(page('klaviyo'));
+ await expect.element(screen.getByText('Adder of klaviyo', { exact: false })).toBeVisible();
+ answer.klaviyo = 503;
+ await screen.rerender(page('klaviyo', item('klaviyo').agents.map(one => ({ ...one, state: 'off' as const })).map((one, at) => at === 0 ? { ...one, state: 'attention' as const } : one)));
+ await expect.poll(() => document.querySelector('#app-added')).toBeNull();
 });

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { AppItem } from './settings-apps-client';
 import { mergedState, type AppState } from '@/lib/app-catalogue.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { readOrder, type ReadOrder } from '@/lib/read-order';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
 // per signed-in person, Company and reader's language, outside any page, because a refresh draws the Shell again. A
@@ -28,6 +29,12 @@ let signIns=0;
 // Counts the changes made to an app in this tab, so a kept list asked for before one is never shown after it (#2498).
 let changes=0;
 const listeners=new Set<()=>void>();
+// The order of this tab's reads (ADR 0055, #2634): a Company's list is read once at a time, shared by every part of the page
+// that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
+// has already answered. Kept by the reader's key, and by the key and app for a test.
+const going=new Map<string,Promise<void>>();
+const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>(); const latestTests=new Map<string,number>();
+const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(key); if(!order) { order=readOrder(); orders.set(key,order); } return order; };
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
 const keyOf=(reader:Reader)=>`${companyOf(reader)}${reader.language}`;
@@ -39,6 +46,7 @@ export function useSignedIn(person:string) {
  useLayoutEffect(()=>{
   if(readingFor===person) return;
   readingFor=person; signIns++;
+  going.clear(); listOrders.clear(); testOrders.clear(); latestTests.clear();
   if(held.size) { held.clear(); listeners.forEach(listener=>listener()); }
  },[person]);
 }
@@ -69,10 +77,21 @@ const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
 // none, or did not answer within two seconds.
 const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&kept=1`,{cache:'no-store',signal:AbortSignal.timeout(2000)})
  .then(response=>response.ok?response.json():null).then(body=>body?.kept===true&&Array.isArray(body.apps)?body.apps as AppItem[]:null).catch(()=>null);
-export async function readApps(reader:Reader) {
- if(!current(reader)) return;
+// One read of a Company's apps is on its way at a time for each reader: every part of a page that asks for it meanwhile (the
+// Shell's button, the sheet, Settings) is given that read, so one reload reads the list once and tests each app once (#2634).
+// A change to an app asks a read of its own, which is not given a read begun before it (`appsChanged`).
+export function readApps(reader:Reader):Promise<void> {
+ if(!current(reader)) return Promise.resolve();
+ const key=keyOf(reader);
+ const on=going.get(key); if(on) return on;
+ const run=readList(reader).finally(()=>{ if(going.get(key)===run) going.delete(key); });
+ going.set(key,run);
+ return run;
+}
+async function readList(reader:Reader) {
  const asked=signIns;
  const key=keyOf(reader);
+ const mine=orderOf(listOrders,key).next();
  // A list this tab holds nothing of (a page just loaded) is first drawn from what the web process last read, whatever its
  // age, so it never waits for the Engine's whole read; the read behind it replaces it. The ask goes out beside the read,
  // never before it, so it holds the read back by none of its time. A write to the Company's Engine dropped that read
@@ -89,6 +108,9 @@ export async function readApps(reader:Reader) {
  let refused=false;
  const read=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
+ // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
+ // takes no place in the order.
+ if(read&&!orderOf(listOrders,key).draw(mine)) return;
  // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
  if(read) landed=true; else await shown;
  if(!current(reader)||(reader.person&&asked!==signIns)) return;
@@ -116,18 +138,24 @@ type Tested={state:AppState,agents:TestedAgent[]};
 // that never answers leaves the app as its list read it, checking, not a kept state no test confirmed.
 const testAgain=[3000,10000,30000];
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
+ const id=`${key}:${app}`; const order=orderOf(testOrders,id); const mine=order.next(); latestTests.set(id,mine);
  const answer=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
   .then(response=>response.ok?response.json() as Promise<Tested>:null)).catch(()=>null);
  if(!current(reader)||(reader.person&&asked!==signIns)) return;
  const entry=held.get(key);
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
- if(entry?.list!==list||!entry.testing.has(app)||!entry.apps?.some(item=>item.key===app)) return;
+ if(entry?.list!==list||!entry.apps?.some(item=>item.key===app)) return;
  const tested=answer&&typeof answer.state==='string'&&Array.isArray(answer.agents)?answer:null;
- if(!tested&&tries<5) { setTimeout(()=>void testApp(reader,key,app,asked,list,tries+1),testAgain[Math.min(tries,testAgain.length-1)]); return; }
- const listed=entry.testing.get(app)!;
- const testing=new Map(entry.testing); testing.delete(app);
+ if(!tested&&tries<5) { if(entry.testing.has(app)) setTimeout(()=>void testApp(reader,key,app,asked,list,tries+1),testAgain[Math.min(tries,testAgain.length-1)]); return; }
+ // A test answered after a test asked later already did (a retest, #1025) says nothing new: it never replaces the newer one's.
+ // A test that failed says nothing of the app, and is no place in the order.
+ if(tested&&!order.draw(mine)) return;
+ const listed=entry.testing.get(app);
+ if(!tested&&!listed) return;
+ // An older test's answer shows its state, and the app stays awaited (in `testing`) for the newer test still on its way.
+ const testing=new Map(entry.testing); if(latestTests.get(id)===mine) testing.delete(app);
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
- const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed;
+ const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed!;
  held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:answered(item))});
  listeners.forEach(listener=>listener());
 }
@@ -149,6 +177,8 @@ export function retestApp(reader:Reader,app:string) {
 // copy is held), and this one is read now.
 export function appsChanged(reader:Reader) {
  changes++;
+ // A read begun before the change is not the one asked for now: its list may be from before it.
+ going.delete(keyOf(reader));
  const prefix=companyOf(reader);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  return readApps(reader);

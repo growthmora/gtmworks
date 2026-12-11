@@ -59,8 +59,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    expect(Math.round(sidebar.width)).toBe(296);
    expect(Math.round(sidebar.x)).toBe(language==='ar'?frameWidth-296:0);
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
-   await expect(personal.getByRole('link',{name:t.settingsTab})).toHaveAttribute('aria-current','page');
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.appsTab,t.aiTab,t.labsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
+   await expect(personal.getByRole('link',{name:t.settingsTab,exact:true})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.settingsTab})).toHaveCSS('font-size','24px');
    // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
    const close=inner.getByRole('link',{name:t.close});

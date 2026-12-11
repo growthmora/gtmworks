@@ -107,24 +107,34 @@ export const boardsStore=({inCompany,watchers})=>({
    return row?this.board(by,row.board):null;
   },
   /**
-   * A person's own choices on the Plan board: colour-blind mode (#1372), their keyboard shortcuts (#1841), and the split
-   * screen they left (#1394, null when they never changed it). @param {Asker} by
+   * A person's own choices on the Plan board: colour-blind mode (#1372), their keyboard shortcuts (#1841), the split
+   * screen they left (#1394, null when they never changed it), and their use of AI (#2584): whether a card's AI acts are
+   * offered to them, and the Agent their @ list offers first (null when they picked none). @param {Asker} by
    */
   settings:by=>inCompany(by,async db=>{
-   const [row]=await db.query('select colour_blind as "colourBlind",shortcuts,layout from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
-   return row??{colourBlind:false,shortcuts:true,layout:null};
+   const [row]=await db.query('select colour_blind as "colourBlind",shortcuts,layout,ai_acts as "aiActs",ai_agent as "aiAgent" from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+   return row??{colourBlind:false,shortcuts:true,layout:null,aiActs:true,aiAgent:null};
   }),
   /**
-   * One of the person's own choices turned on or off, for them alone: colour-blind mode or keyboard shortcuts.
-   * @param {Asker} by @param {{colourBlind?:unknown,shortcuts?:unknown}} body
+   * One of the person's own choices changed, for them alone: colour-blind mode, keyboard shortcuts, whether a card's AI acts
+   * are offered to them (#2584), or the Agent their @ list offers first (#2584; null puts none first). That Agent is one
+   * of the Agents picked for them, the ones the @ list offers: any other is refused.
+   * @param {Asker} by @param {{colourBlind?:unknown,shortcuts?:unknown,aiActs?:unknown,aiAgent?:unknown}} body
    */
   changeSettings:(by,body)=>inCompany(by,async db=>{
-   if(body.colourBlind===undefined&&body.shortcuts===undefined) throw new Refused(400,'settingsInvalid');
+   if(!['colourBlind','shortcuts','aiActs','aiAgent'].some(name=>body[name]!==undefined)) throw new Refused(400,'settingsInvalid');
    if(body.colourBlind!==undefined&&typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
    if(body.shortcuts!==undefined&&typeof body.shortcuts!=='boolean') throw new Refused(400,'shortcutsInvalid');
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts) values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true))
+   if(body.aiActs!==undefined&&typeof body.aiActs!=='boolean') throw new Refused(400,'aiActsInvalid');
+   const agent=typeof body.aiAgent==='string'&&uuid.test(body.aiAgent)?body.aiAgent.toLowerCase():null;
+   if(body.aiAgent!==undefined&&body.aiAgent!==null&&!agent) throw new Refused(400,'aiAgentInvalid');
+   if(agent&&!(await db.query('select 1 from plan_board.agent_picks where person_id=$1 and agent_id=$2',[by.person,agent])).length) throw new Refused(400,'aiAgentInvalid');
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts,ai_acts,ai_agent) values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true),coalesce($5::boolean,true),$7::uuid)
     on conflict (company_id,person_id) do update set colour_blind=coalesce($3::boolean,person_settings.colour_blind),
-    shortcuts=coalesce($4::boolean,person_settings.shortcuts),set_at=now() returning colour_blind as "colourBlind",shortcuts`,[by.company,by.person,body.colourBlind??null,body.shortcuts??null]);
+    shortcuts=coalesce($4::boolean,person_settings.shortcuts),ai_acts=coalesce($5::boolean,person_settings.ai_acts),
+    ai_agent=case when $6::boolean then $7::uuid else person_settings.ai_agent end,set_at=now()
+    returning colour_blind as "colourBlind",shortcuts,ai_acts as "aiActs",ai_agent as "aiAgent"`,
+    [by.company,by.person,body.colourBlind??null,body.shortcuts??null,body.aiActs??null,body.aiAgent!==undefined,agent]);
    return row;
   }),
 
