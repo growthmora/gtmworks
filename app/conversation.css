@@ -114,7 +114,13 @@
 .gw .turn[data-flash] .bubble { outline: 2px solid transparent; animation: gw-prompt-ring 1.2s var(--gw-ease-out) both; }
 @keyframes gw-prompt-ring { 0%, 35% { outline-color: var(--gw-text-2); } 100% { outline-color: transparent; } }
 
-/* the current prompt kept in view under the head, at the person's side of the column */
+/* the current prompt kept in view under the head, at the person's side of the column. It has a place of its own (#2742): the
+   transcript is faded out under the head, and while the prompt is kept out under the chip too, so no message is drawn
+   behind it or shows through it; the messages fade back in just below it. */
+.gw .transcript-pane.has-kept > .transcript {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
+  mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
+}
 .gw .kept-wrap {
   position: absolute; z-index: 4; top: calc(var(--gw-head-h) + 4px); inset-inline: 16px; display: grid; justify-content: center;
   grid-template-columns: minmax(0, var(--gw-chat-col)); justify-items: end; pointer-events: none;

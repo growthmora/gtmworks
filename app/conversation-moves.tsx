@@ -179,7 +179,7 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
  const total=prompts.length;
  const hinted=hint&&prompts.findIndex(prompt=>prompt.id===hint.id);
  const below=fresh?c(fresh===1?'movesNewOne':'movesNewMany',fresh):'';
- return <div className={`transcript-pane${rail?' has-rail':''}`}>
+ return <div className={`transcript-pane${rail?' has-rail':''}${kept?' has-kept':''}`}>
   {children}
   {rail&&<button type="button" className="circle-btn moves-prompts" aria-label={c('movesPrompts')} aria-haspopup="dialog" aria-expanded={sheet} onClick={()=>setSheet(true)}><ShellIcon name="prompts"/></button>}
   {rail&&<nav className="rail" aria-label={c('movesRail')}><ol ref={list} className="rail__list" onKeyDown={event=>moveIn(event,'.rail__m')} onScroll={()=>setHint(null)}>{prompts.map((prompt,index)=>{

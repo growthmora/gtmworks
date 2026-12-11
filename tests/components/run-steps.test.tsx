@@ -81,9 +81,9 @@ test.each(['en', 'ar'] as const)('in the %s interface, a failed call reads Faile
  expect([...document.querySelectorAll('.step--done')].every(done => done.querySelector('.step__ck'))).toBe(true);
 });
 
-// #1640: the first line of the Engine's error shows under a failed row without opening it, one line cut with an ellipsis;
+// #1640: the first line of the Engine's error shows under a failed row without opening it; since #2742 it wraps inside the column, never cut;
 // a failed call the Engine gave no error for shows Failed and no line, never an empty one.
-test.each(['en', 'ar'] as const)('in the %s interface, the first line of a failed call\'s error shows under its row without opening it, one line cut with an ellipsis', async language => {
+test.each(['en', 'ar'] as const)('in the %s interface, the first line of a failed call\'s error shows under its row without opening it and wraps inside the column, a path breaking anywhere', async language => {
  const error = 'sandbox returned non-image data for \'/opt/data/work/course.png\'';
  const steps: RunStep[] = [
   { tool: 'meta_ads', preview: 'campaign results August to October', state: 'done' },
@@ -97,7 +97,7 @@ test.each(['en', 'ar'] as const)('in the %s interface, the first line of a faile
  expect(shown?.textContent).toBe(error);
  expect(shown?.getAttribute('dir')).toBe('auto');
  const style = getComputedStyle(shown!);
- expect([style.whiteSpace, style.textOverflow, style.overflow]).toEqual(['nowrap', 'ellipsis', 'hidden']);
+ expect([style.whiteSpace, style.textOverflow, style.overflowWrap]).toEqual(['normal', 'clip', 'anywhere']);
  expect(lines[1].querySelector('.sdet'), 'not opened').toBeNull();
  expect(lines[2].querySelector('.step__error'), 'a failed call with no error text shows no line').toBeNull();
  expect(lines[1].querySelector('.step__state')?.textContent).toBe(words[language].failed);
