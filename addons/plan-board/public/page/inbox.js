@@ -22,6 +22,8 @@ let mode = null;
 /** What each panel last read: the address, and the archived cards; null while being read. */
 let address = null, addressFailed = '', archive = null, archiveFailed = false;
 let said = '';
+/** The archived cards being sent back. */
+const sending = new Set();
 
 function close(focus = true) {
   mode = null;
@@ -82,15 +84,18 @@ function drawArchived(body) {
     const name = nameOf(card);
     return el('li', { 'data-card': card.id },
       el('span', { class: 'inbox-archived-name', dir: 'auto', text: name }),
-      el('button', { type: 'button', 'aria-label': t('inboxArchivedSendNamed', name), text: t('inboxArchivedSend'), onclick: async event => {
-        event.currentTarget.disabled = true;
+      el('button', { type: 'button', 'aria-label': t('inboxArchivedSendNamed', name), text: t('inboxArchivedSend'), onclick: async () => {
+        // Not disabled, which would take the focus off it: a card being sent is sent once.
+        if (sending.has(card.id)) return;
+        sending.add(card.id);
         try {
           await api('PATCH', `cards/${card.id}`, { archived: false });
           archive = archive.filter(one => one.id !== card.id);
           said = t('inboxArchivedSent', name);
           say(said);
           drawer.read();
-        } catch (error) { said = failedWith(error); event.currentTarget.disabled = false; }
+        } catch (error) { said = failedWith(error); }
+        sending.delete(card.id);
         draw();
       } }));
   })));
@@ -102,7 +107,8 @@ function drawWeb(body) {
   const name = el('input', { type: 'text', id: 'inbox-web-name', name: 'name', dir: 'auto', maxlength: '512', autocomplete: 'off' });
   const note = el('p', { class: 'note', role: 'status', text: said });
   const submit = el('button', { type: 'submit', class: 'primary', text: t('inboxWebAdd') });
-  body.append(el('form', { class: 'inbox-web', onsubmit: async event => {
+  // No native validation: a bad address is told in the app's own words, in the person's language.
+  body.append(el('form', { class: 'inbox-web', novalidate: true, onsubmit: async event => {
     event.preventDefault();
     let url;
     try { url = new URL(link.value.trim()); } catch { url = null; }
@@ -140,6 +146,9 @@ function draw() {
   box.hidden = mode === null;
   button.setAttribute('aria-expanded', String(mode !== null));
   if (mode === null) { box.replaceChildren(); return; }
+  // A control drawn again keeps the focus in the popover, so Escape and the keyboard still reach it.
+  const kept = box.contains(document.activeElement) ? document.activeElement : null;
+  const keptId = kept?.id;
   const body = el('div', { class: `inbox-more-body inbox-more-${mode}` });
   ({ menu: drawMenu, email: drawEmail, archived: drawArchived, web: drawWeb }[mode])(body);
   if (said && mode !== 'web') body.append(el('p', { class: 'note', role: 'status', id: 'inbox-more-said', text: said }));
@@ -150,6 +159,11 @@ function draw() {
       el('h3', { text: t(panelTitles[mode]) }),
       el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('close'), onclick: () => close() }, icon('close'))),
     body);
+  if (kept && !kept.isConnected) {
+    // The same control again by its id, or else the next card's button, or the popover's back button.
+    const again = (keptId && box.querySelector(`#${keptId}`)) || box.querySelector('.inbox-archived button') || box.querySelector('button');
+    again?.focus();
+  }
 }
 
 /**
@@ -165,7 +179,8 @@ export function startMore(panel, head, given) {
   panel.append(box);
   button.addEventListener('click', event => { event.stopPropagation(); if (mode === null) openMore('menu'); else close(false); });
   document.addEventListener('pointerdown', event => { if (mode !== null && !box.contains(event.target) && !button.contains(event.target)) close(false); });
-  box.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
+  // Escape closes it from inside it, or from the page when a redraw left the focus there.
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && mode !== null && (box.contains(event.target) || event.target === document.body)) { event.stopPropagation(); close(); } });
 }
 
 /**

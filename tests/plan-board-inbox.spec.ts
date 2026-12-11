@@ -161,8 +161,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await expect(drawer.getByRole('button',{name:t.inboxMore})).toBeFocused();
 
    // A web page, from the More menu: a card named by its address, or by the name the person gives it, which keeps the address.
+   // The layout the person left keeps the Drawer open after a reload.
    await page.reload();
-   await inner.getByRole('navigation',{name:t.split}).getByRole('button',{name:t.drawer}).click();
+   await expect(drawer).toBeVisible();
    await expect(drawer.locator('.drawer-card-name')).toHaveText([`Mailed in ${language} ${scheme}`]);
    await drawer.getByRole('button',{name:t.inboxMore}).click();
    await expect(more.getByRole('heading',{name:t.inboxMoreTitle})).toBeVisible();
@@ -187,11 +188,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await more.getByRole('button',{name:t.back}).click();
    await more.getByRole('button',{name:t.inboxArchivedMenu}).click();
    const archive=more.locator('#inbox-archived');
-   await expect(archive.locator('li')).toHaveText([new RegExp(`Mailed in ${language} ${scheme}`)]);
+   // Newest archived first: the card just archived, above those the cleanup archived before it.
+   await expect(archive.locator('li').first()).toContainText(`Mailed in ${language} ${scheme}`);
+   const archivedBefore=await archive.locator('li').count();
+   expect(archivedBefore).toBeGreaterThan(1);
    await page.screenshot({path:test.info().outputPath(`inbox-archived-${language}-${scheme}.png`)});
    await archive.getByRole('button',{name:fill(t.inboxArchivedSendNamed,`Mailed in ${language} ${scheme}`)}).click();
    await expect(more.getByText(fill(t.inboxArchivedSent,`Mailed in ${language} ${scheme}`))).toBeVisible();
-   await expect(more.locator('#inbox-archived-empty')).toHaveText(t.inboxArchivedEmpty);
+   await expect(archive.locator('li')).toHaveCount(archivedBefore-1);
+   await expect(archive.getByText(`Mailed in ${language} ${scheme}`)).toHaveCount(0);
    await expect(drawer.locator('.drawer-card-name')).toHaveText([`Named page ${language} ${scheme}`,'https://example.com/launch?x=1',`Mailed in ${language} ${scheme}`]);
    // Escape closes the menu and gives the focus back to its button.
    await page.keyboard.press('Escape');
