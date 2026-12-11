@@ -71,7 +71,10 @@ async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None
     earlier: list = []
     if held["running"]:
         try:
-            since = await client.rpc("session.events.since", session_id=session, last_sequence=0)
+            # The Engine answers `snapshot_required` to a read that does not name the stream's replay epoch, which the resume
+            # reply carries (gateway/session_events.py `since`): the epoch of this attach, and from the stream's first frame.
+            since = await client.rpc("session.events.since", session_id=session, last_sequence=0,
+                                     replay_epoch=snapshot.get("replay_epoch") if isinstance(snapshot, dict) else None)
         except Exception:  # noqa: BLE001 - a turn read from here on is still watched
             since = None
         if isinstance(since, dict) and since.get("snapshot_required") is not True and isinstance(since.get("events"), list):

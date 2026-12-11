@@ -97,7 +97,7 @@ async def main():
 
     # A turn already running: its earlier frames, from the stream's start, are sent after the state and before the live ones.
     earlier = [frame('message.start')['params'], frame('tool.start', name='skills_list')['params']]
-    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'prompts': []}, since={'events': earlier, 'snapshot_required': False},
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'replay_epoch': 'epoch-a', 'prompts': []}, since={'events': earlier, 'snapshot_required': False},
                     frames=[frame('tool.complete', name='skills_list')])
     socket = Socket()
     await run(socket, 'alpha', client)
@@ -171,7 +171,7 @@ test('an idle chat is attached, its state told first, and only this chat\'s even
 });
 
 test('a turn already running sends its earlier frames from the stream\'s start before the live ones',()=>{
- assert.deepEqual(out.joined.asked,[['session.resume',{session_id:'local-chat-of-alpha',omit_messages:true}],['session.events.since',{session_id:'local-chat-of-alpha',last_sequence:0}]]);
+ assert.deepEqual(out.joined.asked,[['session.resume',{session_id:'local-chat-of-alpha',omit_messages:true}],['session.events.since',{session_id:'local-chat-of-alpha',last_sequence:0,replay_epoch:'epoch-a'}]]);
  assert.deepEqual(out.joined.types,['watch.attached','message.start','tool.start','tool.complete']);
  assert.equal(out.joined.replayed,true);
  assert.equal(out.trimmed,false,'a stream that no longer holds the turn\'s start says it was not replayed');

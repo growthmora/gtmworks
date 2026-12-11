@@ -111,7 +111,7 @@ export function watchOf(ctx) {
     chat.watchers.add(ws);
     ws.once('close',()=>chat.watchers.delete(ws));
     const messages=params.omit_messages===true?undefined:(settings.sessions.get(params.session_id)?.messages??[]).map((/** @type {any} */ row)=>({role:row.role,content:row.content}));
-    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,
+    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,replay_epoch:'fake',
      subscription_id:hex(12),prompts:openPrompts(chat),pending:[],...(messages?{messages,message_count:messages.length}:{messages_omitted:true})}),true;
    }],
    // The stream read again from a sequence number (`session.events.since`, gateway/session_controls.py `events_since`): the
@@ -120,7 +120,9 @@ export function watchOf(ctx) {
    [['session.events.since'],({params,ok})=>{
     const chat=chatFor(params.session_id);
     const after=Number.isInteger(params.last_sequence)?params.last_sequence:0;
-    if(chat.trimmed) return ok({events:[],snapshot_required:true,replay_epoch:'fake',open_requests:[]}),true;
+    // As the Engine's stream does (gateway/session_events.py `since`): a read that does not name the stream's epoch, which
+    // the resume reply carries, is answered `snapshot_required` and no frame.
+    if(chat.trimmed||params.replay_epoch!=='fake') return ok({events:[],snapshot_required:true,replay_epoch:'fake',open_requests:[]}),true;
     return ok({events:chat.ring.filter((/** @type {any} */ event)=>event.seq>after).map((/** @type {any} */ event)=>structuredClone(event)),snapshot_required:false,replay_epoch:'fake',open_requests:openPrompts(chat)}),true;
    }],
    [['session.interrupt'],({params,ok,fail})=>{
