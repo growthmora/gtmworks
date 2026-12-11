@@ -540,7 +540,9 @@ diagnosis beside them), so no one issue reached three repeats in 7 days.
 
 1. **A fix's close starts a watch.** The `Flaky watch` workflow (`.github/workflows/flaky-watch.yml`) runs when an issue
    labelled `flaky` is closed as completed by anyone but `github-actions[bot]`: it reopens the issue, removes
-   `ready-for-agent`, `ready-for-human` and `needs-triage`, adds `needs-info`, and comments who closed it and when. The
+   `ready-for-agent`, `ready-for-human`, `needs-triage` and every `priority:*` label (a priority marks work in
+   progress, a fix's close ends that work, and a priority would keep the sweep from ever closing the issue; Hermes sets
+   one again at triage if it repeats), adds `needs-info`, and comments who closed it and when, and which priority it removed. The
    sweep above (#2398) then closes it after 7 days with no repeat. A close as a duplicate or as not planned stays closed,
    and so does the sweep's own close. The workflow reads only the event's payload and makes no read of its own. A `flaky`
    issue therefore closes only by the 7-day sweep or as a duplicate (or as not planned, when triage sets the test aside

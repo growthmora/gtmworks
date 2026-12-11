@@ -64,13 +64,22 @@ test('the step reopens the issue with needs-info and without a ready or triage l
   assert.deepEqual(reopen.slice(0, 3), ['api', '--method', 'PATCH']);
   assert.equal(reopen[3], 'repos/o/r/issues/2178');
   assert.ok(reopen.includes('state=open'));
-  assert.deepEqual(reopen.filter(arg => arg.startsWith('labels[]=')).sort(), ['labels[]=flaky', 'labels[]=needs-info', 'labels[]=priority:p1']);
+  assert.deepEqual(reopen.filter(arg => arg.startsWith('labels[]=')).sort(), ['labels[]=flaky', 'labels[]=needs-info'], 'a priority marks work a fix\'s close has ended, and would keep the sweep off');
   assert.equal(comment[1], 'repos/o/r/issues/2178/comments');
   const body = comment.find(arg => arg.startsWith('body='));
   assert.match(body, /`omar` closed this as completed at 2026-12-11T10:00:00Z/);
   assert.match(body, /watched for 7 days/);
   assert.match(body, /#2398/);
   assert.match(body, /did not hold/);
+  assert.match(body, /priority \(`priority:p1`\) is removed/);
+});
+
+test('a reopened issue loses every priority label, and the comment names none when it held none (Hermes, #2544)', t => {
+  const both = runStep(t, event({ labels: ['flaky', 'priority:p0', 'priority:p2', 'needs-info'] }));
+  assert.deepEqual(both.made[0].filter(arg => arg.startsWith('labels[]=')), ['labels[]=flaky', 'labels[]=needs-info']);
+  assert.match(both.made[1].find(arg => arg.startsWith('body=')), /priority \(`priority:p0`, `priority:p2`\) is removed/);
+  const none = runStep(t, event({ labels: ['flaky'] }));
+  assert.doesNotMatch(none.made[1].find(arg => arg.startsWith('body=')), /priority/);
 });
 
 test('an issue that already holds needs-info keeps it once', t => {

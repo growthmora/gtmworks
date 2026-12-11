@@ -31,9 +31,12 @@ jobs:
           number=$(jq -r .issue.number "$GITHUB_EVENT_PATH")
           closer=$(jq -r .sender.login "$GITHUB_EVENT_PATH")
           closed_at=$(jq -r .issue.closed_at "$GITHUB_EVENT_PATH")
-          # The labels it had, without the three that say someone holds it, and needs-info: the label the sweep reads.
+          # The labels it had, without the ones that say someone holds it or works on it (a priority marks work in progress,
+          # and a fix's close ends that work; Hermes, #2544), and needs-info: the label the sweep reads.
           fields=()
-          while IFS= read -r label; do fields+=(-f "labels[]=$label"); done < <(jq -r '[.issue.labels[].name | select(. != "ready-for-agent" and . != "ready-for-human" and . != "needs-triage")] + ["needs-info"] | unique | .[]' "$GITHUB_EVENT_PATH")
+          while IFS= read -r label; do fields+=(-f "labels[]=$label"); done < <(jq -r '[.issue.labels[].name | select(. != "ready-for-agent" and . != "ready-for-human" and . != "needs-triage" and (startswith("priority:") | not))] + ["needs-info"] | unique | .[]' "$GITHUB_EVENT_PATH")
+          priority=$(jq -r '[.issue.labels[].name | select(startswith("priority:")) | "`" + . + "`"] | join(", ")' "$GITHUB_EVENT_PATH")
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=open -f state_reason=reopened "${fields[@]}" --jq .html_url
           body="\`$closer\` closed this as completed at $closed_at, before anyone could know the fix held, so it is open again in \`needs-info\` and watched for 7 days (#2544). The sweep (#2398) closes it after 7 days with no repeat of the test. A repeat in that time means the fix did not hold: triage moves it to \`ready-for-agent\` at once."
+          if [[ -n $priority ]]; then body="$body The priority ($priority) is removed: a fix's close ends that work, and a priority would keep the sweep from closing this issue. Triage sets one again if it repeats."; fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" --jq .html_url
