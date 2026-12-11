@@ -5,9 +5,9 @@ select plan(15);
 -- Agent had before the list grew is not copied into a new row of the Activity log: the row leaves it out and says it was
 -- withheld. A name written new is still refused, and the Engine's own list does not store a name that matches.
 -- RS Learning: 1 Owner, 2 Manager. The Agent's name matches the wider list ("password: …"), as if stored before it grew.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('b2297000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Desk password: hunter2hunter2','Answers.',false,'ab-stored-desk'),
- ('b2297000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Plain Desk','Answers.',false,'ab-plain-desk');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('b2297000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Desk password: hunter2hunter2',false,'ab-stored-desk'),
+ ('b2297000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Plain Desk',false,'ab-plain-desk');
 select ok(public.secret_like('Desk password: hunter2hunter2'),'the stored name matches the check');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002',id from public.hermes_agents where id::text like 'b2297000-%';
@@ -55,16 +55,16 @@ select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000
 select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','b2297000-0000-0000-0000-000000000001','Desk password: hunter2hunter2','20000000-0000-0000-0000-000000000002')$$,
  '22023','agentNameInvalid','and so is putting the stored name back');
 
--- The Engine's own list: a profile whose name matches is stored under a neutral name, and the speciality it lacks is not
+-- The Engine's own list: a profile whose name matches is stored under a neutral name, and the job it lacks is not
 -- given the matching name either; one that does not match is stored as it is.
 select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000001',
  '[{"profile":"ag-b2297000000000000000000000000003","name":"Bot token: abcdef123456"},{"profile":"ag-b2297000000000000000000000000004","name":"Fine Desk","speciality":"Does things."}]'::jsonb,
  '20000000-0000-0000-0000-000000000001'),array['b2297000-0000-0000-0000-000000000003','b2297000-0000-0000-0000-000000000004']::uuid[],
  'the Engine''s profile whose name matches is added, and the one beside it is');
 reset role;
-select is((select row(name,speciality)::text from public.hermes_agents where id='b2297000-0000-0000-0000-000000000003'),
- row('Agent b2297000','Agent b2297000')::text,'under a neutral name, which is its job too: nothing of the name is stored');
-select is((select row(name,speciality)::text from public.hermes_agents where id='b2297000-0000-0000-0000-000000000004'),row('Fine Desk','Does things.')::text,
- 'and a name that does not match is stored as it is');
+select is((select row(a.name,g.details->>'job')::text from public.hermes_agents a join public.company_log g on g.agent_id=a.id where a.id='b2297000-0000-0000-0000-000000000003'),
+ row('Agent b2297000','Agent b2297000')::text,'under a neutral name, which is its job in the log too: nothing of the name is stored');
+select is((select row(a.name,g.details->>'job')::text from public.hermes_agents a join public.company_log g on g.agent_id=a.id where a.id='b2297000-0000-0000-0000-000000000004'),row('Fine Desk','Does things.')::text,
+ 'and a name that does not match is stored as it is, with the job the Engine gave it');
 select * from finish();
 rollback;

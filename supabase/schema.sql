@@ -202,9 +202,12 @@ begin
   continue when jsonb_typeof(entry)<>'object' or coalesce(entry->>'profile','') !~ '^ag-[0-9a-f]{32}$';
   agent:=substring(entry->>'profile' from 4)::uuid;
   agent_name:=left(btrim(coalesce(entry->>'name','')),100);
-  job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
   continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
+  -- The Engine's list is the one way a name reaches gtmworks unchecked: a name that matches is not stored, nor is it
+  -- the job an Agent with no speciality is given (#2297).
+  if public.secret_like(agent_name) then agent_name:='Agent '||left(agent::text,8); end if;
+  job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
   insert into public.hermes_agents(id,company_id,profile,name,requested_by)
    values(agent,c,public.agent_engine_profile(agent),agent_name,asker);
   if holds_key then insert into public.agent_key_waits(agent_id,company_id) values(agent,c); end if;
