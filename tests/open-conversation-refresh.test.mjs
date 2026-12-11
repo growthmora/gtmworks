@@ -97,6 +97,23 @@ test('a Skill written into an Agent, and one installed, updated and removed from
  } finally { await fake.close(); }
 });
 
+// A write the Engine acknowledged and could not read back is answered failed (#370), though it holds the Skill: the open
+// Conversations are asked all the same, and the answer stays failed.
+test('a Skill write the Engine acknowledged but could not read back still asks for the refresh', async () => {
+ const fake=await engineServing(company);
+ try {
+  engine(fake); const db=sessions(fake);
+  const {withDriver}=await import('./engine-records.mjs');
+  const answer=await withDriver({write:'skills.write'},{write:async()=>({state:'failed',acknowledged:true})},()=>changeCompanySkill(db,{company,agent:writer,content:skillMd('weekly-wrap')}));
+  assert.equal(answer.state,'failed');
+  assert.equal(answer.openKept,undefined);
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  const unsent=await withDriver({write:'skills.write'},{write:async()=>({state:'failed',unsent:true})},()=>changeCompanySkill(db,{company,agent:writer,content:skillMd('weekly-wrap')}));
+  assert.equal(unsent.state,'failed');
+  assert.equal(fake.settings.promptRefreshes.length,1,'a write that was never sent asks for nothing');
+ } finally { await fake.close(); }
+});
+
 test('a save that changes nothing in the Engine asks for no refresh', async () => {
  const fake=await engineServing(company);
  try {
