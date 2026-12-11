@@ -1223,10 +1223,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press(' ');
    await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
-   await open.getByRole('button',{name:t.addMembers}).click();
+   await open.getByRole('dialog',{name:t.addToCard}).getByRole('button',{name:t.members,exact:true}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
    await open.getByRole('button',{name:'مدير'}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
+   await page.keyboard.press('Escape');
    await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
