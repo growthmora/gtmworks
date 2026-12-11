@@ -39,7 +39,7 @@ export function useSignedIn(person:string) {
  useLayoutEffect(()=>{
   if(readingFor===person) return;
   readingFor=person; signIns++;
-  if(held.size) { held.clear(); listeners.forEach(listener=>listener()); }
+  held.clear(); listeners.forEach(listener=>listener());
  },[person]);
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
@@ -71,10 +71,13 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
  .then(response=>response.ok?response.json():null).then(body=>body?.kept===true&&Array.isArray(body.apps)?body.apps as AppItem[]:null).catch(()=>null);
 // The reads of each reader's list still open, and the tests each waits for (`held.testing`), so the region that draws the apps
 // says when it has settled (#2752): `aria-busy` is true until no read is open and no app is left checking.
+// Each is counted under the sign-in it began in, so an obsolete read (the Owner's, after a Member signed in and the Owner came
+// back) never holds the current list busy.
 const reading=new Map<string,number>();
+const readingKey=(reader:Reader)=>`${signIns}|${keyOf(reader)}`;
 const opened=(key:string,by:number)=>{ const now=(reading.get(key)??0)+by; if(now>0) reading.set(key,now); else reading.delete(key); listeners.forEach(listener=>listener()); };
 export async function readApps(reader:Reader) {
- const key=keyOf(reader); opened(key,1);
+ const key=readingKey(reader); opened(key,1);
  try { await readList(reader); } finally { opened(key,-1); }
 }
 async function readList(reader:Reader) {
@@ -166,7 +169,7 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 // The apps as last read, without asking for a read: for a part of the page whose sheet or menu reads them itself.
 // Whether the apps are still being read for this reader: not read yet, a read open, or an app's test still waited for. A
 // test asked again after a pause (a failed one, up to five times) is still waited for until it is given up.
-export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe,()=>{ const key=keyOf(reader); const entry=held.get(key); return !entry||reading.has(key)||entry.testing.size>0; },()=>true);
+export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe,()=>{ const key=keyOf(reader); const entry=held.get(key); return !entry||reading.has(readingKey(reader))||entry.testing.size>0; },()=>true);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
 export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its three values, not a new object on every draw.

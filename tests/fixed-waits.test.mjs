@@ -61,12 +61,16 @@ test('a loop that waits a fixed count of steps is a fixed wait: a counter bound 
     for(let tries=0;tries<600;tries++) { await page.evaluate(() => 1); await nextFrame(page); }
     while (waited < 30) { waited++; await sleep(100); }
     do { n++; await tick(); } while (n < 10);
+    for (let frame = 5; frame > 0; frame--) await nextFrame();
+    while (left >= 1) { left--; await tick(); }
   `, 'sample.test.tsx', { timers: false }), [
     'for (let step = 0; step < 200 && seen.tests.length < 14; step++)',
     'for (let frame = 0; frame < 5; frame++)',
     'for(let tries=0;tries<600;tries++)',
     'while (waited < 30)',
     'do while (n < 10)',
+    'for (let frame = 5; frame > 0; frame--)',
+    'while (left >= 1)',
   ]);
 });
 

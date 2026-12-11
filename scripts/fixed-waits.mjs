@@ -34,8 +34,8 @@ function counts(condition) {
   if (condition) split(condition);
   // A counter (a bare name) held under a number written in the test; a state (`seen.length < 4`) is waited for, not counted.
   const bound = (/** @type {ts.Expression} */ term) => ts.isBinaryExpression(term) && (
-    ([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken].includes(term.operatorToken.kind) && ts.isIdentifier(term.left) && ts.isNumericLiteral(term.right))
-    || ([ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken].includes(term.operatorToken.kind) && ts.isNumericLiteral(term.left) && ts.isIdentifier(term.right)));
+    [ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken].includes(term.operatorToken.kind)
+    && ((ts.isIdentifier(term.left) && ts.isNumericLiteral(term.right)) || (ts.isNumericLiteral(term.left) && ts.isIdentifier(term.right))));
   return { counted: terms.some(bound), joined: terms.length > 1 };
 }
 

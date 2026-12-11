@@ -101,3 +101,25 @@ test('the Agent page is busy while a part reads, and settles when its answer is 
  await settled(region, 'the Agent page');
  await expect.element(screen.getByText('No setting matches your search.')).toBeVisible();
 });
+
+// A part whose read failed is asked again after a pause: the Agent page is busy through the request, not through the pause.
+test('the Agent page is busy through the request of a read asked again, and settled in the pause before it', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const answers: ((good: boolean) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => new Promise<Response>(resolve => {
+  if (url.endsWith('&kept=1')) { resolve(Response.json({ kept: false })); return; }
+  answers.push(good => resolve(good ? Response.json({ data: { state: 'found', categories: [] }, readAt: Date.now() }) : Response.json({ data: null, readAt: 0 })));
+ }));
+ const screen = await render(<LanguageProvider language="en"><PartsReader person="p-2"/>
+  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-retry" agent="ag-retry" asked={1}/></ReadRegion>
+ </LanguageProvider>);
+ const region = screen.container.querySelector('#sov-agent-panel')!;
+ await expect.poll(() => answers.length).toBe(1);
+ answers.shift()!(false);
+ await expect.poll(() => busyOf(region)).toBe('false');
+ await vi.advanceTimersByTimeAsync(3000);
+ await expect.poll(() => answers.length).toBe(1);
+ await expect.poll(() => busyOf(region)).toBe('true');
+ answers.shift()!(true);
+ await settled(region, 'the Agent page');
+});

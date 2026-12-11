@@ -20,11 +20,12 @@ function makeReads():Reads {
 }
 const Region=createContext<Reads|null>(null);
 
-/** An element that is busy while a part inside it reads (`useReadOpen`), and settled once every part's answer is drawn. */
-export function ReadRegion({children,...props}:ComponentPropsWithoutRef<'div'>) {
+/** An element that is busy while a part inside it reads (`useReadOpen`), and settled once every part's answer is drawn; `busy` is
+ a read its owner counts itself (the apps' store), held beside them. */
+export function ReadRegion({children,busy:also=false,...props}:ComponentPropsWithoutRef<'div'>&{busy?:boolean}) {
  const [reads]=useState(makeReads);
  const busy=useSyncExternalStore(reads.subscribe,reads.busy,()=>false);
- return <div {...props} aria-busy={busy}><Region value={reads}>{children}</Region></div>;
+ return <div {...props} aria-busy={busy||also}><Region value={reads}>{children}</Region></div>;
 }
 
 /** A part that reads says it does while `open`: the nearest `ReadRegion` stays busy until it is not. No region, no effect. */

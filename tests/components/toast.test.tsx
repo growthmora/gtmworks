@@ -6,6 +6,7 @@ import { ToastHost, toast } from '@/app/toast';
 import { OverlayFrame } from '@/app/settings-overlay-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { untilDrawn } from './fake-clock';
+import { twoFrames } from './two-frames';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/settings.css';
 
@@ -104,6 +105,8 @@ test('a toast raised as its page opens another starts its 2.8 seconds once that 
  const screen = await render(page());
  toast('It needs your OK first. Decide here and the card moves on its own', { icon: 'hand', opensPage: true });
  await onPage();
+ // The toast's clock starts on the frame after it is drawn: the Card's page is waited on once it has.
+ await twoFrames();
  // The Card's page takes five seconds to arrive: the toast waits on the board meanwhile.
  await vi.advanceTimersByTimeAsync(5000);
  expect([...toasts()].map(each => each.textContent)).toEqual(['It needs your OK first. Decide here and the card moves on its own']);
