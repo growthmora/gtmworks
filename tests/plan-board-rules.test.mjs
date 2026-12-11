@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextRun } from '../addons/plan-board/dates.mjs';
-import { actionsOf, heard, otherBoards, ruleName, triggerOf } from '../addons/plan-board/rules.mjs';
+import { actionsOf, heard, heardKinds, listOfTrigger, otherBoards, ruleName, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66 and 78), the Add-on's side without its database: what a
 // trigger and its actions may be, which activity entry sets a card rule going (never a rule's own), and when a calendar
@@ -194,4 +194,118 @@ test('no time at all after a run is the run\'s own moment, even in the hour a cl
  const { later }=await import('../addons/plan-board/dates.mjs');
  const at=new Date('2026-11-01T06:30:00Z');
  for(const unit of ['minutes','days','workdays','weeks','months']) assert.equal(later(at,0,unit,'America/New_York').toISOString(),at.toISOString());
+});
+
+// The trigger and action kinds Trello's Automation draws and the Plan board lacked (#2594, spec #2350, ADR 0045 item 5).
+const person=someone, label='dddddddd-0000-4000-8000-000000000001', field='eeeeeeee-0000-4000-8000-000000000001';
+
+test('a card trigger names an event of a card, and of one label, person or Custom Field when the event has one (#2594)',()=>{
+ assert.deepEqual(triggerOf({kind:'card',event:'completed',list}),{kind:'card',event:'completed',list,by:'anyone'});
+ assert.deepEqual(triggerOf({kind:'card',event:'labelAdded',label:label.toUpperCase(),person}),{kind:'card',event:'labelAdded',list:null,by:'anyone',label});
+ assert.deepEqual(triggerOf({kind:'card',event:'labelRemoved'}),{kind:'card',event:'labelRemoved',list:null,by:'anyone',label:null});
+ assert.deepEqual(triggerOf({kind:'card',event:'memberLeft',person:maker,label}),{kind:'card',event:'memberLeft',list:null,by:'anyone',person:maker});
+ assert.deepEqual(triggerOf({kind:'card',event:'fieldSet',field,by:'me'}),{kind:'card',event:'fieldSet',list:null,by:'me',field});
+ assert.deepEqual(['incompleted','memberJoined','attachmentAdded','commentPosted','checklistAdded','itemAdded','itemChecked','itemUnchecked','fieldCleared']
+  .map(event=>triggerOf({kind:'card',event}).event),['incompleted','memberJoined','attachmentAdded','commentPosted','checklistAdded','itemAdded','itemChecked','itemUnchecked','fieldCleared']);
+ refused(()=>triggerOf({kind:'card',event:'labelAdded',label:'Green'}),'labelInvalid');
+ refused(()=>triggerOf({kind:'card',event:'memberJoined',person:'Omar'}),'personInvalid');
+ refused(()=>triggerOf({kind:'card',event:'fieldCleared',field:'Budget'}),'fieldInvalid');
+ refused(()=>triggerOf({kind:'card',event:'cardExploded'}),'triggerInvalid');
+ refused(()=>triggerOf({kind:'card',event:'completed',by:'them'}),'triggerInvalid');
+});
+
+test('a list trigger hears a list made, renamed or archived, and its rule only creates cards (#2594)',()=>{
+ assert.deepEqual(triggerOf({kind:'list',event:'renamed',list,extra:1}),{kind:'list',event:'renamed',by:'anyone'});
+ assert.deepEqual(['created','renamed','archived'].map(event=>triggerOf({kind:'list',event,by:'me'}).event),['created','renamed','archived']);
+ refused(()=>triggerOf({kind:'list',event:'moved'}),'triggerInvalid');
+ refused(()=>triggerOf({kind:'list',event:'created',by:'them'}),'triggerInvalid');
+ const create=actionsOf([{do:'createCard',name:'Welcome'}]);
+ assert.deepEqual(triggerWithActions(triggerOf({kind:'list',event:'created'}),create).actions,create);
+ refused(()=>triggerWithActions(triggerOf({kind:'list',event:'created'}),actionsOf([{do:'complete',on:true}])),'listRuleActions');
+ refused(()=>triggerWithActions(triggerOf({kind:'list',event:'created'}),actionsOf([{do:'report',what:'snapshot',list}])),'listRuleActions');
+ // An archived list is no place to make a card: the rule names where.
+ refused(()=>triggerWithActions(triggerOf({kind:'list',event:'archived'}),create),'listInvalid');
+ assert.equal(triggerWithActions(triggerOf({kind:'list',event:'archived'}),actionsOf([{do:'createCard',name:'Wrap up',list}])).actions[0].list,list);
+ assert.equal(listOfTrigger(triggerOf({kind:'list',event:'created'})),null);
+});
+
+test('a card button keeps "close the card after running" on a card button alone (#2594)',()=>{
+ const button={kind:'button',on:'card',icon:'flag',zone:'UTC'};
+ assert.deepEqual(triggerOf({...button,close:true}),{...button,close:true});
+ assert.deepEqual(triggerOf({...button,close:false}),button);
+ assert.deepEqual(triggerOf(button),button);
+ refused(()=>triggerOf({...button,close:'yes'}),'closeInvalid');
+ refused(()=>triggerOf({...button,on:'board',close:true,list}),'closeInvalid');
+ assert.deepEqual(triggerOf({...button,on:'board',close:false,list}),{...button,on:'board',list});
+});
+
+test('the new actions keep only their own fields, each checked (#2594)',()=>{
+ assert.deepEqual(actionsOf([{do:'createCard',name:'  Brief \n for  the reel ',list:list.toUpperCase(),at:'top',extra:1},{do:'createCard',name:'Next'}]),
+  [{do:'createCard',name:'Brief for  the reel',list,at:'top'},{do:'createCard',name:'Next',at:'bottom'}]);
+ assert.deepEqual(actionsOf([{do:'addChecklist',title:' Launch  steps '},{do:'setField',field:field.toUpperCase(),value:'Ready'},{do:'setField',field,value:3},{do:'setField',field,value:false},{do:'clearField',field,value:1}]),
+  [{do:'addChecklist',title:'Launch  steps'},{do:'setField',field,value:'Ready'},{do:'setField',field,value:3},{do:'setField',field,value:false},{do:'clearField',field}]);
+ assert.deepEqual(actionsOf([{do:'item',op:'check',item:' Draft '},{do:'item',op:'uncheck',item:'Draft',checklist:'Steps',person}, {do:'item',op:'remove',item:'Draft',checklist:''},
+  {do:'item',op:'add',item:'Proof',checklist:'Steps'},{do:'item',op:'assign',item:'Proof',person},{do:'item',op:'due',item:'Proof',on:'tomorrow',zone:'UTC',time:'09:00'},
+  {do:'item',op:'due',item:'Proof',amount:2,unit:'days',zone:'UTC'}]),
+  [{do:'item',op:'check',item:'Draft'},{do:'item',op:'uncheck',item:'Draft',checklist:'Steps'},{do:'item',op:'remove',item:'Draft'},{do:'item',op:'add',item:'Proof',checklist:'Steps'},
+   {do:'item',op:'assign',item:'Proof',person},{do:'item',op:'due',item:'Proof',on:'tomorrow',zone:'UTC',time:'09:00'},{do:'item',op:'due',item:'Proof',on:'later',amount:2,unit:'days',zone:'UTC'}]);
+ refused(()=>actionsOf([{do:'createCard',name:' '}]),'nameMissing');
+ refused(()=>actionsOf([{do:'createCard',name:'x'.repeat(513)}]),'nameMissing');
+ refused(()=>actionsOf([{do:'createCard',name:'Card',list:'Review'}]),'listInvalid');
+ refused(()=>actionsOf([{do:'createCard',name:'Card',at:'middle'}]),'actionInvalid');
+ refused(()=>actionsOf([{do:'addChecklist'}]),'titleInvalid');
+ refused(()=>actionsOf([{do:'addChecklist',title:'x'.repeat(513)}]),'titleInvalid');
+ refused(()=>actionsOf([{do:'setField',field:'Budget',value:1}]),'fieldInvalid');
+ refused(()=>actionsOf([{do:'setField',field}]),'valueInvalid');
+ refused(()=>actionsOf([{do:'setField',field,value:null}]),'valueInvalid');
+ refused(()=>actionsOf([{do:'setField',field,value:Number.POSITIVE_INFINITY}]),'valueInvalid');
+ refused(()=>actionsOf([{do:'clearField'}]),'fieldInvalid');
+ refused(()=>actionsOf([{do:'item',op:'tick',item:'Draft'}]),'actionInvalid');
+ refused(()=>actionsOf([{do:'item',op:'check'}]),'titleInvalid');
+ refused(()=>actionsOf([{do:'item',op:'add',item:'Proof'}]),'titleInvalid');
+ refused(()=>actionsOf([{do:'item',op:'assign',item:'Proof'}]),'personInvalid');
+ refused(()=>actionsOf([{do:'item',op:'due',item:'Proof',on:'weekday',zone:'UTC'}]),'dateInvalid');
+ refused(()=>actionsOf([{do:'item',op:'due',item:'Proof',on:'today'}]),'zoneInvalid');
+});
+
+test('a card rule hears each new event once, of the one label, person or field it names, in its list, by anyone or its maker (#2594)',()=>{
+ const at=(kind,rest={})=>({kind,list,card:'c',before:null,after:null,person:someone,...rest});
+ const hears=(trigger,entry)=>heard({kind:'card',list:null,by:'anyone',...trigger},entry,maker);
+ assert.equal(hears({event:'completed'},at('card.completed',{before:{complete:false},after:{complete:true}})),true);
+ assert.equal(hears({event:'completed'},at('card.completed',{before:{complete:true},after:{complete:false}})),false);
+ assert.equal(hears({event:'incompleted'},at('card.completed',{before:{complete:true},after:{complete:false}})),true);
+ assert.equal(hears({event:'labelAdded'},at('card.label_added',{after:{label}})),true);
+ assert.equal(hears({event:'labelAdded',label},at('card.label_added',{after:{label}})),true);
+ assert.equal(hears({event:'labelAdded',label:other},at('card.label_added',{after:{label}})),false);
+ assert.equal(hears({event:'labelAdded'},at('card.label_removed',{before:{label}})),false);
+ assert.equal(hears({event:'labelRemoved',label},at('card.label_removed',{before:{label}})),true);
+ assert.equal(hears({event:'memberJoined',person:maker},at('card.member_added',{after:{person:maker}})),true);
+ assert.equal(hears({event:'memberJoined',person:maker},at('card.member_added',{after:{person:someone}})),false);
+ assert.equal(hears({event:'memberLeft',person:someone},at('card.member_removed',{before:{person:someone}})),true);
+ assert.deepEqual([['attachmentAdded','card.attachment_added'],['commentPosted','comment.added'],['checklistAdded','checklist.added'],['itemAdded','item.added'],['itemChecked','item.checked'],['itemUnchecked','item.unchecked']]
+  .map(([event,kind])=>hears({event},at(kind))),[true,true,true,true,true,true]);
+ assert.equal(hears({event:'itemChecked'},at('item.unchecked')),false);
+ assert.deepEqual(['card.field_set','card.field_changed'].map(kind=>hears({event:'fieldSet',field},at(kind,{after:{field}}))),[true,true]);
+ assert.equal(hears({event:'fieldSet',field},at('card.field_set',{after:{field:other}})),false);
+ assert.equal(hears({event:'fieldCleared',field},at('card.field_cleared',{before:{field,value:1},after:{field}})),true);
+ // In its list alone, by its maker alone, never a rule's own change, never an entry about no card.
+ assert.equal(hears({event:'commentPosted',list},at('comment.added')),true);
+ assert.equal(hears({event:'commentPosted',list:other},at('comment.added')),false);
+ assert.deepEqual([someone,maker].map(person=>hears({event:'commentPosted',by:'me'},at('comment.added',{person}))),[false,true]);
+ assert.equal(hears({event:'commentPosted'},at('comment.added',{rule:'r'})),false);
+ assert.equal(hears({event:'commentPosted'},at('comment.added',{card:null})),false);
+ assert.deepEqual(heardKinds({kind:'card',event:'fieldSet'}),['card.field_set','card.field_changed']);
+ assert.deepEqual(heardKinds({kind:'card',event:'added'}),['card.created','card.moved']);
+ assert.deepEqual(heardKinds({kind:'list',event:'renamed'}),['list.renamed']);
+ assert.deepEqual(heardKinds({kind:'due'}),[]);
+});
+
+test('a list rule hears a list made, renamed or archived, by anyone or its maker, never a rule\'s own change or a card\'s (#2594)',()=>{
+ const at=(kind,rest={})=>({kind,list,card:null,before:null,after:null,person:someone,...rest});
+ assert.deepEqual(['created','renamed','archived'].map(event=>heard({kind:'list',event,by:'anyone'},at(`list.${event}`),maker)),[true,true,true]);
+ assert.equal(heard({kind:'list',event:'created',by:'anyone'},at('list.renamed'),maker),false);
+ assert.deepEqual([someone,maker].map(person=>heard({kind:'list',event:'created',by:'me'},at('list.created',{person}),maker)),[false,true]);
+ assert.equal(heard({kind:'list',event:'created',by:'anyone'},at('list.created',{rule:'r'}),maker),false);
+ assert.equal(heard({kind:'list',event:'created',by:'anyone'},at('list.created',{card:'c'}),maker),false);
+ assert.equal(heard({kind:'card',event:'added',list:null,by:'anyone'},at('list.created'),maker),false);
 });

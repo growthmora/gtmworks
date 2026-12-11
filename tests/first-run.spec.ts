@@ -235,7 +235,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp(`^${language==='ar'?'شات خاص مع Lead':'Private chat with Lead'} · `));
+ await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp(`^${language==='ar'?'شات الفريق مع Lead':'Team chat with Lead'} · `));
  await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
  await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[language]);

@@ -68,12 +68,13 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   setOpening(''); setOpen(answer.data?.skill??null); setOpenFailed(!answer.ok);
  };
  // One change through the route; the installed lists are read again whatever the answer, so they show what the engine holds.
- const change=async(key:string,body:Record<string,unknown>,done:(name:string)=>string)=>{
+ const change=async(key:string,body:Record<string,unknown>,done:(name:string,openKept:boolean)=>string)=>{
   if(busy) return;
   setBusy(key); setError('');
   const answer=await send('/api/skill-hub',{company,...body});
   setBusy('');
-  if(answer.ok) toast(done(String(answer.data?.name??'')));
+  // A change the Engine holds that could not ask the open Conversations to rebuild their prompt is said so (#2538).
+  if(answer.ok) toast(done(String(answer.data?.name??''),answer.data?.openKept===true));
   else setError(s(errors[answer.error]??'hubErrorFailed'));
   setAgain(value=>value+1);
  };
@@ -108,7 +109,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
     {open.scan?<div id="skill-hub-scan"><p>{open.scan.verdict==='safe'&&open.scan.findings.length>0?s(...counted('hubVerdictsafe',open.scan.findings.length)):s(`hubVerdict${open.scan.verdict}`)} {s(`hubPolicy${open.scan.policy}`)}</p>
      {open.scan.findings.length>0&&<ul dir="ltr" lang="en">{open.scan.findings.map((found,at)=><li key={at}>{s('hubFinding',found.severity,`${found.file}${found.line?`:${found.line}`:''}`,found.description)}</li>)}</ul>}</div>
      :<p id="skill-hub-scan">{s('hubNoScan')}</p>}
-    {open.scan?.policy!=='block'&&<form className="agent-create-form" onSubmit={event=>{ event.preventDefault(); change('install',{action:'install',agent:place,identifier:open.identifier},name=>s('hubInstalled',name||open.name)); }}>
+    {open.scan?.policy!=='block'&&<form className="agent-create-form" onSubmit={event=>{ event.preventDefault(); change('install',{action:'install',agent:place,identifier:open.identifier},(name,kept)=>s(kept?'hubInstalledOpenKept':'hubInstalled',name||open.name)); }}>
      <label htmlFor="skill-hub-for">{s('hubFor')}</label>{' '}
      <select id="skill-hub-for" className="field" value={place} onChange={event=>setPlace(event.target.value)}>
       <option value="company">{s('hubForCompany')}</option>
@@ -130,9 +131,9 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
       return <li key={held.name}><span dir="ltr">{held.name}</span>{held.status!=='unchecked'&&<>{' · '}{held.update?s('hubUpdateAvailable'):held.status==='up_to_date'?s('hubUpToDate'):s('hubUpdateUnknown')}</>}
        {held.update&&held.edited&&<>{' '}{s('hubEdited')}</>}
        {held.update&&<>{' '}<button type="button" className="button" disabled={!!busy} aria-label={s('hubUpdateLabel',held.name,placeName(one.id))}
-        onClick={()=>change(`update:${key}`,{action:'update',agent:one.id,name:held.name,force:held.edited},name=>s('hubUpdated',name||held.name))}>{busy===`update:${key}`?s('hubWorking'):held.edited?s('hubUpdateAnyway'):s('hubUpdate')}</button></>}
+        onClick={()=>change(`update:${key}`,{action:'update',agent:one.id,name:held.name,force:held.edited},(name,kept)=>s(kept?'hubUpdatedOpenKept':'hubUpdated',name||held.name))}>{busy===`update:${key}`?s('hubWorking'):held.edited?s('hubUpdateAnyway'):s('hubUpdate')}</button></>}
        {' '}<button type="button" className="button" disabled={!!busy} aria-label={s('hubRemoveLabel',held.name,placeName(one.id))}
-        onClick={()=>change(`remove:${key}`,{action:'remove',agent:one.id,name:held.name},name=>s('hubRemoved',name||held.name))}>{busy===`remove:${key}`?s('hubWorking'):s('hubRemove')}</button>
+        onClick={()=>change(`remove:${key}`,{action:'remove',agent:one.id,name:held.name},(name,kept)=>s(kept?'hubRemovedOpenKept':'hubRemoved',name||held.name))}>{busy===`remove:${key}`?s('hubWorking'):s('hubRemove')}</button>
       </li>;
      })}</ul>}
     </div></div>)}</div>)}

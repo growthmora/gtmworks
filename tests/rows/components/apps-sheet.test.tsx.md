@@ -12,3 +12,4 @@ also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new
 decision, extended (#2498)
 decision, extended (#2498): a refused read drops the kept list, and a kept list answered after a change is not shown
+decision, extended (#2513)

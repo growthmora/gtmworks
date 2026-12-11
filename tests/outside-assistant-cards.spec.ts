@@ -234,6 +234,10 @@ test('the Card tools take a board: the boards a Member may see are listed, a nam
   expect(fake.settings.kanban.on('launch')!.comments.filter(found => found.task_id === there).map(found => found.body)).toEqual(['Use the new logo.']);
   expect(await refused(client, 'comment_card', { company: 'rs-learning', card: there, comment: 'Wrong board.' })).toContain('list_boards');
   expect(await call(client, 'move_card', { company: 'rs-learning', card: there, board: 'launch', column: 'todo' })).toEqual({ card: there, column: 'todo' });
+  // A move to Done writes to the Task's own board, not the default one.
+  const finishing = fake.settings.kanban.on('launch')!.task({ title: 'Finish the banner', status: 'ready', assignee: profileOf(nour) }).id;
+  expect(await call(client, 'move_card', { company: 'rs-learning', card: finishing, board: 'launch', column: 'done' })).toEqual({ card: finishing, column: 'done' });
+  expect(fake.settings.kanban.on('launch')!.tasks.find(found => found.id === finishing)?.status).toBe('done');
   // A board the Engine does not list, or a slug it would not read, is missing, never revealed.
   for (const board of ['nowhere', 'Not A Slug']) {
    expect(await refused(client, 'read_board', { company: 'rs-learning', board }), board).toContain('board was not found');

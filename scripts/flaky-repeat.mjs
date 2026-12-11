@@ -87,8 +87,11 @@ export function testsToRepeat(body, issues, options) {
     const own = testOf(issue.title);
     if (!own) unread.push({ issue: issue.number, title: issue.title });
     for (const found of [own, ...alsoRecordItems(issue.body).map(line => testOf(line, { merged: true }))]) {
-      if (!found || seen.has(found.title)) continue;
-      seen.add(found.title);
+      // Once per title and kind: a cut title shows the text of the exact title it starts, and both must run.
+      if (!found) continue;
+      const key = `${found.title}\n${found.cut}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       tests.push({ issue: issue.number, ...found });
     }
   }

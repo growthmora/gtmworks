@@ -18,6 +18,13 @@ import { Refused } from './refused.mjs';
 // - `{kind:'button', on, icon, zone, list?}` (#1393): a button pressed on an open card (`on` `card`, acting on that card)
 //   or in the board's head (`board`, acting on each card of its list, or sorting it, as a calendar rule does), drawn with
 //   one of `buttonIcons`, its dates on the clock of the zone it was saved in.
+// - `{kind:'list', event, by}` (#2594): a list of the board `created`, `renamed` or `archived`, by anyone or by the rule's
+//   maker; its actions only create cards (`triggerWithActions`).
+// A card trigger also hears what happens to a card (#2594): marked `completed` or `incompleted`, a label added or removed
+// (`labelAdded`, `labelRemoved`, of the one label it names or any), a member `memberJoined` or `memberLeft` (a named
+// person or any), an attachment added, a comment posted, a checklist added, a checklist item added, checked or unchecked,
+// a Custom Field set or cleared (`fieldSet`, `fieldCleared`, of the one it names or any). A card button may close its
+// card when its actions are done (`close`).
 // A scheduled rule or a board button whose actions only make reports names no list (`triggerWithActions`).
 // An action is one of: move or copy the card to a list of its board or another (`at` top or bottom; a copy with its
 // comments when `comments`), mark it complete or not, mark its due date complete or not, remove its labels, a label, its
@@ -25,10 +32,44 @@ import { Refused } from './refused.mjs';
 // moment; today, tomorrow or yesterday; the next weekday; next week or next month, or a day of them; a date; at a time), sort its list by a field up or down and then by another, add a label, add a member, post a comment, or mention an Agent with
 // a message; or, on a schedule or a board button's press alone, make a report (#1393): a Plan card at the top of a list,
 // the board's snapshot, its cards due within the next 7 days, the cards its maker was added to, or its overdue cards, as
-// the reading records them, with no other option (../reports.mjs).
+// the reading records them, with no other option (../reports.mjs); or (#2594) create a card (`name`, in a list it names or
+// the card's own, at the `top` or `bottom`), add a checklist (`title`), set a Custom Field (`field`, its `value`) or clear
+// it, or act on a checklist item named `item` (and the `checklist` named, if it names one): check it, uncheck it, remove
+// it, add it (to a checklist it names), assign it to a `person`, or set its due date.
 
-/** What a card trigger listens for. */
-const cardEvents=Object.freeze(['added','created','moved']);
+/** The activity entry a card trigger's event is, by the kinds it is written as and what else the entry says (#2594). */
+const isCreated=entry=>entry.kind==='card.created';
+const isMoved=entry=>entry.kind==='card.moved'&&entry.after?.list===entry.list&&entry.before?.list!==entry.after?.list;
+/**
+ * What a card trigger listens for: each event, the kinds of activity entry it is, whether the entry is that event, and
+ * (`only`) the one thing the trigger may name to hear one label, person or Custom Field alone, read from the entry.
+ * @type {Readonly<Record<string,{kinds:string[],says:(entry:Entry)=>boolean,only?:'label'|'person'|'field',of?:(entry:Entry)=>unknown}>>}
+ */
+const cardListens=Object.freeze({
+ added:{kinds:['card.created','card.moved'],says:entry=>isCreated(entry)||isMoved(entry)},
+ created:{kinds:['card.created'],says:isCreated},
+ moved:{kinds:['card.moved'],says:isMoved},
+ completed:{kinds:['card.completed'],says:entry=>entry.after?.complete===true},
+ incompleted:{kinds:['card.completed'],says:entry=>entry.after?.complete===false},
+ labelAdded:{kinds:['card.label_added'],says:()=>true,only:'label',of:entry=>entry.after?.label},
+ labelRemoved:{kinds:['card.label_removed'],says:()=>true,only:'label',of:entry=>entry.before?.label},
+ memberJoined:{kinds:['card.member_added'],says:()=>true,only:'person',of:entry=>entry.after?.person},
+ memberLeft:{kinds:['card.member_removed'],says:()=>true,only:'person',of:entry=>entry.before?.person},
+ attachmentAdded:{kinds:['card.attachment_added'],says:()=>true},
+ commentPosted:{kinds:['comment.added'],says:()=>true},
+ checklistAdded:{kinds:['checklist.added'],says:()=>true},
+ itemAdded:{kinds:['item.added'],says:()=>true},
+ itemChecked:{kinds:['item.checked'],says:()=>true},
+ itemUnchecked:{kinds:['item.unchecked'],says:()=>true},
+ fieldSet:{kinds:['card.field_set','card.field_changed'],says:()=>true,only:'field',of:entry=>entry.after?.field},
+ fieldCleared:{kinds:['card.field_cleared'],says:()=>true,only:'field',of:entry=>entry.after?.field??entry.before?.field},
+});
+/** What a card trigger listens for, in the order the editor offers them. */
+const cardEvents=Object.freeze(Object.keys(cardListens));
+/** The events of a card trigger about a Custom Field: offered, and kept, only while the board has Custom Fields on. */
+export const fieldEvents=Object.freeze(['fieldSet','fieldCleared']);
+/** What a list trigger listens for: a list of the board made, renamed or archived (#2594). */
+const listEvents=Object.freeze(['created','renamed','archived']);
 /** How often a calendar rule runs. */
 const everies=Object.freeze(['once','day','workday','week','month','year']);
 /** The units a due date's nearness, and a date a rule sets, are counted in; and the most of each. */
@@ -36,7 +77,12 @@ const units=Object.freeze({minutes:1440,hours:720,days:365,workdays:260,weeks:10
 /** What a date a rule sets may be (dates.mjs `dateOn`), or `later`: an amount of a unit after the run. */
 const dateChoices=Object.freeze(['later','today','tomorrow','yesterday','weekday','nextWeek','nextMonth','date']);
 /** What a rule may do, in the order the editor offers them. */
-const actionKinds=Object.freeze(['move','copy','complete','dueComplete','remove','join','leave','dates','sort','label','member','comment','mention','report']);
+const actionKinds=Object.freeze(['move','copy','complete','dueComplete','remove','join','leave','dates','sort','label','member','comment','mention','report',
+ 'createCard','addChecklist','setField','clearField','item']);
+/** What a rule does to a checklist item, by its name (#2594). */
+const itemOps=Object.freeze(['check','uncheck','add','remove','assign','due']);
+/** The actions that set or clear a Custom Field: offered, and kept, only while the board has Custom Fields on. */
+export const fieldActions=Object.freeze(['setField','clearField']);
 /** Where a button is pressed: on an open card, or in the board's head. */
 const buttonPlaces=Object.freeze(['card','board']);
 /** The icons a button is drawn with (public/button-icons.mjs draws each). */
@@ -53,6 +99,8 @@ const titled=Object.freeze(['checklist','attachment','link']);
 const ruleSorts=Object.freeze(['due','start','name','created','votes','inList','label','field','titleDate']);
 /** The most actions one rule takes, and the longest message it posts. */
 const mostActions=10, longestMessage=4000;
+/** The longest name of a card, of a checklist, and of a checklist item a rule makes or looks for. */
+const longestCard=512, longestChecklist=512, longestItem=512;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @param {unknown} value */
@@ -71,8 +119,9 @@ const isDate=value=>{
  return read.getUTCFullYear()===year&&read.getUTCMonth()===month-1&&read.getUTCDate()===day;
 };
 
-/** @typedef {{kind:'card',event:string,list:string|null,by:string}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null}} Trigger */
-/** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string}} Action */
+/** @typedef {{kind:string,list:string|null,card:string|null,person?:string|null,before:any,after:any,rule?:unknown}} Entry */
+/** @typedef {{kind:'card',event:string,list:string|null,by:string,label?:string|null,person?:string|null,field?:string|null}|{kind:'list',event:string,by:string,list?:undefined}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null,close?:true}} Trigger */
+/** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string,name?:string,field?:string,value?:string|number|boolean,op?:string,item?:string,checklist?:string}} Action */
 
 /** An amount of one of `units`, from `least`. @param {unknown} amount @param {unknown} unit @param {number} least @param {string} reason */
 const amountOf=(amount,unit,least,reason)=>{
@@ -94,10 +143,17 @@ export function triggerOf(value,{listless=false}={}) {
   const on=oneOf(asked.on,buttonPlaces,'triggerInvalid');
   if(typeof asked.icon!=='string'||!buttonIcons.includes(asked.icon)) throw new Refused(400,'iconInvalid');
   if(!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
-  return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:{}};
+  // A card button may close the card once its actions are done (#2594); a board button has no card to close.
+  if(asked.close!==undefined&&(typeof asked.close!=='boolean'||(asked.close&&on==='board'))) throw new Refused(400,'closeInvalid');
+  return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:{},...on==='card'&&asked.close===true?{close:true}:{}};
  }
- if(asked.kind==='card') return {kind:'card',event:oneOf(asked.event,cardEvents,'triggerInvalid'),list:asked.list===null||asked.list===undefined?null:idIn(asked.list,'listInvalid'),
-  by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid')};
+ if(asked.kind==='list') return {kind:'list',event:oneOf(asked.event,listEvents,'triggerInvalid'),by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid')};
+ if(asked.kind==='card') {
+  const event=oneOf(asked.event,cardEvents,'triggerInvalid'), only=cardListens[event].only;
+  const named=only&&asked[only]!==undefined&&asked[only]!==null?idIn(asked[only],{label:'labelInvalid',person:'personInvalid',field:'fieldInvalid'}[only]):null;
+  return {kind:'card',event,list:asked.list===null||asked.list===undefined?null:idIn(asked.list,'listInvalid'),by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid'),
+   ...only?{[only]:named}:{}};
+ }
  if(asked.kind==='due') {
   if(!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
   return {kind:'due',...amountOf(asked.amount,asked.unit,1,'triggerInvalid'),zone:/** @type {string} */(asked.zone)};
@@ -153,6 +209,18 @@ const messageOf=value=>{
  return text;
 };
 
+/** A name a rule gives or looks for, kept as a card, a checklist or an item keeps its own (store/rows.mjs nameOf): its lines joined, 1 to `longest` characters, or a Refused of `reason`. @param {unknown} value @param {number} longest @param {string} reason */
+const titleOf=(value,longest,reason)=>{
+ const title=typeof value==='string'?value.replace(/\s*[\r\n]+\s*/g,' ').trim():'';
+ if(!title||[...title].length>longest) throw new Refused(400,reason);
+ return title;
+};
+/** The value a rule sets a Custom Field to: a text, a number, or a tick, as the field's kind then takes it (the store checks it). @param {unknown} value */
+const valueOfAsked=value=>{
+ if(typeof value==='string'||typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value))) return value;
+ throw new Refused(400,'valueInvalid');
+};
+
 /**
  * A rule's actions as they are kept, from what was asked: 1 to 10, each only its own fields, checked; a Refused (400
  * actionInvalid, or what is wrong with one) otherwise. @param {unknown} value @returns {Action[]}
@@ -190,6 +258,18 @@ export function actionsOf(value) {
    case 'comment': return {do:kind,text:messageOf(asked.text)};
    case 'mention': return {do:kind,agent:idIn(asked.agent,'agentInvalid'),text:messageOf(asked.text)};
    case 'report': return {do:kind,what:oneOf(asked.what,reportKinds,'actionInvalid'),list:idIn(asked.list,'listInvalid')};
+   // A card made in a list it names, or the card's own (the rule's list on a calendar, the list of a list's own rule).
+   case 'createCard': return {do:kind,name:titleOf(asked.name,longestCard,'nameMissing'),...asked.list===undefined||asked.list===null?{}:{list:idIn(asked.list,'listInvalid')},
+    at:oneOf(asked.at??'bottom',['top','bottom'],'actionInvalid')};
+   case 'addChecklist': return {do:kind,title:titleOf(asked.title,longestChecklist,'titleInvalid')};
+   case 'setField': return {do:kind,field:idIn(asked.field,'fieldInvalid'),value:valueOfAsked(asked.value)};
+   case 'clearField': return {do:kind,field:idIn(asked.field,'fieldInvalid')};
+   case 'item': {
+    const op=oneOf(asked.op,itemOps,'actionInvalid');
+    const checklist=asked.checklist===undefined||asked.checklist===null||asked.checklist===''?undefined:titleOf(asked.checklist,longestChecklist,'titleInvalid');
+    if(op==='add'&&!checklist) throw new Refused(400,'titleInvalid');
+    return {do:kind,op,item:titleOf(asked.item,longestItem,'titleInvalid'),...checklist?{checklist}:{},...op==='assign'?{person:idIn(asked.person,'personInvalid')}:{},...op==='due'?dateOf(asked):{}};
+   }
    default: return {do:kind};
   }
  });
@@ -213,6 +293,11 @@ export const listOfTrigger=trigger=>trigger.kind==='due'?null:trigger.list??null
  * @param {Trigger} trigger @param {Action[]} actions @returns {{trigger:Trigger,actions:Action[]}}
  */
 export function triggerWithActions(trigger,actions) {
+ // A list's own rule has no card to act on: it creates cards, in a list it names (an archived list is none).
+ if(trigger.kind==='list') {
+  if(actions.some(action=>action.do!=='createCard')) throw new Refused(400,'listRuleActions');
+  if(trigger.event==='archived'&&actions.some(action=>!action.list)) throw new Refused(400,'listInvalid');
+ }
  const listed=trigger.kind==='schedule'||(trigger.kind==='button'&&trigger.on==='board');
  if(!listed&&actions.some(action=>action.do==='report')) throw new Refused(400,'reportNotHere');
  if(listed&&!listOfTrigger(trigger)&&actions.some(action=>action.do!=='report')) throw new Refused(400,'listInvalid');
@@ -224,18 +309,26 @@ export const onlyReports=actions=>actions.every(action=>action.do==='report');
 /** The boards a rule's actions name besides its own: the maker must change cards on each. @param {Action[]} actions @param {string} own */
 export const otherBoards=(actions,own)=>[...new Set(actions.flatMap(action=>action.board&&action.board!==own?[action.board]:[]))];
 
+/** The kinds of activity entry a card or list trigger listens for, to read from a board's activity (#2594). @param {Trigger} trigger @returns {string[]} */
+export const heardKinds=trigger=>trigger.kind==='card'?cardListens[trigger.event].kinds:trigger.kind==='list'?[`list.${trigger.event}`]:[];
+
 /**
- * Whether an activity entry of the rule's board is one its card trigger listens for (#1392): a card made in the list
- * (`created`, a copy among them), moved into it from another list or board (`moved`), or either (`added`); by anyone,
- * or by the rule's maker alone. A move within a list, and the entry a move writes on the board a card left, are not; a
- * rule's own change sets no rule going.
- * @param {Trigger} trigger @param {{kind:string,list:string|null,card:string|null,person?:string|null,before:any,after:any,rule?:unknown}} entry @param {string} maker
+ * Whether an activity entry of the rule's board is one its trigger listens for (#1392, #2594): a card made in the list
+ * (`created`, a copy among them), moved into it from another list or board (`moved`), or either (`added`); a card marked
+ * complete or not, given or taken off a label or a member, given an attachment, a comment, a checklist or an item, an item
+ * ticked or not, or a Custom Field set or cleared, by anyone or by the rule's maker alone, in its list or any, of the one
+ * label, person or field it names or any; or a list made, renamed or archived. A move within a list, and the entry a move
+ * writes on the board a card left, are not; a rule's own change sets no rule going.
+ * @param {Trigger} trigger @param {Entry} entry @param {string} maker
  */
 export function heard(trigger,entry,maker) {
- if(trigger.kind!=='card'||!entry.card||entry.rule) return false;
+ if(entry.rule) return false;
+ if(trigger.kind==='list') return !entry.card&&Boolean(entry.list)&&entry.kind===`list.${trigger.event}`&&(trigger.by!=='me'||entry.person===maker);
+ if(trigger.kind!=='card'||!entry.card) return false;
  if(trigger.by==='me'&&entry.person!==maker) return false;
  if(trigger.list&&entry.list!==trigger.list) return false;
- const created=entry.kind==='card.created';
- const moved=entry.kind==='card.moved'&&entry.after?.list===entry.list&&entry.before?.list!==entry.after?.list;
- return trigger.event==='created'?created:trigger.event==='moved'?moved:created||moved;
+ const listens=cardListens[trigger.event];
+ if(!listens.kinds.includes(entry.kind)||!listens.says(entry)) return false;
+ const named=listens.only?/** @type {Record<string,unknown>} */(trigger)[listens.only]:null;
+ return !named||listens.of?.(entry)===named;
 }

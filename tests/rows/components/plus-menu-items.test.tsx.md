@@ -8,3 +8,4 @@ runtime: 2 s
 also guarded by: plus-menu-items.spec.ts (through the server)
 decision: new
 decision; extended (#1202)
+decision, extended (#2513)
