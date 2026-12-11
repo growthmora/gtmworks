@@ -21,6 +21,7 @@ import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { drawMirror } from './card-mirror.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -452,31 +453,6 @@ export function drawCard() {
  * A mirror card open (#1379): the card it shows, as the person may see it, a link to it, and the mirror's own acts,
  * Move, Share and Archive (or Send to board and Delete once archived).
  */
-function drawMirror(card, list, archived) {
-  const mirror = card.mirror ?? { hidden: true };
-  const live = canChange && !archived;
-  const action = (focus, name, text) => el('button', { type: 'button', 'data-focus': focus, 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name), text, onclick: () => openPopover(name) });
-  return el('section', { class: 'card-window mirror-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
-    onkeydown: event => cardKeys(event, card, list, archived) },
-  el('header', { class: 'card-head' }, el('p', { class: 'card-list' }, t('inList'), el('bdi', { text: list.name })),
-    el('button', { type: 'button', class: 'card-close', 'data-focus': 'close', 'aria-label': t('closeCard'), text: '×', onclick: () => closeCard() })),
-  archived && el('div', { class: 'archived-note', role: 'note' }, el('p', { text: t('cardArchived') }),
-    canChange && el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'restore', text: t('sendToBoard'), onclick: () => restoreCard(card) }),
-      el('button', { type: 'button', class: 'danger', 'data-focus': 'delete-action', 'aria-haspopup': 'dialog', text: t('delete'), onclick: () => openPopover('delete') }))),
-  el('p', { class: 'mirror-note' }, el('span', { class: 'badge mirror', text: t('mirrorBadge') }), ' ', mirror.hidden ? t('mirrorHiddenSaid') : t('mirrorFrom', mirror.boardName)),
-  el('h2', { id: 'card-title', class: 'card-title', dir: 'auto', text: mirror.hidden ? t('mirrorHidden') : mirror.name }),
-  !mirror.hidden && el('div', { class: 'card-fields' },
-    mirror.labels.length > 0 && el('ul', { class: 'chips', 'aria-label': t('labels') }, mirror.labels.map(label => el('li', {}, chip(label)))),
-    mirror.due && el('p', {}, el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(mirror.due), mirror.complete ? el('span', { class: 'badge done', text: t('complete') }) : null)),
-  !mirror.hidden && el('p', {}, el('a', { href: `c/${mirror.id}`, 'data-focus': 'source', text: t('openMirrored') })),
-  el('div', { class: 'card-menu', role: 'group', 'aria-label': t('actions') },
-    live && action('move-action', 'move', t('moveAction')),
-    !visitor && action('share-action', 'share', t('shareAction')),
-    live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) })),
-  held.popover && drawPopover(card, list));
-}
-
 /** A card put among a list's cards where its saved position places it. */
 export function placeByPosition(list, card) {
   const index = list.cards.findIndex(one => one.position != null && one.position > card.position);
@@ -496,7 +472,7 @@ export function archiveCard(card) {
   cardWindow.querySelector('[data-focus="restore"]')?.focus();
 }
 /** An archived card sent back to its list, where its position places it. */
-function restoreCard(card) {
+export function restoreCard(card) {
   const list = listOf(card.list);
   if (!list || !held.board.archivedCards.includes(card)) return;
   held.board.archivedCards.splice(held.board.archivedCards.indexOf(card), 1);
