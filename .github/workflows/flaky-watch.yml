@@ -1,0 +1,36 @@
+# A flaky-test issue closed by a fix is not yet known to be fixed (#2544): this reopens it for a 7-day watch, and the
+# sweep in ci.yml's flaky-record job (#2398) closes it again after 7 days with no repeat. A repeat meanwhile means the
+# fix did not hold (docs/testing.md, "Recording an unstable test").
+# It acts on a close "as completed" by anyone but github-actions[bot]: that is the sweep itself, whose close stays
+# closed. A close as a duplicate or as not planned is left closed. It reads only the event's payload (the labels, the
+# state reason, the sender), so it makes no read of its own: one call to reopen and set the labels, one comment.
+# `issues` events run this file from the default branch, so a change here takes effect on merge.
+name: Flaky watch
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    if: ${{ contains(github.event.issue.labels.*.name, 'flaky') && github.event.issue.state_reason == 'completed' && github.event.sender.login != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: reopen the issue for a 7-day watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          number=$(jq -r .issue.number "$GITHUB_EVENT_PATH")
+          closer=$(jq -r .sender.login "$GITHUB_EVENT_PATH")
+          closed_at=$(jq -r .issue.closed_at "$GITHUB_EVENT_PATH")
+          # The labels it had, without the three that say someone holds it, and needs-info: the label the sweep reads.
+          fields=()
+          while IFS= read -r label; do fields+=(-f "labels[]=$label"); done < <(jq -r '[.issue.labels[].name | select(. != "ready-for-agent" and . != "ready-for-human" and . != "needs-triage")] + ["needs-info"] | unique | .[]' "$GITHUB_EVENT_PATH")
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=open -f state_reason=reopened "${fields[@]}" --jq .html_url
+          body="\`$closer\` closed this as completed at $closed_at, before anyone could know the fix held, so it is open again in \`needs-info\` and watched for 7 days (#2544). The sweep (#2398) closes it after 7 days with no repeat of the test. A repeat in that time means the fix did not hold: triage moves it to \`ready-for-agent\` at once."
+          gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" --jq .html_url
