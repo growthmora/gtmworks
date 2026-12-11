@@ -240,13 +240,14 @@ test('the Agent page reads that Agent\'s own profile only, leaves the team\'s an
   profileOn(fake,companyProfile(company),shared); profileOn(fake,agentProfile(writer),shared); profileOn(fake,space);
   fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge')]]));
   fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')],['ads-brief',skillMd('ads-brief')],
-   ['report',skillMd('report').replace('description: Writes the Friday recap.','description: Writes the Friday recap.\ncategory: writing')]]));
+   ['report',skillMd('report').replace('description: Writes the Friday recap.','description: Writes the Friday recap.\ncategory: writing')],['worked-note',skillMd('worked-note')]]));
   fake.settings.skills.set(companyProfile(company),new Map([['lead-only',skillMd('lead-only')]]));
   fake.settings.skillProvenance.set(`${agentProfile(writer)}:ads-brief`,'hub');
   fake.settings.skillProvenance.set(`${agentProfile(writer)}:report`,'bundled');
   fake.settings.skillLocks.add(`${agentProfile(writer)}:report`);
   fake.settings.skillsOff.add(`${agentProfile(writer)}:ads-brief`);
   fake.settings.learnedSkills.set(agentProfile(writer),new Set(['weekly-recap']));
+  fake.settings.workedSkills.set(agentProfile(writer),new Set(['worked-note']));
   const {db}=sessions(fake);
   const driver=driverAt(fake);
   const read=await withDriver(DRIVER,driver,()=>readAgentSkills(db,{company,agent:writer}));
@@ -254,6 +255,7 @@ test('the Agent page reads that Agent\'s own profile only, leaves the team\'s an
    {name:'weekly-recap',description:'Writes the Friday recap.',category:null,locked:false,provenance:'agent',shared:false,enabled:true,learned:true},
    {name:'ads-brief',description:'Writes the Friday recap.',category:null,locked:false,provenance:'hub',shared:false,enabled:false,learned:false},
    {name:'report',description:'Writes the Friday recap.',category:'writing',locked:true,provenance:'bundled',shared:false,enabled:true,learned:false},
+   {name:'worked-note',description:'Writes the Friday recap.',category:null,locked:false,provenance:'agent',shared:false,enabled:true,learned:true},
   ]},'the team\'s shared skill and the essential one are not on the Agent page');
   // Two Agents of one Company read their own lists, and the Agent on the shared profile reads the keeper's without a switch.
   assert.deepEqual((await withDriver(DRIVER,driver,()=>readAgentSkills(db,{company,agent:lead})))?.skills.map(skill=>skill.name),['lead-only']);
