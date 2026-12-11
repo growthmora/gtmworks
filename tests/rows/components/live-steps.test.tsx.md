@@ -12,8 +12,10 @@ promise: With reduced motion the step is text only.
 promise: A channel's case left with the Channel page (#922).
 promise: The live line reads Hermes's label of the call made now, and the raw line of a call it gave none (#1329).
 promise: On a Turn on the socket the running call is drawn running at the end of the list; opened, it shows its arguments and that its answer comes, then fills in its output when it ends, with no read of the session (#1475).
+promise: A beat on the live read draws nothing: the working line stays, no "No connection" comes, and the read is not asked again (#2512).
 runtime: 4 s
 also guarded by: live-run-steps.test.mjs (the stream and the fold)
 also guarded by, conversation-steer.test.mjs (the Conversation's live read)
 also guarded by, live-steps.spec.ts (the whole path)
 decision: new (#646)
+decision, extended (#2512)

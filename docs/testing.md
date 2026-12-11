@@ -181,7 +181,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   is a `flaky` issue whose title names no test and whose body lists none. The job runs on every event of the pull request, an
   edit of its body included, and not only when the edit gains a closing line: a later edit cancels an earlier edit's run
   (the edit's concurrency group), so a rule that read the gain would let a line pass whose run was cancelled. A bot that
-  rewrites the summary therefore repeats the tests again, and the newest run decides. It is a job of its own because
+  rewrites the summary therefore repeats the tests again, and the newest run decides. `edit-code-result` does not judge the job:
+  an older run on an older body must not veto an edit whose own run `check` judges. It is a job of its own because
   `specs` already runs into its limit (#2530), and it never runs in the merge queue or on `main`.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
@@ -189,7 +190,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
   drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
-  (#697). `tests/settings-engine-fanout.spec.ts` measures each Settings section of a Company of 20 Agents with no "Reading…" left one second after its page drew, with every Engine call taking 150 ms (#2478); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
+  (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
   the full browser suite was asked for (`scripts/ci-verdict.mjs`).
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,

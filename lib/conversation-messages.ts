@@ -358,7 +358,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
    const {files,missed}=said?namedFiles(said,idOf(said),profile,images):{files:[],missed:[]};
-   const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
+   // The card's id is the one the row that asked it draws it with, so a page that holds both copies tells them as one (#2373).
+   const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`question:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions

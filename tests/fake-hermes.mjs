@@ -37,6 +37,9 @@ export const failedRunText='Something else went wrong while the model was answer
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
+// How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
+const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
+if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles)$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
@@ -691,7 +694,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -840,6 +843,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   configWriteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose config writes are answered and not kept, as a stale Hermes does for that profile alone (#1496).
   staleConfigOf:/** @type {Set<string>} */(new Set()),
+  // A profile whose toolsets list (GET /api/tools/toolsets, #2514) the Engine fails to answer.
+  toolsetsFail:/** @type {Set<string>} */(new Set()),
   // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
   // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
@@ -2070,10 +2075,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'}});
+      // Each route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
+      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:AbortSignal.timeout(pluginRouteSeconds*1000)});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
-     } catch { return {path,status:502,body:null}; }
+     } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     }));
     return send(response,200,{ok:true,answers});
    }
@@ -2656,6 +2662,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
+   }
+   // The Engine's toolsets of a profile (#2514; hermes_cli/web_routers/tools.py get_toolsets): every configurable toolset
+   // with its label, its description, whether the profile has it on and its tools, as a plain list; a toolset the profile's
+   // Apps add reads as `mcp-<server>` (appToolsets), which gtmworks leaves to its Apps group.
+   if(url.pathname==='/api/tools/toolsets'&&request.method==='GET') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    if(settings.toolsetsFail.has(scoped)) return send(response,500,{detail:'Internal Server Error'});
+    const on=enabledToolsets(home.config);
+    return send(response,200,[...configurable.map(name=>({name,label:`${name[0].toUpperCase()}${name.slice(1).replaceAll('_',' ')}`,description:`The ${name.replaceAll('_',' ')} toolset.`,
+     enabled:on.includes(name),available:on.includes(name),configured:true,tools:[`${name}_tool`]})),...appToolsets(home.config).map(entry=>({...entry,label:entry.name,description:'',available:true,configured:true,tools:[]}))]);
    }
    // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
    // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
@@ -3404,6 +3420,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    noteRoute(routes,request.method||'GET',request.url||'');
    const failed=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
    if(failed) return send(response,failed,{detail:'Internal Server Error'});
+   // `batchedStall` names a route that never answers, as a stalled one: the batch route gives up on it (below).
+   if(settings.batchedStall?.(request.url||'')) return;
    return manage(request,response);
   }
   settings.managed.push({method:request.method,path:request.url});
