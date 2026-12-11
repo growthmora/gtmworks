@@ -1,0 +1,6 @@
+{
+ "issue": 2515,
+ "date": "2026-12-11",
+ "en": { "title": "Searching Connect apps for a service it lacks says what else reaches it", "body": "When no app matches, the list now shows the Skills your Agents already have for that service, and how to add it as “Your own tool (MCP)”." },
+ "ar": { "title": "لو دوّرت في تطبيقات الربط على خدمة مش موجودة، بيقولك إيه اللي يوصّل لها", "body": "لما مفيش تطبيق يطابق، القايمة بتعرض المهارات اللي وكلائك عندهم للخدمة دي، وإزاي تضيفها كـ«أداة بتاعتك (MCP)»." }
+}
