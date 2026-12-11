@@ -39,3 +39,7 @@
 .gw .board-view .board-trash.is-over { color: var(--gw-danger-text); border-style: solid; border-color: var(--gw-danger-text); background: var(--gw-bg-active); }
 @media (max-width: 1023px) { .gw .board-view .board-trash { margin-inline: var(--s5); } }
 @media (max-width: 767px) { .gw .board-view .board-trash { margin-inline: var(--s4); } }
+/* The Task's right-click menu (#2535, app/board-menu.tsx): the menu's own look; where it sits is the opener's (app/more-menu.tsx). */
+.gw .board-view .board-menu .more-menu__pop { min-width: 200px; }
+.gw .board-view .board-menu .menu__item.is-danger, .gw .board-view .board-menu .menu__item.is-danger > .gw-icon { color: var(--gw-danger-text); }
+.gw .board-view .board-menu .menu__item[aria-disabled="true"] { opacity: 0.5; cursor: default; }

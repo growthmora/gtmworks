@@ -208,6 +208,109 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
  }
 });
 
+test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, each laid out at its measured sizes, in English and Arabic (#2356)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card-popovers.html, MEASURE.md 11-card-add-menu to 18-attachment):
+ // every popover is 304 wide, its start edge on its button's and 8 px under it (mirrored in Arabic), kept 4 px inside the
+ // window; its head is 48 high with a 32 px back arrow and close; Labels and Add stand under Add, Dates holds a 270 x 292
+ // calendar over 90 x 36 date boxes and a 270 x 40 select, Checklist's Add button, a member's row and the link's box are
+ // 280 wide (32, 40 and 36 high), and Cover's colours are 50 x 32 tiles on a 270 x 76 palette. The capture of 11 holds
+ // nothing inside Add's popover, so only its width and its anchor are held.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello popovers'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  await call(request,'POST',`boards/${made.id}/labels`,{name:'Video',colour:'green'});
+  const open=page.locator('.card-window.card-back');
+  const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
+  const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
+  for(const language of ['en','ar'] as const) {
+   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   const rtl=language==='ar';
+   // Where Trello stands a popover: the button's start edge on its own, 4 px inside the window at most, 8 px under it.
+   const stands=async(popover:string,button:string,name:string)=>{
+    const pop=rect(await box(popover)), at=rect(await box(button));
+    near(pop.right-pop.left,304,`${name}: 304 wide in ${language}`);
+    const want=rtl?Math.min(Math.max(4,at.right-304),1440-304-4):Math.min(Math.max(4,at.left),1440-304-4);
+    near(pop.left,want,`${name}: its start edge on its button's in ${language}`);
+    near(pop.top,Math.min(at.bottom+8,741-4-(pop.bottom-pop.top)),`${name}: 8 under its button in ${language}`);
+    return pop;
+   };
+   const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); };
+   const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
+   await reopen();
+   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
+   // Add's menu, and the head every popover has: 48 high, the title between a back arrow's place and the close, 32 px each.
+   await page.locator('.card-actrow [data-focus="add-action"]').click();
+   const menu=await stands('.card-add-menu','.card-actrow [data-focus="add-action"]','Add');
+   near((await box('.card-add-menu .popover-head')).height,48,'the head is 48 high');
+   near((await box('.card-add-menu .popover-head .close')).width,32,'the close is 32 wide');
+   near(rect(await box('.card-add-menu .popover-head .close')).left-menu.left,rtl?8:304-8-32,'the close is 8 in from the end side');
+   // Labels, opened from Add, stands under Add, and its edit step has the back arrow in its head.
+   await page.locator('.card-add-row[data-focus="labels-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="add-action"]','Labels');
+   await expect(page.locator('.card-back .popover .picks.labels .chip').first()).toBeVisible();
+   await page.locator('.card-back .popover .edit').first().click();
+   const labels=rect(await box('.card-back .popover')), back=await box('.card-back .popover .popover-head .back');
+   near(back.width,32,'the back arrow is 32 wide');
+   near(rtl?labels.right-(back.x+back.width):back.x-labels.left,8,'the back arrow is 8 in from the start side');
+   await closePopover();
+   // Dates: its calendar 270 x 292, its boxes 90 x 36, its selects 270 x 40, the content 12 in from the start side.
+   await page.locator('.card-actrow [data-focus="add-action"]').click();
+   await page.locator('.card-add-row[data-focus="dates-action"]').click();
+   const dates=await stands('.dates-popover','.card-actrow [data-focus="add-action"]','Dates');
+   const calendar=await box('.dates-popover .dp-cal');
+   near(calendar.width,270,'the calendar is 270 wide'); near(calendar.height,292,'the calendar is 292 high');
+   near(rtl?dates.right-(calendar.x+calendar.width):calendar.x-dates.left,12,'the calendar is 12 in from the start side');
+   for(const which of ['startDateDay','dueDateDay']) {
+    const field=await page.getByLabel(catalogues[language][which]).boundingBox();
+    near(field!.width,90,`${which} is 90 wide`); near(field!.height,36,`${which} is 36 high`);
+   }
+   const select=await box('.dates-popover select');
+   near(select.width,270,'a select is 270 wide'); near(select.height,40,'a select is 40 high');
+   // A day pressed in the calendar sets the due date, and checks its box.
+   await page.locator('.dates-popover .dp-day:not(.outside)').nth(14).click();
+   await expect(page.getByRole('checkbox',{name:catalogues[language].dueDate,exact:true})).toBeChecked();
+   await expect(page.getByLabel(catalogues[language].dueDateDay)).toHaveValue(/^\d{4}-\d{2}-15$/);
+   // Another month has its one tab stop too, and a greyed day of its neighbour, pressed, takes its month and keeps the focus (so Escape still closes).
+   await page.getByRole('button',{name:catalogues[language].nextMonth}).click();
+   await expect(page.locator('.dates-popover .dp-day[tabindex="0"]')).toHaveCount(1);
+   await page.locator('.dates-popover .dp-day.outside').first().click();
+   await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
+   await closePopover();
+   // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
+   await page.locator('.card-actrow [data-focus="checklist-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="checklist-action"]','Checklist');
+   const add=await box('.card-back .popover .row button');
+   near(add.width,280,'Checklist\'s Add is 280 wide'); near(add.height,32,'Checklist\'s Add is 32 high');
+   await closePopover();
+   await page.locator('.card-actrow [data-focus="members-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="members-action"]','Members');
+   const person=await box('.card-back .popover .picks button');
+   near(person.width,280,'a member row is 280 wide'); near(person.height,40,'a member row is 40 high');
+   await closePopover();
+   await page.locator('.card-actrow [data-focus="attach-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="attach-action"]','Attachment');
+   const link=await box('.card-back .popover input[type="url"]');
+   near(link.width,278,'the link box is 278 wide'); near(link.height,36,'the link box is 36 high');
+   await closePopover();
+   // Cover: against the window's end, its colours 50 x 32 on a 270 x 76 palette.
+   await page.locator('.card-window-cover [data-focus="cover-action"], .card-tools [data-focus="cover-action"]').first().click();
+   await stands('.card-back .popover','.card-tools [data-focus="cover-action"]','Cover');
+   const palette=await box('.card-back .popover .cover-colours'), tile=await box('.card-back .popover .cover-colours .swatch');
+   near(palette.width,270,'the palette is 270 wide'); near(palette.height,76,'the palette is 76 high');
+   near(tile.width,50,'a colour tile is 50 wide'); near(tile.height,32,'a colour tile is 32 high');
+   await closePopover();
+  }
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
 
 test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
@@ -1125,10 +1228,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press(' ');
    await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
-   await open.getByRole('button',{name:t.addMembers}).click();
+   await open.getByRole('dialog',{name:t.addToCard}).getByRole('button',{name:t.members,exact:true}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
    await open.getByRole('button',{name:'مدير'}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
+   await page.keyboard.press('Escape');
    await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();

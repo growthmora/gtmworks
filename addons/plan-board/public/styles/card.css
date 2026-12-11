@@ -356,17 +356,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .archived-note .row { margin: 0; }
 .card-back .watching-note { margin-block: 0 8px; margin-inline-start: 36px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); }
 
-/* ── Add's menu and the actions menu ── */
-.card-back .popover { inset-block-start: 56px; inset-inline-end: 16px; z-index: 6; width: min(304px, calc(100% - 32px)); }
-.card-back .popover[data-side="start"] { inset-inline-start: 16px; inset-inline-end: auto; }
-.card-back .card-add-menu { padding: 8px 0 4px; border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); }
-.card-back .card-add-menu .popover-head { padding: 0 12px 8px; }
-.card-back .card-add-menu .popover-head h3 { font-size: var(--pb-fs-14); color: var(--pb-card-fg); }
-.card-back .card-add-list { display: grid; }
-.card-back .card-add-row { display: flex; align-items: center; gap: 12px; min-height: 40px; width: 100%; padding: 8px 12px; border: 0; border-radius: 0; background: none;
-  color: var(--pb-card-fg); text-align: start; font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.card-back .card-add-row:hover { background: var(--pb-hover); }
-.card-back .card-add-row[hidden] { display: none; }
+/* ── the actions menu (Add's menu and every popover are card-popovers.css's, #2356) ── */
 .card-back .card-menu-panel { position: absolute; inset-block-start: 56px; inset-inline-end: 16px; z-index: 6; width: 232px; margin: 0; padding: 4px; border-radius: var(--pb-r-8);
   background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); display: grid; }
 .card-back .card-menu-panel button { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: none; text-align: start; color: var(--pb-card-fg);
@@ -416,7 +406,6 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   .card-back .card-nav { inset-block-end: 12px; gap: 2px; padding: 4px; }
   .card-back .card-nav button { padding: 6px 10px; }
   .card-back .card-nav-label { display: none; }
-  .card-back .popover { inset-inline: 12px; width: auto; }
 }
 
 /* Printing the open card alone: the dialog lies on the page, without its blanket, its bar or its tools. */

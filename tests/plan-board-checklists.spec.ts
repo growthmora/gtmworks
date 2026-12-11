@@ -554,7 +554,7 @@ test('checklist changes made while an earlier write is on its way are saved as t
   joining();
   await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
-  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  await open.locator('.card-actrow').getByRole('button',{name:en.checklist,exact:true}).click();
   await form.getByRole('textbox',{name:en.checklistTitle}).fill('After the read');
   await refusedAndReadAgain();
   await form.getByRole('button',{name:en.addChecklistButton}).click();
