@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { ConversationTurns } from '@/app/conversation-thread';
@@ -15,6 +15,9 @@ import '@/app/shell.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
+// Noon of a fixed day, so "today" holds for the hours the cases look ahead, whenever the suite runs.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0)); });
+afterEach(() => { vi.useRealTimers(); });
 const page = (language: 'en' | 'ar', children: ReactNode) => <LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw"><div className="chat">{children}</div></div></div></LanguageProvider>;
 const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: '2026-06-10T10:14:00Z' };
 const working: ConversationRecord = { conversation: { id: 'cv-1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' }, messages: [asked], usage: null, pending: true, failed: false, working: null, canStop: true };
@@ -39,13 +42,8 @@ test.each([
  ['ar', 'وصل لحد الطلبات عند مزوّد النموذج بتاعه. هيحاول تاني الساعة', 'خلّص الحصة بتاعته'],
 ] as const)('in the %s interface, a retry today shows its time and a retry on another day shows its day and says the allowance ran out', async (language, today, out) => {
  const screen = await render(page(language, <RetryLine at={Date.now() + 5 * 60_000} agent="Ads" cancel={() => {}}/>));
- // 5 minutes ahead is today unless it is just before midnight, where the same minutes cross into tomorrow.
- const soon = new Date(Date.now() + 5 * 60_000);
- const crosses = soon.toDateString() !== new Date().toDateString();
- if (!crosses) {
-  await expect.poll(() => note('retry-at')?.textContent).toContain(today);
-  expect(note('retry-at')?.querySelector('[data-left]')).not.toBeNull();
- }
+ await expect.poll(() => note('retry-at')?.textContent).toContain(today);
+ expect(note('retry-at')?.querySelector('[data-left]')).not.toBeNull();
  const later = Date.now() + 78 * hours;
  await screen.rerender(page(language, <RetryLine at={later} agent="Ads" cancel={() => {}}/>));
  await expect.poll(() => note('retry-at')?.textContent).toContain(out);
@@ -59,12 +57,9 @@ test.each([
  ['ar', 'وصل لحد الطلبات عند مزوّد النموذج بتاعه.', 'الحد هيتجدّد الساعة', 'الحصة هتتجدّد يوم', 'جرّب تاني لما تتجدّد'],
 ] as const)('in the %s interface, a limit that reset today names the time, one three days away names the day, and only that one offers Retry at the reset', async (language, hit, resetsAt, resetsOn, arm) => {
  const soon = new Date(Date.now() + 2 * hours);
- const sameDay = soon.toDateString() === new Date().toDateString();
  const screen = await render(page(language, <LimitLine agent="Ads" resets={soon.toISOString()} again={() => {}}/>));
- if (sameDay) {
-  await expect.poll(() => note('rate-limit')?.textContent).toContain(hit);
-  expect(note('rate-limit')?.textContent).toContain(resetsAt);
- }
+ await expect.poll(() => note('rate-limit')?.textContent).toContain(hit);
+ expect(note('rate-limit')?.textContent).toContain(resetsAt);
  const later = Date.now() + 78 * hours;
  const armed = vi.fn();
  await screen.rerender(page(language, <LimitLine agent="Ads" resets={new Date(later).toISOString()} arm={armed} again={() => {}}/>));

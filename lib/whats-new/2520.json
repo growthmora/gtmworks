@@ -1,0 +1,6 @@
+{
+ "issue": 2520,
+ "date": "2026-12-11",
+ "en": { "title": "A provider's usage limit is shown as it is", "body": "While a provider makes a reply wait, the chat shows the wait instead of \"Thinking…\", a reset on another day names its day and says the provider's allowance ran out, and a retry a day or more away is sent only when you press Retry." },
+ "ar": { "title": "حد استخدام المزوّد بيظهر زي ما هو", "body": "لما المزوّد يخلّي الرد يستنى، الشات بيعرض الانتظار بدل \"بيفكر…\"، والتجديد في يوم تاني بيقول اسم اليوم وإن حصة المزوّد خلصت، والمحاولة اللي بعد يوم أو أكتر مبتتبعتش غير لما تدوس جرّب تاني." }
+}
