@@ -38,10 +38,18 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    which replaces the browser's on a link, loses nothing.
 6. **An act chosen from the right-click menu is the ⋯ item's own:** the same confirmation, the same Undo, the same Activity
    log line. The door changes nothing.
+7. **While rows are selected, a selected row's menu holds the acts on the selection, and an unselected row's keeps its own
+   ⋯ items** (#2533). The selection's acts are its bar's (Archive or Restore, over every Conversation chosen), so the
+   door holds exactly what the bar holds; a row outside the selection leaves the selection as it is. The row has no ⋯
+   button then, so its menu is a door only (`MoreMenu`'s `door`), opened by the same right-click, long press and key.
 
 ## Consequences
 
 - A test of a screen proves the right-click item list equals the ⋯ item list for the same row and Role (a Viewer
   included), so the two doors cannot drift.
-- A place where a long press already means something (the Plan board drags a card by it) does not hand the menu a long
-  press; its buttons stay the touch way to its menus.
+- A place where a long press already means something (the Plan board drags a card by it, and so does the Kanban board a
+  Task, #2535) does not hand the menu a long press; its buttons stay the touch way to its menus. The opener takes this as
+  `longPress: false`, and then the browser's own menu does not come over the drag either.
+- A screen with one menu for many rows (the Kanban board's Tasks, whose menu is the Task window's acts, or the bulk bar's
+  on a chosen Task) hands the opener the place and the row selector (`row`), and reads which row opened it (`of`); a spot
+  on no row keeps the browser's menu.

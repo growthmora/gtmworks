@@ -25,7 +25,7 @@ export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/kanban?card=$
 
 // A Task's box (the Engine's own page: the card's checkbox): `chosen`, and what a press does, which reads Shift for a range.
 type Pick={chosen:boolean,label:string,flip:(event:MouseEvent<HTMLInputElement>)=>void}|null;
-type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'href'|'onClick'|'children'>;
+type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'href'|'onClick'|'children'>&{'data-more-focus'?:string};
 
 /**
  * What a Card of the Engine's board says of itself for assistive technology (design-reference-card: kcardHTML's aria):

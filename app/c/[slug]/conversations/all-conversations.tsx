@@ -9,7 +9,7 @@ import { AgentFace } from '@/components/agent-face';
 import { toast } from '@/app/toast';
 import { useConversationArchive, type ArchivedChat } from '@/app/conversation-archive';
 import { useConversationDelete } from '@/app/conversation-delete';
-import { MoreMenu } from '@/app/more-menu';
+import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationAddress } from '@/app/conversation-address';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
@@ -204,7 +204,12 @@ export default function AllConversations({slug,company,person,tab,first,conversa
   if(!chat.archived&&chat.status!=='idle') return <span className={`cv-time cv-status cv-status--${chat.status}`}>{t(statusWords[chat.status])}</span>;
   return <time className="cv-time num" dateTime={when}>{time(when)}</time>;
  };
- const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; return <li key={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
+ const items=page?.items||[];
+ const chosen=items.filter(chat=>selected?.has(chat.id));
+ // A selected row's menu holds the acts on the selection, the ones of its bar (#2533): the act of the list shown, over every
+ // Conversation chosen, with the same Undo.
+ const selectionActs:MoreMenuItem[]=[{key:archived?'restore-selected':'archive-selected',icon:archived?'restore':'archive',label:t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected'),note:`${count(chosen.length)} ${t('allConversationsSelected')}`,run:()=>act(chosen)}];
+ const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; const selection=!!selected?.has(chat.id); return <li key={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
   {selected&&<button type="button" className="sel-box" role="checkbox" aria-checked={selected.has(chat.id)} aria-label={t('allConversationsSelectOne',chat.title)} onClick={()=>toggle(chat.id)}><span>{selected.has(chat.id)&&<ShellIcon name="check"/>}</span></button>}
   <Link className="cv-open" href={`/c/${slug}/conversations/${chat.id}`}>
    <span className="cv-face" aria-hidden="true" title={chat.face.name}><AgentFace agent={chat.face.id} name={chat.face.name} size={28}/></span>
@@ -212,15 +217,13 @@ export default function AllConversations({slug,company,person,tab,first,conversa
    {end(chat)}
   </Link>
   {!selected&&<button type="button" className="ib cv-act" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><ShellIcon name={shelved?'restore':'archive'}/></button>}
-  {!selected&&<MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" label={t('allConversationsMoreOne',chat.title)} items={[
+  <MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" door={!!selected} label={t(selection?'allConversationsSelecting':'allConversationsMoreOne',chat.title)} items={selection?selectionActs:[
    {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
    ...address(chat),
-   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chatOf(chat))}]}/>}
+   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chatOf(chat))}]}/>
  </li>; };
- const items=page?.items||[];
  const wanted=shownFor.q.trim();
  const filtered=filtersOn(shownFor.filters)>0;
- const chosen=items.filter(chat=>selected?.has(chat.id));
  const lists=t(archived?'allConversationsArchived':'allConversationsCurrent');
  // Both shows the archived ones as a part of their own at the end (the server orders them last), under "Archived".
  const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
