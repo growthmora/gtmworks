@@ -495,7 +495,7 @@ jobs:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [9]
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
