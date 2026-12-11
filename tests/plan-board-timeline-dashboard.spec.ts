@@ -67,7 +67,14 @@ test('through the gate, a board\'s Dashboard starts with four tiles that its Mem
 
   // Changed, its chart or what it counts; a write that says anything else is refused and writes nothing.
   expect((await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'pie'})).body.tiles[1]).toEqual({...tiles[1],chart:'pie'});
-  for(const body of [{chart:'line'},{data:'card'},{},{chart:'pie',filter:'mine'}]) {
+  // A line graph is a chart a tile keeps and reads back (#2452); any chart past bar, pie and line is still refused.
+  const lined=await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'line'});
+  expect(lined.body.tiles[1]).toEqual({...tiles[1],chart:'line'});
+  expect((await call(admin.request,'GET',`boards/${board}/dashboard`)).body.tiles[1]).toEqual({...tiles[1],chart:'line'});
+  expect((await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'pie'})).body.tiles[1]).toEqual({...tiles[1],chart:'pie'});
+  // The database refuses what the store does, beneath it: a tile with any other chart is not kept.
+  expect(()=>query(`update plan_board.dashboards set tiles=jsonb_set(tiles,'{0,chart}','"area"') where board_id='${board}'`)).toThrow(/dashboards_tile_charts/);
+  for(const body of [{chart:'area'},{chart:'Line'},{data:'card'},{},{chart:'pie',filter:'mine'}]) {
    expect(await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,body),JSON.stringify(body)).toEqual({status:400,body:{error:'tileInvalid'}});
   }
   expect(await call(admin.request,'POST',`boards/${board}/dashboard/tiles`,{data:'label'})).toEqual({status:400,body:{error:'tileInvalid'}});
@@ -134,6 +141,62 @@ async function boardIn(browser:Browser,language:'en'|'ar') {
  expect((await call(admin.request,'POST',`cards/${reel}/members`,{person:people.manager})).status).toBe(200);
  const cardOf=async(id:string)=>((await call(admin.request,'GET',`boards/${board}`)).body.lists as {cards:Card[]}[]).flatMap(list=>list.cards).find(card=>card.id===id);
  return {admin,member,board,ideas,writing,reel,story,draft,launch,cardOf};
+}
+
+for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) for(const theme of ['light','dark'] as const) {
+ const rtl=language==='ar';
+ test(`a Member makes a tile a line graph, which draws each part's count at its place along one line, in ${language==='en'?'English':'Arabic'}, ${theme} (#2452)`,async({browser})=>{
+  query(`update public.people set theme='${theme}' where id in ('${people.reviewer}','${people.manager}')`);
+  const {admin,member,board}=await boardIn(browser,language);
+  try {
+   await admin.page.goto(`${frame}/b/${board}`);
+   const inner=admin.page.frameLocator('iframe');
+   await expect(inner.locator('html')).toHaveAttribute('data-theme',theme);
+   await showView(inner,t,'dashboard');
+   const tile=(title:string)=>inner.getByRole('article',{name:title,exact:true});
+   // The wizard's Type step offers Bar graph, Pie chart and Line graph, in that order, the bar graph chosen.
+   await tile(t.tileTitle_list).getByRole('button',{name:fill(t.tileActions,t.tileTitle_list)}).click();
+   await inner.getByRole('menuitem',{name:t.tileEdit}).click();
+   const wizard=inner.getByRole('form',{name:t.tileEditTile});
+   await expect(wizard.locator('.tile-chart-choice')).toHaveText([t.tileChart_bar,t.tileChart_pie,t.tileChart_line]);
+   await expect(wizard.getByLabel(t.tileChart_bar)).toBeChecked();
+   await wizard.getByLabel(t.tileChart_line).check();
+   await wizard.getByRole('button',{name:t.tileNext}).click();
+   await expect(wizard.getByRole('button',{name:t.tileEdit_line})).toBeVisible();
+   await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+   // The list tile is a line graph: a point per list at its count (Ideas 2, Writing 1), one line through them.
+   const list=tile(t.tileTitle_list);
+   await expect(list).toHaveAttribute('data-chart','line');
+   await expect(list.locator('svg.chart polyline.line')).toHaveCount(1);
+   await expect(list.locator('svg.chart .bar')).toHaveCount(0);
+   const points=list.locator('svg.chart circle.point');
+   await expect(points).toHaveCount(2);
+   await expect(points.first()).toHaveAttribute('aria-label',fill(t.tilePart,'Ideas',fill(t.tileCards,2)));
+   // Ideas holds more cards than Writing, so its point is higher; and it stands at the side the reading starts from.
+   const [first,last]=[(await points.first().boundingBox())!,(await points.last().boundingBox())!];
+   expect(first.y).toBeLessThan(last.y);
+   expect(rtl?first.x>last.x:first.x<last.x).toBe(true);
+   // The line passes through both points: its ends are the points' centres.
+   const ends=await list.locator('polyline.line').evaluate(line=>(line.getAttribute('points')??'').split(' ').map(pair=>pair.split(',').map(Number)));
+   const centres=await points.evaluateAll(dots=>dots.map(dot=>[Number(dot.getAttribute('cx')),Number(dot.getAttribute('cy'))]));
+   expect(ends).toEqual(centres);
+   // The counts are said to a screen reader as the bar graph's are.
+   await expect(list.locator('tr .tile-count')).toHaveText(['2','1']);
+   // The other tiles keep their charts, and the board's tile is kept as a line graph.
+   await expect(tile(t.tileTitle_due).locator('svg.chart .bar')).toHaveCount(5);
+   await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/dashboard`)).body.tiles as Tile[]).map(one=>one.chart)).toEqual(['line','bar','bar','bar']);
+   await admin.page.screenshot({path:test.info().outputPath(`dashboard-line-${language}-${theme}.png`)});
+   // A line graph is also added as a new tile, by Add tile, its Type step and the data it counts.
+   await inner.getByRole('button',{name:t.tileAdd,exact:true}).click();
+   const add=inner.getByRole('form',{name:t.tileAdd});
+   await add.getByLabel(t.tileChart_line).check();
+   await add.getByRole('button',{name:t.tileNext}).click();
+   await add.getByLabel(t.tileData).selectOption('label');
+   await add.getByRole('button',{name:t.tileAdd_line}).click();
+   await expect(inner.locator('.tile[data-chart="line"]')).toHaveCount(2);
+   await expect(inner.locator('.tile[data-chart="line"]').last().locator('circle.point')).toHaveCount(7);
+  } finally { query(`update public.people set theme='light' where id in ('${people.reviewer}','${people.manager}')`); for(const one of [admin,member]) await one.context.close(); }
+ });
 }
 
 for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countsOf, defaultTiles } from '../addons/plan-board/public/tiles.mjs';
+import { countsOf, defaultTiles, tileCharts } from '../addons/plan-board/public/tiles.mjs';
 import { tileOf } from '../addons/plan-board/store/dashboard.mjs';
 import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../addons/plan-board/public/timeline.mjs';
 
@@ -139,7 +139,10 @@ test('a tile is made or changed with what it counts and its chart alone, and any
  assert.deepEqual(tileOf({data:'label',chart:'pie'}),{data:'label',chart:'pie'});
  assert.deepEqual(tileOf({chart:'bar'},true),{chart:'bar'});
  assert.deepEqual(tileOf({data:'due'},true),{data:'due'});
- for(const [refused,partly] of [[{data:'label'},false],[{chart:'pie'},false],[{},true],[{data:'card',chart:'bar'},false],[{data:'list',chart:'line'},false],
+ assert.deepEqual(tileOf({data:'list',chart:'line'}),{data:'list',chart:'line'});
+ assert.deepEqual(tileOf({chart:'line'},true),{chart:'line'});
+ assert.deepEqual([...tileCharts],['bar','pie','line']);
+ for(const [refused,partly] of [[{data:'label'},false],[{chart:'pie'},false],[{},true],[{data:'card',chart:'bar'},false],[{data:'list',chart:'area'},false],[{data:'list',chart:'Line'},false],[{chart:'scatter'},true],
   [{data:'list',chart:'bar',filter:'x'},false],[null,false],[[],true],[{data:'list',chart:'bar',id:'x'},true]]) {
   assert.throws(()=>tileOf(refused,partly),{status:400,reason:'tileInvalid'},JSON.stringify(refused));
  }
