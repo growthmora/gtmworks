@@ -14,4 +14,5 @@ decision: new
 decision, extended (#2498)
 decision, extended (#2498): a refused read drops the kept list, and a kept list answered after a change is not shown
 decision, extended (#2513)
+decision, extended (#2754): a sheet opened while a read of the Company's apps is on its way is given that read (#2634)
 decision, extended (#2736)

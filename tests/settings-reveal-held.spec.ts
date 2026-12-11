@@ -24,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
  fake.settings.profiles.set(space,profile());
- fake.settings.profiles.set(co,profile());
+ fake.settings.profiles.set(co,{...profile(),description:'Leads the work.'});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
@@ -73,8 +73,10 @@ test('Your account holds each id once while its note waits for its reveal, the A
  await context.addInitScript(holdReveals);
  const abouts=partRead(page,'abouts');
  await page.goto(path,{waitUntil:'load'});
- await abouts;
- // What the reads brought has been drawn (the page has stopped changing) while the parts still wait in their segments.
+ expect((await abouts).ok(),'the Abouts were read').toBe(true);
+ // The Abouts have reached the page (Lead's tile in the sidebar names its About), and what the reads brought has been
+ // drawn (the page has stopped changing), while the parts still wait in their segments.
+ await expect(page.locator('.agent-tile[title="Lead · Leads the work."]'),'the Abouts reached the page').toBeAttached({timeout:30000});
  await settled(page);
  const waiting=await take(page);
  await expect(page.locator('div[hidden][id^="S:"] #ac-h-note'),'the note waits, hidden, for its reveal').toBeAttached();

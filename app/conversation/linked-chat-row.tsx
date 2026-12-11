@@ -24,12 +24,14 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 export const chatLinkStore={
  read:()=>shared,
  set:(next:Partial<Shared>)=>{ shared={...shared,...next}; for(const listener of listeners) listener(); },
- use:()=>useSyncExternalStore(subscribe,()=>shared,()=>shared),
  asks:new Set<(chat:LinkedChat)=>void>(),
 };
+// What the list and the box share, read on every draw. A hook by its name, so the React Compiler calls it each draw
+// and never keeps its first answer as a value of its own (#2827).
+export const useChatLinkStore=()=>useSyncExternalStore(subscribe,()=>shared,()=>shared);
 
 function useChatLinking(chat:LinkedChat) {
- const {t}=useI18n(); const {dragged,target}=chatLinkStore.use();
+ const {t}=useI18n(); const {dragged,target}=useChatLinkStore();
  const here=target===chat.id;
  return {
   drag:target&&!here?{draggable:true,onDragStart:(event:ReactDragEvent<HTMLElement>)=>{
