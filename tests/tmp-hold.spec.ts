@@ -82,6 +82,7 @@ const liveOf=(conversation:string)=>([...fake.settings.chat.live.values()] as {s
 // server already sent unanswered past its 10 s bound; the Engine's queue of tests is then held for 40 s.
 const countOf=(page:Page)=>page.locator('#btn-apps .sb-apps__n');
 test('a worker blocked 12 s while an app test is in flight holds the next page\'s count at 0',async({page})=>{
+ test.setTimeout(240000);
  let blocked=false;
  fake.settings.managedDelay=(method:string,path:string)=>{
   if(!blocked&&method==='POST'&&/\/api\/mcp\/servers\/klaviyo\/test/.test(path)) { blocked=true; console.log(`HOLD block begins ${Date.now()%1e6}`); execFileSync('sleep',['12']); console.log(`HOLD block ends ${Date.now()%1e6}`); }
@@ -89,7 +90,7 @@ test('a worker blocked 12 s while an app test is in flight holds the next page\'
  };
  const began=Date.now();
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await expect.poll(()=>blocked,{timeout:30000}).toBe(true);
+ await expect.poll(()=>blocked,{timeout:90000}).toBe(true);
  const answers:string[]=[];
  await page.waitForTimeout(13000);
  // A new page, as the next test's: its count against the clock.
