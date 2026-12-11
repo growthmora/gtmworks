@@ -157,7 +157,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
   return ()=>{ stopped=true; if(timer) clearTimeout(timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
- },[company,conversation]); // eslint-disable-line react-hooks/exhaustive-deps -- the store and refreshRef are this mount's own
+ },[company,conversation,store]);
  const more=async()=>{
   if(!store.olderBegin()) return false;
   try {
