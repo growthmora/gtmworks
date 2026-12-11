@@ -37,7 +37,9 @@ export function whoOf(row: LogRow, people: LogPeople, t: I18n['t']): Who {
  if (row.actor_kind === 'system' || !row.actor_id) return { kind: 'system', id: null, name: t('logSystemName') };
  const member = people.members.find(member => member.person_id === row.actor_id);
  const agent = people.agents.find(agent => agent.id === row.actor_id);
- const name = member?.people?.name || agent?.name || row.actor_name || t('logSomeone');
+ // An Agent's name the row left out because it matches what public.secret_like refuses (#2297) reads as withheld, not as the
+ // name stored now.
+ const name = row.details?.withheld_actor_name === true ? t('logWithheld') : member?.people?.name || agent?.name || row.actor_name || t('logSomeone');
  if (row.actor_kind === 'agent') return { kind: 'agent', id: row.actor_id, name, face: member ? undefined : agent?.id ?? row.actor_id };
  return { kind: 'person', id: row.actor_id, name };
 }
@@ -47,7 +49,7 @@ export function whoOf(row: LogRow, people: LogPeople, t: I18n['t']): Who {
 export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], language: Language) {
  const nameOf = (id: string) => people.members.find(member => member.person_id === id)?.people?.name;
  const agentName = (id: string) => people.agents.find(agent => agent.id === id)?.name;
- const line = describeEntry(row, { name: nameOf, agentName });
+ const line = describeEntry(row, { name: nameOf, agentName, withheld: t('logWithheld') });
  const value = (v: LogValue): string => 'text' in v ? v.text : t(v.key, ...(v.values || []).map(arg => typeof arg === 'string' ? arg : value(arg)));
  const [key, ...args] = line.act;
  const act = t(key, ...args.map(arg => { const text = value(arg); return language === 'en' && 'key' in arg && !arg.proper ? text.toLowerCase() : text; }));

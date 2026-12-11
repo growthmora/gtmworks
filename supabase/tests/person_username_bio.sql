@@ -1,0 +1,23 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(11);
+-- #2582: a person edits their own username and bio, and only those, with a username unique in the install.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select lives_ok($$update public.people set username='viewer_one', bio='Reads the boards' where id=auth.uid()$$,'a person sets their own username and bio');
+select is((select username||'|'||bio from public.people where id=auth.uid()),'viewer_one|Reads the boards','they are saved on the person');
+with changed as (update public.people set username='stolen' where id='20000000-0000-0000-0000-000000000005' returning 1) select is((select count(*)::int from changed),0,'a person cannot change another person''s username');
+select throws_ok($$update public.people set name='Changed' where id=auth.uid()$$,'42501',null,'a person cannot change their name through the table');
+select throws_ok($$update public.people set language='ar' where id=auth.uid()$$,'42501',null,'a person cannot change their language through the table');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
+select throws_ok($$update public.people set username='viewer_one' where id=auth.uid()$$,'23505',null,'a second person cannot take a username that is taken');
+select throws_ok($$update public.people set username='Not Valid' where id=auth.uid()$$,'23514',null,'a username of anything but lowercase letters, numbers and underscores is refused');
+select throws_ok($$update public.people set bio=repeat('x',501) where id=auth.uid()$$,'23514',null,'a bio over 500 characters is refused');
+select lives_ok($$update public.people set username=null, bio=null where id=auth.uid()$$,'a person may have none');
+reset role;
+set local role anon;
+select throws_ok($$update public.people set username='anon_one' where id='20000000-0000-0000-0000-000000000005'$$,'42501',null,'anonymous cannot set a username');
+reset role;
+select is((select username from public.people where id='20000000-0000-0000-0000-000000000004'),'viewer_one','the first person keeps theirs');
+select * from finish();
+rollback;

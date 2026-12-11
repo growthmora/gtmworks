@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fakeHermes } from './fake-hermes.mjs';
-import { callLimit, engineRequest, EngineFailure, forgetListeners, listenerHealth } from '../lib/engine/transport.mjs';
+import { callLimit, engineDashboardRequest, engineRequest, EngineFailure, forgetListeners, listenerHealth } from '../lib/engine/transport.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { engineOf, enginePass } from '../lib/company-engine.mjs';
@@ -209,4 +209,24 @@ test('nothing outside the handle imports the driver', ()=>{
   for(const [line] of readFileSync(path,'utf8').matchAll(/^import (?!type )[^\n]*from '[^']*engine\/(?!handle\.mjs')[a-z-]+\.mjs';$/gm)) offenders.push(`${path}: ${line}`);
  }
  assert.deepEqual(offenders,[]);
+});
+
+// #2499: the dashboard's request takes a connection of its own each time. A kept connection the Engine had just closed (it
+// closes an idle one after a few seconds, and all of them when it restarts) failed the next request as a reset, which the
+// gate answered with its 503 for a request the Engine would have answered.
+test('each request of the dashboard opens its own connection, so one the Engine closed is never reused',async()=>{
+ let connections=0;
+ const server=createServer((request,response)=>{ response.end('{}'); });
+ server.on('connection',()=>{ connections++; });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const address=`http://127.0.0.1:${/** @type {any} */(server.address()).port}`;
+ try {
+  const asked={connection:{address,managementAddress:address,key:'test-only-key'}};
+  for(let again=0;again<3;again++) {
+   const answer=await engineDashboardRequest(asked.connection,{method:'GET',path:'/api/status',headers:{}});
+   answer.resume(); await new Promise(resolve=>answer.on('end',resolve));
+   assert.equal(answer.statusCode,200);
+  }
+  assert.equal(connections,3,'a connection for each request, none kept to be found closed');
+ } finally { server.closeAllConnections(); await new Promise(resolve=>server.close(resolve)); }
 });

@@ -39,6 +39,7 @@ const sentOn=()=>fake.settings.managementRequests.filter(request=>request.prefix
 const refused=[
  {what:'showing a key',method:'POST',path:'/api/env/reveal',body:{key:'API_SERVER_KEY',profile:'default'},section:'models',en:/key stays on the server/,ar:/المفتاح/},
  {what:'showing a model key',method:'POST',path:'/api/env/reveal',body:{key:'OPENROUTER_API_KEY',profile:'default'},section:'models',en:/key stays on the server/,ar:/المفتاح/},
+ {what:'showing a provider key through gtmworks\'s batch of reads (#2499)',method:'POST',path:'/api/plugins/gtmworks/reads?profile=default',body:{paths:['/api/env/reveal?profile=default&key=OPENCODE_GO_API_KEY']},section:'models',en:/key stays on the server/,ar:/المفتاح/},
  {what:'downloading a backup, which holds the key',method:'GET',path:'/api/ops/backup/download?archive=/opt/data/backups/hermes-backup.zip',section:'backup',en:/key stays on the server/,ar:/المفتاح/},
  {what:'updating Hermes',method:'POST',path:'/api/hermes/update',body:{},section:'about',en:/gtmworks update/,ar:/gtmworks update/},
  {what:'importing a backup',method:'POST',path:'/api/ops/import',body:{archive:'/opt/data/backups/hermes-backup.zip',force:true},section:'backup',en:/gtmworks restore/,ar:/gtmworks restore/},
