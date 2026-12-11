@@ -26,6 +26,9 @@ test('a heading the Member typed or quoted stays, with no Engine block of theirs
  // A quotation in the Engine's own shape, naming another file than the message's.
  const quoted=`${words}\n\n--- Attached Context ---\n\n📄 @file:/elsewhere/old.txt (3 tokens)\nquoted\n\n--- Context Warnings ---\n- @file:/elsewhere/x: not found`;
  assert.equal(withoutEngineBlocks(quoted,[ref]),quoted);
+ // A quotation naming a longer path that starts with the message's own is another file.
+ const longer=`${words}\n\n--- Attached Context ---\n\n📄 ${ref}(1) quoted`;
+ assert.equal(withoutEngineBlocks(longer,[ref]),longer);
  assert.equal(withoutEngineBlocks(`${quoted}\n\n--- Attached Context ---\n\n${file}`,[ref]),quoted);
 });
 

@@ -58,6 +58,8 @@ test('a try that lost what the first staged is told the outcome is unresolved, e
  open();
  assert.deepEqual(await tries,[{state:'unresolved'},{state:'unresolved'}]);
  assert.deepEqual(await restarted({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')}),{state:'unresolved'});
+ // Seen once, it holds: a later try is not asked of the Engine again, which may refuse it for room first.
+ assert.deepEqual(await restarted({key:'a:1',files:brief,attach:hermes.attach,start:async()=>({state:'queueFull'})}),{state:'unresolved'});
  // More sends than the sender keeps: the first is let go.
  const send=teamChatSender({most:1});
  await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')});
