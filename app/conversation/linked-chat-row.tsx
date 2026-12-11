@@ -53,5 +53,5 @@ export function ChatRowLink({chat,here,href,children}:{chat:LinkedChat&{unread?:
 // The row's ⋯ menu, with "Link in the message" first while a box that takes a link is open.
 export function ChatRowMenu({chat,label,items}:{chat:LinkedChat,label:string,items:MoreMenuItem[]}) {
  const {item}=useChatLinking(chat);
- return <MoreMenu label={label} look="thread-more" className="more-menu thread-menu" items={item?[item,...items]:items}/>;
+ return <MoreMenu label={label} look="thread-more" className="more-menu thread-menu" area=".thread-row" items={item?[item,...items]:items}/>;
 }

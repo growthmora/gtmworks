@@ -1,4 +1,4 @@
-/* Written by scripts/plan-board-tokens.mjs from DESIGN.md and addons/plan-board/DESIGN.md: do not edit by hand. */
+/* Written by scripts/plan-board-tokens.mjs from DESIGN.md and the Plan board's parts (addons/plan-board/DESIGN.md, design/): do not edit by hand. */
 :root {
   --pb-pane: light-dark(#FFFFFF, #161616);
   --pb-surface: light-dark(#ffffff, oklch(0.235 0 0));
@@ -231,6 +231,7 @@
   --pb-inbox-w: 274px;
   --pb-planner-w: 402px;
   --pb-switch-w: 400px;
+  --pb-view-add-menu-w: 200px;
   --pb-inbox-add-h: 36px;
   --pb-switch-row-h: 48px;
   --pb-switch-input-h: 36px;
@@ -243,6 +244,17 @@
   --pb-notif-w: 432px;
   --pb-share-w: 584px;
   --pb-pop-h: 48px;
+  --pb-pop-btn: 32px;
+  --pb-pop-gap: 8px;
+  --pb-pop-pad: 12px;
+  --pb-pop-dates-w: 270px;
+  --pb-pop-cal-h: 292px;
+  --pb-pop-field-w: 90px;
+  --pb-pop-field-h: 36px;
+  --pb-pop-row-h: 40px;
+  --pb-pop-cell-w: 54px;
+  --pb-pop-tile-w: 50px;
+  --pb-pop-tile-h: 32px;
   --pb-acc-green-1: light-dark(#BAF3DB, #164B35);
   --pb-acc-green-2: light-dark(#4BCE97, #216E4E);
   --pb-acc-green-3: light-dark(#1F845A, #4BCE97);

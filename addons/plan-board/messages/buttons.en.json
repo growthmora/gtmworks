@@ -42,5 +42,6 @@
   "buttonRunning": "This button is already running. Wait for it to finish.",
   "buttonAdd": "Add button",
   "buttonsCardNone": "Add quick actions to your cards with a button.",
-  "buttonsBoardNone": "Make multiple board actions happen with a single button."
+  "buttonsBoardNone": "Make multiple board actions happen with a single button.",
+  "buttonClose": "Close the card after running"
 }

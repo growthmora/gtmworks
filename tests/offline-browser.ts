@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
 
 export * from '@playwright/test';
@@ -70,7 +70,53 @@ const watchErrors = (context: BrowserContext) => {
   context.pages().forEach(watchPage);
 };
 
-export const test = base.extend<{ outsideRequests: string[]; clientErrors: { expect: (...errors: ExpectedClientError[]) => void } }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
+// A page never holds two elements with one id (#2554). A duplicate makes a locator by id or by label match twice (a strict
+// mode violation that fails one run in many), and an `aria-labelledby` or a `label for` point at the wrong one. The
+// Settings → Models page once drew `section#md-jobs` twice for a moment (#2504, run 48637185563). So every test, with no
+// opt-in, has the pages it used read for an id two elements share, in each of the page's frames: when a context the test
+// opened is closed (the test's own `page` is closed by Playwright before a fixture's teardown runs, so the context's
+// close is where its pages are still open), when a page is closed by the test itself (#2576: its context has no document
+// of it left to read), and, for the contexts still open, when the test ends. A page a test already failed on is not read:
+// its page may be the broken thing, and a test that failed for its own reason keeps only its own error, even when a
+// duplicate was read before it failed. A duplicate fails the test naming the id, how many elements held it, the page's
+// URL and the frame.
+type DuplicateId = { id: string; count: number; url: string };
+const duplicateIdsOnPage = () => {
+  const counts = new Map<string, number>();
+  for (const element of document.querySelectorAll('[id]')) if (element.id) counts.set(element.id, (counts.get(element.id) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count > 1).map(([id, count]) => ({ id, count }));
+};
+const withinMs = <T>(wait: Promise<T>, ms: number, otherwise: T) =>
+  Promise.race([wait, new Promise<T>(done => AbortSignal.timeout(ms).addEventListener('abort', () => done(otherwise)))]);
+const openContexts = new Set<BrowserContext>();
+let runningTest: TestInfo | undefined;
+let runningDuplicates: Map<string, DuplicateId> | undefined;
+const alreadyFailed = () => !!runningTest?.status && runningTest.status !== 'passed';
+const readPageDuplicateIds = async (page: Page) => {
+  if (!runningDuplicates || alreadyFailed()) return;
+  for (const frame of page.frames()) {
+    // A page that is gone, crashed or too busy to answer is not a duplicate: the test's own steps say what happened to it.
+    const found = await withinMs(frame.evaluate(duplicateIdsOnPage).catch(() => []), 3000, []);
+    for (const { id, count } of found) runningDuplicates?.set(`${frame.url()}\n${id}`, { id, count, url: frame.url() });
+  }
+};
+const readDuplicateIds = async (context: BrowserContext) => { for (const page of context.pages()) await readPageDuplicateIds(page); };
+// A page the test closes itself has no document left when its context closes, so it is read just before its own close.
+const watchPageClose = (page: Page) => {
+  const close = page.close.bind(page);
+  page.close = async (...args: Parameters<Page['close']>) => { await readPageDuplicateIds(page); return close(...args); };
+};
+const watchDuplicateIds = (context: BrowserContext) => {
+  openContexts.add(context);
+  context.on('close', () => openContexts.delete(context));
+  context.on('page', watchPageClose);
+  context.pages().forEach(watchPageClose);
+  const close = context.close.bind(context);
+  context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context); return close(...args); };
+};
+const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
+
+export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void } }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
   launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, proxy: nowhere }), { scope: 'worker' }],
   outsideBetweenTests: [async ({}, use) => {
     await use(betweenTests);
@@ -85,9 +131,11 @@ export const test = base.extend<{ outsideRequests: string[]; clientErrors: { exp
     void outsideBetweenTests; void clientErrorsBetweenTests; // set up first, so they check once the browser is gone
     browser.on('context', watch);
     browser.on('context', watchErrors);
+    browser.on('context', watchDuplicateIds);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
+    browser.off('context', watchDuplicateIds);
   }, { scope: 'worker' }],
   // The test's own API client runs in this process, where the node guard refuses an outside call; this names it.
   request: [async ({ request }, use) => {
@@ -100,6 +148,19 @@ export const test = base.extend<{ outsideRequests: string[]; clientErrors: { exp
     running = undefined;
     after = `after "${testInfo.titlePath.slice(1).join(' › ')}" in ${testInfo.file.split('/tests/').pop()}`;
     expect(hosts, message).toEqual([]);
+  }, { auto: true }],
+  // The pages the test used hold no id twice (#2554): the contexts it closed read themselves above, and the ones still open are read now.
+  duplicateIds: [async ({}, use, testInfo) => {
+    const found = runningDuplicates = new Map<string, DuplicateId>();
+    runningTest = testInfo;
+    await use();
+    for (const context of [...openContexts]) await readDuplicateIds(context);
+    const failedOnItsOwn = alreadyFailed();
+    runningDuplicates = undefined;
+    runningTest = undefined;
+    if (failedOnItsOwn) return;
+    const duplicates = [...found.values()].map(duplicateNamed);
+    expect(duplicates, `the page held elements with the same id in "${testInfo.titlePath.slice(1).join(' › ')}": ${duplicates.join('; ')} (tests/offline-browser.ts)`).toEqual([]);
   }, { auto: true }],
   // The errors this test expects, then the errors the page reported: one nobody declared fails the test, naming it.
   clientErrors: [async ({}, use, testInfo) => {

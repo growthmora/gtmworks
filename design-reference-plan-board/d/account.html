@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/d.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/d.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw this page.</noscript>
+<script>
+/* D5 · the account menu's pages in the settings frame: Profile and Visibility, Activity, Cards, Settings,
+   Applications, AI Settings, Labs, plus Search, Help, Privacy and Account from the header menus.
+   The keyboard shortcuts dialog (shortcuts.png) opens with "?" on every page of the prototype.
+   Views: #profile (default), #activity, #cards, #settings, #apps, #labs, #ai, #search, #help, #privacy, #manage.
+   States: #shortcuts (shortcuts dialog), #switch (Switch accounts), #search-results, #profile-error. */
+(function () {
+  const D = GW.D;
+  /* sample state for this page: the signed-in account (gtmworks) is a member of a few real cards, so "Cards" lists them */
+  ['c1-0', 'c1-5', 'c0-11', 'c2-2', 'c3-0', 'c0-9'].forEach(id => { const f = GW.Board.findCard(id); if (f && !f.card.members.includes('g')) f.card.members.push('g'); });
+  const go = v => D.stGo('account', v);
+  D.bootSettings('account', 'profile', {
+    views: ['profile', 'activity', 'cards', 'settings', 'apps', 'labs', 'ai', 'search', 'help', 'privacy', 'manage'],
+    map: {
+      shortcuts: () => GW.openShortcuts(document.querySelector('[data-go="account:profile"]')),
+      switch: () => D.openSwitchAccounts(document.querySelector('[data-go="account:profile"]')),
+      'search-results': () => { D.acc.q = 'ريل'; go('search'); },
+      'profile-error': () => { D.acc.uErr = 'dUserBad'; D.acc.username = 'RS Team'; go('profile'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

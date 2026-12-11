@@ -162,5 +162,9 @@
   "boardNudgeHint": "صحّي الموزّع يبدأ المهام المستنية دلوقتي من غير ما تستنى دورته الجاية",
   "boardNudged": "طلبنا من الموزّع يبدأ المهام المستنية.",
   "boardNudgeFailed": "الموزّع ماردّش.",
-  "boardCardPriorityBadge": "أ{0}"
+  "boardCardPriorityBadge": "أ{0}",
+  "taskMenu": "أوامر المهمة: {0}",
+  "taskMenuMany": "أوامر على المهام المختارة ({0})",
+  "taskMenuPriority": "حدّد الأولوية…",
+  "taskMenuAgent": "اديها لوكيل…"
 }

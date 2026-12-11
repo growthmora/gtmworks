@@ -1,0 +1,114 @@
+---
+name: gtmworks plan-board-card part
+description: "The Plan board's open card and its quick card editor: the card dialog's tokens and components."
+colors:
+  # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
+  pb-qe-overlay: '#00000099'
+  pb-qe-overlay-dark: '#000000B2'
+  pb-qe-btn-bg: '#F1F2F4'
+  pb-qe-btn-bg-dark: '#2B2C2F'
+  pb-qe-btn-hover: '#DCDFE4'
+  pb-qe-btn-hover-dark: '#303134'
+  pb-qe-btn-fg: '#292A2E'
+  pb-qe-btn-fg-dark: '#CECFD2'
+  # The open card (#2355): the right pane, the divider between its columns, the list chip over the cover, the round tools,
+  # the warning banner, mentions, lozenges, the item and editor fills, and the blanket over the dimmed board.
+  pb-card-pane: '#F0F1F2'
+  pb-card-pane-dark: '#303134'
+  pb-card-divider: '#D0D2D1'
+  pb-card-divider-dark: '#46474A'
+  pb-card-chip-bg: '#DDDEE1'
+  pb-card-chip-bg-dark: '#4B4D51'
+  pb-card-chip-hover: '#CBCDD1'
+  pb-card-chip-hover-dark: '#5A5C61'
+  pb-card-tool-bg: '#FFFFFF'
+  pb-card-tool-bg-dark: '#242528'
+  pb-card-tool-hover: '#F0F1F2'
+  pb-card-tool-hover-dark: '#2B2C2F'
+  pb-card-tool-fg: '#292A2E'
+  pb-card-tool-fg-dark: '#CECFD2'
+  pb-card-cover-navy: '#041D51'
+  pb-card-on-cover: '#FFFFFF'
+  pb-card-btn-ring: '#0B120E24'
+  pb-card-btn-ring-dark: '#E3E4F21F'
+  pb-card-progress: '#292A2E'
+  pb-card-progress-dark: '#CECFD2'
+  pb-card-progress-done: '#5B7F24'
+  pb-card-progress-done-dark: '#94C748'
+  pb-card-warn-bg: '#FFF7D6'
+  pb-card-warn-bg-dark: '#533F04'
+  pb-card-warn-fg: '#533F04'
+  pb-card-warn-fg-dark: '#F5E989'
+  pb-card-warn-stripe: '#F8E6A0'
+  pb-card-warn-stripe-dark: '#5F4A08'
+  pb-card-mention-bg: '#0515240F'
+  pb-card-mention-bg-dark: '#CECED912'
+  pb-card-mention-fg: '#505258'
+  pb-card-mention-fg-dark: '#A9ABAF'
+  pb-card-highlight: '#E9F2FE'
+  pb-card-highlight-dark: '#1C2B42'
+  pb-card-item-hover: '#0515240F'
+  pb-card-item-hover-dark: '#CECED912'
+  pb-card-blanket: 'rgb(0 30 48 / 0.96)'
+  pb-card-blanket-dark: 'rgb(0 21 33 / 0.96)'
+typography:
+  pb-card-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 28px
+    fontWeight: 653
+    lineHeight: 32px
+  pb-card-title-narrow:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 653
+    lineHeight: 24px
+spacing:
+  pb-card-dialog-w: 1080px
+  pb-card-main-w: 620px
+  pb-card-cover-h: 160px
+  pb-card-cover-narrow-h: 116px
+  pb-card-top: 48px
+  pb-card-bottom: 80px
+components:
+  # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
+  # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.
+  plan-board-card-dialog:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+    typography: '{typography.pb-body}'
+  plan-board-card-section:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 0px
+    typography: '{typography.pb-body}'
+  plan-board-card-composer:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-btn-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 6px 12px
+    height: 36px
+    shadow: '{shadows.pb-shadow-raised}'
+    typography: '{typography.pb-body}'
+  # The open card's popovers (#2356): the shared 304 px surface and its 48 px head, measured from
+  # design-reference-plan-board/b/card-popovers.html and MEASURE.md sections 11 to 18.
+  plan-board-card-popover:
+    backgroundColor: '{colors.pb-pop-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+    typography: '{typography.pb-body}'
+  plan-board-card-popover-head:
+    backgroundColor: transparent
+    textColor: '{colors.pb-pop-title}'
+    padding: 8px
+    height: 48px
+    typography: '{typography.pb-body}'
+---
+
+# Design System, the Plan board's card part
+
+The open card and the quick card editor of the Plan board (#2355, #2352): the card dialog's pane, chips, round tools, warning banner, mentions, cover and title, as `pb-card-*` and `pb-qe-*` tokens and `plan-board-card-*` components. A ticket on the open card edits this file, `scripts/plan-board-tokens.mjs` and the card's stylesheet. The rules and where a new token goes are in `../DESIGN.md`; the board's own card (`pb-card-bg`, `pb-card-fg`, `pb-card-hover-ring`, `pb-card-w`) is there too.

@@ -11,6 +11,7 @@
  "category.communication": "Communication",
  "category.analytics": "Analytics",
  "groupOn": "Connected",
+ "groupWait": "Waiting for you",
  "groupOff": "Available to connect",
  "stateConnected": "Connected",
  "stateAttention": "Needs attention",

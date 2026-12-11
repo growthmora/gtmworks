@@ -1,6 +1,4 @@
 {
-  "privateChats": "شاتات خاصة",
-  "privateChatWith": "شات خاص مع {0}",
   "recent": "الأحدث",
   "conversation": "المحادثة",
   "conversationNew": "جديد",
@@ -119,5 +117,9 @@
   "conversationRerunFailed": "ما قدرناش نتأكد إنها اتشغّلت تاني: تعذّر الوصول إلى محرك الوكلاء. اقرا المحادثة عشان تشوف وصلت لفين.",
   "conversationRerunBusy": "ما اتشغّلتش تاني: الرد اللي شغال ما وقفش في الوقت. اقرا المحادثة عشان تشوف وصلت لفين.",
   "conversationRerunMoved": "الرسالة دي اتغيّرت في تاب تاني. المحادثة اتقرت من جديد.",
-  "conversationTasksDone": "المهام خلصت"
+  "conversationTasksDone": "المهام خلصت",
+  "conversationOpenNewTab": "افتح في تبويب جديد",
+  "conversationCopyLink": "انسخ الرابط",
+  "conversationLinkCopied": "الرابط اتنسخ",
+  "conversationLinkNotCopied": "الرابط ماتنسخش. جرّب تاني."
 }

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,8 +11,10 @@ import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 // Engine whose Turns answer as the pinned release's do (#1511); Lead, its main Agent, keeps that profile, signed in to Anthropic with
 // an OpenRouter key, and one app (Klaviyo) connected. No Role has New channel since Channels were switched off (#922);
 // Connect apps counts the connected apps and opens the apps sheet over the page (#202).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+// The fake Engine answers from this worker's own process, so nothing here blocks it with the Supabase CLI through
+// `execFileSync`: that took 3 to 6 s a call, five in a row in a test, and a worker silent past the server's 10 s bound for an
+// app test leaves the Engine's queue of tests held for 40 s, which kept the next page's count at "0 connected" in a
+// reproduction (#1907, docs/testing/flaky/1907.md).
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -38,13 +39,13 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(`cs-${company.replaceAll('-','')}`,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:'set'}} as never);
  fake.settings.appTokens.add(`${profile}:klaviyo`);
  fake.settings.sessions.set(`gtmworks-${inUse}`,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Reply to: Plan the week',timestamp:2}]});
- query(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
- query(`update public.companies set work_mode='team' where id='${company}'`);
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
+ await laneRunAsync(`update public.companies set work_mode='team' where id='${company}'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${connection}','Lead','General',true,'${profile}');
    -- Its profile already shares the Company's Skills folder, so a Run does not wait for that (the shared space below).
    insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
@@ -74,9 +75,9 @@ async function conversationWith(page:Page,first:string) {
 // What the Engine holds of a Conversation's session (#883): every private Conversation's message is a Turn on the Engine's
 // chat socket (#1511), which names no provider and no model of its own (#1095), so it runs on the session's profile. The
 // person's messages on the session, in order, and the live session the Engine runs them on (its profile and model).
-const storedOf=(conversation:string)=>String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id);
-const sentIn=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
-const liveOf=(conversation:string)=>([...fake.settings.chat.live.values()] as {stored:string,profile:string,model:string}[]).find(chat=>chat.stored===storedOf(conversation));
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+const sentIn=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
+const liveOf=async(conversation:string)=>{ const stored=await storedOf(conversation); return ([...fake.settings.chat.live.values()] as {stored:string,profile:string,model:string}[]).find(chat=>chat.stored===stored); };
 
 test('the Owner\'s menu of a team Company has no New channel or Model, and Connect apps counts the connected app and opens the apps sheet',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
@@ -149,7 +150,7 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
 test('in a Company worked alone the Owner has no New channel',async({page})=>{
  // R&S Consultations has Omar as its only Member, so it may be worked alone; Sage is its Agent.
  const alone='10000000-0000-0000-0000-000000000002'; const [connection,sage]=[randomUUID(),randomUUID()];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.companies set work_mode='alone' where id='${alone}';
     insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${sage}','${alone}','${connection}','Sage','General',true,'co-${alone.replaceAll('-','')}');
  end $$;`);
@@ -166,7 +167,7 @@ test('a Conversation that held a model of its own before the update runs on its 
  const conversation=await conversationWith(page,'Plan the launch');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
  // As an install from before the update holds it: the column stays, with the choice.
- query(`update public.conversations set model='{"provider":"openrouter","model":"openai/gpt-5.5"}' where id='${conversation}'`);
+ await laneRunAsync(`update public.conversations set model='{"provider":"openrouter","model":"openai/gpt-5.5"}' where id='${conversation}'`);
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone, commands');
  await plus(page).click();
  await expect(menu(page).getByText('Model',{exact:true})).toHaveCount(0);
@@ -176,8 +177,8 @@ test('a Conversation that held a model of its own before the update runs on its 
  await field(page).press('Enter');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
  // Its next message is a Turn that names no model (#1511), so the Engine runs it on the profile's own.
- expect(sentIn(conversation)).toEqual(['Plan the launch','Write the first post']);
- expect(liveOf(conversation)).toMatchObject({profile,model:'claude-opus-4-6'});
+ expect(await sentIn(conversation)).toEqual(['Plan the launch','Write the first post']);
+ expect(await liveOf(conversation)).toMatchObject({profile,model:'claude-opus-4-6'});
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);
  // The Agent's own model, which its page in Settings shows, is the Engine profile's, and nothing asked to change it.
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'anthropic',model:'claude-opus-4-6'});
@@ -196,8 +197,8 @@ test('the Agent\'s settings set its model, and the Conversation\'s next Turn nam
  await field(page).press('Enter');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
  // Its Turn names no model (#1511): it goes to Lead's profile, which holds the model just set.
- expect(sentIn(conversation).at(-1)).toBe('Write the first post');
- expect(liveOf(conversation)?.profile).toBe(profile);
+ expect((await sentIn(conversation)).at(-1)).toBe('Write the first post');
+ expect((await liveOf(conversation))?.profile).toBe(profile);
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'openrouter',model:'openai/gpt-5.5'});
 });
 

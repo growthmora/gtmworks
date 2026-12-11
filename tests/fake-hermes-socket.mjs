@@ -9,6 +9,7 @@ import { rowCalls } from './fake-hermes-socket/rows.mjs';
 import { projectsOf, projectCalls } from './fake-hermes-socket/projects.mjs';
 import { foreignOf, foreignCalls } from './fake-hermes-socket/foreign.mjs';
 import { shelfOf, shelfCalls } from './fake-hermes-socket/shelf.mjs';
+import { watchOf } from './fake-hermes-socket/watch.mjs';
 
 export { labelsOf } from './fake-hermes-socket/model.mjs';
 
@@ -53,11 +54,18 @@ export function chatSocket(settings,engine) {
  Object.assign(ctx,sessions);
  Object.assign(ctx,turnsOf(ctx),commandsOf(ctx),projectsOf(ctx),foreignOf(ctx),shelfOf(ctx));
  const {state,findRequest}=sessions;
+ // The Bot Chat's watch (#2079): a viewer's calls on a Bot Chat's stored id, and the turn a Run of it plays.
+ const watch=watchOf(ctx);
+ const viewerCalls=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
+ state.watch={...watch.state,turn:watch.turn};
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
  // and the Bots editor's methods beside it.
  async function call(ws,method,params,ok,fail) {
   const chatOf=()=>{ const chat=state.live.get(String(params.session_id??'')); if(!chat) fail(4001,'session not found'); return chat; };
+  // A call about a Bot Chat's stored id is the viewer's: the same method names as a private Conversation's, another wire.
+  const viewer=watch.isBotChat(params.session_id)?viewerCalls.get(method):undefined;
+  if(viewer) return viewer({ws,method,params,ok,fail});
   const answer=methods.get(method);
   return answer?answer({ws,method,params,ok,fail,chatOf}):false;
  }

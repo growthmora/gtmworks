@@ -1,0 +1,6 @@
+{
+ "issue": 2453,
+ "date": "2026-12-11",
+ "en": { "title": "Change a card from its row in the Plan board's Table view", "body": "In the Table view a row's List, Labels, Members and Due date cells now open the card's own popovers, so you move a card to another list or change its labels, members and due date without opening it, and the Add menu adds a List as well as a Card." },
+ "ar": { "title": "غيّر الكارت من صفه في عرض الجدول بتاع بورد الخطة", "body": "في عرض الجدول، خانات القايمة والليبلز والأعضاء والميعاد النهائي في الصف بقت بتفتح نفس القوايم بتاعة الكارت، فتنقل الكارت لقايمة تانية أو تغيّر الليبلز والأعضاء والميعاد من غير ما تفتحه، وزرار ضيف بقى بيضيف قايمة زي ما بيضيف كارت." }
+}

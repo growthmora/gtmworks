@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { load } from 'js-yaml';
-import { designParts, designSections, readDesign, readPart } from '../lib/design-parts.mjs';
+import { designParts, designSections, ownerOf, readDesign, readPart } from '../lib/design-parts.mjs';
 
 // The design system's values, held as values (Omar, 2026-11-25, #805, #808): DESIGN.md's front matter is the one source
 // of them, the custom properties in app/tokens.css carry exactly those values in light and dark, the Paperclip tokens
@@ -376,17 +376,20 @@ test('every component the design names, in DESIGN.md or a part, refers only to v
   }
 });
 
-// The design is kept in parts (ADR 0053, #2524): a screen's tokens and components sit in its own file, so a ticket on one
+// The design is kept in parts (ADR 0054, #2524): a screen's tokens and components sit in its own file, so a ticket on one
 // screen never edits the lines of another's, and the shared file holds none of a part's names.
 test('each part of the design keeps only its own names, and no name is in two parts', () => {
-  const prefixes = Object.fromEntries(designParts.map(part => [part.name, part.prefixes]));
-  for (const [name, own] of Object.entries(prefixes)) {
+  for (const { name } of designParts) {
     const part = readPart('.', name);
-    for (const section of designSections) for (const key of Object.keys(part[section] ?? {})) {
-      const mine = own.some(prefix => key.startsWith(prefix)), others = Object.values(prefixes).flat().some(prefix => key.startsWith(prefix));
-      assert.ok(own.length ? mine : !others, `${section}.${key} is in the ${name} part and belongs to ${own.length ? 'the shared file' : 'a screen\'s part'}`);
-    }
+    for (const section of designSections) for (const key of Object.keys(part[section] ?? {}))
+      assert.equal(ownerOf(key), name, `${section}.${key} is in the ${name} part and belongs to the ${ownerOf(key)} part (the one with the longest prefix it starts with, lib/design-parts.mjs)`);
   }
+  assert.equal(ownerOf('pb-qe-example'), 'plan-board-card');
+  assert.equal(ownerOf('pb-card-bg-dark'), 'plan-board');
+  assert.equal(ownerOf('pb-card-w'), 'plan-board');
+  assert.equal(ownerOf('pb-card-warn-bg'), 'plan-board-card');
+  assert.equal(ownerOf('pb-card-pane'), 'plan-board-card');
+  assert.equal(ownerOf('gw-text-1'), 'shared');
   assert.doesNotThrow(() => readDesign('.'));
   const shared = frontMatter(read('DESIGN.md'));
   assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'DESIGN.md keeps no Plan board token');

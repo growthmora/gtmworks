@@ -22,6 +22,7 @@ import { knowledgePagesOf } from '@/lib/company-knowledge.mjs';
 import { readBusinessLines } from '@/lib/business-lines.mjs';
 import { readAgentAbout, readAgentAbouts } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
+import { readAgentToolsets } from '@/lib/agent-engine-tools.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentArchive } from '@/lib/agent-archive.mjs';
@@ -78,6 +79,8 @@ const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boole
  lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
  about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
  skills:{section:'agents',agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
+ // The Engine's own tools the Agent's profile has On and Off (#2514), a view only.
+ toolsets:{section:'agents',agent:true,read:({db,company,agent})=>readAgentToolsets(db,{company,agent}).catch(()=>({state:'failed',toolsets:null}))},
  how:{section:'agents',agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},
  voice:{section:'agents',agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
  // Archiving the Agent's idle Conversations (#1470): drawn for a Manager and up only, so no one else reads it.

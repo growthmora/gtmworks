@@ -6,7 +6,7 @@ import { readDesign } from '../lib/design-parts.mjs';
 
 // The Plan board Add-on's design values (#1366, ADR 0045): its image holds only its own folder, so gtmworks's values are
 // written into its stylesheet here, each read by its token's name (lib/design-css.mjs) from the shared DESIGN.md and from
-// the Add-on's own part, addons/plan-board/DESIGN.md (ADR 0053), and no value is the Add-on's own (#808). The Trello look
+// the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0054), and no value is the Add-on's own (#808). The Trello look
 // is the part's `pb-` set: #2351's board from
 // design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
 // design-reference-plan-board/c/inbox-planner.html and shared/views.css.
@@ -26,7 +26,7 @@ export function planBoardLabels() {
  for(const hue of labelHues) values[hue]=Object.fromEntries(shades.map((shade,index)=>[shade,colour(`pb-acc-${hue}-${index+1}`)]));
  /** @type {Record<string,string>} */
  const inks={ ...Object.fromEntries(labelHues.map(hue=>[hue,colour(`pb-acc-${hue}-t`)])), bold:colour('pb-acc-on-bold') };
- return `// Written by scripts/plan-board-tokens.mjs from DESIGN.md and addons/plan-board/DESIGN.md: do not edit by hand.\nexport const labelValues=${JSON.stringify(values,null,1)};\nexport const labelInks=${JSON.stringify(inks,null,1)};\n`;
+ return `// Written by scripts/plan-board-tokens.mjs from DESIGN.md and the Plan board's parts (addons/plan-board/DESIGN.md, design/): do not edit by hand.\nexport const labelValues=${JSON.stringify(values,null,1)};\nexport const labelInks=${JSON.stringify(inks,null,1)};\n`;
 }
 /** The stylesheet, from DESIGN.md. */
 export function planBoardTokens() {
@@ -116,10 +116,13 @@ export function planBoardTokens() {
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['shortcuts-w',space('pb-shortcuts-w')],
-  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
+  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['view-add-menu-w',space('pb-view-add-menu-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
+  ['pop-btn',space('pb-pop-btn')],['pop-gap',space('pb-pop-gap')],['pop-pad',space('pb-pop-pad')],['pop-dates-w',space('pb-pop-dates-w')],
+  ['pop-cal-h',space('pb-pop-cal-h')],['pop-field-w',space('pb-pop-field-w')],['pop-field-h',space('pb-pop-field-h')],['pop-row-h',space('pb-pop-row-h')],
+  ['pop-cell-w',space('pb-pop-cell-w')],['pop-tile-w',space('pb-pop-tile-w')],['pop-tile-h',space('pb-pop-tile-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),
@@ -127,7 +130,7 @@ export function planBoardTokens() {
   // The view switcher and the five views (#2358): Trello's panel, off-day and chart colours.
   ['view-panel',colour('pb-view-panel')],['view-off',colour('pb-view-off')],['view-soon',colour('pb-view-soon')],['view-later',colour('pb-view-later')],['done-icon',colour('pb-done-icon')],
  ];
- return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md and addons/plan-board/DESIGN.md: do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
+ return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md and the Plan board's parts (addons/plan-board/DESIGN.md, design/): do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
  if(process.argv[2]==='write') { writeFileSync(tokensFile,planBoardTokens()); writeFileSync(labelsFile,planBoardLabels()); }

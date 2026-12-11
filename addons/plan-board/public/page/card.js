@@ -13,15 +13,18 @@ import { startDrag } from './drag.js';
 import { visiting } from './who.js';
 import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
-import { drawCardFields } from './custom-fields.js';
+import { drawCardFields, fieldsShown } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
 import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
+import { placePopover, popoverTrigger, sideOf } from './popover-place.js';
+import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
+import { drawCell, endCell } from './table-cells.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -72,9 +75,9 @@ export function openCard(id, { push = true, replace = false } = {}) {
   if (!foundOf(id) || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
   // A card opened whole from its own quick editor (Back) starts its history as one opened anew does.
-  const another = held.opened !== id || held.quick;
+  const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
-  held.opened = id; held.popover = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
+  held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
   forgetChecklists();
   if (push) address(`c/${id}`, replace);
@@ -83,6 +86,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
 }
 export function closeCard(push = true) {
   if (!held.opened) return;
+  if (held.cell) return endCell();
   const was = held.opened;
   // The quick editor has no address of its own (#1378): closing it leaves the address as it is.
   if (held.quick) { push = false; held.quick = false; held.quickDraft = null; }
@@ -213,14 +217,14 @@ export let hovered = null;
 export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
 
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
-const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
+export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
   if (held.fingerHeld) { held.drawWaits = []; return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
-  const { card, list } = found;
+  const { card, list } = found; if (held.cell) return drawCell(card, list); // a Table cell's popover (table-cells.js): alone, under its cell
   // Focus inside the card stays on the control drawn in its place, or else on the card itself.
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
@@ -246,28 +250,18 @@ export function drawCard() {
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     cardWindow.replaceChildren(box);
-    cardWindow.classList.toggle('quick', Boolean(held.quick));
+    cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
     boardInert(true);
     const main = box.querySelector('.card-main'), side = box.querySelector('.card-side');
     if (main) main.scrollTop = mainScroll;
     if (side) side.scrollTop = sideScroll;
-    // A popover about one checklist or item opens below what opened it.
-    const anchor = held.popoverFor && box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
+    // A popover stands under the button that opened it (#2351, #2355, #2356): the open card's by Trello's rule
+    // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
-    if (anchor && shown) shown.style.insetBlockStart = `${anchor.offsetTop + anchor.offsetHeight + 4}px`;
-    // A popover stands below the button that opened it, on the side that lets that button close it again (#2351, #2355).
-    const trigger = shown && !held.popoverFor && (box.querySelector(`[data-focus="${held.popover}-action"]`) ?? box.querySelector(`[data-focus="${held.popover}"]`));
-    if (shown && trigger && !matchMedia('(max-width: 749px)').matches) {
-      const card = cardWindow.getBoundingClientRect(), at = trigger.getBoundingClientRect();
-      const atLeft = at.left + at.width / 2 < card.left + card.width / 2;
-      shown.dataset.side = atLeft === (document.documentElement.dir === 'rtl') ? 'start' : 'end';
-      // Below its button, inside the open card's dialog; the quick editor places its own popovers (fronts.css).
-      if (box.classList.contains('card-back')) {
-        const dialog = box.getBoundingClientRect(), below = at.bottom - dialog.top + 4;
-        shown.style.insetBlockStart = `${below + shown.offsetHeight <= dialog.height - 8 ? Math.max(56, below) : Math.max(8, at.top - dialog.top - shown.offsetHeight - 4)}px`;
-      }
-    }
+    const trigger = shown && popoverTrigger(box);
+    if (shown && trigger && box.classList.contains('card-back')) placePopover(shown, trigger, matchMedia('(max-width: 749px)').matches);
+    else if (shown && trigger && !held.popoverFor && !matchMedia('(max-width: 749px)').matches) sideOf(shown, trigger, cardWindow);
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
@@ -353,15 +347,21 @@ export function drawCard() {
   // Add's menu (#2355): the card's other parts, each opening the popover it already opens.
   const addRow = (focus, text, ic, onclick, extra = {}) => el('button', { type: 'button', class: 'card-add-row', 'data-focus': focus, 'aria-haspopup': 'dialog',
     'aria-expanded': String(held.popover === extra.name), onclick, ...extra.attributes }, icon(ic), el('span', { text }));
+  const closeAdd = () => { held.popover = null; drawCard(); cardWindow.querySelector('[data-focus="add-action"]')?.focus(); };
+  // What Add offers (#2356), as Trello lists it: each part of the card, then the card's own Join and Watch. The first
+  // three are the action row's buttons again, and each opens the popover it opens there, under Add.
   const addMenu = held.popover === 'add' && el('div', { class: 'popover card-add-menu', role: 'dialog', 'aria-label': t('addToCard'),
-    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); held.popover = null; drawCard(); cardWindow.querySelector('[data-focus="add-action"]')?.focus(); } } },
-  el('div', { class: 'popover-head' }, el('h3', { text: t('addToCard') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×',
-    onclick: () => { held.popover = null; drawCard(); cardWindow.querySelector('[data-focus="add-action"]')?.focus(); } })),
-  el('div', { class: 'card-add-list' },
-    addRow('labels-action', t('labels'), 'textField', () => openPopover('labels'), { name: 'labels' }),
-    addRow('dates-action', t('dates'), 'clock', () => openPopover('dates'), { name: 'dates' }),
-    addRow('cover-action', t('cover'), 'image', () => openPopover('cover'), { name: 'cover' }),
-    addRow('stickers-action', t('stickers'), 'checkSq', () => { readMyStickers(); openPopover('stickers'); }, { name: 'stickers' }),
+    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAdd(); } } },
+  popoverHead(t('addToCard'), closeAdd),
+  el('div', { class: 'popover-body card-add-list' },
+    addRow('labels-action', t('labels'), 'tag', () => openPopover('labels', null, 'labels'), { name: 'labels' }),
+    addRow('dates-action', t('dates'), 'clock', () => openPopover('dates', null, 'dates'), { name: 'dates' }),
+    addRow('checklist-add', t('checklist'), 'checkSq', () => openPopover('checklist', null, 'checklist'), { name: 'checklist' }),
+    addRow('members-add', t('members'), 'userPlus', () => openPopover('members', null, 'members'), { name: 'members' }),
+    addRow('attach-add', t('attachmentAction'), 'clip', () => openPopover('attach', null, 'attach'), { name: 'attach' }),
+    addRow('cover-add', t('cover'), 'image', () => openPopover('cover', null, 'cover'), { name: 'cover' }),
+    fieldsShown().length ? addRow('fields-add', t('customFields'), 'textField', () => openPopover('fields', null, 'fields'), { name: 'fields' }) : null,
+    addRow('stickers-action', t('stickers'), 'plug', () => { readMyStickers(); openPopover('stickers', null, 'stickers'); }, { name: 'stickers' }),
     addRow('join', card.members.includes(myself) ? t('leave') : t('join'), 'userPlus', () => toggleMember(card, myself)),
     !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)), 'aria-haspopup': undefined } })));
 
@@ -554,8 +554,10 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     },
   };
 }
-export function openPopover(name, about = null) {
-  held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
+/** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add. */
+export function openPopover(name, about = null, from = null) {
+  held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.popoverFrom = held.popover ? from : null;
+  held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();
   drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
