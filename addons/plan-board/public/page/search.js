@@ -111,7 +111,8 @@ if (box && suggestions) {
   // Back in the box, what it offered is shown again when it was offered for what the box holds; else it is looked up (#1888).
   box.addEventListener('focus', () => {
     if (dismissed) return;
-    if (offeredFor === box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); }
+    // Empty, it is read again: the recent boards and cards change as the person opens them (#2451).
+    if (box.value.trim() && offeredFor === box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); }
     else suggest();
   });
   // The arrows walk the links offered; Escape closes them, back in the box.

@@ -98,6 +98,9 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(await call(member.request,'POST',`abuse-reports/${reports[0].id}/handled`)).toEqual({status:403,body:{error:'adminOnly'}});
   expect((await call(owner.request,'POST',`abuse-reports/${reports[0].id}/handled`)).status).toBe(200);
   expect(query(`select handled_by from plan_board.abuse_reports where id='${reports[0].id}'`)).toBe(people.omar);
+  // Handled, it goes after the open ones.
+  expect(((await call(owner.request,'GET','abuse-reports')).body as typeof reports).map(report=>[report.text,report.handled===null])).toEqual([
+   ['Selling followers.',true],['Rude comment.',false]]);
   // Nothing is mailed: the report is a row the Administrators read, nothing else.
   expect(query(`select count(*) from plan_board.abuse_reports where company_id='${company}'`)).toBe('2');
   // The queue page shows 50 at a time, the open ones first, and links the older ones: none is out of the Administrators' reach.
@@ -116,6 +119,8 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
    expect(next).toContain('id="abuse-reports-first"');
    expect(next).not.toContain('id="abuse-reports-older"');
    expect((await owner.request.get(`${addon}/abuse-reports?before=nope`)).status()).toBe(404);
+   // A cursor of the right shape that names no report is the missing page too, not the first page again.
+   expect((await owner.request.get(`${addon}/abuse-reports?before=00000000-0000-4000-8000-000000000000`)).status()).toBe(404);
   } finally { query(`delete from plan_board.abuse_reports where body like 'Paged report %'`); }
 
   // #2449: List Limits off (as a new board starts): no limit is set, and none is drawn on the list.
@@ -133,6 +138,11 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect((await call(owner.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar]);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'company'})).status).toBe(200);
   expect((await call(outsider.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar,people.multi]);
+  // The board narrows who votes again: that Member votes no more, and still takes back the vote they gave.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'members'})).status).toBe(200);
+  expect((await call(outsider.request,'DELETE',`cards/${card}/vote`)).body.voters).toEqual([people.omar]);
+  expect(await call(outsider.request,'PUT',`cards/${card}/vote`)).toEqual({status:403,body:{error:'voteRefused'}});
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'company'})).status).toBe(200);
   expect(await call(viewer.request,'PUT',`cards/${card}/vote`)).toEqual({status:403,body:{error:'readOnly'}});
   for(const body of [{votingFrom:'everyone'},{votesHidden:'yes'}]) expect((await call(admin.request,'PATCH',`boards/${board}`,body)).status,JSON.stringify(body)).toBe(400);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{votesHidden:true})).status).toBe(200);
@@ -149,6 +159,14 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(await recent(admin)).toEqual([]);
   expect((await call(admin.request,'DELETE',`boards/${secret}/members/${people.manager}`)).status).toBe(200);
   expect(await recent(member)).toEqual(['Newsletter','Launch post']);
+  // A card moved to another board keeps its place in Recent cards, even once the board it left is deleted.
+  const old=(await call(admin.request,'POST','boards',{name:'Old home',visibility:'company'})).body.id as string;
+  const travelling=(await call(admin.request,'POST',`lists/${(await call(admin.request,'POST',`boards/${old}/lists`,{name:'Here'})).body.id}/cards`,{name:'Travelling card'})).body.id as string;
+  expect((await call(member.request,'POST',`cards/${travelling}/viewed`)).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${travelling}`,{board,list,position:1})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`boards/${old}`,{closed:true})).status).toBe(200);
+  expect((await call(admin.request,'DELETE',`boards/${old}`)).status).toBe(200);
+  expect(await recent(member)).toEqual(['Travelling card','Newsletter','Launch post']);
 
   // #2451: Create board with AI. A Viewer is not offered it and is refused.
   expect(await call(viewer.request,'POST','board-acts',{prompt:'A board'})).toEqual({status:403,body:{error:'readOnly'}});

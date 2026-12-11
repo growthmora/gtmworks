@@ -19,9 +19,9 @@ export const recentCardsStore=({inCompany})=>({
   /** The person opened a Plan card they read: it is the latest of their recent cards. @param {Asker} by @param {string} card */
   cardViewed:(by,card)=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor||typeof card!=='string'||!uuid.test(card)) return {viewed:false};
-   const made=await db.query(`insert into plan_board.card_views(company_id,card_id,board_id,person_id) select $1,c.id,c.board_id,$2 from plan_board.cards c
+   const made=await db.query(`insert into plan_board.card_views(company_id,card_id,person_id) select $1,c.id,$2 from plan_board.cards c
     where c.id=$3 and c.company_id=$1 and ${reads('c.board_id')}
-    on conflict (card_id,person_id) do update set board_id=excluded.board_id,viewed_at=greatest(plan_board.card_views.viewed_at,excluded.viewed_at) returning card_id`,
+    on conflict (card_id,person_id) do update set viewed_at=greatest(plan_board.card_views.viewed_at,excluded.viewed_at) returning card_id`,
     [by.company,by.person,card.toLowerCase()]);
    return {viewed:made.length>0};
   }),

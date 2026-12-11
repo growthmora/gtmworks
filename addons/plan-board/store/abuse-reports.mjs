@@ -59,6 +59,8 @@ export const abuseReportsStore=({inCompany})=>({
    */
   abuseReports:(by,{before=null}={})=>inCompany(by,async db=>{
    administrator(by);
+   // A `before` that names no report of the Company is a wrong address, not the first page again.
+   if(before&&!(await db.query('select 1 from plan_board.abuse_reports where id=$1 and company_id=$2',[idOf(before),by.company])).length) throw notFound();
    const rows=await db.query(`select r.id,r.reason,r.body as text,r.made_at as at,r.board_id as board,(select b.name from plan_board.boards b where b.id=r.board_id) as "boardName",
      r.card_id as card,(select c.name from plan_board.cards c where c.id=r.card_id) as "cardName",r.person_id as person,${nameOf('r.person_id')} as "personName",
      r.handled_at as "handledAt",r.handled_by as "handledBy",${nameOf('r.handled_by')} as "handledName"

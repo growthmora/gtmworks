@@ -235,18 +235,24 @@ export function drawCoverPopover(card, shell) {
  * The person's own uploaded stickers, read once, then kept as they upload and delete; `drawn` draws whatever else shows
  * them once they are read (the board menu's Stickers panel, #2448).
  */
+const stickersWaiting = new Set();
 export function readMyStickers(drawn = () => {}) {
-  if (held.myStickers !== null || !canChange) return;
+  if (!canChange) return;
+  // A read on its way tells everyone who asked during it; one done already has nothing to tell.
+  if (held.myStickers !== null && held.myStickersRead) return;
+  stickersWaiting.add(drawn);
+  if (held.myStickers !== null) return;
   held.myStickers = [];
   held.myStickersRead = false;
+  const told = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
   // An upload that finished while the list was on its way is kept: the list may have been read before it.
   api('GET', 'me/stickers').then(read => {
     const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
     held.myStickers = [...uploaded, ...read];
     held.myStickersRead = true;
     if (held.popover === 'stickers') drawCard();
-    drawn();
-  }, () => { held.myStickers = null; drawn(); });
+    told();
+  }, () => { held.myStickers = null; told(); });
 }
 /**
  * A sticker placed on a card front: from the open card's Stickers popover, near the middle of the front, or from the board

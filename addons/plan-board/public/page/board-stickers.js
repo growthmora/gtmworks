@@ -95,6 +95,7 @@ export function start() {
     item: () => el('button', { type: 'button', id: 'menu-stickers', text: t('stickers'), onclick: () => showPanel('stickers') }),
     open: () => readMyStickers(redraw),
     back: () => { letGo(); showPanel('menu'); },
+    closed: letGo,
     draw: drawStickers,
   });
   // A sticker dragged from the panel over a card front is offered to it; let go there, it is placed where it fell.
@@ -129,6 +130,6 @@ export function start() {
   canvas.addEventListener('click', event => take(event, { x: event.clientX, y: event.clientY }), true);
   canvas.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && event.target.matches?.('[data-card]')) take(event, null); }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && held.stickerHeld) { event.preventDefault(); event.stopPropagation(); letGo(); } }, true);
-  // The panel closed lets the held sticker go.
+  // The panel closed lets the held sticker go (its `closed`); so does a press anywhere but a card once it is.
   document.addEventListener('pointerdown', event => { if (held.stickerHeld && !held.menuOpen && !frontOf(event.target)) letGo(); });
 }

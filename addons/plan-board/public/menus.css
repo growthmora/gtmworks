@@ -58,6 +58,7 @@
 .ai-lists { margin: 4px 0; padding-inline-start: 20px; max-height: 240px; overflow-y: auto; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .ai-list-name { font-weight: 600; }
 .ai-cards { margin: 0 0 4px; padding-inline-start: 16px; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.ai-card-description { margin: 0 0 2px; white-space: pre-line; overflow-wrap: anywhere; }
 .ai-actions { display: flex; gap: 8px; }
 .menu-tip { display: flex; align-items: center; gap: 12px; padding: 4px 12px; }
 .menu-tip-art { flex: none; }

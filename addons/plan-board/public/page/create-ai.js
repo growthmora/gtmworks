@@ -95,7 +95,10 @@ export function createAiPanel(menu) {
       el('p', { class: 'menu-sub', text: t('boardProposedCount', String(plan.lists.length), String(cards)) }),
       el('ol', { class: 'ai-lists', id: 'ai-lists' }, ...plan.lists.map(list => el('li', { dir: 'auto' },
         el('span', { class: 'ai-list-name', text: list.name }),
-        list.cards.length ? el('ul', { class: 'ai-cards' }, ...list.cards.map(card => el('li', { dir: 'auto', text: card.name }))) : null))),
+        // Each card with its description: what the person makes is all they read here.
+        list.cards.length ? el('ul', { class: 'ai-cards' }, ...list.cards.map(card => el('li', { dir: 'auto' },
+          el('span', { class: 'ai-card-name', text: card.name }),
+          card.description ? el('p', { class: 'ai-card-description menu-sub', dir: 'auto', text: card.description }) : null))) : null))),
       el('div', { class: 'ai-actions' },
         el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-make', disabled: st.busy, onclick: () => decide('add') }, t('boardMake')),
         el('button', { type: 'button', class: 'btn', id: 'ai-discard', disabled: st.busy, onclick: () => decide('dismiss') }, t('boardDiscard'))));

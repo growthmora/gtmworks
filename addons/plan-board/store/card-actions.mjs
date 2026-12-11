@@ -151,12 +151,13 @@ export async function copyOne(db,by,cardId,body) {
 /** The person's vote on a Plan card put on or taken off, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {boolean} on */
 export async function voteOn(db,by,cardId,on) {
  // Who may vote is Voting's setting (#2449): the board's Members and Admins, or anyone of the Company who reads the board
- // and changes boards (a Guest is no Member of the Company, and a Company Viewer changes nothing).
+ // and changes boards (a Guest is no Member of the Company, and a Company Viewer changes nothing). Taking back one's own
+ // vote is theirs whoever may vote now: a board that narrowed who votes keeps no vote its giver wants back.
  const card=await lockedCard(db,by,cardId,{may:'vote'});
  if(card.mirror_of) throw new Refused(400,'mirrorCard');
  if(!(await featuresOf(db,card.board)).voting) throw new Refused(403,'votingOff');
  const access=await accessOf(db,by,card.board);
- if(!['admin','member'].includes(access.role)&&(access.settings.votingFrom!=='company'||[guest,visitor,'viewer'].includes(by.role))) throw new Refused(403,'voteRefused');
+ if(on&&!['admin','member'].includes(access.role)&&(access.settings.votingFrom!=='company'||[guest,visitor,'viewer'].includes(by.role))) throw new Refused(403,'voteRefused');
  if(access.closed) throw new Refused(409,'boardClosed');
  const changed=on
   ?await db.query('insert into plan_board.card_votes(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning person_id',[by.company,card.board,card.id,by.person])

@@ -191,7 +191,9 @@ let news = null;
 const newsPanel = () => ({
   kind: 'news', title: t('whatsNew'), label: t('whatsNew'),
   open: () => {
-    if (news) return;
+    // Read once it succeeded; a failed read is tried again the next time the menu opens.
+    if (news && news !== 'failed') return;
+    news = null;
     fetch('/api/whats-new', { credentials: 'same-origin' }).then(answer => answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status))))
       .then(read => { news = read.entries ?? []; }).catch(() => { news = 'failed'; }).finally(() => { if (here?.stack.at(-1).kind === 'news') draw(); });
   },
@@ -200,7 +202,8 @@ const newsPanel = () => ({
     if (news === 'failed') return el('p', { class: 'menu-pad', role: 'alert', id: 'news-failed', text: t('whatsNewFailed') });
     if (!news.length) return el('p', { class: 'menu-sub menu-pad', id: 'news-empty', text: t('whatsNewEmpty') });
     const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
-    const when = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en', { dateStyle: 'medium' });
+    // An entry's date is a calendar day: said as that day wherever the person is.
+    const when = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en', { dateStyle: 'medium', timeZone: 'UTC' });
     const newest = [...news].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.issue - a.issue);
     return el('ul', { class: 'menu-news', id: 'news-list' }, ...newest.map(entry => {
       const said = entry[lang] ?? entry.en;

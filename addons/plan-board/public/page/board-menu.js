@@ -189,7 +189,12 @@ function openBoardMenu(panelName) {
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
   (drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
-export function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
+/** The menu closed: the panel open in it is told (`closed`), as the Stickers panel lets its held sticker go. */
+export function closeBoardMenu() {
+  const open = morePanels.find(one => one.name === held.menuPanel);
+  held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus();
+  open?.closed?.();
+}
 export const showPanel = name => { openBoardMenu(name); };
 /** Back one step: a nested state of the open panel where it has one, or the menu. */
 function goBack() {
