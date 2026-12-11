@@ -1,0 +1,87 @@
+# The whole suite, after the merge (#2800, decision 0175, ADR 0055). Until gtmworks has its first outside user, the merge
+# queue keeps only the fast gate (CI's `check`: the static checks and unit tests, the database, the boot proof and the
+# browser smoke set), and everything else runs here, on each push to main, nightly and by hand: every browser shard, the
+# chat's open time, the cloud walk, every install area, the navigation budgets and the profile measurement. It calls CI
+# with `full`, so each job is defined once, in ci.yml. It blocks nothing: no ruleset requires it, and Hermes's dispatcher
+# skips it by this exact name when it reads main's reds. Each of its failures opens a `priority:p0`, `ready-for-agent`
+# ticket by itself (scripts/full-suite-tickets.mjs), one per failing test or job, or comments on the open one; a test that
+# passed only on its retry goes to its `flaky` issue instead (flaky-record, inside the suite). Which check runs when:
+# docs/testing.md, "What runs when". The full gate returns to the queue when gtmworks has its first outside user.
+name: Full suite after merge
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly, 01:17 UTC: a run that no push started catches a fault the day's runs were cancelled past.
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+# One run at a time per branch, and a running one is never cancelled, so each run ends with its verdict; a push that lands
+# meanwhile waits, and a newer one takes its place in the wait.
+concurrency:
+  group: full-suite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    uses: ./.github/workflows/ci.yml
+    with:
+      full: true
+    # What the suite's jobs ask for: the flaky record and the budgets write issues, and the first job reads the run list.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      checks: read
+
+  # Each failure is a ticket (#2800): one per failing test, from each shard's own Playwright report, and one per failing
+  # job whose failure names no test. A ticket still open for the same title gets a comment instead. Only main's runs file
+  # tickets: a run by hand on another branch is that branch's own diagnosis, and its failures are not main's.
+  tickets:
+    needs: [suite]
+    if: ${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: download every shard's report
+        uses: actions/download-artifact@v4
+        with:
+          pattern: browser-times-*
+          path: ${{ runner.temp }}/browser-times
+      - name: open or comment on a p0 ticket for each failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # The run's jobs, one page: the whole suite has fewer than a hundred.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {name, conclusion, html_url}' > "$RUNNER_TEMP/jobs.jsonl"
+          node scripts/full-suite-tickets.mjs "$RUNNER_TEMP/jobs.jsonl" "$RUNNER_TEMP/browser-times" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/tickets.jsonl"
+          if [[ ! -s $RUNNER_TEMP/tickets.jsonl ]]; then echo 'No failure to file.'; exit 0; fi
+          # Every open p0 issue, page by page, so a ticket on a later page is still found and not opened twice.
+          : > "$RUNNER_TEMP/open.jsonl"
+          for page in $(seq 1 50); do
+            gh api "repos/$GITHUB_REPOSITORY/issues?labels=priority:p0&state=open&per_page=100&page=$page" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/page.jsonl"
+            [[ -s $RUNNER_TEMP/page.jsonl ]] || break
+            cat "$RUNNER_TEMP/page.jsonl" >> "$RUNNER_TEMP/open.jsonl"
+          done
+          failed=0
+          while IFS= read -r line; do
+            title=$(jq -r .title <<< "$line")
+            issue=$(node scripts/full-suite-tickets.mjs --issue "$RUNNER_TEMP/open.jsonl" "$title")
+            if [[ -n $issue ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || { echo "::warning::could not comment on #$issue for $title"; failed=1; }
+            else
+              gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$(jq -r .body <<< "$line")" -f 'labels[]=priority:p0' -f 'labels[]=ready-for-agent' --jq .html_url || { echo "::warning::could not open an issue for $title"; failed=1; }
+            fi
+          done < "$RUNNER_TEMP/tickets.jsonl"
+          # A failure that could not be filed turns this job red, so it is seen on the run.
+          exit "$failed"

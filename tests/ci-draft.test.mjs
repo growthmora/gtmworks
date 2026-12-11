@@ -13,9 +13,8 @@ import { load } from 'js-yaml';
 // answer. The app image is built by one job and loaded by the browser suite (#403) and by the install proof (#406),
 // which the guard tests below read from the same file.
 const ci = load(readFileSync(resolve('.github/workflows/ci.yml'), 'utf8'));
-// `main` is true for a push to main (`--main`), and 'queue' for a group of the merge queue (`--queue`, its fast gate, #2800).
 const areas = (files, main) => Object.fromEntries(
-  execFileSync(process.execPath, [resolve('scripts/ci-areas.mjs'), ...(main === 'queue' ? ['--queue'] : main ? ['--main'] : []), ...files], { encoding: 'utf8' })
+  execFileSync(process.execPath, [resolve('scripts/ci-areas.mjs'), ...(main ? ['--main'] : []), ...files], { encoding: 'utf8' })
     .trim().split('\n').map(line => line.split('=')),
 );
 
@@ -25,10 +24,11 @@ const areas = (files, main) => Object.fromEntries(
 const evaluate = (expression, context) => new Function(
   'github', 'needs', 'inputs', 'always', 'cancelled', 'success', 'failure',
   `return (${expression.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs|inputs)((?:\.\w[\w-]*)+)/g, (path) => path.split('.').map((part, index) => (index === 0 ? part : `?.[${JSON.stringify(part)}]`)).join(''))});`,
-)(context.github, context.needs, {}, () => true, () => false, () => true, () => false);
+)(context.github, context.needs, context.inputs ?? {}, () => true, () => false, () => true, () => false);
 
-function started({ event, draft, files, answers }) {
-  const outputs = answers ?? areas(files, event === 'merge_group' ? 'queue' : event === 'push');
+// `inputs` is what a call or a manual run passes: `Full suite after merge` calls the workflow with `full` (#2800).
+function started({ event, draft, files, answers, inputs = {} }) {
+  const outputs = answers ?? areas(files, event === 'push' || event === 'merge_group');
   const github = { event_name: event, event: event === 'pull_request' ? { pull_request: { draft } } : {} };
   const run = new Set();
   // A job that names no condition is skipped unless each of its needs ran; one that names a status function is judged
@@ -40,7 +40,7 @@ function started({ event, draft, files, answers }) {
       if (run.has(name)) continue;
       const needs = Object.fromEntries([...run].map(ran => [ran, { result: 'success', outputs: ran === 'changes' ? outputs : {} }]));
       const ready = [job.needs ?? []].flat().every(need => run.has(need));
-      if (job.if === undefined ? ready : evaluate(String(job.if), { github, needs })) {
+      if (job.if === undefined ? ready : evaluate(String(job.if), { github, needs, inputs })) {
         run.add(name);
         changed = true;
       }
@@ -98,17 +98,22 @@ const heavy = ['database', 'integration', 'install'];
 const installJobs = ['install'];
 const screenFiles = ['app/c/[slug]/[[...section]]/home.tsx'];
 const documentFiles = ['docs/testing.md', 'README.md'];
+// The fast gate the queue and a push to main run for a code change (#2800, decision 0175): the first job, the fast job, the
+// database, the smoke set and the boot proof, `check`, the flaky record of the smoke set's report and the images' cache.
+const gateJobs = ['boot', 'changes', 'check', 'database', 'fast', 'flaky-record', 'smoke', 'supabase-images'];
+// The first job's answer when `Full suite after merge` calls the workflow with `full` (#2800): every suite, whatever changed.
+const full = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'edit-only': 'false', 'install-areas': JSON.stringify(['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater']) };
 
 test('marking a pull request ready starts no run by itself: the pull request event types leave out ready_for_review', () => {
   assert.equal(ci.on.pull_request.types.includes('ready_for_review'), false);
   for (const type of ['opened', 'synchronize', 'reopened']) assert.ok(ci.on.pull_request.types.includes(type), type);
 });
 
-test('the change touches database, app and install files: a pull request asks for the database only, the queue for every suite', () => {
+test('the change touches database, app and install files: a pull request asks for the database only, the queue for the fast gate', () => {
   const outputs = areas(heavyFiles, false);
-  assert.deepEqual([outputs.database, outputs.integration, outputs.install], ['true', 'false', 'false']);
+  assert.deepEqual([outputs.database, outputs.integration, outputs.install, outputs.smoke, outputs.boot], ['true', 'false', 'false', 'false', 'false']);
   const queue = areas(heavyFiles, true);
-  for (const suite of heavy) assert.equal(queue[suite], 'true', suite);
+  assert.deepEqual([queue.database, queue.integration, queue.install, queue.smoke, queue.boot], ['true', 'false', 'false', 'true', 'true']);
 });
 
 test('a draft that changes database, app and install files starts the database job and nothing else heavy', () => {
@@ -180,9 +185,10 @@ test('a pull request that changes a browser spec starts the repeated specs stage
   assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
 });
 
-test('a push to main runs every suite for a code change, and none of the heavy ones for documents only', () => {
-  const code = started({ event: 'push', files: ['scripts/ci-fast.mjs'] });
-  for (const job of ['changes', 'fast', 'check', 'budgets', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
+// #2800 (decision 0175): a push to main runs the queue's fast gate, so the CI workflow on main is red only when the gate
+// is; the whole suite runs in `Full suite after merge`.
+test('a push to main runs the fast gate for a code change, and none of the heavy ones for documents only', () => {
+  assert.deepEqual(started({ event: 'push', files: ['scripts/ci-fast.mjs'] }), gateJobs);
   assert.deepEqual(started({ event: 'push', files: documentFiles }), ['changes', 'check', 'fast']);
 });
 
@@ -240,11 +246,7 @@ test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
 });
 
-// #2800 (decision 0175): a group of the merge queue runs the fast gate, so a group finishes in minutes and a flake in the
-// whole suite ejects no good work: the first job, the fast job, the database, the boot proof and the smoke set, `check`,
-// the flaky record of the smoke set's report and the images' cache. A push to main still runs every suite.
-const gateJobs = ['boot', 'changes', 'check', 'database', 'fast', 'flaky-record', 'smoke', 'supabase-images'];
-test('a group of the merge queue runs the fast gate for a code change, a push to main every suite, and neither anything heavy for documents only', () => {
+test('a group of the merge queue runs the fast gate for a code change, as a push to main does, and nothing heavy for documents only', () => {
   const gate = { components: 'true', database: 'true', integration: 'false', specs: 'false', install: 'false', smoke: 'true', boot: 'true' };
   const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas' && key !== 'edit-only'));
   const group = classify('merge_group', ['app/page.tsx']);
@@ -252,14 +254,7 @@ test('a group of the merge queue runs the fast gate for a code change, a push to
   assert.equal(group['edit-only'], 'false', 'a group is no edit alone');
   assert.deepEqual(JSON.parse(group['install-areas']), [], 'and no install area');
   assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false', 'edit-only': 'false', 'install-areas': '[]' });
-  for (const files of [['app/page.tsx'], ['lib/engine.mjs'], ['scripts/install.sh'], ['tests/frame.spec.ts'], ['supabase/migrations/20260101000000_x.sql'], ['.github/workflows/ci.yml']]) {
-    assert.deepEqual(started({ event: 'merge_group', files }), gateJobs, files.join(', '));
-  }
-  // The group's change list unknown: the fast gate still, never the whole suite.
-  assert.deepEqual(started({ event: 'merge_group', files: [], answers: areas([], 'queue') }), gateJobs);
-  const push = started({ event: 'push', files: ['app/page.tsx'] });
-  for (const job of ['image', 'integration', 'chat-open', 'cloud-verify', 'budgets', 'install-measure', ...installJobs]) assert.ok(push.includes(job), job);
-  for (const job of ['smoke', 'boot']) assert.equal(push.includes(job), false, job);
+  assert.deepEqual(started({ event: 'merge_group', files: ['app/page.tsx'] }), gateJobs);
 });
 
 // #403: the app image is built once per run, with its layer cache, and the browser suite loads that build: no shard
@@ -269,8 +264,8 @@ const usesBuildPush = step => (step.uses ?? '').startsWith('docker/build-push-ac
 const buildsInPlace = step => /(^|\s)docker build(\s|$)/.test(step.run ?? '');
 
 test('one job builds the app image for the whole suite, and the browser suite loads that build (#403)', () => {
-  // The queue's boot proof (#2800) builds the image in its own job, read from the same layer cache, and loads it on its own
-  // runner: it writes no cache and hands no archive on.
+  // The fast gate's boot proof (#2800) builds the image in its own job, read from the same layer cache, and loads it on its
+  // own runner: it writes no cache and hands no archive on.
   const builders = Object.entries(ci.jobs).filter(([, job]) => job.steps.some(usesBuildPush)).map(([name]) => name);
   assert.deepEqual(builders, ['boot', 'image']);
   const boot = ci.jobs.boot.steps.find(usesBuildPush);
@@ -305,17 +300,19 @@ test('the image job runs when the full browser suite or the install proof is ask
       assert.equal(started({ event: 'pull_request', draft, files }).includes('image'), false, `a draft=${draft} pull request: ${files}`);
     }
   }
-  // Main builds it for a code change, and the browser suite and the install proof wait for it; the queue's fast gate
-  // builds none (#2800): its boot proof builds the image on its own runner.
-  const run = started({ event: 'push', files: ['scripts/install.sh'] });
-  assert.ok(run.includes('image') && run.includes('integration') && run.includes('install'));
-  assert.equal(started({ event: 'merge_group', files: ['scripts/install.sh'] }).includes('image'), false);
+  // The queue and main run the fast gate and build no image job's archive (#2800); the whole suite builds it, and the
+  // browser suite and the install proof wait for it.
+  for (const event of ['merge_group', 'push']) assert.equal(started({ event, files: ['scripts/install.sh'] }).includes('image'), false, event);
+  for (const event of ['push', 'schedule', 'workflow_dispatch']) {
+    const run = started({ event, answers: full, inputs: { full: true } });
+    assert.ok(run.includes('image') && run.includes('integration') && run.includes('install'), event);
+  }
   assert.equal(started({ event: 'push', files: documentFiles }).includes('image'), false);
 });
 
 // #2494: a pull request runs the light stage only. Its jobs are `changes`, `fast` and `check`, the database job when the
 // database changed and the repeated specs stage when a browser spec changed: no shard, image, chat, cloud or install job,
-// whatever the change breaks. The merge queue runs the whole suite, job for job as it did before.
+// whatever the change breaks. The merge queue runs the fast gate (#2800).
 test('a pull request runs the light stage only, whatever it changes', () => {
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'specs']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['lib/engine.mjs'] }), ['changes', 'check', 'fast']);
@@ -329,17 +326,32 @@ test('a pull request runs the light stage only, whatever it changes', () => {
 
 const everyJob = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'flaky-record', 'image', 'install', 'integration', 'supabase-images'];
 
-test('a push to main runs every job of the whole suite for a code change, and the queue none of its heavy ones (#2800)', () => {
+// #2800 (decision 0175): the whole suite runs in `Full suite after merge`, which calls this workflow with `full` on a push
+// to main, nightly and by hand. Every job of the whole suite runs there, the budgets and the profile measurement
+// included, and the gate's smoke set and boot proof do not: the shards run every spec, and shard 1 boots the image.
+test('the whole suite, called with full on a push to main, nightly or by hand, runs every job the queue ran before', () => {
+  assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });
+  for (const event of ['push', 'schedule']) {
+    assert.deepEqual(started({ event, answers: full, inputs: { full: true } }), [...everyJob, 'budgets', 'install-measure'].sort(), event);
+  }
+  // Called from a manual run of `Full suite after merge`, the flaky record stays with main's runs.
+  assert.deepEqual(started({ event: 'workflow_dispatch', answers: full, inputs: { full: true } }), [...everyJob.filter(job => job !== 'flaky-record'), 'budgets', 'install-measure'].sort());
+  // The first job's answer is the whole suite's whatever changed, documents only included.
+  for (const event of ['push', 'schedule', 'workflow_dispatch']) {
+    assert.deepEqual(classify(event, documentFiles, '', '', { FULL: 'true' }), full, event);
+  }
+});
+
+test('a group of the merge queue runs the fast gate for any code change, and nothing heavy for documents only', () => {
   for (const files of [['lib/engine.mjs'], ['app/page.tsx'], ['scripts/install.sh'], ['tests/frame.spec.ts'], ['supabase/migrations/20260101000000_x.sql'], ['.github/workflows/ci.yml']]) {
-    // The profile measurement and the budgets stay with main, and the repeated specs stage with a pull request.
-    assert.deepEqual(started({ event: 'push', files }), [...everyJob, 'budgets', 'install-measure'].sort(), files.join(', '));
     assert.deepEqual(started({ event: 'merge_group', files }), gateJobs, files.join(', '));
+    assert.deepEqual(started({ event: 'push', files }), gateJobs, files.join(', '));
   }
   assert.deepEqual(started({ event: 'merge_group', files: documentFiles }), ['changes', 'check', 'fast']);
 });
 
-test('the install proof is one job of one entry per area, each on its own, started by main and not by the queue or a pull request', () => {
-  const run = started({ event: 'push', files: ['scripts/install.sh'] });
+test('the install proof is one job of one entry per area, each on its own, started by the whole suite and not by the queue or a pull request', () => {
+  const run = started({ event: 'push', answers: full, inputs: { full: true } });
   for (const job of installJobs) assert.ok(run.includes(job), job);
   for (const job of installJobs) assert.equal(started({ event: 'pull_request', draft: false, files: ['scripts/install.sh'] }).includes(job), false, job);
   for (const job of installJobs) assert.equal(started({ event: 'merge_group', files: ['scripts/install.sh'] }).includes(job), false, job);
@@ -350,10 +362,10 @@ test('the install proof is one job of one entry per area, each on its own, start
   assert.equal(ci.jobs.install.name, 'install-${{ matrix.area }}');
 });
 
-// #2494: the install's matrix is every area for the queue, main and a manual `full=true` run, and none on a pull request,
-// the Turn's own two (#2368) included. The real first job is run over a throwaway repository, so this reads the answers the
-// workflow hands the matrix, not a copy of them.
-test('a pull request and the queue ask the install proof for no area, whatever they change, and main asks for every area', () => {
+// #2494, #2800: the install's matrix is every area for the whole suite (`full`), and none on a pull request, the Turn's own
+// two (#2368) included, or in the queue's fast gate. The real first job is run over a throwaway repository, so this reads
+// the answers the workflow hands the matrix, not a copy of them.
+test('a pull request and the queue ask the install proof for no area, whatever they change, and the whole suite asks for every area', () => {
   for (const path of ['lib/engine/turns/send.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs', 'scripts/install.sh', 'lib/messages/areas/common.en.json']) {
     const one = classify('pull_request', [path]);
     assert.equal(one.install, 'false', path);
@@ -361,11 +373,14 @@ test('a pull request and the queue ask the install proof for no area, whatever t
     const queue = classify('merge_group', [path]);
     assert.equal(queue.install, 'false', path);
     assert.deepEqual(JSON.parse(queue['install-areas']), [], path);
+    const whole = classify('push', [path], '', '', { FULL: 'true' });
+    assert.equal(whole.install, 'true', path);
+    assert.equal(JSON.parse(whole['install-areas']).length, 20, path);
   }
 });
 
 // #2494: a session that wants the whole suite's verdict before it queues dispatches the workflow with `full=true`.
-test('a manual run with full=true asks for every suite, the queue\'s, and one without it asks for what its inputs name', () => {
+test('a manual run with full=true asks for every suite, the whole suite\'s, and one without it asks for what its inputs name', () => {
   assert.deepEqual(ci.on.workflow_dispatch.inputs.full, { description: ci.on.workflow_dispatch.inputs.full.description, type: 'boolean', default: false });
   const full = classify('workflow_dispatch', ['lib/engine.mjs'], '', '', { FULL: 'true' });
   assert.deepEqual(
@@ -375,23 +390,27 @@ test('a manual run with full=true asks for every suite, the queue\'s, and one wi
   assert.equal(JSON.parse(full['install-areas']).length, 20);
   const none = classify('workflow_dispatch', ['lib/engine.mjs'], '', '', { FULL: 'false' });
   assert.deepEqual([none.integration, none.install, none['install-areas']], ['false', 'false', '[]']);
-  // The manual run's jobs, from those answers, are the queue's, and the specs stage is a pull request's own. The flaky
-  // record is the queue's and main's alone, and the budgets and the profile measurement main's and a manual run's.
+  // The manual run's jobs, from those answers, are the whole suite's, and the specs stage is a pull request's own. The flaky
+  // record is the queue's and main's alone, and the budgets and the profile measurement the whole suite's and a manual run's.
   assert.deepEqual(
-    started({ event: 'workflow_dispatch', files: [], answers: full }),
+    started({ event: 'workflow_dispatch', files: [], answers: full, inputs: { full: true } }),
     [...everyJob.filter(job => job !== 'flaky-record'), 'budgets', 'install-measure'].sort(),
   );
 });
 
 // #408: the profile-size measurement is no check a pull request needs. It runs on a push to main and on a manual run
 // only, like the navigation budgets, and a documents-only push starts none of it.
-test('the profile-size measurement starts on a push to main and on a manual run, never on a pull request', () => {
+test('the profile-size measurement starts in the whole suite after the merge and on a manual run, never on a pull request or in the queue', () => {
   for (const draft of [true, false]) {
     assert.equal(started({ event: 'pull_request', draft, files: heavyFiles }).includes('install-measure'), false, `a draft=${draft} pull request`);
   }
-  const push = started({ event: 'push', files: ['scripts/ci-fast.mjs'] });
-  assert.ok(push.includes('install-measure'), 'a push to main with a code change');
-  assert.ok(push.includes('image'), 'the push builds the image the measurement loads');
+  assert.equal(started({ event: 'merge_group', files: ['scripts/ci-fast.mjs'] }).includes('install-measure'), false, 'the queue');
+  assert.equal(started({ event: 'push', files: ['scripts/ci-fast.mjs'] }).includes('install-measure'), false, 'the fast gate on main');
+  for (const event of ['push', 'schedule']) {
+    const whole = started({ event, answers: full, inputs: { full: true } });
+    assert.ok(whole.includes('install-measure'), `the whole suite on ${event}`);
+    assert.ok(whole.includes('image'), 'the whole suite builds the image the measurement loads');
+  }
   const manual = started({ event: 'workflow_dispatch', files: ['scripts/ci-fast.mjs'] });
   assert.ok(manual.includes('install-measure'), 'a manual run');
   assert.ok(manual.includes('image'), 'the manual run builds the image the measurement loads');
