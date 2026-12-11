@@ -53,7 +53,7 @@ const fakeGithub = (issues, { fail = [] } = {}) => {
     if (parentRead) {
       const parentNumber = issues[parentRead[1]].parent;
       if (!parentNumber) throw Object.assign(new Error('gh: No parent issue found (HTTP 404)'), { stderr: 'gh: No parent issue found (HTTP 404)' });
-      return JSON.stringify({ number: parentNumber, state: issues[parentNumber].state, sub_issues_summary: summaryOf(parentNumber) });
+      return JSON.stringify({ number: parentNumber, repository_url: issues[parentNumber].repository_url ?? 'https://api.github.com/repos/o/r', state: issues[parentNumber].state, sub_issues_summary: summaryOf(parentNumber) });
     }
     const read = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
     if (read) return JSON.stringify({ number: Number(read[1]), state: issues[read[1]].state, sub_issues_summary: summaryOf(Number(read[1])) });
@@ -123,13 +123,45 @@ test('a ticket closing while a sibling is still open changes nothing and makes o
   assert.equal(calls.length, 2, 'the parent read and the issue read, no write');
 });
 
-test('a ticket closing under a parent already closed makes the parent read alone', async t => {
+test('a ticket closing under a spec already closed passes through it and closes the map above if that is complete, which finishes a climb that failed there (#2606)', async t => {
   quiet(t);
   const issues = tree();
   issues[120].state = 'closed';
   const { gh, calls } = fakeGithub(issues);
   await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(calls.length, 1);
+  assert.equal(issues[110].state, 'closed');
+  assert.deepEqual(reads(calls).map(call => call[1]), ['repos/o/r/issues/132/parent', 'repos/o/r/issues/120/parent', 'repos/o/r/issues/110', 'repos/o/r/issues/110/parent'], 'no issue read of the closed spec');
+});
+
+test('a ticket closing under a closed spec whose map still holds an open spec leaves the map open', async t => {
+  quiet(t);
+  const issues = { ...tree(), 121: { state: 'open', parent: 110 } };
+  issues[120].state = 'closed';
+  const { gh } = fakeGithub(issues);
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[110].state, 'open');
+});
+
+test('a reopened ticket under an open spec passes through it, so a map left closed over it is reopened (#2606)', async t => {
+  quiet(t);
+  const issues = tree();
+  issues[110].state = 'closed';
+  issues[132].state = 'open';
+  const { gh, calls } = fakeGithub(issues);
+  await run({ event: 'reopened', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[110].state, 'open');
+  assert.match(bodies(calls)[0].body, /#120 was reopened/);
+});
+
+test('a parent of another repository is left alone with a warning, whatever its number (#2606)', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  const issues = tree();
+  issues[120].repository_url = 'https://api.github.com/repos/o/other';
+  issues[120].state = 'open';
+  const { gh, calls } = fakeGithub(issues);
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(calls.length, 1, 'the parent read alone: no further read and no write');
+  assert.match(warnings(log)[0], /^::warning::the parent of #132 is #120 of https:\/\/api.github.com\/repos\/o\/other, not of o\/r/);
 });
 
 test('a parent read that fails for another reason than no parent writes a warning', async t => {
@@ -170,11 +202,11 @@ test('a reopened ticket reopens its closed spec and the closed map above it, nam
   assert.deepEqual(reads(calls).map(call => call[1]), ['repos/o/r/issues/132/parent', 'repos/o/r/issues/120/parent', 'repos/o/r/issues/110/parent'], 'the parent read says the state: no second read');
 });
 
-test('a reopened ticket under an open spec changes nothing', async t => {
+test('a reopened ticket under an open spec under an open map changes nothing and reads only the parents', async t => {
   quiet(t);
   const { gh, calls } = fakeGithub(tree());
   await run({ event: 'reopened', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls.map(call => call[1]), ['repos/o/r/issues/132/parent', 'repos/o/r/issues/120/parent', 'repos/o/r/issues/110/parent']);
 });
 
 test('a failed read writes a warning and stops without throwing', async t => {

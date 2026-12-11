@@ -5,7 +5,10 @@
 //
 // `decide` is the whole decision and is pure: the parent's state and `sub_issues_summary` in, close, reopen or nothing out.
 // `run` climbs the tree: a close or a reopen made with GITHUB_TOKEN starts no new workflow, so the run itself goes on to
-// the parent's parent (a map above a spec) until `decide` says nothing.
+// the parent's parent (a map above a spec) until `decide` says nothing. A parent already in the state the event asks for
+// (closed under a close, open under a reopen) is passed through, not stopped at: a climb that failed at the map is then
+// finished by the next sibling's event instead of stopping for ever at the spec it had already changed.
+// A parent is written only when its `repository_url` is this repository's: the number alone names no issue (#2606).
 // Reads, per level: one read of the issue's parent (`GET /issues/{n}/parent`, which also says whether there is one) and,
 // only when the parent is open and a close is possible, one read of the parent for its summary. GitHub counts a close
 // into the parent's `sub_issues_summary` about 3 seconds late (measured on throwaway issues, 2026-12-11), so the run waits
@@ -14,7 +17,8 @@
 // tries again. Every call to `gh` is written to the log, so a run shows its own reads.
 // shortcut: two siblings closing within the same few seconds can both find the parent complete, and the parent gets two
 // comments (a second close of a closed issue changes nothing); a summary that lags past the wait leaves the spec open
-// until another close or a hand close. Upgrade when either is seen.
+// until another close or a hand close; and a close and a reopen racing on one spec can leave it closed over open work,
+// because telling them apart needs reads the run may not make. Upgrade when one is seen.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -51,8 +55,15 @@ export async function run({ event, ticket, repository, gh: rawGh, wait = ms => n
       if (!/No parent issue found/.test(`${error.stderr ?? ''}${error.message}`)) warn(`read the parent of #${current}`, error);
       return;
     }
+    if (!String(parent.repository_url).toLowerCase().endsWith(`/repos/${repository}`.toLowerCase())) {
+      console.log(`::warning::the parent of #${current} is #${parent.number} of ${parent.repository_url}, not of ${repository}: left alone`);
+      return;
+    }
     if (event === 'closed') {
-      if (parent.state !== 'open') return; // already closed: no second read
+      if (parent.state !== 'open') {
+        current = parent.number; // already closed: no second read, and its own parent may still be open
+        continue;
+      }
       // The summary must count the close that started this level.
       await wait(settleMs);
       try {
@@ -63,7 +74,10 @@ export async function run({ event, ticket, repository, gh: rawGh, wait = ms => n
       }
     }
     const verdict = decide({ event, parent });
-    if (verdict === 'nothing') return;
+    if (verdict === 'nothing') {
+      if (event === 'reopened' && parent.state === 'open') { current = parent.number; continue; } // open already: look above it
+      return;
+    }
     try {
       const fields = verdict === 'close' ? ['-f', 'state=closed', '-f', 'state_reason=completed'] : ['-f', 'state=open', '-f', 'state_reason=reopened'];
       gh(['api', '--method', 'PATCH', `repos/${repository}/issues/${parent.number}`, ...fields]);
