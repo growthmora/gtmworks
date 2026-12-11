@@ -3,10 +3,12 @@ import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } 
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { overlayHref, agentToolsAnchor } from '@/lib/settings-overlay.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
+import { skillsReaching } from '@/lib/skills-reaching.mjs';
+import { partUrl, useSettingsPart, foundRead, firstReading } from './settings-part-read';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
@@ -22,7 +24,7 @@ import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs'
 // disconnects it through /api/company-apps, which checks the Owner again. The same list and page are drawn in
 // Settings, one address per view, and in the Connect apps sheet (app/apps-sheet.tsx, #201), where they change in place.
 export type AppItem=CompanyApp&{use:string,can:string,words:string};
-export type AppsPlace={kind:'address',slug:string}|{kind:'sheet',open:(key:string)=>void,back:(from:string)=>void,close:()=>void};
+export type AppsPlace={kind:'address',slug:string}|{kind:'sheet',slug?:string,open:(key:string)=>void,back:(from:string)=>void,close:()=>void};
 type Text=Record<string,string>;
 const sayer=(text:Text)=>(key:string,...values:string[])=>values.reduce((line,value,index)=>line.replaceAll(`{${index}}`,()=>value),text[key]??'');
 const order:AppCategory[]=['ads','content','communication','analytics','sales','more'];
@@ -74,7 +76,7 @@ function Tally({items,say}:{items:AppItem[],say:Say}) {
 }
 
 // `items` are the apps the Engine offers: null when it cannot be read, undefined while the sheet is still reading them.
-export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:boolean,items:AppItem[]|null|undefined,text:Text}) {
+export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,text:Text}) {
  const say=sayer(text); const items=read??[];
  const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
  const search=useRef<HTMLInputElement>(null);
@@ -111,8 +113,37 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
    :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on')}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
+    {needle&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
  </>;
+}
+
+// What else reaches a service no App is for (#2515): the Skills the reader's Agents have on whose name or description holds
+// what was typed, each with the Agents that have it, then the way to add "Your own tool (MCP)", which every empty search
+// offers; with no Skill either, a line says nothing reaches it. The Skills are read from the Engine by the same part as
+// Settings' Agents (GET /api/settings-parts, appSkills) only once a search comes up empty, and are kept nowhere here.
+type AppSkills={state:string,agents:{id:string,name:string,skills:{name:string,description:string}[]|null}[]|null}|null;
+function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[],query:string,say:Say}) {
+ const read=useSettingsPart<AppSkills>(partUrl(company,'appSkills'),0,foundRead as (data:AppSkills)=>boolean);
+ const agents=read.data?.agents??null;
+ const skills=agents?skillsReaching(agents,query):[];
+ const unread=!agents||agents.some(agent=>agent.skills===null);
+ const own=items.find(item=>item.key==='own');
+ const slug=place.slug;
+ const leave=place.kind==='sheet'?place.close:undefined;
+ return <div className="apps-reach" id="apps-reach">
+  {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
+   :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>
+    <ul className="apps-reach__list">{skills.map(skill=><li key={skill.name} className="apps-reach__skill">
+     <code dir="ltr" className="apps-reach__name">{skill.name}</code>
+     {skill.description&&<span className="apps-reach__d" dir="auto">{skill.description}</span>}
+     <span className="apps-reach__on">{say('reachOn')} {skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
+      {slug?<Link className="link-btn" href={`${overlayHref(slug,'agents',{agent:agent.id})}#${agentToolsAnchor}`} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
+    </li>)}</ul></section>
+   :<p className="apps-reach__line" id="apps-reach-none">{unread?say('reachUnread'):say('reachNothing',query)}</p>}
+  {own&&<p className="apps-reach__line" id="apps-reach-own-line">{say('reachOwn',own.name)}{' '}
+   {owner?<To place={place} step={{open:own.key}} className="btn btn--secondary btn--sm" id="apps-reach-own">{say('reachOwnDo')}</To>:say('reachOwnAsk')}</p>}
+ </div>;
 }
 
 async function ask(body:Record<string,unknown>) {

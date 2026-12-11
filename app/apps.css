@@ -116,3 +116,12 @@
 @media (max-width: 560px) { .gw :is(.sov-apps, .apps-sheet) .own-key { grid-template-columns: minmax(0, 1fr); } }
 .gw .apps-sheet .own-tools { display: grid; gap: 4px; margin: 0; padding: var(--s2); list-style: none; }
 .gw .apps-sheet .own-tools code { font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow-wrap: anywhere; }
+
+/* #2515: under "No app matches", the Skills that reach the service, then the way to add Your own tool (MCP). */
+.gw :is(.sov-apps, .apps-sheet) .apps-reach { display: grid; gap: var(--s3); justify-items: center; width: 100%; max-width: 46ch; margin-top: var(--s2); }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach section { display: grid; gap: var(--s2); width: 100%; }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach__list { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach__skill { display: grid; gap: 2px; padding: var(--s2) var(--s3); border: 1px solid var(--gw-border-1); border-radius: var(--gw-r-sm); background: var(--gw-bg-pane); text-align: start; }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach__name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw :is(.sov-apps, .apps-sheet) .apps-reach__line { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
