@@ -53,6 +53,14 @@ class Client:
                 error.code = 4009
                 raise error
             return {'execution_state': 'running'}
+        if method in ('clarify.respond', 'approval.respond'):
+            # The Engine's own answers (docs/engine-probes/bot-mode.md, question 7): the first answer to a waiting prompt
+            # resolves it; a generation that is no turn's is stale.
+            if params.get('execution_generation') != self.snapshot.get('execution_generation'):
+                error = RuntimeError('stale_generation')
+                error.code = 4009
+                raise error
+            return {'status': 'resolved', 'prompt_id': params.get('prompt_id')}
         raise AssertionError('the route asked ' + method)
 
 def gateway(client, log):
@@ -162,6 +170,23 @@ async def main():
     out['stop'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
                    'asked': [one for one in client.asked if one[0] == 'session.interrupt']}
 
+    # The answers (#2083): clarify and approve answer the prompt named by its id and its turn's generation, on the route's own
+    # chat and never one the caller names, with the session's own reply methods; a bad id, generation, answer or choice is
+    # refused before the Engine is asked.
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'prompts': []}, since={'events': [], 'snapshot_required': True})
+    socket = Socket([{'id': 'a', 'method': 'clarify', 'params': {'prompt_id': '6483cea2b7', 'execution_generation': 4, 'answer': 'Team', 'session_id': 'local-another-chat'}},
+                     {'id': 'b', 'method': 'approve', 'params': {'prompt_id': 'req-1', 'execution_generation': 4, 'choice': 'once'}},
+                     {'id': 'c', 'method': 'approve', 'params': {'prompt_id': 'req-1', 'execution_generation': 3, 'choice': 'deny'}},
+                     {'id': 'd', 'method': 'clarify', 'params': {'prompt_id': 'not an id', 'execution_generation': 4, 'answer': 'x'}},
+                     {'id': 'e', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': '4', 'answer': 'x'}},
+                     {'id': 'f', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'answer': 7}},
+                     {'id': 'g', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'answer': 'x' * 20001}},
+                     {'id': 'h', 'method': 'approve', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'choice': 'yolo'}},
+                     {'id': 'i', 'method': 'approve', 'params': {'prompt_id': 'p1', 'execution_generation': True, 'choice': 'once'}}])
+    await run(socket, 'alpha', client)
+    out['answers'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
+                      'asked': [one for one in client.asked if one[0] in ('clarify.respond', 'approval.respond')]}
+
     # A caller that sends what is no call at all is not answered and does not end the watch.
     client = Client({'running': False})
     socket = Socket()
@@ -207,7 +232,7 @@ test('a profile the Engine does not hold, one with no chat and a name that is no
 });
 
 test('any method a caller does not name is refused and nothing reaches the Engine beyond the attach',()=>{
- assert.deepEqual(out.calls.named,['interrupt'],'one method is named so far: the Stop (#2082); the answers (#2083) name theirs');
+ assert.deepEqual(out.calls.named,['approve','clarify','interrupt'],'the Stop (#2082) and the two answers (#2083), each by the route\'s own name, never the Engine\'s');
  assert.equal(out.calls.answers.length,10);
  for(const [,code,message] of out.calls.answers) assert.deepEqual([code,message],[4004,'method_not_named']);
  assert.deepEqual(out.calls.results,[]);
@@ -219,6 +244,20 @@ test('the Stop stops the turn named by its execution generation on the route\'s 
  assert.deepEqual(out.stop.answers.a,{execution_state:'running'});
  assert.deepEqual(out.stop.answers.b,[4009,'stale_generation'],'the Engine\'s own refusal of a turn that is not running, by its code');
  for(const id of ['c','d','e','f']) assert.deepEqual(out.stop.answers[id],[4004,'generation'],id);
+});
+
+test('a question and a Permission request are answered by the prompt\'s id and generation on the route\'s own chat, and a bad one is refused before the Engine',()=>{
+ assert.deepEqual(out.answers.asked,[
+  ['clarify.respond',{session_id:'local-chat-of-alpha',prompt_id:'6483cea2b7',execution_generation:4,answer:'Team'}],
+  ['approval.respond',{session_id:'local-chat-of-alpha',prompt_id:'req-1',execution_generation:4,choice:'once'}],
+  ['approval.respond',{session_id:'local-chat-of-alpha',prompt_id:'req-1',execution_generation:3,choice:'deny'}]],'the chat is the route\'s own, and a session the caller names is dropped');
+ assert.deepEqual(out.answers.answers.a,{status:'resolved',prompt_id:'6483cea2b7'});
+ assert.deepEqual(out.answers.answers.b,{status:'resolved',prompt_id:'req-1'});
+ assert.deepEqual(out.answers.answers.c,[4009,'stale_generation'],'the Engine\'s own refusal, by its code');
+ assert.deepEqual(out.answers.answers.d,[4004,'prompt']);
+ for(const id of ['e','i']) assert.deepEqual(out.answers.answers[id],[4004,'generation'],id);
+ for(const id of ['f','g']) assert.deepEqual(out.answers.answers[id],[4004,'answer'],id);
+ assert.deepEqual(out.answers.answers.h,[4004,'choice']);
 });
 
 test('what is no call is let go, and a gateway that drops ends the watch',()=>{

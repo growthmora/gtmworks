@@ -1,13 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { named } from '@/lib/bidi';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
+import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
+import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
 import { MessageBox } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
@@ -20,8 +20,13 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 // is read when the turn ends, which holds the reply. Before a turn's first Step, or where the watch cannot be had, the page
 // says the Agent is writing and reads the session as it did. Any Member who may write stops the turn (#2082, ADR 0041 item 5):
 // the Stop is the composer's own, sent to gtmworks's own route, which stops the turn through the watch; the Engine's line for a
-// stopped turn is drawn with the name of who stopped it, for every Member. A question or a permission request cannot be
-// answered here yet, and one line says so and points to the person's own Conversation.
+// stopped turn is drawn with the name of who stopped it, for every Member. A question or a Permission request the turn waits on
+// (#2083, ADR 0041 item 6) is drawn as the card a private Conversation draws, for every Member, and any Member who may write
+// answers it there; the press goes to gtmworks's own route, which answers through the watch. The first answer settles it, and
+// the card says who answered, for every Member; a Viewer sees the card and cannot answer.
+// A Member attaches files to a message (#2084, ADR 0041 item 10) as a private Conversation's box takes them: by the attach
+// button, a paste and a drop, with the same limits. The files go to the Engine with the message and gtmworks keeps no copy; the
+// message names them for every Member, by the name the Engine kept each under.
 const pollEvery=2000;
 const pollIdle=5000;
 const pollFor=5*60*1000;
@@ -76,7 +81,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
     // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
     const known=pendingKnown.current.get(mine.id);
-    const at=free.findIndex(one=>one.author==='person'&&one.body===mine.body&&(!known||!known.has(one.id))&&(!one.author_name||one.author_name===mine.author_name));
+    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(one.body,mine.body)&&(!known||!known.has(one.id))&&(!one.author_name||one.author_name===mine.author_name));
     if(at<0) return true;
     free.splice(at,1); pendingKnown.current.delete(mine.id); return false;
    });
@@ -197,14 +202,35 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return null;
  };
  const stopFor=writer&&(open||live.working)?{label:c('conversationStop',agent.name),run:stopTurn}:undefined;
- const send=async(message:string,sendKey:string):Promise<string|null>=>{
+ // An answer to the card (#2083): the bodies the private Conversation's card sends, to the Team chat's own route, by the chat
+ // and the Engine's id of the prompt alone.
+ const answerPost:AskingPost=async body=>{
+  const prompt=body.intent==='permit'?body.permission:body.question;
+  const payload=body.intent==='permit'?{company,agent:agent.id,prompt,choice:body.choice}:{company,agent:agent.id,prompt,parts:body.parts};
+  try {
+   const response=await fetch('/api/team-chat-answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   return {ok:response.ok,body:await response.json() as Record<string,unknown>};
+  } catch { return {ok:false,body:{}}; }
+ };
+ const asking=live.asking;
+ const card=asking?<>
+  <AskingCard key={asking.card.id} company={company} conversation={agent.id} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
+  {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
+ </>:undefined;
+ const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
   const id=nextId.current; nextId.current=id-1;
-  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued'};
+  // A message with files names them first, as the Engine keeps it (#2084): each by the name the page has, matched to the one
+  // the Engine kept it under once the session holds the message (sameSentWords).
+  const named=files.map(file=>referenceText('file',file.name)).join('\n');
+  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(named?`${named}\n\n${message}`:message),created_at:new Date().toISOString(),kind:'queued'};
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
-  const response=await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
+  // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
+  const form=new FormData();
+  if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
+  const response=await fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
   if(response?.ok) {
    const body=await response.json().catch(()=>null) as {run?:string}|null;
    if(typeof body?.run==='string') run.current=body.run;
@@ -214,7 +240,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    pendingKnown.current.delete(mine.id);
    if(!sent.length) setOpen(false);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&(/^teamChat[A-Za-z]+$/.test(body.error)||body.error==='conversationTooLong')?body.error:'teamChatFailed';
+   const key=typeof body?.error==='string'&&(/^teamChat[A-Za-z]+$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:'teamChatFailed';
    return key;
   }
   return null;
@@ -227,15 +253,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     <div className="transcript__col">
      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
      {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-     <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={live} names/>
+     <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
     </div>
    </div>
    <div className="composer-area">
     {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
     {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered')}</p>}
-    <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoAnswer')} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{named(t,'teamChatPrivate',agent.name)}</Link></span></p>
     {writer
-     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey)=>send(message,sendKey)}/>
+     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
    </div>
   </div>

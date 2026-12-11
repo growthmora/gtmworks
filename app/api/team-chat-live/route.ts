@@ -5,6 +5,8 @@ import { routeAllowed, routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
 import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
+import type { PermissionChoice } from '@/lib/engine.mjs';
+import { teamChatChoices } from '@/lib/team-chat';
 
 // An Agent's Team chat watched live (#2081, ADR 0041 items 4 and 8): the open Turn's Steps, thinking and words as they
 // happen, one JSON line each, in the lines a private Conversation's live read sends (app/api/conversation-live), and one Turn
@@ -31,6 +33,8 @@ export async function GET(request:NextRequest) {
   const target=await agentEngine(db,{company,agent});
   if(target.state==='missing'||target.state==='profileMissing'||target.state==='invalid') return refuse('teamChatNotFound',404);
   if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
+  // The Permission choices the reader's Role may send (#2083): a card offers only those, as a private Conversation's does.
+  const {data:may}=await db.rpc('permission_choices',{c:company});
   const watch=target.engine.teamChat.watch({agent,company});
   const ended=new AbortController();
   const finish=()=>{ ended.abort(); watch.leave(); };
@@ -42,13 +46,13 @@ export async function GET(request:NextRequest) {
    if(request.signal.aborted) { finish(); return new Response(null,{status:499}); }
    // The reader's access is read again while the stream stays open, with the checks that admitted it: a Member removed from
    // the Company, or an Agent no longer shown to them, is let go with their reader on the watch (#2691).
-   const may=async()=>{
+   const allowed=async()=>{
     // Only a refusal ends the reader: a read that failed (the database did not answer) keeps it until the next check.
     if(await routePermission(db,'app/api/team-chat-live/route.ts','GET',company,user.id)==='refused') return false;
     const again=await agentEngine(db,{company,agent});
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may,{refused:finish})[Symbol.asyncIterator]();
+   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)))),allowed,{refused:finish})[Symbol.asyncIterator]();
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {

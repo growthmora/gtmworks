@@ -16,9 +16,10 @@ What a caller can ask of it is named here, and nothing else passes:
   `watch.attached` with the session's state, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
 - a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
   method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation, and
-  nothing else yet (the answers, #2083, add theirs here). Any other method, and any session id the caller sends, is
-  refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, and the chat's
-  session is always the route's own.
+  `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
+  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`). Any other
+  method, and any session id the caller sends, is refused with `method_not_named`, whatever it is. A method's params are
+  the ones its function reads, and the chat's session is always the route's own.
 
 This module needs no web framework or Engine module: `watch` is given the socket, the profile's chat lookup and the
 gateway's connection, so it is tested alone (tests/plugin-team-watch.test.mjs)."""
@@ -57,8 +58,50 @@ async def interrupt(client: Any, session: str, params: dict) -> dict:
     return answer if isinstance(answer, dict) else {}
 
 
+# The Engine's own id of a prompt, and the choices a Permission request is answered with (gateway/session_controls.py).
+PROMPT = re.compile(r"^[A-Za-z0-9_@-]{1,120}$")
+CHOICES = ("once", "session", "always", "deny")
+# The longest answer a question takes from here: the words a person may type into a question's card.
+ANSWER_LIMIT = 20000
+
+
+def prompt_of(params: dict) -> tuple[str, int]:
+    """The prompt a caller answers: its id and the execution generation of the turn that asked it, which the Engine checks
+    against the turn waiting (`stale_generation` otherwise)."""
+    prompt = params.get("prompt_id")
+    generation = params.get("execution_generation")
+    if not isinstance(prompt, str) or not PROMPT.match(prompt):
+        raise Refused("prompt")
+    if not isinstance(generation, int) or isinstance(generation, bool) or generation < 0:
+        raise Refused("generation")
+    return prompt, generation
+
+
+async def clarify(client: Any, session: str, params: dict) -> dict:
+    """Answer the question the turn waits on (#2083, ADR 0041 item 6): the Engine's `clarify.respond` with the prompt's id, its
+    turn's generation and the answer's words. The first answer settles it; the Engine's answer says whether this one did
+    (`status: resolved`). The session is the route's own chat and never the caller's."""
+    prompt, generation = prompt_of(params)
+    answer = params.get("answer")
+    if not isinstance(answer, str) or len(answer) > ANSWER_LIMIT:
+        raise Refused("answer")
+    reply = await client.rpc("clarify.respond", session_id=session, prompt_id=prompt, execution_generation=generation, answer=answer)
+    return reply if isinstance(reply, dict) else {}
+
+
+async def approve(client: Any, session: str, params: dict) -> dict:
+    """Answer the Permission request the turn waits on (#2083, ADR 0041 item 6): the Engine's `approval.respond` with the
+    prompt's id, its turn's generation and one of the Engine's own choices. The session is the route's own chat."""
+    prompt, generation = prompt_of(params)
+    choice = params.get("choice")
+    if choice not in CHOICES:
+        raise Refused("choice")
+    reply = await client.rpc("approval.respond", session_id=session, prompt_id=prompt, execution_generation=generation, choice=choice)
+    return reply if isinstance(reply, dict) else {}
+
+
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
-METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt}
+METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "clarify": clarify, "approve": approve}
 
 
 def event(type_: str, payload: Optional[dict] = None, **more) -> str:
