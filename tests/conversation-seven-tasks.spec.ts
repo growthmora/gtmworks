@@ -317,6 +317,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
      const key=`${src(at.type,90)} => ${changed.slice(0,10).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
     }
     walk(at.child);
+    at.flags&=~1; at.subtreeFlags&=~1;
    }
   };
   (window as unknown as Record<string,unknown>).__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,renderers:new Map(),inject:()=>1,checkDCE:()=>{},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{},
