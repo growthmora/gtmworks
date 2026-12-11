@@ -304,9 +304,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   label match twice (a strict-mode violation that fails one run in many: `section#md-jobs` twice on Settings → Models,
   #2504) and points `aria-labelledby` and `label for` at the wrong one. `tests/offline-browser.ts` reads every frame of
   each page a test used after its own steps (when a context it opened is closed, which is where the test's own `page`
-  is still open, and for the contexts still open when the test ends) and fails the test naming the id, how many elements
+  is still open; just before a page the test closes itself, which its context could no longer read (#2576); and for the
+  contexts still open when the test ends) and fails the test naming the id, how many elements
   held it and the page's URL, in the light stage of a pull request and in the merge queue alike, with no opt-in in a
-  spec. A test that already failed is not read, and a page that is gone or does not answer in 3 s is not a duplicate. A
+  spec. A test that already failed is not read and keeps only its own error, even when a duplicate was read before it
+  failed (#2576), and a page that is gone or does not answer in 3 s is not a duplicate. A
   duplicate is fixed in the page, never allowed in a test.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
