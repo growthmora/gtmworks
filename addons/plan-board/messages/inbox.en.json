@@ -15,7 +15,7 @@
   "inboxArchivedSendNamed": "Send {0} back to your Drawer",
   "inboxArchivedSent": "Sent {0} back to your Drawer.",
   "inboxArchivedFailed": "We couldn't read your archived cards. Try again in a moment.",
-  "inboxSources": "Ways to add a card to your Drawer",
+  "inboxSources": "Sources of cards",
   "inboxSourcesLead": "Add cards from anywhere:",
   "inboxSourceEmail": "Email",
   "inboxSourceWeb": "Web page",

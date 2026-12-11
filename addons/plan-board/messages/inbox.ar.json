@@ -15,7 +15,7 @@
   "inboxArchivedSendNamed": "رجّع «{0}» للدرج بتاعك",
   "inboxArchivedSent": "رجّعنا «{0}» للدرج بتاعك.",
   "inboxArchivedFailed": "معرفناش نجيب الكروت المؤرشفة بتاعتك. جرّب تاني بعد شوية.",
-  "inboxSources": "طرق تضيف بيها كارت للدرج بتاعك",
+  "inboxSources": "مصادر الكروت",
   "inboxSourcesLead": "ضيف كروت من أي مكان:",
   "inboxSourceEmail": "إيميل",
   "inboxSourceWeb": "صفحة ويب",
