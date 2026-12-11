@@ -37,6 +37,8 @@ export const failedRunText='Something else went wrong while the model was answer
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
+// How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
+const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles)$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
@@ -691,7 +693,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -2068,10 +2070,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'}});
+      // Each route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
+      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:AbortSignal.timeout(pluginRouteSeconds*1000)});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
-     } catch { return {path,status:502,body:null}; }
+     } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     }));
     return send(response,200,{ok:true,answers});
    }
@@ -3401,6 +3404,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    noteRoute(routes,request.method||'GET',request.url||'');
    const failed=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
    if(failed) return send(response,failed,{detail:'Internal Server Error'});
+   // `batchedStall` names a route that never answers, as a stalled one: the batch route gives up on it (below).
+   if(settings.batchedStall?.(request.url||'')) return;
    return manage(request,response);
   }
   settings.managed.push({method:request.method,path:request.url});

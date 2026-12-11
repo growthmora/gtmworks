@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { engineServing } from './engine-records.mjs';
 import { inReadScope, companyEngine } from '../lib/engine/handle.mjs';
-import { prefetchReads } from '../lib/engine/read-batch.mjs';
+import { prefetchReads, deadline } from '../lib/engine/read-batch.mjs';
 import { manage } from '../lib/engine/wire.mjs';
 
 // #2478: one call to gtmworks's plugin answers many of the Engine's own read routes, so a Settings part reads every
@@ -47,6 +47,7 @@ for shape in ([], 'x', [good[0]] * 0, ['/api/profiles'] * (reads.MAX + 1)):
         out['bad'].append(['accepted', 'shape'])
     except ValueError:
         pass
+out['seconds'] = reads.SECONDS
 out['dedupe'] = reads.check(['/api/profiles', '/api/config/defaults', '/api/profiles'])
 
 open_now = {'n': 0, 'most': 0}
@@ -76,6 +77,13 @@ answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
 print(json.dumps(out))
 `;
+
+test('the plugin gives each route at most half of the web side\'s deadline for the whole call, so a stalled route is a 504 beside the healthy answers',()=>{
+ const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ const {seconds}=JSON.parse(ran.stdout);
+ assert.ok(seconds*1000<=deadline/2,`a route may take ${seconds} s, the call ${deadline/1000} s`);
+});
 
 test('the plugin answers only the Engine\'s read routes it lists, each once and in order, a few at a time, and one that fails fails alone',()=>{
  const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
