@@ -232,8 +232,9 @@ test('a Viewer gets the browser\'s menu on a Task, and so does a held Shift or a
  await rightClick(page,cards.email,{modifiers:['Shift']});
  await expect.poll(answered).toBe(false);
  await expect(menuOf(page)).toHaveCount(0);
- await page.locator('.board-h1').evaluate(element=>element.scrollIntoView());
- await page.locator('#board-cols').click({button:'right',position:{x:4,y:4}});
+ // An empty spot of the page: the board's own margin, where no Task is.
+ const margin=(await page.locator('#board-cols').boundingBox())!;
+ await page.mouse.click(margin.x+2,margin.y+margin.height-6,{button:'right'});
  await expect.poll(answered).toBe(false);
  await expect(menuOf(page)).toHaveCount(0);
  // The Task's own box is no text field: a right-click on it is the Task's menu.
