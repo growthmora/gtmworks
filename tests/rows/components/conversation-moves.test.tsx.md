@@ -5,3 +5,4 @@ runtime: 35 s
 also guarded by: conversation-follow.spec.ts (the same end kept on the real page, four long messages and their replies)
 also guarded by; conversation-read.spec.ts (older pages read on a scroll to the top)
 decision: new
+decision, extended (#2380)

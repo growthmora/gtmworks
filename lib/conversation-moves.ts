@@ -54,8 +54,8 @@ function theirs(was:Seen|null,now:Seen) {
  if(now.scrollTop===was.scrollTop) return false;
  const shrank=now.scrollHeight<was.scrollHeight, resized=now.clientHeight!==was.clientHeight;
  if(!shrank&&!resized) return true;
- const ends=[now.scrollHeight-now.clientHeight];
- if(resized) ends.push(now.scrollHeight-was.clientHeight);
+ const ends=[Math.max(0,now.scrollHeight-now.clientHeight)];
+ if(resized) ends.push(Math.max(0,now.scrollHeight-was.clientHeight));
  return !ends.includes(now.scrollTop);
 }
 
