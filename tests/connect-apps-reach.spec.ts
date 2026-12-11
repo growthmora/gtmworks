@@ -61,8 +61,9 @@ async function searchFor(page:Page,words:string) {
 }
 
 test('a search no App answers lists the Skills that reach it with their Agents, in English, in both themes',async({page},testInfo)=>{
- const made=writes(page);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // Counted from after the sign-in, which is itself a write.
+ const made=writes(page);
  await searchFor(page,'gmail');
  const sheet=sheetOf(page);
  const reach=sheet.locator('#apps-reach');
