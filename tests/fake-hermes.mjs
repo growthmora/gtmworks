@@ -1463,6 +1463,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
   // (`display_metadata.submission_id`, the probe's stored shape).
   found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
+  // A Bot Chat turn is watched from its start (#2079): a viewer attached to the chat is sent each frame of it, one that
+  // attaches while it is held joins it (tests/fake-hermes-socket/watch.mjs).
+  const watched=run.botChat?settings.chat.watch.turn(run):null;
   if(settings.liveHold&&!run.released) await new Promise(resolve=>{ run.release=resolve; });
   if(!run.botChat) push(run.id,{event:'run.started'});
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
@@ -1476,6 +1479,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   for(const asked of run.asked) {
    if(run.stopped) break;
    asked.live=true;
+   watched?.prompt('clarify',asked);
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    found.messages.push({role:'assistant',content:asked.said??'',tool_calls:[{id:call,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:asked.question,choices:asked.choices,...(asked.multi_select?{multi_select:true}:{})}]})}}],finish_reason:'tool_calls',timestamp:at()});
    while(!asked.settled&&!run.stopped) await wait(20);
@@ -1489,18 +1493,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(run.stopped) break;
    if(asking.kept.some(key=>allowlistOf(run.profile).includes(key))) { Object.assign(asking,{settled:'answered',choice:'standing'}); continue; }
    asking.live=true;
+   watched?.prompt('approval',asking);
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  for(const step of run.stopped||run.botChat?[]:settings.liveSteps(inputText(run.input))) {
+  // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
+  for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
    if(run.stopped) break;
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
-   push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
+   if(!run.botChat) push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
+   watched?.step(step,call);
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
-   push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
+   if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
+   watched?.stepDone(step,call);
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
@@ -1516,20 +1524,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
-  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
+  // session keeps the Engine's own line. The Run's own stop only ends the Run, and the turn finishes.
+  if(run.stopped) { if(!run.botChat||run.interrupted) closeStopped(found,{waiting,stepped,written}); if(run.interrupted) watched?.cut(); else watched?.done(written); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
-  for(const piece of run.stopped||run.botChat?[]:reply.match(/\S+\s*/g)??[]) {
+  watched?.writing();
+  for(const piece of run.stopped?[]:reply.match(/\S+\s*/g)??[]) {
    if(run.stopped) break;
    await wait(settings.livePace);
    if(run.stopped) break;
-   push(run.id,{event:'message.delta',delta:piece});
+   if(!run.botChat) push(run.id,{event:'message.delta',delta:piece});
+   watched?.delta(piece);
    written+=piece;
    if(settings.writingHold&&!run.writingReleased) await new Promise(resolve=>{ run.resumeWriting=resolve; });
   }
-  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
+  // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
+  // session keeps the Engine's own line. The Run's own stop only ends the Run, and the turn finishes.
+  if(run.stopped) { if(!run.botChat||run.interrupted) closeStopped(found,{waiting,stepped,written}); if(run.interrupted) watched?.cut(); else watched?.done(written); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   found.messages.push({role:'assistant',content:reply,finish_reason:'stop',timestamp:at()});
+  watched?.done(reply);
   run.liveEnded=true;
   run.liveDone=true;
   endEvents(run.id,'run.completed');
