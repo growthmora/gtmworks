@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
+import { dropKept } from './drop-kept';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 
@@ -79,9 +80,19 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // The apps' requests of this page, each with when it was asked and answered, so a chip that stays "Checking…" says which
+ // test the Engine never answered (#2498).
+ const asked=Date.now(), told:string[]=[];
+ const mark=(what:string,url:string)=>{ if(url.includes('/api/company-apps')) told.push(`${Date.now()-asked} ms ${what} ${new URL(url).search.replace(/company=[^&]*&?/,'')}`); };
+ page.on('request',request=>mark('asked',request.url()));
+ page.on('response',response=>mark(`answered ${response.status()}`,response.url()));
+ page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Connect apps');
- await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected');
+ await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected').catch(async error=>{
+  const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
+  throw new Error(`${error.message}\nstill checking: ${states.join(', ')}\nthe apps' requests:\n${told.join('\n')}`);
+ });
  await expect(page.locator('.apps-tally'),'the rest are told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
  // #2513: "Connected" holds only the app that works; the two that wait for the Owner sit under "Waiting for you".
  const on=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Connected/})});
@@ -151,6 +162,9 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheetMatches(page,await catalogueOf(page.locator('.sov')));
 
  // An Engine that does not answer: the button stays, with no count, and the sheet says the apps can't be read.
+ // The web process keeps the last list it read until a save drops it (#2498), and shows it while the Engine does not answer: a save
+ // is written first, so nothing is kept to show.
+ await dropKept(page,company,lead);
  fake.settings.managementStatus=503;
  await page.reload();
  await page.locator('#btn-apps').click();
@@ -353,7 +367,8 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  release();
  expect((await answer).headers()['cache-control']).toBe('no-store');
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(/^\d+ connected$/);
- expect(catalogueReads()).toBeGreaterThan(before);
+ // The count may come from what the web process kept (#2498), so the Engine's own read follows it.
+ await expect.poll(catalogueReads).toBeGreaterThan(before);
 });
 
 // #577: in the Connect apps sheet's All tab every app shows its company's logo, a file of this install that loads, and

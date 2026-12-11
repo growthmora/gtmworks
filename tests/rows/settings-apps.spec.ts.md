@@ -4,12 +4,14 @@ promise, searches and filters them; the Owner connects one through the vendor's 
 promise: (#30)
 promise: The Connect apps sheet over Home shows the same, with the sidebar's count, and walks to one app and back with no change of address; the Owner connects and disconnects from it into the same log; a Viewer reads it with no button; an Engine that does not answer leaves the count out; a page is drawn with no Engine read, the count arriving after it from `GET /api/company-apps`.
 promise: (#201)
+promise: An Engine that does not answer, once a save has dropped what the web process kept of the list, leaves the count out and the sheet says the apps can't be read (#2498).
 promise: The Owner turns Open Design on for Lead and off again (#544).
 promise: In the Connect apps list and Settings, Apps, only an App that works is under Connected; one waiting for its sign-in or needing attention is under Waiting for you (#2513).
 runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql
 decision: keep (#218, case by case above)
+decision, extended (#2498)
 decision, extended (#2513)
 
 ## Cases

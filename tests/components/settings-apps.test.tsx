@@ -35,7 +35,8 @@ let reads = 0;
 function answers(...bodies: [number, object][]) {
   const sent: Record<string, string>[] = [];
   reads = 0;
-  vi.stubGlobal('fetch', (_: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!init?.body && url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
     if (!init?.body) { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); }
     sent.push(JSON.parse(String(init.body))); const [status, body] = bodies.shift() ?? [200, { status: 'waiting' }]; return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });
@@ -184,7 +185,8 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   expect(opened.opener).toBeNull();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
   await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
-  expect(reads, 'the sidebar\'s count is read again too').toBe(1);
+  // The read follows the web process's kept list, which is asked for first (#2498).
+  await expect.poll(() => reads, { message: 'the sidebar\'s count is read again too' }).toBe(1);
   expect(sent.map(body => body.action)).toEqual(['connect', 'poll', 'poll']);
   expect(sent.every(body => body.company === 'c-1' && body.app === 'canva' && body.agent === lead)).toBe(true);
   expect(toast.mock.calls).toEqual([['Canva connected · Lead']]);
