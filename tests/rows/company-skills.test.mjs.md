@@ -9,3 +9,4 @@ also guarded by; agent-skills.spec.ts
 also guarded by; supabase/tests/held_agent_changes.sql
 decision: keep
 decision, extended (#370)
+decision, extended (#2538)

@@ -5,3 +5,4 @@ runtime: 0.2 s
 also guarded by: agent-instructions.spec.ts (the page and the route)
 also guarded by; supabase/tests/agent_instructions.sql (the Owner alone, per Role, and the log row)
 decision: new
+decision, extended (#2538)
