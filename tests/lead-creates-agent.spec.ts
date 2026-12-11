@@ -36,18 +36,20 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
  // Made in June with no work since, it sleeps (#699) until its chat is opened, which wakes it for this person.
  // No Engine answers this file, so the About is left out rather than drawn from a copy (#2104).
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · New · Asleep');
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Team chat with Meta Ads · New · Asleep');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('Lead').locator('.agent-tile__new')).toHaveCount(0);
 
  const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
- await tile('Meta Ads').click();
+ // Its tile opens the Agent's Team chat, which these made Agents have no Engine profile for (tests/sidebar-doors.spec.ts takes the
+ // mark away there); the pen on it opens the private chat, which does.
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Meta Ads'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · Idle');
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Team chat with Meta Ads · Idle');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveCount(0);
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
 });
