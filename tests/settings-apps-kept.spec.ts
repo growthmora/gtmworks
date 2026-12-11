@@ -18,6 +18,8 @@ const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // A server as gtmworks leaves it after a sign-in: installed, its read tools and its way back written.
 const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth',enabled:true});
+// The cards Settings, Apps draws on the seeded install, as the first run of this file counted them (the Connect apps sheet in settings-apps.spec.ts counts 37).
+const listed=38;
 const cards=(page:import('@playwright/test').Page)=>page.locator('.sov .app-card');
 const canva=(page:import('@playwright/test').Page)=>cards(page).filter({has:page.getByRole('heading',{name:'Canva',exact:true})}).locator('.app__state');
 
@@ -55,7 +57,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the list shows each app, Canva not connected.
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
- await expect(cards(page)).toHaveCount(37,{timeout:30000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  await expect(canva(page)).toHaveText('Not connected');
  // The Engine now has Canva on; the page is opened again while every Engine call waits.
@@ -64,7 +66,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
  // What the web process kept is drawn at once, with nothing of the Engine's answered: Canva is still as it was read.
- await expect(cards(page)).toHaveCount(37,{timeout:5000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:5000});
  await expect(canva(page)).toHaveText('Not connected');
  await expect.poll(()=>engine.held(),'the Engine\'s own read was asked for and is held').toBeGreaterThan(0);
  expect(await canva(page).innerText(),'the held read has not replaced it').toBe('Not connected');
@@ -83,12 +85,12 @@ test('a write to the Company\'s Engine drops the kept list, so the next open wai
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
- await expect(cards(page)).toHaveCount(37,{timeout:30000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  // Opened again with nothing written: shown at once while the Engine is held.
  const first=holdEngine();
  await page.reload();
- await expect(cards(page)).toHaveCount(37,{timeout:5000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:5000});
  first.release();
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  // A save written to the Engine drops it.
@@ -101,14 +103,14 @@ test('a write to the Company\'s Engine drops the kept list, so the next open wai
  await expect.poll(()=>second.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
  await expect(cards(page),'no kept list is drawn after a write').toHaveCount(0);
  second.release();
- await expect(cards(page)).toHaveCount(37,{timeout:60000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:60000});
 });
 
 test('a reader is never given a list kept for another reader, nor for a view of the Agents they no longer have',async({browser,page})=>{
  test.setTimeout(150000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
- await expect(cards(page)).toHaveCount(37,{timeout:30000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  // A Manager, who sees the Agents the Administrator does not, reads while the Engine is held: nothing of the Administrator's
  // list is drawn, and the kept list is asked for and answered as there being none.
@@ -123,7 +125,7 @@ test('a reader is never given a list kept for another reader, nor for a view of 
   await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
   await expect(cards(manager)).toHaveCount(0);
   engine.release();
-  await expect(cards(manager)).toHaveCount(37,{timeout:60000});
+  await expect(cards(manager)).toHaveCount(listed,{timeout:60000});
  } finally { await context.close(); }
  // The Administrator's own view of the Agents changes (a second Agent on the Company's profile): the list kept for the
  // view before is not drawn.
@@ -136,5 +138,5 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
  await expect(cards(page),'a list kept for another view of the Agents is not drawn').toHaveCount(0);
  engine.release();
- await expect(cards(page)).toHaveCount(37,{timeout:60000});
+ await expect(cards(page)).toHaveCount(listed,{timeout:60000});
 });
