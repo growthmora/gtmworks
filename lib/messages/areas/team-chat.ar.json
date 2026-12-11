@@ -1,7 +1,5 @@
 {
   "teamChat": "شات الفريق",
-  "teamChatsShared": "شاتات الفريق · مشتركة",
-  "teamChatSharedWith": "شات الفريق مع {0}، مشترك مع الفريق",
   "teamChatNew": "رسايل جديدة",
   "teamChatWith": "شات الفريق مع {0}",
   "teamChatLine": "كل اللي بيشتغلوا مع {0} بيقروا الشات ده.",
@@ -22,5 +20,6 @@
   "teamChatFromProfile": "من {0}",
   "teamChatToProfile": "لـ {0}",
   "teamChatReplyFromProfile": "رد من {0}",
-  "teamChatUndelivered": "الرسالة لـ {0} ماوصلتش."
+  "teamChatUndelivered": "الرسالة لـ {0} ماوصلتش.",
+  "newPrivateChatWith": "محادثة خاصة جديدة مع {0}"
 }

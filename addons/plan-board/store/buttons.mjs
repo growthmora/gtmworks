@@ -17,7 +17,7 @@ export const buttonsStore=frame=>{
  return {
   /**
    * A button pressed by `by`, on the card `body.card` names for a card button, or a scheduled rule run now by one of the
-   * board's Admins: its run's outcome, done, failed or stopped, with why and what it did; a scheduled rule's next run stays
+   * board's Admins: its run's outcome, done, failed or stopped, with why and what it did, and `close: true` only when the button closes its card once done (#2594); a scheduled rule's next run stays
    * when it was. Refused when the presser may not change the board's cards (403 readOnly; adminOnly for a rule), the board is
    * closed (409 boardClosed), the button is off or stopped (409 buttonOff, or buttonChanged when it changed as it was pressed), it is already running on that card (409 buttonRunning), or the card is not one of the board's open
    * cards (404). `origin` is the install's address, which a report's card links its cards at.
@@ -36,6 +36,8 @@ export const buttonsStore=frame=>{
     return {rule,card};
    });
    const link=await linkIn(inCompany,by.company,origin,asked.rule.actions.some((/** @type {{do:string}} */ action)=>action.do==='report'));
+   // Whether the button, as it stood when it ran, closes its card once its actions are done (#2594).
+   let closes=false;
    // Run under the turn-on the gate let the press through under, and only while the presser may still press it, asked
    // again under the run's locks: one taken off the board or made an Observer meanwhile presses nothing.
    const ran=await runRule(by.company,asked.rule,{card:asked.card,calendar:!asked.card,pressed:by.person,onSince:by.onSince??null,link,
@@ -44,10 +46,11 @@ export const buttonsStore=frame=>{
      if(now.trigger.kind!==asked.rule.trigger.kind||(now.trigger.on==='card')!==Boolean(asked.card)) return false;
      await boardFor(db,by,now.board,least(now));
      return true;
-    },after:async()=>{}});
+    },after:async(_db,now)=>{ closes=now.trigger.kind==='button'&&now.trigger.close===true; }});
    // Changed meanwhile (turned off, or made another kind of rule), it did not run.
    if(!ran) throw new Refused(409,'buttonChanged');
-   return ran;
+   // "Close the card after running" is a button's own field, run when its actions are done: a run that failed keeps the card open, with why.
+   return closes&&ran.outcome==='done'&&asked.card?{...ran,close:true}:ran;
   },
  };
 };

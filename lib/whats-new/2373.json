@@ -1,0 +1,6 @@
+{
+ "issue": 2373,
+ "date": "2026-12-11",
+ "en": { "title": "A stopped chat shows a question it never got answered once", "body": "When you stopped an Agent that had asked you a question a long way back in a long chat, scrolling up to that question showed it a second time. It now appears once." },
+ "ar": { "title": "الشات اللي وقّفته بيعرض السؤال اللي ماتردّش عليه مرة واحدة", "body": "لما كنت بتوقّف وكيل سألك سؤال من بدري في شات طويل، وتطلع لفوق للسؤال ده، كان بيظهر مرتين. دلوقتي بيظهر مرة واحدة." }
+}

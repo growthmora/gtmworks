@@ -25,6 +25,9 @@
 .gw .activity .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--gw-accent); }
 .gw .activity__who { flex: none; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .activity__t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The Engine's own wait line (#2520) says what a provider makes the Turn wait on, so it wraps rather than being cut. */
+.gw .activity:has(.activity__wait) { flex-wrap: wrap; }
+.gw .activity__wait { flex: 1 1 12ch; overflow: visible; white-space: normal; text-overflow: clip; }
 .gw .activity__for { flex: none; color: var(--gw-text-3); white-space: nowrap; }
 .gw .activity__for::before { content: "·"; margin-inline-end: 6px; }
 /* How long the Turn has run (#1549), after its step now: only its number changes. */

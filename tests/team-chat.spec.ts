@@ -150,6 +150,8 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await expect(page.locator('.composer')).toHaveCount(0);
  await expect(page.getByText('Your account is view-only',{exact:false})).toBeVisible();
+ // No pen to a new private Conversation, in the header or on a face (#2080).
+ await expect(page.getByRole('link',{name:/^New private conversation with/})).toHaveCount(0);
  const before=runsIn().length;
  const response=await page.request.post('/api/team-chat',{data:{company,agent:lead,message:'not allowed',sendKey:randomUUID()}});
  expect(response.status()).toBe(403);
@@ -197,11 +199,14 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
-test('pressing an Agent opens the Member\'s private Conversation, which still has live steps and Stop',async({page})=>{
+test('the pen opens the Member\'s private Conversation with the Agent, which still has live steps and Stop',async({page})=>{
  test.setTimeout(120000);
  const runs=fake.settings.runs.length;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ // Pressing the Agent opens its Team chat (#2080); the pen on its face opens a new private Conversation.
  await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Mona'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
  // The private Conversation's message is a Turn on the Engine's socket, not a Run (#1511): its own lines call a tool and
  // then hold the Turn before its reply (tests/fake-hermes-socket.mjs: CALL, HOLD), so its Step and Stop are seen live.

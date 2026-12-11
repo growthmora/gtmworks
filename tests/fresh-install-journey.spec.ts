@@ -96,10 +96,10 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  seen();
  // The sidebar's Agents: Lead alone, marked as main; the Agents page, from the account menu's sections, lists it.
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
- await expect(agents.getByRole('heading',{name:'Private chats'})).toBeVisible();
+ await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
  const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
  await expect(leadTile).toHaveCount(1);
- await expect(leadTile).toHaveAccessibleName(/^Private chat with Lead · Main · /);
+ await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
  await page.locator('.sidebar #btn-me').click();
  await page.getByRole('menu').getByRole('menuitem',{name:'Agents',exact:true}).click();
@@ -107,7 +107,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
  await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();
  seen();
- await leadTile.click();
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
  const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
  await expect(details).toBeVisible();
  seen();
@@ -162,7 +162,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(sheet).toHaveCount(0);
  await expect(page).toHaveURL(conversation);
  await expect(field(page)).toHaveValue('Half a thought');
- await page.locator('.sidebar .agent-tile:not(.agent-tile--new)').click();
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
  await expect(details.locator('.dp-tools .panel-row').filter({hasText:'Amplitude'}).locator('.panel-row__meta')).toHaveText('Connected');
  await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
  await expect(page).toHaveURL(`/c/${slug}/log`);
@@ -186,7 +186,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
   }
   // What opens over a page is read too: Lead's details panel, the "+" menu, and the apps sheet it opens.
   await page.goto(conversation);
-  await page.locator('.sidebar .agent-tile:not(.agent-tile--new)').click();
+  await page.locator('.sidebar').getByRole('link',{name:language==='en'?'New private conversation with Lead':'محادثة خاصة جديدة مع Lead'}).click();
   await expect(page.getByRole('complementary',{name:language==='en'?'Details: Lead':'تفاصيل Lead',exact:true})).toBeVisible();
   await wordsAreOwn(page,language,`${conversation} (Lead's details)`);
   await page.goto(conversation);

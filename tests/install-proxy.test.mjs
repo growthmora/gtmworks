@@ -156,6 +156,21 @@ test('the gateway passes a Company\'s Hermes dashboard and its sockets to the we
  assert.doesNotMatch(conf,/9119|gtmworks-engine/);
 });
 
+// #2512: a Turn can say nothing for longer than nginx's default 60 s read timeout, which would cut the Conversation's live
+// read and make the page say "No connection". Its location reads for an hour, unbuffered, and is its own, so only it is
+// held open that long.
+test('the gateway reads the Conversation\'s live stream for an hour, unbuffered, in a location of its own', () => {
+ const conf=readFileSync('scripts/install-nginx.conf','utf8');
+ const [,at,body]=[...conf.matchAll(/location ([^{]*)\{([^}]*)\}/g)].find(([,where])=>where.includes('conversation-live'))??[];
+ assert.ok(body,'the live read has its own location');
+ assert.equal(at.trim(),'= /api/conversation-live','an exact match of that route alone: no other route holds a read for an hour');
+ assert.match(body,/proxy_read_timeout 1h;/);
+ assert.match(body,/proxy_buffering off;/);
+ assert.match(body,/proxy_pass http:\/\/\$web;/);
+ // The default location, which carries every other route, keeps nginx's own timeout.
+ assert.doesNotMatch(conf.match(/location \/ \{([^}]*)\}/)?.[1]??'',/proxy_read_timeout/);
+});
+
 test('the install job runs first run and the Invite link through an HTTPS proxy whose origin is APP_ORIGIN', () => {
  const step=installJob().steps.find(step=>step.env?.INSTALL_REF);
  const run=step.run;

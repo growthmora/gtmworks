@@ -33,7 +33,7 @@ export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
   let changed = false, ownChanged = false;
   // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
-  if (held.opened && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
+  if (held.opened && !held.cell && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
   while (inbox.length) {
     const message = inbox.shift();
     if (!(message.id > held.lastChange)) continue;
@@ -407,5 +407,8 @@ export const saved = (item, made, attribute) => {
   }
   if (held.composer?.after === was) held.composer.after = made.id;
   if (held.composer?.list === was) held.composer.list = made.id;
+  // The Table's Add row, with a list made a moment ago chosen, saves into it by its saved id.
+  if (held.tableAddList === was) held.tableAddList = made.id;
+  for (const option of canvas.querySelectorAll(`[data-key="table-add-list"] option[value="${was}"]`)) option.value = made.id;
 };
 

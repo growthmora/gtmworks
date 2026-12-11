@@ -82,7 +82,7 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  // The Engine made it with the instructions it was given.
  expect(fake.settings.profiles.get(made)?.soul).toBe(asked.instructions);
  await openNavigation(page);
- await expect(tile(page,'SEO')).toHaveAccessibleName(/^Private chat with SEO · (New · )?Writes the blog for search\. · /);
+ await expect(tile(page,'SEO')).toHaveAccessibleName(/^Team chat with SEO · (New · )?Writes the blog for search\. · /);
  await expect(page.locator(`.sidebar .agent-tile[data-agent="${agent}"] .face`)).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept),'the page was never loaded again').toBe(true);
  expect(rows(`select row(a.name,a.speciality,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`)[0]?.made)

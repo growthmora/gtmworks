@@ -71,9 +71,11 @@ const watchErrors = (context: BrowserContext) => {
 // Settings → Models page once drew `section#md-jobs` twice for a moment (#2504, run 48637185563). So every test, with no
 // opt-in, has the pages it used read for an id two elements share, in each of the page's frames: when a context the test
 // opened is closed (the test's own `page` is closed by Playwright before a fixture's teardown runs, so the context's
-// close is where its pages are still open) and, for the contexts still open, when the test ends. A page a test already
-// failed on is not read: its page may be the broken thing. A duplicate fails the test naming the id, how many elements
-// held it, the page's URL and the frame.
+// close is where its pages are still open), when a page is closed by the test itself (#2576: its context has no document
+// of it left to read), and, for the contexts still open, when the test ends. A page a test already failed on is not read:
+// its page may be the broken thing, and a test that failed for its own reason keeps only its own error, even when a
+// duplicate was read before it failed. A duplicate fails the test naming the id, how many elements held it, the page's
+// URL and the frame.
 type DuplicateId = { id: string; count: number; url: string };
 const duplicateIdsOnPage = () => {
   const counts = new Map<string, number>();
@@ -86,17 +88,25 @@ const openContexts = new Set<BrowserContext>();
 let runningTest: TestInfo | undefined;
 let runningDuplicates: Map<string, DuplicateId> | undefined;
 const alreadyFailed = () => !!runningTest?.status && runningTest.status !== 'passed';
-const readDuplicateIds = async (context: BrowserContext) => {
+const readPageDuplicateIds = async (page: Page) => {
   if (!runningDuplicates || alreadyFailed()) return;
-  for (const page of context.pages()) for (const frame of page.frames()) {
+  for (const frame of page.frames()) {
     // A page that is gone, crashed or too busy to answer is not a duplicate: the test's own steps say what happened to it.
     const found = await withinMs(frame.evaluate(duplicateIdsOnPage).catch(() => []), 3000, []);
     for (const { id, count } of found) runningDuplicates?.set(`${frame.url()}\n${id}`, { id, count, url: frame.url() });
   }
 };
+const readDuplicateIds = async (context: BrowserContext) => { for (const page of context.pages()) await readPageDuplicateIds(page); };
+// A page the test closes itself has no document left when its context closes, so it is read just before its own close.
+const watchPageClose = (page: Page) => {
+  const close = page.close.bind(page);
+  page.close = async (...args: Parameters<Page['close']>) => { await readPageDuplicateIds(page); return close(...args); };
+};
 const watchDuplicateIds = (context: BrowserContext) => {
   openContexts.add(context);
   context.on('close', () => openContexts.delete(context));
+  context.on('page', watchPageClose);
+  context.pages().forEach(watchPageClose);
   const close = context.close.bind(context);
   context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context); return close(...args); };
 };
@@ -141,8 +151,10 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     runningTest = testInfo;
     await use();
     for (const context of [...openContexts]) await readDuplicateIds(context);
+    const failedOnItsOwn = alreadyFailed();
     runningDuplicates = undefined;
     runningTest = undefined;
+    if (failedOnItsOwn) return;
     const duplicates = [...found.values()].map(duplicateNamed);
     expect(duplicates, `the page held elements with the same id in "${testInfo.titlePath.slice(1).join(' › ')}": ${duplicates.join('; ')} (tests/offline-browser.ts)`).toEqual([]);
   }, { auto: true }],

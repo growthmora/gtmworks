@@ -87,6 +87,28 @@ test('the wait is bounded, and a suite still running when it runs out fails the 
   assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
 });
 
+// #2567: an edit that lands before the code run has registered any judged job reads an empty commit; that is not yet a
+// result, so it waits like a running suite, and only a bound that runs out with nothing there fails with the no-result line.
+test('an edit that arrives before the code run registers any job waits for it, and passes on its green', async () => {
+  const empty = [own(1, 'changes', 'completed', 'success')];
+  assert.equal(decide(empty).state, 'none');
+  const running = [...empty, job(7, 'fast', 'in_progress', null)];
+  const { fetch, calls } = snapshots(empty, running, green);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 120, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'green');
+  assert.equal(calls(), 3, 'empty, then running, then green');
+});
+
+test('a commit that still has no judged result when the bound runs out fails with the no-result line', async () => {
+  const { fetch, calls } = snapshots([own(1, 'changes', 'completed', 'success')]);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 30, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(verdict.waitedOut, true);
+  assert.equal(errors(verdict, 30).length, 1);
+  assert.match(errors(verdict, 30)[0], /no finished code result/);
+  assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
+});
+
 test('a failed suite fails at once, even while another is still running', async () => {
   const { fetch, calls } = snapshots([job(2, 'fast', 'completed', 'failure'), job(3, 'database', 'in_progress', null)]);
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, ...clock() });
@@ -122,6 +144,10 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(16, 'integration (7)', 'in_progress', null)]).state, 'open');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');
+  // The flaky repeat (#2545) is not read here: every edit runs the job on the new body, and `check` judges that run, so an
+  // older run on an older body cannot veto the edit.
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'failure')]).state, 'green');
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'in_progress', null)]).state, 'green');
 });
 
 test('the command exits 0 on a green commit and 1 on a red or running one, naming it', () => {

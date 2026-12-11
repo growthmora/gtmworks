@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { engineServing } from './engine-records.mjs';
 import { inReadScope, companyEngine } from '../lib/engine/handle.mjs';
-import { prefetchReads } from '../lib/engine/read-batch.mjs';
+import { prefetchReads, deadline } from '../lib/engine/read-batch.mjs';
 import { manage } from '../lib/engine/wire.mjs';
 
 // #2478: one call to gtmworks's plugin answers many of the Engine's own read routes, so a Settings part reads every
@@ -47,6 +47,7 @@ for shape in ([], 'x', [good[0]] * 0, ['/api/profiles'] * (reads.MAX + 1)):
         out['bad'].append(['accepted', 'shape'])
     except ValueError:
         pass
+out['seconds'] = reads.SECONDS
 out['dedupe'] = reads.check(['/api/profiles', '/api/config/defaults', '/api/profiles'])
 
 open_now = {'n': 0, 'most': 0}
@@ -83,6 +84,7 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  const out=JSON.parse(ran.stdout);
  assert.equal(out.good,true,'every read route of the list is accepted');
  assert.deepEqual(out.bad,[],'anything else is refused: another query, another route, a route that writes or reveals, a path of the plugin\'s own');
+ assert.ok(out.seconds*1000<=deadline/2,`a route may take ${out.seconds} s of the call's ${deadline/1000} s: at most half, so a stalled route is a 504 beside the healthy answers (#2521)`);
  assert.deepEqual(out.dedupe,['/api/profiles','/api/config/defaults'],'a path named twice is asked once');
  assert.equal(out.order,true,'the answers are in the order asked');
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);

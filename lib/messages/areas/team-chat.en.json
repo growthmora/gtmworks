@@ -1,7 +1,5 @@
 {
   "teamChat": "Team chat",
-  "teamChatsShared": "Team chats · shared",
-  "teamChatSharedWith": "Team chat with {0}, shared with the team",
   "teamChatNew": "New messages",
   "teamChatWith": "Team chat with {0}",
   "teamChatLine": "Everyone who works with {0} reads this chat.",
@@ -22,5 +20,6 @@
   "teamChatFromProfile": "From {0}",
   "teamChatToProfile": "To {0}",
   "teamChatReplyFromProfile": "Reply from {0}",
-  "teamChatUndelivered": "The message to {0} was not delivered."
+  "teamChatUndelivered": "The message to {0} was not delivered.",
+  "newPrivateChatWith": "New private conversation with {0}"
 }

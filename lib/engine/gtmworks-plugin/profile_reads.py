@@ -24,8 +24,14 @@ from typing import Awaitable, Callable
 # How many routes one call may name, and how many are asked of the Engine's own application at once.
 MAX = 600
 LIMIT = 8
-# How long one route may take before its answer is a timeout; the others are still answered.
-SECONDS = 20.0
+# How long one route may take, from the moment it holds one of the LIMIT places, before its answer is a 504; the others are
+# still answered. The web side gives the whole call 20 s (lib/engine/read-batch.mjs `deadline`), and a stalled route holds
+# its place for all of SECONDS while the other places answer the rest, so SECONDS must be well under that: at most half
+# (tests/plugin-profile-reads.test.mjs says so). Up to LIMIT stalled routes end together after SECONDS; beyond LIMIT the
+# next ones wait a wave (2 x SECONDS), so only more than 2 x LIMIT stalled routes at once could outlast the web side, whose
+# part then reads as it did before the batch. With the 20 s a route had before (#2521), the web side gave up first on one
+# stalled route, dropped the healthy answers and marked the listener slow.
+SECONDS = 8.0
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
 # The read routes gtmworks's Settings parts use (lib/engine/read-paths.mjs), each with its own query forms.

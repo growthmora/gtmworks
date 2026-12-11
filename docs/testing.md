@@ -22,9 +22,9 @@ In the merge queue and on a push to `main`, "yes" means unless every changed fil
 suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-tests), `database` when the database changed, and the repeated `specs` stage when a browser spec changed; `check` is still
-the one required status, and it reads those. No browser shard, image, chat's open time, cloud walk or install area runs
-on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
+tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, and `flaky-repeat`
+when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
+browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. The merge queue and a push to `main` run the whole
 suite, unchanged: every shard, the chat's open time, the cloud walk and every install area. A fault only the whole suite
@@ -43,6 +43,7 @@ running full run holds such an edit.
 | `image` | the app image builds, once for the run | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | yes | yes | | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
+| `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | yes | yes | | |
@@ -54,6 +55,7 @@ running full run holds such an edit.
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
+| `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
 
@@ -78,7 +80,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   that is not skipped fails it, so an edit can never turn a code failure green. A result still running when the edit
   arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
   verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
-  fails, naming the result still running. The required `check` reads that job's answer, so its own ceiling stays short.
+  fails, naming the result still running. A code run that has registered no judged job yet is waited for the same way
+  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required
+  `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
@@ -148,6 +152,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lanes (as many as the workflow sets), one per Playwright worker:
   each lane is a whole local Supabase stack and an app server of its own (`tests/lane.mjs`, `scripts/local-db.sh`,
   `scripts/web.sh`), so spec files run side by side and never share data.
+  A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
+  seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
+  exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
@@ -163,13 +170,30 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   repeat, so the stage is skipped. It runs only on a pull request whose files include a browser spec,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
+- `flaky-repeat` repeats the tests of every issue labelled `flaky` that a pull request closes, 50 times each with no retry
+  (#2545; why, under "Recording an unstable test"). The `changes` job reads the body from the event (`Closes`, `Fixes` or
+  `Resolves #n`, as GitHub reads them, so "#2225 closed #2178" in prose closes it too and repeats its test; #2578's own body did, and
+  its run found a 1 in 50 fault in #2178's test) and each closed issue once, for its title, labels and body, and
+  `scripts/flaky-repeat.mjs plan` writes the tests of each issue labelled `flaky` as the job's input. A pull request that
+  closes no `flaky` issue skips the job in seconds. A test is the issue's title without `Flaky browser test: ` and every
+  line of its body's `## Also records` list (#2544), each `<file> › <describe …> › <name>`, which `./ci.sh flaky-repeat
+  <file>` passes to Playwright as its file and an exact-title `--grep` with the title's regex characters escaped (a title
+  GitHub cut at 256 characters ends in `…` and is matched by its leading part), with `--repeat-each=50 --retries=0`. The
+  job says, for each test, how many repeats ran and how many failed, and `check` is red when one failed or one did not run. A
+  test that no longer exists is named in a warning and repeats nothing, so a fix that removes its test is not held, and so
+  is a `flaky` issue whose title names no test and whose body lists none. The job runs on every event of the pull request, an
+  edit of its body included, and not only when the edit gains a closing line: a later edit cancels an earlier edit's run
+  (the edit's concurrency group), so a rule that read the gain would let a line pass whose run was cancelled. A bot that
+  rewrites the summary therefore repeats the tests again, and the newest run decides. `edit-code-result` does not judge the job:
+  an older run on an older body must not veto an edit whose own run `check` judges. It is a job of its own because
+  `specs` already runs into its limit (#2530), and it never runs in the merge queue or on `main`.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
   budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
   drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
-  (#697). `tests/settings-engine-fanout.spec.ts` measures each Settings section of a Company of 20 Agents with no "Reading…" left one second after its page drew, with every Engine call taking 150 ms (#2478); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
+  (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
   the full browser suite was asked for (`scripts/ci-verdict.mjs`).
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
@@ -198,7 +222,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   fast`, holds `DESIGN.md`'s front matter and `app/tokens.css` to the same values in light and dark, the Paperclip
   values it names to the stylesheet, Tailwind and `lib/agent-look.ts`, and every stylesheet under `app/` to tokens for
   its colours, shadows, radii and fonts, past a list of exceptions that only shrinks; it also holds each part of the
-  design (`DESIGN.md` and a screen's own file, `lib/design-parts.mjs`, ADR 0053) to its own names. `tests/design-components.spec.ts`,
+  design (`DESIGN.md` and a screen's own file, `lib/design-parts.mjs`, ADR 0054) to its own names. `tests/design-components.spec.ts`,
   in the functional project, reads every component `DESIGN.md` and its parts name from the computed styles where a screen draws it,
   in light and dark, in Arabic and English (`docs/agents/checks.md`, "The design system's values").
 - Design parity is checked once, at delivery, outside CI (Omar, 2026-11-17, #257). The worker that delivers a screen
@@ -303,9 +327,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   label match twice (a strict-mode violation that fails one run in many: `section#md-jobs` twice on Settings → Models,
   #2504) and points `aria-labelledby` and `label for` at the wrong one. `tests/offline-browser.ts` reads every frame of
   each page a test used after its own steps (when a context it opened is closed, which is where the test's own `page`
-  is still open, and for the contexts still open when the test ends) and fails the test naming the id, how many elements
+  is still open; just before a page the test closes itself, which its context could no longer read (#2576); and for the
+  contexts still open when the test ends) and fails the test naming the id, how many elements
   held it and the page's URL, in the light stage of a pull request and in the merge queue alike, with no opt-in in a
-  spec. A test that already failed is not read, and a page that is gone or does not answer in 3 s is not a duplicate. A
+  spec. A test that already failed is not read and keeps only its own error, even when a duplicate was read before it
+  failed (#2576), and a page that is gone or does not answer in 3 s is not a duplicate. A
   duplicate is fixed in the page, never allowed in a test.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
@@ -496,8 +522,8 @@ repeat that did not reproduce it, or left open when neither. The rows up to #128
 and each was fixed or closed. The rows from #1730, #1737 on (#1887) were repeated on #1898's branch, by temporary
 commits to `ci.sh` that the pull request then reverted; four of them stay open. #1752's row was repeated the same way on #1958's branch, #1943's on its own branch, and #1348 on its own pull request's branch. No test was moved, removed or loosened,
 and no retry was added. The Agent page's rows (#1567 to #1723, #1949) were repeated the same way, by a temporary
-`ci.sh` commit on #2030's branch that was reverted before its pull request. The #1948 rows (#1597, #1239, #1560, #1907) were repeated the same way on #1957's branch, and #1594's on its own pull request's branch. The #1945
-rows (#1438 to #1880) were repeated the same way on #2041's branch, each listed test alone (`--grep`) 20 times on every shard. The #1310 and #1593 rows (#1951) were repeated the same way, by a temporary `ci.sh` commit on #1951's branch that was reverted before its pull request. The #1947 rows (#1563, #1294, #1763, #1750) were repeated the same way on #1947's branch; #1750 stays open. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #2216 rows (#2114, #2056, #2058) were repeated the same way on #2216's branch, by a temporary `ci.sh` commit that the pull request then reverted: one test 20 times on each of shards 1, 2 and 3, with no retry. The #2215 rows were repeated the same way on its own branch, each listed test 20 times on every shard. #2325's row (a component test) was repeated on its own branch, by a temporary commit to `scripts/ci-fast.mjs` that the pull request then reverted: the file 20 times in a row in CI's `fast` job, with no retry. #2302's row was repeated on its own branch by a temporary `ci.sh` commit that its pull request then reverted: shard 4 ran its own files and the test 12 times with no retry. The #2070 row was repeated the same way on its own branch, by a temporary `ci.sh` commit that the pull request then reverted: the test 20 times on each of the ten browser shards, with no retry.
+`ci.sh` commit on #2030's branch that was reverted before its pull request. The #1948 rows (#1597, #1239, #1560) were repeated the same way on #1957's branch, and #1594's on its own pull request's branch. The #1945
+rows (#1438 to #1880) were repeated the same way on #2041's branch, each listed test alone (`--grep`) 20 times on every shard. The #1310 and #1593 rows (#1951) were repeated the same way, by a temporary `ci.sh` commit on #1951's branch that was reverted before its pull request. The #1947 rows (#1563, #1294, #1763, #1750) were repeated the same way on #1947's branch; #1750 stays open. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #2216 rows (#2114, #2056, #2058) were repeated the same way on #2216's branch, by a temporary `ci.sh` commit that the pull request then reverted: one test 20 times on each of shards 1, 2 and 3, with no retry. The #2215 rows were repeated the same way on its own branch, each listed test 20 times on every shard. #1907's row was repeated the same way on its own branch, by a temporary `ci.sh` commit that its pull request then reverted: the whole file 20 times on shard 9, with no retry. #2325's row (a component test) was repeated on its own branch, by a temporary commit to `scripts/ci-fast.mjs` that the pull request then reverted: the file 20 times in a row in CI's `fast` job, with no retry. #2302's row was repeated on its own branch by a temporary `ci.sh` commit that its pull request then reverted: shard 4 ran its own files and the test 12 times with no retry. The #2070 row was repeated the same way on its own branch, by a temporary `ci.sh` commit that the pull request then reverted: the test 20 times on each of the ten browser shards, with no retry.
 
 Each row lives in a file of its own, `docs/testing/flaky/<issue>.md`, named after the row's first issue (#2095), in
 the columns below. Two pull requests that add different rows never edit one file, so neither puts the other in
@@ -524,6 +550,13 @@ instead of passing its one run and then removing the pull request from the queue
 report: each failed repeat names the spec and the line, and the run says how many repeats failed. It does not record
 anything and changes nothing about the retry below; it is the pull request's own proof, and the merge queue and `main`
 run the whole suite as before.
+
+A pull request that closes a `flaky` issue repeats that issue's tests 50 times, with no retry, before it can merge
+(`flaky-repeat`, #2545): `specs` repeats only the spec files a pull request changes, so a fix made in the app's code or
+in a helper repeated nothing, and ten repeats let a fault of 1 run in 24 through 65% of the time, where fifty let it
+through 12% of the time. The issue's own title and every line of its `## Also records` list are the tests (the format
+below, #2544). Measured on 2026-12-11, 21 times a flaky issue closed by a fix's pull request opened again for the same
+test, and #2346 closed #2281 after ten clean repeats of `conversation-queue.spec.ts`, which came back that day as #2383.
 
 The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its

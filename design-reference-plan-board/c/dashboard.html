@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard view · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/views-more.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board and its views.</noscript>
+<script>
+/* C5 · Dashboard view (p-view-dashboard): Cards per list, per due date, per member (with Unassigned), per label, and Add tile.
+   States: #add-tile (the Add tile dialog), #tile-menu, #edit-tile, #pie (the label tile as a pie chart), #line, #views. */
+(function () {
+  GW.Views.boot({
+    view: 'dashboard',
+    routes: {
+      'add-tile': function () { document.querySelector('[data-x="addtile"]').click(); },
+      'tile-menu': function () { document.querySelector('[data-tmenu]').click(); },
+      'edit-tile': function () { document.querySelector('[data-tmenu]').click(); setTimeout(function () { var e = document.querySelector('.pop [data-x="edit"]'); e && e.click(); }, 50); },
+      pie: function (GW, V) { V.DB.tiles[3].type = 'pie'; V.render(); },
+      line: function (GW, V) { V.DB.tiles[1].type = 'line'; V.render(); },
+      views: function (GW) { GW.openAct('views'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>
