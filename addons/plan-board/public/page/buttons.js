@@ -74,6 +74,9 @@ for (const on of ['card', 'board']) {
       box.append(iconPicker(trigger));
       // A board button acts on each card of its list, or sorts it; one that only makes reports needs none.
       if (on === 'board') box.append(choose('rule-list', t('ruleScheduleList'), trigger.list ?? '', [...listOptions(), ['', t('ruleNoList')]], list => { trigger.list = list || null; }));
+      // A card button may close its card once its actions are done (#2594).
+      if (on === 'card') box.append(el('label', { class: 'rule-field button-close' }, el('input', { type: 'checkbox', id: 'button-close', checked: Boolean(trigger.close),
+        onchange: event => { if (event.target.checked) trigger.close = true; else delete trigger.close; } }), el('span', { text: t('buttonClose') })));
       box.append(el('p', { class: 'note', text: t(on === 'card' ? 'buttonCardSaid' : 'buttonBoardSaid') }));
     },
   });
@@ -95,15 +98,18 @@ async function press(button, card = null) {
   if (held.pressing) return;
   held.pressing = button.id;
   drawBoardButtons();
-  let said, failed = false;
+  let said, failed = false, closes = false;
   try {
     const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
     failed = ran.outcome !== 'done';
+    closes = ran.close === true;
     said = t(failed ? 'buttonFailed' : 'buttonRan');
   } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged', 'buttonRunning'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
   held.pressing = null;
   const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
   say(said);
+  // A button that closes its card does so once its actions are done, and one that could not run keeps it open (#2594).
+  if (closes) { closeCard(); drawBoardButtons(); return; }
   // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
   if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
   drawBoardButtons();

@@ -4,8 +4,9 @@ import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
 import { labelText } from './activity-words.js';
 import { icon } from '../auto-icons.mjs';
-import { actionSaid, boardLists, dateChoices, drawAutomation, moreActions, moreTriggers, ordinals, readRules, reasonSaid, removeWords, sortWords,
+import { actionSaid, boardLists, cardEventWords, dateChoices, drawAutomation, eventOnly, fieldEvents, moreActions, moreTriggers, ordinals, readRules, reasonSaid, removeWords, sortWords,
   triggerSaid, unitWords, units, weekday, workdaysSaid, zone } from './automation.js';
+import { featureOn } from './features.js';
 
 // The rule editor (#1392, #2361): the trigger and action sentences, their category pickers, a button's name and icon,
 // the rule's steps, and its save. It is the Automation panel's editor, a module of its own so neither file carries the
@@ -46,28 +47,51 @@ export function choose(id, label, value, options, set, again = redraw) {
 }
 export const listOptions = (any = false, lists = held.board.lists) => [...any ? [['', t('ruleAnyList')]] : [], ...lists.map(list => [list.id, list.name])];
 const unitOptions = () => Object.entries(unitWords).map(([unit, word]) => [unit, t(word)]);
-const word = text => el('span', { class: 'word', text });
+export const word = text => el('span', { class: 'word', text });
 /** A select inside a sentence, its words around it. */
-const inside = (id, label, value, options, set, again = redraw) => el('select', { id, class: 'select', 'aria-label': label,
+export const inside = (id, label, value, options, set, again = redraw) => el('select', { id, class: 'select', 'aria-label': label,
   onchange: event => { set(event.target.value); again(id); } }, options.map(([key, text]) => el('option', { value: key, selected: key === value, text })));
 /** A number or text field inside a sentence. @param {string} id @param {string} label */
-const insideInput = (id, label, value, set, attributes = {}) => el('input', { id, class: 'input', 'aria-label': label, value: String(value ?? ''), ...attributes,
+export const insideInput = (id, label, value, set, attributes = {}) => el('input', { id, class: 'input', 'aria-label': label, value: String(value ?? ''), ...attributes,
   oninput: event => set(event.target.value) });
 /** A sentence row: its words and fields, wrapping on a narrow panel. */
-const sentence = (...parts) => el('div', { class: 'au-sent' }, el('span', { class: 'words' }, parts));
-/** The words of an event, a list and who did it, in the sentence. */
-const cardSentence = (trigger, id) => sentence(
-  word(t('automationWhenCardIs')),
-  inside(id('event'), t('ruleEvent'), trigger.event, [['added', t('automationEventAdded')], ['created', t('automationEventCreated')], ['moved', t('automationEventMoved')]], event => { trigger.event = event; }),
-  word(t('automationTheList')),
-  inside(id('list'), t('ruleList'), trigger.list ?? '', listOptions(true), list => { trigger.list = list || null; }),
-  word(t('automationBy')),
-  inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', [['anyone', t('ruleByAnyone')], ['me', t('ruleByMe')]], by => { trigger.by = by; }));
+export const sentence = (...parts) => el('div', { class: 'au-sent' }, el('span', { class: 'words' }, parts));
+/** What one named label, person or Custom Field a card event may be about: its options, with "any" first (#2594). */
+const onlyOptions = {
+  label: () => [['', t('ruleAnyLabel')], ...held.board.labels.map(label => [label.id, labelText(label)])],
+  person: () => [['', t('ruleAnyPerson')], ...held.board.people.map(person => [person.id, person.name ?? '…'])],
+  field: () => [['', t('ruleAnyField')], ...(held.board.fields ?? []).map(field => [field.id, field.name])],
+};
+const onlyWords = { label: 'ruleOnlyLabel', person: 'ruleOnlyPerson', field: 'ruleOnlyField' };
+/**
+ * The words of an event, a list and who did it, in the sentence: "When a card is added to the list …" for the three that
+ * bring a card to a list, "When a card gets a label in the list …" for the rest, and a row naming the one label, person
+ * or Custom Field it is about, if it names one (#2594). The events about a Custom Field are offered while the board has them on.
+ */
+const cardSentence = (trigger, id) => {
+  const arrives = ['added', 'created', 'moved'].includes(trigger.event), only = eventOnly[trigger.event];
+  const events = Object.entries(cardEventWords).filter(([event]) => !fieldEvents.includes(event) || featureOn('customFields') || trigger.event === event);
+  const rows = [sentence(
+    word(t(arrives ? 'automationWhenCardIs' : 'automationWhenCard')),
+    inside(id('event'), t('ruleEvent'), trigger.event, events.map(([event, said]) => [event, t(said)]), event => {
+      trigger.event = event;
+      for (const part of ['label', 'person', 'field']) delete trigger[part];
+      if (eventOnly[event]) trigger[eventOnly[event]] = null;
+    }),
+    word(t(arrives ? 'automationTheList' : 'automationInTheList')),
+    inside(id('list'), t('ruleList'), trigger.list ?? '', listOptions(true), list => { trigger.list = list || null; }),
+    word(t('automationBy')),
+    inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', [['anyone', t('ruleByAnyone')], ['me', t('ruleByMe')]], by => { trigger.by = by; }))];
+  if (only) rows.push(sentence(word(t(onlyWords[only])), inside(id(only), t(onlyWords[only]), trigger[only] ?? '', onlyOptions[only](), named => { trigger[only] = named || null; })));
+  const box = document.createDocumentFragment();
+  box.append(...rows);
+  return box;
+};
 
 /** A trigger's sentence, its fields written as they are chosen. */
 function drawTrigger(box, trigger, id) {
   const more = moreTriggers.find(one => one.of(trigger));
-  if (more) { more.draw(box, trigger); return; }
+  if (more) { more.draw(box, trigger, id); return; }
   if (trigger.kind === 'card') { box.append(cardSentence(trigger, id)); return; }
   if (trigger.kind === 'due') {
     box.append(sentence(word(t('automationWhenDue')), insideInput(id('amount'), t('ruleAmount'), trigger.amount, amount => { trigger.amount = Number(amount); },
@@ -119,6 +143,29 @@ function drawTrigger(box, trigger, id) {
 /** The days of the week to pick from, Monday first. */
 const weekdayOptions = () => [1, 2, 3, 4, 5, 6, 0].map(day => [String(day), weekday(day)]);
 
+/**
+ * The fields of a date a rule sets, `action` holding it (`on`, `amount`, `unit`, `weekday`, `day`, `date`, `time`, `zone`):
+ * its choice, and what the choice needs. A card's start or due date uses them, and so does a checklist item's (#2594).
+ */
+export function dateChoiceFields(action, id) {
+  const on = action.on ?? 'later', fields = [];
+  fields.push(inside(id('on'), t('ruleSetTo'), on, Object.entries(dateChoices).map(([choice, said]) => [choice, t(said)]), choice => {
+    for (const part of ['amount', 'unit', 'weekday', 'day', 'date']) delete action[part];
+    Object.assign(action, { on: choice, zone: zone() }, choice === 'later' ? { amount: 1, unit: 'days' } : {}, choice === 'weekday' ? { weekday: 1 } : {},
+      choice === 'date' ? { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } : {});
+  }));
+  if (on === 'later') fields.push(insideInput(id('amount'), t('ruleAfterRun'), action.amount, amount => { action.amount = Number(amount); }, { type: 'number', min: '0', max: String(units[action.unit]), inputmode: 'numeric' }),
+    inside(id('unit'), t('ruleUnit'), action.unit, unitOptions(), unit => { action.unit = unit; action.amount = Math.min(action.amount, units[unit]); }));
+  if (on === 'weekday' || on === 'nextWeek') fields.push(inside(id('weekday'), t('ruleWeekday'), action.weekday === undefined ? '' : String(action.weekday),
+    [...on === 'nextWeek' ? [['', t('ruleAWeekOn')]] : [], ...weekdayOptions()], day => { if (day === '') delete action.weekday; else action.weekday = Number(day); }));
+  if (on === 'nextMonth') fields.push(inside(id('day'), t('ruleDayOfMonth'), action.day === undefined ? '' : String(action.day),
+    [['', t('ruleSameDay')], ...Array.from({ length: 31 }, (_, at) => [String(at + 1), String(at + 1)])], day => { if (day === '') delete action.day; else action.day = Number(day); }));
+  if (on === 'date') fields.push(insideInput(id('date'), t('ruleDate'), action.date, date => { action.date = date; }, { type: 'date' }));
+  if (on !== 'later') fields.push(insideInput(id('time'), t('ruleTimeOptional'), action.time ?? '', time => { if (time) action.time = time; else delete action.time; }, { type: 'time' }));
+  if (on === 'later' && action.unit === 'workdays') fields.push(el('span', { class: 'note', id: id('workdays'), text: workdaysSaid(action.zone) }));
+  return fields;
+}
+
 /** One action's sentence, its fields written as they are chosen. The picker's rows are not list items. */
 function drawAction(action, index, prefix = `rule-action-${index}`, tag = 'li') {
   const id = name => `${prefix}-${name}`;
@@ -168,25 +215,10 @@ function drawAction(action, index, prefix = `rule-action-${index}`, tag = 'li') 
       break;
     case 'join': add(word(t('ruleJoin'))); break;
     case 'leave': add(word(t('ruleLeave'))); break;
-    case 'dates': {
-      const on = action.on ?? 'later';
+    case 'dates':
       add(word(t('automationSetThe')), inside(id('which'), t('ruleWhichDate'), action.which, [['start', t('ruleStartDate')], ['due', t('ruleDueDate')]], which => { action.which = which; }),
-        word(t('automationDateTo')), inside(id('on'), t('ruleSetTo'), on, Object.entries(dateChoices).map(([choice, said]) => [choice, t(said)]), choice => {
-          for (const part of ['amount', 'unit', 'weekday', 'day', 'date']) delete action[part];
-          Object.assign(action, { on: choice, zone: zone() }, choice === 'later' ? { amount: 1, unit: 'days' } : {}, choice === 'weekday' ? { weekday: 1 } : {},
-            choice === 'date' ? { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } : {});
-        }));
-      if (on === 'later') add(insideInput(id('amount'), t('ruleAfterRun'), action.amount, amount => { action.amount = Number(amount); }, { type: 'number', min: '0', max: String(units[action.unit]), inputmode: 'numeric' }),
-        inside(id('unit'), t('ruleUnit'), action.unit, unitOptions(), unit => { action.unit = unit; action.amount = Math.min(action.amount, units[unit]); }));
-      if (on === 'weekday' || on === 'nextWeek') add(inside(id('weekday'), t('ruleWeekday'), action.weekday === undefined ? '' : String(action.weekday),
-        [...on === 'nextWeek' ? [['', t('ruleAWeekOn')]] : [], ...weekdayOptions()], day => { if (day === '') delete action.weekday; else action.weekday = Number(day); }));
-      if (on === 'nextMonth') add(inside(id('day'), t('ruleDayOfMonth'), action.day === undefined ? '' : String(action.day),
-        [['', t('ruleSameDay')], ...Array.from({ length: 31 }, (_, at) => [String(at + 1), String(at + 1)])], day => { if (day === '') delete action.day; else action.day = Number(day); }));
-      if (on === 'date') add(insideInput(id('date'), t('ruleDate'), action.date, date => { action.date = date; }, { type: 'date' }));
-      if (on !== 'later') add(insideInput(id('time'), t('ruleTimeOptional'), action.time ?? '', time => { if (time) action.time = time; else delete action.time; }, { type: 'time' }));
-      if (on === 'later' && action.unit === 'workdays') add(el('span', { class: 'note', id: id('workdays'), text: workdaysSaid(action.zone) }));
+        word(t('automationDateTo')), dateChoiceFields(action, id));
       break;
-    }
     case 'sort':
       // Where it sorts is the card's list, or a scheduled rule's list: the store takes no list on the action (#1392).
       add(word(t('automationSortTheList')), word(t('automationBy')), inside(id('by'), t('ruleSortBy'), action.by, sortChoices(), by => { Object.assign(action, freshKey(by, action)); if (by !== 'field') delete action.field; }),
@@ -277,16 +309,24 @@ function drawName(box) {
 }
 
 /** The picker's categories, each a word and an icon. */
-const triggerCategories = () => [['card', 'card', 'ruleTriggerCard'], ['schedule', 'calendar', 'ruleTriggerSchedule'], ['due', 'clock', 'ruleTriggerDue']];
-const actionCategories = () => [['move', 'arrowRight', 'automationCatMove'], ['addremove', 'plus', 'automationCatAddRemove'], ['dates', 'clock', 'automationCatDates'],
+const triggerCategories = () => [['card', 'card', 'ruleTriggerCard'], ['schedule', 'calendar', 'ruleTriggerSchedule'], ['due', 'clock', 'ruleTriggerDue'],
+  ...moreTriggers.filter(one => one.cat).map(one => [one.kind, one.catIcon, one.catWord])];
+const baseCategories = ['move', 'addremove', 'dates', 'content', 'sort'];
+/** The actions other areas add (#2594: create a card, checklists, Custom Fields), in a category of their own (named by the entry that has a word for it) or in a base one, when they are on offer. */
+const offered = category => moreActions.filter(one => one.cat === category && (one.offered?.() ?? true));
+/** A list's rule only makes cards (rules.mjs listRuleActions): its picker offers that and nothing else. */
+const listRule = () => held.ruleDraft?.trigger?.kind === 'list';
+const actionCategories = () => listRule() ? [['addremove', 'plus', 'automationCatAddRemove']] : [['move', 'arrowRight', 'automationCatMove'], ['addremove', 'plus', 'automationCatAddRemove'], ['dates', 'clock', 'automationCatDates'],
   ['content', 'comment', 'automationCatContent'], ['sort', 'sort', 'automationCatSort'],
-  ...moreActions.length ? [['more', 'star', 'automationCatMore']] : []];
+  ...[...new Map(moreActions.filter(one => one.catWord && !baseCategories.includes(one.cat) && offered(one.cat).length).map(one => [one.cat, [one.cat, one.catIcon, one.catWord]])).values()],
+  ...moreActions.some(one => !one.cat) ? [['more', 'star', 'automationCatMore']] : []];
 /** The actions a category offers, each a fresh one to be picked. */
 function actionsOf(category) {
+  if (listRule()) return offered('addremove').map(one => one.fresh());
   const rows = { move: () => [freshAction('move')], addremove: () => [freshAction('label'), freshAction('member'), freshAction('remove'), freshAction('join'), freshAction('leave')],
     dates: () => [freshAction('dates'), freshAction('complete'), freshAction('dueComplete')], content: () => [freshAction('comment'), freshAction('mention')],
-    sort: () => [freshAction('sort')], more: () => moreActions.map(one => one.fresh()) };
-  return (rows[category] ?? rows.move)();
+    sort: () => [freshAction('sort')], more: () => moreActions.filter(one => !one.cat).map(one => one.fresh()) };
+  return [...(rows[category] ?? (baseCategories.includes(category) || category === 'more' ? rows.move : () => []))(), ...offered(category).map(one => one.fresh())];
 }
 /** One category's rows in a picker, the chosen one pressed. */
 const categoryRow = (categories, chosen, set) => el('div', { class: 'au-cats', role: 'group' }, categories.map(([key, ic, said]) =>
@@ -316,7 +356,7 @@ function triggerPicker(box) {
 /** The action picker: a category of actions, each a sentence to pick. */
 function actionPicker(box) {
   const draft = held.ruleDraft;
-  const chosen = draft.pickCat ?? 'move';
+  const chosen = listRule() ? 'addremove' : draft.pickCat ?? 'move';
   box.append(categoryRow(actionCategories(), chosen, key => { draft.pickCat = key; redraw(); document.querySelector(`#automation-panel [data-cat="${key}"]`)?.focus(); }));
   draft.picks ??= {};
   actionsOf(chosen).forEach((action, at) => {
