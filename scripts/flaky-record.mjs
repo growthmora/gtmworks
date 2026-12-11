@@ -55,20 +55,26 @@ export function issueOf(record, { sha, runUrl }) {
   return { title: title.length > 256 ? `${title.slice(0, 255)}…` : title, body, comment };
 }
 
-/** The titles an open flaky issue lists under "## Also records", one per line (#2544): each line as written and with its
- * trailing "(#n)", the issue that was merged in, taken off. */
-export function alsoRecords(body) {
-  const titles = [];
+/** The items of an issue's "## Also records" list, one per line as written (#2544). */
+export function alsoRecordItems(body) {
+  const items = [];
   let inside = false;
   for (const raw of String(body ?? '').split(/\r?\n/)) {
     const line = raw.trim();
     if (/^#{1,6}\s/.test(line)) { inside = /^##\s+Also records$/i.test(line); continue; }
     const item = inside ? line.match(/^[-*]\s+(.+)$/)?.[1] : undefined;
-    if (!item) continue;
-    const bare = item.replace(/\s+\(#\d+\)$/, '');
-    titles.push(item, ...(bare === item ? [] : [bare]));
+    if (item) items.push(item);
   }
-  return titles;
+  return items;
+}
+
+/** The titles an open flaky issue lists under "## Also records", one per line (#2544): each line as written and with its
+ * trailing "(#n)", the issue that was merged in, taken off. */
+export function alsoRecords(body) {
+  return alsoRecordItems(body).flatMap(item => {
+    const bare = item.replace(/\s+\(#\d+\)$/, '');
+    return bare === item ? [item] : [item, bare];
+  });
 }
 
 /** The number of the open flaky issue that records a test titled `title`, or undefined when it needs a new one (#2544).
