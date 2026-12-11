@@ -158,7 +158,7 @@ export async function copyLabels(db,by,from,to) {
  */
 export async function notErasing(db,from,to) {
  const erasing=await db.query(`select b.id from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-  and e.addon='plan-board' and e.erased_at is null and b.rowat<=e.requested_at where b.id=any($1::uuid[])`,[[from,to]]);
+  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=any($1::uuid[])`,[[from,to]]);
  if(erasing.length===1) throw new Refused(409,'erasing');
 }
 /**
@@ -184,12 +184,12 @@ export async function copyChecklists(db,by,from,to) {
  * and `eachList` what each list brings with it to the new board.
  * @param {Connection} db @param {Asker} by @param {string} source
  * @param {{name:string,visibility:string,columns:string[],after:object,made?:(board:string)=>Promise<void>,eachList?:(from:string,to:{id:string},board:string)=>Promise<void>}} made
- * @returns {Promise<{id:string,name:string,rowat:Date,visibility:string,template?:boolean}>}
+ * @returns {Promise<{id:string,name:string,made_at:Date,visibility:string,template?:boolean}>}
  */
 export async function boardCopied(db,by,source,{name,visibility,columns,after,made,eachList}) {
  const copied=columns.join(',');
- const [row]=await db.query(`insert into plan_board.boards(company_id,name,rowby,visibility,${copied})
-  select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,rowat,visibility,template`,[source,name,by.person,visibility]);
+ const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${copied})
+  select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,made_at,visibility,template`,[source,name,by.person,visibility]);
  // A board an Administrator asked to delete is not carried out of the erasure's reach into one made after it (#1367).
  await notErasing(db,source,row.id);
  await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
