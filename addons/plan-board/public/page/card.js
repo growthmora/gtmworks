@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, colours, colourWords, el, photoCredit, say, t, visitor } from './shared.js';
+import { api, between, boardPage, canChange, canvas, colours, colourWords, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, listOf, write } from './board.js';
@@ -535,7 +535,12 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
       const chosen = into();
       if (!target || target.id !== boardSelect.value || !chosen) return null;
       const index = Number(placeSelect.value), rest = others(chosen);
-      return { board: target.id, boardName: target.name, list: chosen, index, before: rest[index - 1], after: rest[index] };
+      // The saved positions of what it goes between, read when the write's turn comes. On this board the cards are the
+      // page's, one of them perhaps still being added or put back after a refused move, so the nearest saved on each side
+      // are taken then (#2279); another board's were read from the API and cannot be pending.
+      const neighbours = target.id === held.board.id ? neighboursAmong([...rest.slice(0, index), { position: undefined }, ...rest.slice(index)], index, chosen.cards)
+        : () => ({ before: rest[index - 1]?.position, after: rest[index]?.position });
+      return { board: target.id, boardName: target.name, list: chosen, index, neighbours, position: () => { const { before, after } = neighbours(); return between(before, after); } };
     },
   };
 }

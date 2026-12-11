@@ -1,6 +1,6 @@
 /* The Inbox's "More" menu and its sources (#2596): the popover over the Drawer's head (page/inbox.js), made as the filter
    popover beside it is (split.css .inbox-filter), and the empty Drawer's ring of sources. Tokens only (design/views.md). */
-.inbox-more { inset-inline-end: 8px; width: min(274px, calc(100% - 16px)); }
+.inbox-more { inset-inline-end: 8px; width: min(var(--pb-inbox-w), calc(100% - 16px)); }
 .inbox-more-body { display: grid; gap: 8px; }
 .inbox-more-items { display: grid; gap: 2px; }
 .inbox-more-item { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 6px 8px; border: 0; border-radius: var(--pb-r-4); background: none; text-align: start;
@@ -26,8 +26,8 @@
 .inbox-sources { margin-block-start: 24px; }
 .inbox-sources-lead { margin: 0 0 12px; }
 .inbox-sources ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.inbox-source { position: relative; width: 72px; display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle); text-decoration: none; cursor: pointer; }
-.inbox-source-icon { width: 44px; height: 44px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-raised); }
+.inbox-source { position: relative; width: var(--pb-inbox-source-w); display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle); text-decoration: none; cursor: pointer; }
+.inbox-source-icon { width: var(--pb-inbox-source-icon); height: var(--pb-inbox-source-icon); border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-raised); }
 .inbox-source:hover .inbox-source-icon { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .inbox-source-name { font: 400 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
 .inbox-new { position: absolute; inset-block-start: -4px; inset-inline-end: 4px; padding: 0 4px; border-radius: var(--pb-r-4); background: var(--pb-brand-bg); color: var(--pb-brand-fg); font: 700 var(--pb-fs-12)/16px var(--pb-font); text-transform: uppercase; }

@@ -17,17 +17,23 @@ export const lookPicked=(kept:KeptLook)=>lookParts.some(part=>kept.picked[part]!
 type Entry={saved:KeptLook,shown:KeptLook,latest:Record<LookPart,number>,queue:Promise<unknown>,pending:number};
 const entries=new Map<string,Entry>();
 const listeners=new Set<()=>void>();
-let version=0, presses=0;
-const emit=()=>{ version++; listeners.forEach(listener=>listener()); };
+let presses=0;
+// What a face draws from, made again at every change: a face reads it from the store (useSyncExternalStore) and gives it to
+// keptLook, so the React Compiler (#2751) and React see each change as a new input, not as a mutated entry.
+export type LooksView=ReadonlyMap<string,{shown:KeptLook,pending:number}>;
+const noLooks:LooksView=new Map();
+let view=noLooks;
+const emit=()=>{ view=new Map([...entries].map(([agent,entry])=>[agent,{shown:entry.shown,pending:entry.pending}])); listeners.forEach(listener=>listener()); };
 export const subscribeLooks=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
-export const looksVersion=()=>version;
+export const looksView=()=>view;
+export const looksViewOnServer=()=>noLooks;
 
 const time=(at:string|null)=>at?Date.parse(at):0;
 const newer=(read:KeptLook,local:KeptLook)=>time(read.changedAt)>time(local.changedAt);
 
 // The look to draw for `agent`, given the one the page read.
-export function keptLook(agent:string,read:KeptLook):KeptLook {
- const entry=entries.get(agent);
+export function keptLook(agent:string,read:KeptLook,looks:LooksView):KeptLook {
+ const entry=looks.get(agent);
  return entry&&(entry.pending>0||!newer(read,entry.shown))?entry.shown:read;
 }
 

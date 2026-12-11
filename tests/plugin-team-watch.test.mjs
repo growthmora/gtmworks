@@ -46,6 +46,13 @@ class Client:
             if isinstance(self.since, Exception):
                 raise self.since
             return self.since
+        if method == 'session.interrupt':
+            # The Engine's own answer: a turn of the generation named is stopped, any other is stale.
+            if params.get('execution_generation') != self.snapshot.get('execution_generation'):
+                error = RuntimeError('stale_generation')
+                error.code = 4009
+                raise error
+            return {'execution_state': 'running'}
         raise AssertionError('the route asked ' + method)
 
 def gateway(client, log):
@@ -142,6 +149,19 @@ async def main():
     out['calls'] = {'answers': [[one['id'], one['error']['code'], one['error']['message']] for one in answers], 'results': [one for one in answers if 'result' in one],
                     'asked': client.asked, 'named': sorted(tw.METHODS)}
 
+    # The Stop (#2082): interrupt stops the turn named by its execution generation, on the route's own chat and never one the
+    # caller names; a generation that is no turn's is the Engine's own refusal, told by its code; a bad one is refused before it.
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 2, 'prompts': []}, since={'events': [], 'snapshot_required': True})
+    socket = Socket([{'id': 'a', 'method': 'interrupt', 'params': {'execution_generation': 4, 'session_id': 'local-another-chat'}},
+                     {'id': 'b', 'method': 'interrupt', 'params': {'execution_generation': 3}},
+                     {'id': 'c', 'method': 'interrupt', 'params': {'execution_generation': '4'}},
+                     {'id': 'd', 'method': 'interrupt', 'params': {'execution_generation': True}},
+                     {'id': 'e', 'method': 'interrupt', 'params': {}},
+                     {'id': 'f', 'method': 'interrupt'}])
+    await run(socket, 'alpha', client)
+    out['stop'] = {'answers': {one['id']: one.get('result') if 'result' in one else [one['error']['code'], one['error']['message']] for one in socket.sent if 'id' in one},
+                   'asked': [one for one in client.asked if one[0] == 'session.interrupt']}
+
     # A caller that sends what is no call at all is not answered and does not end the watch.
     client = Client({'running': False})
     socket = Socket()
@@ -186,12 +206,19 @@ test('a profile the Engine does not hold, one with no chat and a name that is no
  for(const name of ['../alpha','ALPHA','','a'.repeat(65),'alpha;x']) assert.deepEqual(out[`refused:${name}`],{reason:'profile',connected:[],asked:[]},`${JSON.stringify(name)} is never looked up`);
 });
 
-test('any method a caller sends is refused and nothing reaches the Engine beyond the attach',()=>{
- assert.deepEqual(out.calls.named,[],'no method is named yet: the Stop (#2082) and the answers (#2083) name theirs');
+test('any method a caller does not name is refused and nothing reaches the Engine beyond the attach',()=>{
+ assert.deepEqual(out.calls.named,['interrupt'],'one method is named so far: the Stop (#2082); the answers (#2083) name theirs');
  assert.equal(out.calls.answers.length,10);
  for(const [,code,message] of out.calls.answers) assert.deepEqual([code,message],[4004,'method_not_named']);
  assert.deepEqual(out.calls.results,[]);
  assert.deepEqual(out.calls.asked,[['session.resume',{session_id:'local-chat-of-alpha',omit_messages:true}]],'a session id the caller names is never used');
+});
+
+test('the Stop stops the turn named by its execution generation on the route\'s own chat, and refuses a generation that is no number',()=>{
+ assert.deepEqual(out.stop.asked,[['session.interrupt',{session_id:'local-chat-of-alpha',execution_generation:4}],['session.interrupt',{session_id:'local-chat-of-alpha',execution_generation:3}]],'the chat is the route\'s own, a session the caller names is dropped, and a generation that is no number never reaches the Engine');
+ assert.deepEqual(out.stop.answers.a,{execution_state:'running'});
+ assert.deepEqual(out.stop.answers.b,[4009,'stale_generation'],'the Engine\'s own refusal of a turn that is not running, by its code');
+ for(const id of ['c','d','e','f']) assert.deepEqual(out.stop.answers[id],[4004,'generation'],id);
 });
 
 test('what is no call is let go, and a gateway that drops ends the watch',()=>{

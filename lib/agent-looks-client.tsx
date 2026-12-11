@@ -2,7 +2,7 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { plainLook, shapePaths, type AgentLook } from './agent-look';
 import { noLooks, type CompanyLooks } from './agent-looks';
-import { keptLook, looksVersion, shownLook, subscribeLooks, type KeptLook, type LookPart } from './agent-look-saves';
+import { keptLook, looksView, looksViewOnServer, shownLook, subscribeLooks, type KeptLook, type LookPart } from './agent-look-saves';
 
 // Who may change the looks under a provider, and how (#698): the Company and its slug, for its Owner only, with the
 // saves the server gives (app/agent-look-actions), each answering the look as it is kept now, or null.
@@ -28,9 +28,9 @@ export function LooksProvider({looks,change,outlines=true,children}:{looks:Compa
 // an Agent with none in hand, or under a provider of sample faces.
 export function useKeptLook(agent:string|null|undefined):KeptLook|null {
  const looks=useContext(Looks);
- useSyncExternalStore(subscribeLooks,looksVersion,looksVersion);
+ const saves=useSyncExternalStore(subscribeLooks,looksView,looksViewOnServer);
  const read=agent?looks.kept?.[agent]:undefined;
- return agent&&read?keptLook(agent,read):null;
+ return agent&&read?keptLook(agent,read,saves):null;
 }
 // The look of an Agent by its id: plain while none is in hand.
 export function useAgentLook(agent:string|null|undefined):AgentLook {

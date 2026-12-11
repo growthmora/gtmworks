@@ -1,4 +1,4 @@
-import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -44,7 +44,7 @@ const typing = target => target instanceof HTMLElement && Boolean(target.closest
  * the page before it, with what it did said, or why not. @returns {Promise<boolean>} whether it was done
  */
 function asAnyone(method, path, body, said) {
-  const done = held.writes.then(() => api(method, path, body).then(() => { if (said) say(said); return true; }, error => { say(failedWith(error)); return false; }));
+  const done = held.writes.then(() => api(method, path, typeof body === 'function' ? body() : body).then(() => { if (said) say(said); return true; }, error => { say(failedWith(error)); return false; }));
   held.writes = done;
   return done;
 }
@@ -229,21 +229,23 @@ function pasted(event) {
   const list = listOf(hoveredList ?? cardHere(event.target)?.list.id);
   if (!list || list.id.startsWith('pending-')) return;
   event.preventDefault();
-  const end = () => ({ list: list.id, position: between(list.cards.at(-1)?.position, undefined) });
+  // After the last card saved when the write's turn comes: a card still being added, or whose add was refused, is none (#2279).
+  const after = placedAmong(list.cards, list.cards.length);
+  const end = () => ({ list: list.id, position: after() });
   const card = keptCard();
   if (card && card.link === text) {
     if (card.cut) {
       // Pasted again while its move is on its way, it is not sent twice.
       if (cutMoving === card.link) return;
       cutMoving = card.link;
-      asAnyone('PATCH', `cards/${card.card}`, { board: boardId, ...end() }, t('cardPasted')).then(moved => {
+      asAnyone('PATCH', `cards/${card.card}`, () => ({ board: boardId, ...end() }), t('cardPasted')).then(moved => {
         cutMoving = null;
         // Moved once: the clipboard holds its link from then on, as any copied link. A move refused keeps the cut, to
         // paste again; a card cut meanwhile is kept.
         const now = keptCard();
         if (moved && now?.cut && now.link === card.link) try { localStorage.removeItem(clipboardKey); } catch {}
       });
-    } else asAnyone('POST', `cards/${card.card}/copy`, { name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers'] }, t('cardPasted'));
+    } else asAnyone('POST', `cards/${card.card}/copy`, () => ({ name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers'] }), t('cardPasted'));
     return;
   }
   // Text or a link copied elsewhere: a card named by it, its lines joined, at the end of the list.

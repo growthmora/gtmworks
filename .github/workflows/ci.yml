@@ -1438,6 +1438,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      issues: read
     steps:
       # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
       - uses: actions/checkout@v4
@@ -1460,6 +1461,15 @@ jobs:
           REPO: ${{ github.repository }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: node scripts/quarantine.mjs check-pr
+      # #2757: a pull request that closes a flaky issue sets the issue's `Shape:` line; one that leaves it unknown fails here,
+      # naming the shapes. The issue is read from GitHub, so an edit to the issue is read by the next push or edit of the pull request.
+      - name: a flaky issue this pull request closes names its shape
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/flaky-shape.mjs check-pr
       # #2747: a group of the merge queue says which tests it skipped, with their issues.
       - name: the tests this merge-queue run skips
         if: ${{ github.event_name == 'merge_group' }}

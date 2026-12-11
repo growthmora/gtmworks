@@ -15,8 +15,10 @@ What a caller can ask of it is named here, and nothing else passes:
 - the frames sent are the chat's own events, each as `{"method":"event","params":{...}}`, the first of them
   `watch.attached` with the session's state, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
 - a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
-  method in METHODS is run, and none is named yet: the Stop (#2082) and the answers (#2083) add theirs here. Any other
-  method, and any session id the caller sends, is refused with `method_not_named`, whatever it is.
+  method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation, and
+  nothing else yet (the answers, #2083, add theirs here). Any other method, and any session id the caller sends, is
+  refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, and the chat's
+  session is always the route's own.
 
 This module needs no web framework or Engine module: `watch` is given the socket, the profile's chat lookup and the
 gateway's connection, so it is tested alone (tests/plugin-team-watch.test.mjs)."""
@@ -33,9 +35,6 @@ PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 BEAT = 20.0
 # What one frame may weigh: a larger one is dropped, not sent (a tool's whole answer can be megabytes).
 FRAME_LIMIT = 1024 * 1024
-# The methods a caller may call, each the name the caller uses mapped to the function that runs it. None yet.
-METHODS: dict[str, Callable[..., Awaitable[Any]]] = {}
-
 REFUSED = 4004
 
 
@@ -45,6 +44,21 @@ class Refused(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+async def interrupt(client: Any, session: str, params: dict) -> dict:
+    """Stop the turn running in the chat (#2082, ADR 0041 item 5): the Engine's `session.interrupt` with the turn's execution
+    generation, which the Engine checks against the turn it runs (`stale_generation` for a turn that already ended). The
+    session is the route's own chat and never the caller's. Answers the Engine's own answer."""
+    generation = params.get("execution_generation")
+    if not isinstance(generation, int) or isinstance(generation, bool) or generation < 0:
+        raise Refused("generation")
+    answer = await client.rpc("session.interrupt", session_id=session, execution_generation=generation)
+    return answer if isinstance(answer, dict) else {}
+
+
+# The methods a caller may call, each the name the caller uses mapped to the function that runs it.
+METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt}
 
 
 def event(type_: str, payload: Optional[dict] = None, **more) -> str:

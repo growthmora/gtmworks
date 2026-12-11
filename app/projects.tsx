@@ -97,7 +97,8 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
    if(got) return;
    pending.current=true;
    clearTimeout(retry.current);
-   retry.current=setTimeout(()=>setAgain(count=>count+1),Math.min(5000*2**failures.current++,60000));
+   const wait=Math.min(5000*2**failures.current,60000); failures.current+=1;
+   retry.current=setTimeout(()=>setAgain(count=>count+1),wait);
   });
  },[marks,read,readInOrder,again]);
  const act=useCallback(async(body:Record<string,unknown>)=>{

@@ -71,6 +71,9 @@ test('through the gate, a mail to a person\'s address is a card in their Drawer 
    .toEqual({status:201,body:{card:expect.any(String)}});
   expect(drawerCards(people.reviewer)).toEqual([{name:'Plan the launch',description:'Draft the launch plan.'},{name:'Already there',description:''}]);
   expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Plan the launch','Already there']);
+  // The subject's words work as on a board, the Drawer's owner being its one person: `@reviewer` is taken out of the name.
+  expect((await deliver(request,first.address,{from:'reviewer@example.com',subject:'@reviewer Call the printer',text:''})).status).toBe(201);
+  expect(drawerCards(people.reviewer).map(card=>card.name)).toEqual(['Call the printer','Plan the launch','Already there']);
   // It is in their Drawer alone: no one else's Drawer holds it.
   expect(drawerCards(people.manager).map(card=>card.name)).not.toContain('Plan the launch');
   expect(drawerCards(people.omar).map(card=>card.name)).not.toContain('Plan the launch');

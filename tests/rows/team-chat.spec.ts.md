@@ -2,22 +2,28 @@ file: `team-chat.spec.ts`
 promise: An Agent's team chat is its Engine Bot Chat (#1027, ADR 0037): opening it the first time makes the one chat and a later open finds it; one Run carries the Member's words under their name in the Engine's shape and the screen never shows that head; the writer's row names the Company, the Agent, the Member and the Engine's delivery id, and a message whose row is gone is shown as a Member's with no name; two Members write in it and each sees both names with the Agent's reply after each, the other page following without a reload; while a Run is held open the screen says the Agent is writing, no Stop is drawn and the reply shows when it ends; a Viewer reads and cannot write, with the route refused and no Run started, and copies a reply and a Member's message by keyboard and by pointer (#1477)
 promise; pressing an Agent opens the Member's private Conversation, a Turn on the Engine's socket (#1511)
 promise, which still has live steps and Stop; no text of any message is in the database.
-promise; since #2080 pressing an Agent opens its Team chat and the pen on its face opens that private Conversation, and a Viewer has no pen.
+promise; since #2082 any Member who may write stops a Turn through the watch and every Member's chat says who stopped it, and a Viewer has no Stop and the route refuses one; since #2080 pressing an Agent opens its Team chat and the pen on its face opens that private Conversation, and a Viewer has no pen.
 runtime: 60 s
 also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
 also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
 also guarded by, supabase/tests/team_chat_writers.sql (who writes a row)
+also guarded by, supabase/tests/team_chat_stops.sql (who stopped a Turn, and a Member of another Company reads nothing)
 decision: new (#1027)
 decision, extended (#2080)
 decision, extended (#2081)
+decision, extended (#2082)
+decision, extended (#2725)
+decision, extended (#2745)
 
 ## Cases
 
 | `team-chat.spec.ts` "a Member opens an Agent's team chat: it is made, one Run carries the words under their name, and the same chat is found again" | stays | New (#1027): the whole path a person sees, over the fake Engine: the chat made once and found on a reload, the Run's input under the sender's name, the writer's row keyed by the delivery id, and every text column of the new table searched for the message. |
 | `team-chat.spec.ts` "two Members write in one team chat and each sees both messages with the right names" | stays | New (#1027): two signed-in people, each name over its own message, in both browsers and after a reload. |
 | `team-chat.spec.ts` "a message whose writer row is gone is shown as a Member's, with no name" | stays | New (#1027): the row deleted; the message stays and is never shown under another person. |
-| `team-chat.spec.ts` "while a Run is open the screen says the Agent is writing and draws its Steps live, no Stop is drawn, and the reply shows when it ends" | stays | New (#1027), rewritten by #2081: a team chat turn had no live Steps and the case asserted only the writing line; now the Turn is held after its Steps and the page draws them with the Conversation's own parts, with no stop square and the note that a question or a permission request cannot be answered here yet, and the reply after the release. |
+| `team-chat.spec.ts` "while a Run is open the screen says the Agent is writing and draws its Steps live, a Member has Stop, and the reply shows when it ends" | stays | New (#1027), rewritten by #2081: a team chat turn had no live Steps and the case asserted only the writing line; now the Turn is held after its Steps and the page draws them with the Conversation's own parts, with the note that a question or a permission request cannot be answered here yet, and the reply after the release. Changed (#2082): the case asserted no stop square; a Member who may write now has Stop while the Turn runs. |
 | `team-chat.spec.ts` "two Members on one team chat see the same Steps live, a Member who comes mid-Turn sees the earlier ones too, and a Viewer sees them with no control" | stays | New (#2081): two Members and a Viewer on one Turn held after its Steps, each told both Steps, the Viewer with no composer and no stop square, one watch held by the Engine, and a page closed mid-Turn finds the reply on return. |
+| `team-chat.spec.ts` "a Member stops a Turn whose model is slow: the reply never arrives and both Members see who stopped it" | stays | New (#2082): two Members on one Turn held by a slow model, the second Member's Stop goes to the plugin's route as one `interrupt` with the Turn's generation and no Run stop, the Engine's own line for the stopped Turn stays the Agent's message with "Stopped by Nour" beside it on both pages and after a reload, no reply arrives, and the one row names the Member and the generation. |
+| `team-chat.spec.ts` "a Viewer has no Stop, and the route refuses a Stop from a Viewer" | stays | New (#2082): a Viewer on a running Turn reads it with no composer and no stop square, the route answers a Viewer's POST 403 (a body that is no object 400, #2725, a request from another site's page 403, #2745), and the Engine is asked nothing and no row is kept. |
 | `team-chat.spec.ts` "a turn the Agent could not answer stops saying it is writing, and says it was not answered" | stays | New (#1027): a failed Run's state, named by the sender's page, ends the writing line and shows one line that it was not answered. |
 | `team-chat.spec.ts` "the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other" | stays | New (#2081): an Agent that is no Agent of the Company answers 404, a Company the reader is not in is refused, a malformed id is 400, and the Engine holds no watch for any of them. |
 | `team-chat.spec.ts` "a Viewer reads the team chat and cannot write in it" | stays | New (#1027), changed by #1477: the View-only line, no composer, and the route refused with no Run started; the Viewer copies the Agent's reply by keyboard and a Member's message, each as written. |

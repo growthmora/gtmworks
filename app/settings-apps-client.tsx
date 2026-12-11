@@ -16,6 +16,7 @@ import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
+import { useSaidWhen } from './agent-made';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -186,12 +187,39 @@ const Why=({said}:{said:string})=>said?<><br/><span dir="auto">{said}</span></>:
 type Run={queue:string[],following:string|null,done:string[],one:boolean};
 const idle:Run={queue:[],following:null,done:[],one:false};
 
+// Who added the App to the Company and when, and who last signed it in (#2519), from the Activity log's own rows
+// (lib/app-history.mjs), read again whenever the App's state for its Agents changes. An App with no row reads as unknown;
+// a log that cannot be read now leaves the lines out.
+type AppEvent={by:string|null,at:string,given?:{agent:string|null}};
+type AppHistory={added:AppEvent|null,signedIn:AppEvent|null};
+function useAppHistory(company:string,app:string,changed:string) {
+ const [history,setHistory]=useState<AppHistory|null>(null);
+ useEffect(()=>{
+  let stopped=false;
+  void fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store'}).then(async answer=>{
+   const body=answer.ok?await answer.json() as {history?:AppHistory}:null;
+   if(!stopped&&body?.history) setHistory(body.history);
+  }).catch(()=>{});
+  return ()=>{ stopped=true; };
+ },[company,app,changed]);
+ return history;
+}
+// What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test
+// that is still running is no change.
+const agentStatesKey=(agents:AppAgent[])=>agents.map(agent=>`${agent.id}:${agent.state==='checking'||agent.state==='unchecked'?'on':agent.state}`).join();
+function SaidAt({at}:{at:string}) { const {zone,when}=useSaidWhen(at); return <time dateTime={at} data-utc={zone}>{when}</time>; }
+function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,none?:string}) {
+ if(!event) return <dd id={id}>{none??say('historyUnknown')}</dd>;
+ const by=event.by??say('historySomeone');
+ return <dd id={id}>{event.given?named(say('historyGiven'),by,event.given.agent??say('historyAnAgent')):<bdi>{by}</bdi>} · <SaidAt at={event.at}/></dd>;
+}
+
 export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
  return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text}/>:<CatalogueDetail {...props}/>;
 }
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
- const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company); const {language}=reader;
+ const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
@@ -205,6 +233,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const [pending,startTransition]=useTransition();
  const focusNext=useRef<string|null>(null);
  const state=item.state; const on=state!=='off'; const waiting=run.following!==null;
+ const history=useAppHistory(company,item.key,agentStatesKey(item.agents));
  // A server with no sign-in, a token or a command in the work sandbox is turned on at the click: no vendor window opens.
  const direct=item.auth==='none'||item.auth==='header'||item.auth==='command';
  const custom=item.source==='custom';
@@ -228,7 +257,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // test of this app alone (#1363). Once per page, so a test that stays unchecked never loops.
  const retest=()=>{ retestApp(reader,item.key); };
  const retried=useRef(false);
- useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retest(); },[state,retest]);
+ useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retestApp(reader,item.key); },[state,reader,item.key]);
  // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings
  // left): that sign-in is cancelled, its window closed, and the person told.
  const vendor=useRef<Window|null>(null);
@@ -240,7 +269,11 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   vendor.current?.close();
   toast(left.said,{icon:'x'});
  },[]);
- // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes.
+ // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes. It follows the
+ // Agent, not the render: the poll reads the latest run and words from a ref, so a draw that changes nothing about the
+ // sign-in neither restarts the timer nor drops an answer already on its way.
+ const following=useRef({run,refreshApps,say,nameOf,names});
+ useEffect(()=>{ following.current={run,refreshApps,say,nameOf,names}; });
  useEffect(()=>{
   const agent=run.following;
   if(!agent) return;
@@ -248,25 +281,25 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   const poll=async()=>{
    const answer=await ask({company,agent,app:item.key,action:'poll'});
    if(stopped) return;
+   const now=following.current;
    const status=String(answer.body.status||'');
    if(answer.ok&&status==='waiting'&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    if(!(answer.ok&&status==='connected')) {
     setError(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
     // Agents already connected in this run stay so; the rest wait for another click.
-    if(run.done.length) { setRun({...run,following:null}); refreshApps(); } else setRun(idle);
+    if(now.run.done.length) { setRun({...now.run,following:null}); now.refreshApps(); } else setRun(idle);
     return;
    }
-   const done=[...run.done,agent]; const queue=run.queue.filter(id=>id!==agent);
-   if(queue.length) { setRun({...run,queue,following:null,done}); focusNext.current='app-connect'; return; }
+   const done=[...now.run.done,agent]; const queue=now.run.queue.filter(id=>id!==agent);
+   if(queue.length) { setRun({...now.run,queue,following:null,done}); focusNext.current='app-connect'; return; }
    setRun(idle);
-   if(run.one) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
-   else { toast(say('connectedNames',item.name,names(done))); focusNext.current='apps-done'; }
-   refreshApps();
+   if(now.run.one) { toast(now.say('agentCanUse',now.nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
+   else { toast(now.say('connectedNames',item.name,now.names(done))); focusNext.current='apps-done'; }
+   now.refreshApps();
   };
   timer=setTimeout(poll,pollEvery);
   return ()=>{ stopped=true; clearTimeout(timer); };
- // eslint-disable-next-line react-hooks/exhaustive-deps
- },[run,company,item.key,router,language,address]);
+ },[run.following,company,item.key,item.name]);
  // Leaving with a queue part done reads the apps again, so the list behind this page shows those Agents connected.
  const leaving=useRef({done:0,refreshApps});
  useEffect(()=>{ leaving.current={done:run.done.length,refreshApps}; });
@@ -394,6 +427,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
     {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
+    {on&&history&&<div className="kv__row"><dt>{say('historyAdded')}</dt><HistoryLine event={history.added} say={say} id="app-added"/></div>}
+    {on&&history&&item.auth==='oauth'&&<div className="kv__row"><dt>{say('historySignedIn')}</dt>
+     <HistoryLine event={history.signedIn} say={say} id="app-signed-in" none={state==='waiting'&&!history.signedIn?say('historyNotSignedIn'):undefined}/></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>
@@ -483,7 +519,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
   const gone=left.current; if(!gone) return;
   void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:gone.agent,app:gone.key,action:'cancel'})}).catch(()=>{});
   vendor.current?.close();
- },[]);
+ },[company]);
  useEffect(()=>{
   const agent=following?.agent, key=following?.key;
   if(!agent||!key) return;

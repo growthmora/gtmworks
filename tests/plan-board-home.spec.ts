@@ -261,7 +261,7 @@ for(const language of ['en','ar'] as const) {
    // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
    // they are on marked, beside the page.
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.appsTab,t.aiTab,t.labsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
    await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
    const table=inner.locator('#my-cards');
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
@@ -290,7 +290,7 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
 
    // Settings: the theme is gtmworks's; colour-blind friendly mode is turned on in Accessibility, for every board.
-   await personal.getByRole('link',{name:t.settingsTab}).click();
+   await personal.getByRole('link',{name:t.settingsTab,exact:true}).click();
    await expect(inner.getByRole('heading',{name:t.theme})).toBeVisible();
    await expect(inner.getByText(t.themeSaid)).toBeVisible();
    await expect(inner.getByRole('heading',{name:t.accessibility})).toBeVisible();

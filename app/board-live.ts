@@ -38,7 +38,8 @@ function connect(company: string, board: string, channel: Channel) {
     if (!channel.followers.size) return;
     if (event.code === closed.notFound) { everyone(null); return; }
     if (event.code === closed.signedOut) everyone(null);
-    channel.timer = setTimeout(() => { channel.timer = undefined; if (channels.get(`${company}\n${board}`) === channel) connect(company, board, channel); },againAfter[Math.min(channel.tries++, againAfter.length - 1)]);
+    const wait = againAfter[Math.min(channel.tries, againAfter.length - 1)]; channel.tries += 1;
+    channel.timer = setTimeout(() => { channel.timer = undefined; if (channels.get(`${company}\n${board}`) === channel) connect(company, board, channel); }, wait);
   });
 }
 
