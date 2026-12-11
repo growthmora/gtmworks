@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { load } from 'js-yaml';
+import { designParts, designSections, readDesign, readPart } from '../lib/design-parts.mjs';
 
 // The design system's values, held as values (Omar, 2026-11-25, #805, #808): DESIGN.md's front matter is the one source
 // of them, the custom properties in app/tokens.css carry exactly those values in light and dark, the Paperclip tokens
@@ -367,11 +369,41 @@ test('the Paperclip values DESIGN.md names are the ones its stylesheet, Tailwind
   }), []);
 });
 
-test('every component DESIGN.md names refers only to values it names', () => {
-  const design = frontMatter(read('DESIGN.md'));
+test('every component the design names, in DESIGN.md or a part, refers only to values it names', () => {
+  const design = readDesign('.');
   for (const [name, component] of Object.entries(design.components ?? {})) for (const [property, value] of Object.entries(component)) {
-    for (const [, section, key] of String(value).matchAll(/\{(\w+)\.([\w-]+)\}/g)) assert.ok(design[section]?.[key] !== undefined, `components.${name}.${property} names ${section}.${key}, which DESIGN.md does not have`);
+    for (const [, section, key] of String(value).matchAll(/\{(\w+)\.([\w-]+)\}/g)) assert.ok(design[section]?.[key] !== undefined, `components.${name}.${property} names ${section}.${key}, which the design does not have`);
   }
+});
+
+// The design is kept in parts (ADR 0053, #2524): a screen's tokens and components sit in its own file, so a ticket on one
+// screen never edits the lines of another's, and the shared file holds none of a part's names.
+test('each part of the design keeps only its own names, and no name is in two parts', () => {
+  const prefixes = Object.fromEntries(designParts.map(part => [part.name, part.prefixes]));
+  for (const [name, own] of Object.entries(prefixes)) {
+    const part = readPart('.', name);
+    for (const section of designSections) for (const key of Object.keys(part[section] ?? {})) {
+      const mine = own.some(prefix => key.startsWith(prefix)), others = Object.values(prefixes).flat().some(prefix => key.startsWith(prefix));
+      assert.ok(own.length ? mine : !others, `${section}.${key} is in the ${name} part and belongs to ${own.length ? 'the shared file' : 'a screen\'s part'}`);
+    }
+  }
+  assert.doesNotThrow(() => readDesign('.'));
+  const shared = frontMatter(read('DESIGN.md'));
+  assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'DESIGN.md keeps no Plan board token');
+});
+
+test('the parts read as one design, and a name two parts both keep is an error', async () => {
+  const design = readDesign('.');
+  assert.equal(design.colors['pb-board-bg'], '#0079BF');
+  assert.equal(design.colors['gw-text-1'], '#1C1C1C');
+  assert.ok(design.components['plan-board-topbar'] && design.components.button);
+  const { designTokens: shared } = await import('../lib/design-tokens.mjs');
+  assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'lib/design-tokens.mjs holds the shared part only');
+  const root = mkdtempSync(join(tmpdir(), 'design-parts-'));
+  try {
+    for (const part of designParts) { mkdirSync(dirname(join(root, part.file)), { recursive: true }); writeFileSync(join(root, part.file), "---\ncolors:\n  same: '#000000'\n---\n"); }
+    assert.throws(() => readDesign(root), /colors\.same is in DESIGN\.md and in addons\/plan-board\/DESIGN\.md: a value has one home/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('no stylesheet under app/ writes a colour, shadow, radius or font that is not a token, past the listed exceptions', () => {
