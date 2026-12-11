@@ -13,8 +13,9 @@ promise, and the required check waits for the `edit-code-result` job's answer (#
 promise: the flaky repeat is a stage of its own (#2545): `changes` reads the issues a pull request body closes and answers `flaky-repeat`, its job is skipped unless asked for (a pull request that closes no `flaky` issue, the queue, main and a manual run answer `false`).
 promise; it takes the tests as a file and runs `./ci.sh flaky-repeat`, its ceiling is the bound `edit-code-result` waits, and `check` is red when it was asked for and not green.
 promise: `ci.sh integration` turns `--shard` into the shard's spec files, passes every other argument on without one, and refuses them beside it, where Playwright would run the shard's files and theirs alike (#653).
-promise: (#69, #76, #258, #259, #335, #403, #404, #405, #406, #408, #410, #411, #421, #653, #1221, #2494, #2407, #2545)
+promise: (#69, #76, #258, #259, #335, #403, #404, #405, #406, #408, #410, #411, #421, #653, #1221, #2494, #2407)
 runtime: 3 s
 also guarded by: —
 decision: keep
 decision, extended
+decision, extended (#2545)

@@ -743,8 +743,8 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
     runs-on: ubuntu-latest
-    # The bound `edit-code-result` waits for a code run (5400 s) is this job's own ceiling: a repeat it still waits for is
-    # never one it already gave up on. The ceiling is for a hang, as the full check's are (#1558).
+    # A ceiling for a hang, as the full check's are (#1558), the hour and a half `specs` has. `edit-code-result` does not
+    # judge this job: an edit runs it again on the new body, and `check` judges that run.
     timeout-minutes: 90
     permissions:
       contents: read
