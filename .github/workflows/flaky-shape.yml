@@ -1,0 +1,57 @@
+# The shape of a flaky issue (#2757, spec #2749). A `flaky` issue carries a `Shape:` line; this counts the shapes of the issues a
+# fix closed, and a shape set on 3 of them within 14 days opens one `priority:p0` design issue, a fourth adding to it. The
+# rules and the shapes: docs/testing.md, "The shape of a flaky issue"; the code: scripts/flaky-shape.mjs.
+# It acts on a close as completed by anyone but github-actions[bot] (the 7-day sweep's own close, after flaky-watch.yml reopened
+# the issue, is not a second fix). The close event's payload carries the issue, so it reads only the issues it counts.
+# The backfill gives every open `flaky` issue with no `Shape:` line `Shape: unknown`: it runs when this script changes on `main`
+# (so once, when it lands) and on demand, and an issue that has the line is left alone.
+# `issues` events and pushes run this file from the default branch, so a change here takes effect on merge.
+name: Flaky shape
+
+on:
+  issues:
+    types: [closed]
+  push:
+    branches: [main]
+    paths: [scripts/flaky-shape.mjs]
+  workflow_dispatch:
+
+# One at a time: two closes landing together must each count the other's stamp, and must not open two design issues.
+concurrency:
+  group: flaky-shape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  count:
+    if: ${{ github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'flaky') && github.event.issue.state_reason == 'completed' && github.event.sender.login != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: stamp the close, count the shapes, open or add to a design issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/flaky-shape.mjs closed
+
+  backfill:
+    if: ${{ github.event_name != 'issues' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: give every open flaky issue a Shape line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/flaky-shape.mjs backfill

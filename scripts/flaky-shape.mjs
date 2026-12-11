@@ -1,0 +1,267 @@
+// The shape of a flaky issue (#2757, spec #2749). Each `flaky` issue carries a `Shape:` line naming the kind of fault behind
+// the test: the recorder writes `Shape: unknown`, the pull request that closes the issue sets it, `check` fails a closing
+// pull request that leaves it unknown, and a shape set on 3 flaky issues closed within 14 days opens one `priority:p0`
+// design issue asking for that shape's source to be fixed, instead of a fourth fix in a fourth place. The shapes, each with
+// its example, and the rules: docs/testing.md, "The shape of a flaky issue".
+//
+//   node scripts/flaky-shape.mjs set <issue> "<shape>"
+//       reads the issue, sets its `Shape:` line (the way a closing pull request sets it); needs GH_TOKEN and REPO
+//   node scripts/flaky-shape.mjs check-pr   (`check`, on a pull request) reads PR_BODY and REPO; reads each `flaky` issue the
+//                                           body closes once; fails when one leaves its shape unknown
+//   node scripts/flaky-shape.mjs closed     (flaky-shape.yml, on `issues: closed`) reads the event's payload: stamps a closed
+//                                           issue that has a shape, counts the shapes of the last 14 days and opens the
+//                                           design issue of a shape that reached 3, or adds to its open one
+//   node scripts/flaky-shape.mjs backfill   (flaky-shape.yml) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { closedIssues } from './flaky-repeat.mjs';
+
+/** The shapes a flaky fault has, each with its example from the spec (#2749), the source that makes it and what a design
+ * issue asks for. `unknown` is what the recorder writes; it is no shape and never counted. */
+export const SHAPES = [
+  {
+    name: 'several reads',
+    meaning: "several reads of one screen's state land in any order, and the last one wins",
+    example: "the newest page's read drops a card the older page's read drew (#2372); Settings › Apps reads the Company's apps twice per open (#2634)",
+    source: "one owner for the screen's state: every read goes through one store, each answer carries the order of the read that asked for it, and an answer older than what the store holds never replaces it",
+  },
+  {
+    name: 'socket order',
+    meaning: "the chat socket's frames arrive in an order the page did not expect",
+    example: "a Turn's end arrives before its send is answered, so the message thinks for ever (#1759, #1795)",
+    source: "a Turn named before its send leaves the page: a key the server carries on every frame of that Turn, so its Steps, its end and its row find each other in whatever order they arrive",
+  },
+  {
+    name: 'render or timer',
+    meaning: 'a React render or timer fault',
+    example: "callbacks rebuilt on every render feed the live store until React's update limit (#2225); a timer starts before the frame that shows it (#1959)",
+    source: "React's own rules enforced by the lint and the React Compiler steadying callbacks, so a hook with wrong dependencies fails in seconds",
+  },
+  {
+    name: 'test wait',
+    meaning: 'the test waits on time or a count, not on an event',
+    example: 'a fixed step count; a port worked out from another port',
+    source: 'a settled signal: a region that loads says when it is done (`aria-busy`), and tests wait on that one signal, never on a timeout or a step count',
+  },
+  {
+    name: 'CI',
+    meaning: 'CI itself',
+    example: "a cache that pushes `main`'s entry out; a file written into the checkout",
+    source: 'the workflow or script that makes the fault, so that CI stops producing it',
+  },
+];
+
+export const UNKNOWN = 'unknown';
+export const SHAPE_NAMES = SHAPES.map(shape => shape.name);
+/** What a closing pull request may set the shape to. */
+const CHOICES = SHAPE_NAMES.map(name => `"${name}"`).join(', ');
+
+/** The days a shape is counted over, how many issues of it ask for a design issue, and the label that makes it first. */
+export const WINDOW_DAYS = 14;
+export const THRESHOLD = 3;
+export const DESIGN_LABELS = ['priority:p0', 'needs-triage'];
+const DAY = 24 * 60 * 60 * 1000;
+
+const shapeLine = /^[ \t]*Shape:[ \t]*(.*?)[ \t]*$/im;
+const stampLine = /^[ \t]*Fix closed:[ \t]*(\S+)[ \t]*$/im;
+
+/** The shape an issue's body names: one of `SHAPE_NAMES`, or `unknown` when the line is missing, empty, or names none of
+ * them (a shape of another spelling is no shape). Case and spacing do not matter. */
+export function shapeOf(body) {
+  const written = String(body ?? '').match(shapeLine)?.[1].toLowerCase().replace(/\s+/g, ' ');
+  return SHAPES.find(shape => shape.name.toLowerCase() === written)?.name ?? UNKNOWN;
+}
+
+/** The body with its `Shape:` line set to `shape`, added after the first paragraph when it has none. A name that is not a
+ * shape (or `unknown`) is refused. */
+export function withShape(body, shape) {
+  if (shape !== UNKNOWN && !SHAPE_NAMES.includes(shape)) throw new Error(`"${shape}" is not a shape: it is one of ${CHOICES}`);
+  const text = String(body ?? '');
+  if (shapeLine.test(text)) return text.replace(shapeLine, `Shape: ${shape}`);
+  const [first, ...rest] = text.split(/\n\s*\n/);
+  return [first, `Shape: ${shape}`, ...rest].filter(part => part !== '').join('\n\n');
+}
+
+/** The body with the time its fix closed it, the line the count reads (a reopened and closed issue is counted from its last
+ * close). */
+export function withStamp(body, closedAt) {
+  const text = String(body ?? '');
+  return stampLine.test(text) ? text.replace(stampLine, `Fix closed: ${closedAt}`) : `${text.replace(/\s+$/, '')}\n\nFix closed: ${closedAt}\n`;
+}
+
+/** When an issue's fix closed it, as milliseconds, or undefined for an issue with no stamp. */
+export function stampOf(body) {
+  const time = Date.parse(body ? String(body).match(stampLine)?.[1] ?? '' : '');
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/** The flaky issues a pull request body closes that leave the shape unknown, from the issues as read (number, title, labels,
+ * body). An issue that is not flaky is none of this check's business. */
+export function unknownShapes(body, issues, options) {
+  const closed = new Set(closedIssues(body, options));
+  return issues
+    .filter(issue => closed.has(issue.number) && !issue.pull_request && (issue.labels ?? []).map(label => label?.name ?? label).includes('flaky'))
+    .filter(issue => shapeOf(issue.body) === UNKNOWN)
+    .map(issue => issue.number)
+    .sort((a, b) => a - b);
+}
+
+/** The message for each issue a closing pull request leaves with its shape unknown: it names every shape, and the command
+ * that sets one. */
+export function shapeMessages(numbers) {
+  return numbers.map(number => `#${number} is a flaky issue this pull request closes, and its shape is unknown. Set it to the shape of the fault you fixed, one of ${CHOICES}, with \`node scripts/flaky-shape.mjs set ${number} "<shape>"\` (docs/testing.md, "The shape of a flaky issue"), then push or edit this pull request so the check reads it again.`);
+}
+
+const marker = shape => `<!-- flaky-shape: ${shape} -->`;
+const markerOf = body => String(body ?? '').match(/<!-- flaky-shape: (.+?) -->/)?.[1];
+/** The issue numbers a design issue's list names, `- #n` a line. */
+const named = body => [...String(body ?? '').matchAll(/^[-*]\s+#(\d+)\b/gm)].map(match => Number(match[1]));
+
+/** What one close does to the design issues, from the flaky issues of the last 14 days as read (number, title, body, labels,
+ * state) and the design issues as read (number, state, body):
+ *  - the issues of the same shape with a stamp inside 14 days and a shape set are the shape's runs;
+ *  - a shape with an open design issue adds the runs it does not name yet to it, so a fourth issue adds to the one and opens
+ *    no other;
+ *  - a shape with none open opens one when 3 or more of its runs are named by no design issue yet, naming them. A design
+ *    issue that was closed has had its fix: the runs it named do not count again.
+ * Returns `[{ shape, action: 'open' | 'add', issues: [number], design?: number }]`. */
+export function designPlan({ flaky, designs, now }) {
+  const plans = [];
+  for (const shape of SHAPE_NAMES) {
+    const mine = designs.filter(design => markerOf(design.body) === shape);
+    const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
+    const counted = new Set(mine.flatMap(design => named(design.body)));
+    const runs = flaky
+      .filter(issue => shapeOf(issue.body) === shape)
+      .filter(issue => { const at = stampOf(issue.body); return at !== undefined && now - at <= WINDOW_DAYS * DAY; })
+      .map(issue => issue.number)
+      .sort((a, b) => a - b);
+    if (open) {
+      const held = new Set(named(open.body));
+      const fresh = runs.filter(number => !held.has(number));
+      if (fresh.length > 0) plans.push({ shape, action: 'add', design: open.number, issues: fresh });
+    } else {
+      const fresh = runs.filter(number => !counted.has(number));
+      if (fresh.length >= THRESHOLD) plans.push({ shape, action: 'open', issues: fresh });
+    }
+  }
+  return plans;
+}
+
+const listLine = issue => `- #${issue.number} ${String(issue.title).replace(/^Flaky browser test: /, '')}${stampOf(issue.body) ? ` (fix closed ${new Date(stampOf(issue.body)).toISOString().slice(0, 10)})` : ''}`;
+
+/** The title, body and labels of the design issue of a shape that reached 3, naming its issues. */
+export function designIssue(shape, issues) {
+  const entry = SHAPES.find(item => item.name === shape);
+  return {
+    title: `design: fix the source of the "${shape}" flaky shape instead of a fourth fix (#2749)`,
+    labels: DESIGN_LABELS,
+    body: [
+      marker(shape),
+      `Parent spec: #2749.`,
+      '',
+      `${issues.length} flaky issues of the shape **${shape}** (${entry.meaning}) were closed within ${WINDOW_DAYS} days (#2757). Each was fixed one test at a time and the shape came back in a new place, so this asks for the shape's source to be fixed instead of a fourth fix in a fourth place.`,
+      '',
+      `What the spec asks for at this source: ${entry.source}.`,
+      '',
+      `An example of the shape: ${entry.example}.`,
+      '',
+      'The issues, each closed with this shape set (a later one of the shape is added to this list, not opened as another issue):',
+      '',
+      ...issues.map(listLine),
+      '',
+    ].join('\n'),
+  };
+}
+
+/** The body of an open design issue with `issues` added to its list. */
+export function withDesignIssues(body, issues) {
+  const lines = issues.map(listLine);
+  return `${String(body ?? '').replace(/\s+$/, '')}\n${lines.join('\n')}\n`;
+}
+
+// ---- GitHub ----
+
+const gh = args => {
+  const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
+  if (result.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${(result.stderr || result.error?.message || '').trim()}`);
+  return result.stdout;
+};
+const ghJson = args => JSON.parse(gh(args));
+const ghLines = args => gh(args).split('\n').filter(Boolean).map(line => JSON.parse(line));
+const issueFields = '{number, title, body, state, labels: [.labels[].name], pull_request: (.pull_request // null)}';
+
+function readIssue(repo, number) {
+  const read = spawnSync('gh', ['api', `repos/${repo}/issues/${number}`, '--jq', issueFields], { encoding: 'utf8', timeout: 120_000 });
+  // A number that is no issue here closes nothing on GitHub either; any other failure fails the read, never passes it.
+  if (read.status !== 0 && /HTTP 404/.test(read.stderr)) return null;
+  if (read.status !== 0) throw new Error(`reading #${number} failed: ${(read.stderr || read.error?.message || '').trim()}`);
+  return JSON.parse(read.stdout);
+}
+
+function checkPullRequest(env) {
+  const numbers = closedIssues(env.PR_BODY, { repo: env.REPO });
+  const issues = numbers.map(number => readIssue(env.REPO, number)).filter(Boolean);
+  const unknown = unknownShapes(env.PR_BODY, issues, { repo: env.REPO });
+  for (const message of shapeMessages(unknown)) console.log(`::error::${message}`);
+  if (unknown.length > 0) process.exitCode = 1;
+  else console.log('No flaky issue this pull request closes leaves its shape unknown.');
+}
+
+function setShape(env, [number, shape]) {
+  if (!/^\d+$/.test(number ?? '') || !shape) throw new Error(`usage: node scripts/flaky-shape.mjs set <issue> "<shape>" (one of ${CHOICES})`);
+  const issue = readIssue(env.REPO, number);
+  if (!issue || !issue.labels.includes('flaky')) throw new Error(`#${number} is no flaky issue`);
+  const body = withShape(issue.body, shape);
+  if (body !== issue.body) gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${number}`, '-f', `body=${body}`, '--jq', '.html_url']);
+  console.log(`#${number}: Shape: ${shape}`);
+}
+
+function backfill(env) {
+  const open = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`]);
+  const missing = open.filter(issue => !shapeLine.test(issue.body ?? ''));
+  for (const issue of missing) {
+    gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${issue.number}`, '-f', `body=${withShape(issue.body, UNKNOWN)}`, '--jq', '.number']);
+    console.log(`#${issue.number}: Shape: ${UNKNOWN}`);
+  }
+  console.log(`${missing.length} of ${open.length} open flaky issues were given Shape: ${UNKNOWN}.`);
+}
+
+function closed(env) {
+  const { issue } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const shape = shapeOf(issue.body);
+  if (shape === UNKNOWN) { console.log(`#${issue.number} closed with its shape unknown: it counts toward no shape.`); return; }
+  // The watch (flaky-watch.yml) reopens the issue for 7 days, so GitHub's own closed time is gone by the time the next one
+  // is counted: the stamp is the issue's own record of this close.
+  const stamped = withStamp(issue.body, issue.closed_at);
+  if (stamped !== issue.body) gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${issue.number}`, '-f', `body=${stamped}`, '--jq', '.number']);
+  const now = Date.now();
+  const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
+  const flaky = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`]);
+  const designs = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=priority:p0', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null and ((.body // "") | contains("<!-- flaky-shape: "))) | ${issueFields}`]);
+  const byNumber = new Map(flaky.map(item => [item.number, item]));
+  for (const plan of designPlan({ flaky, designs, now })) {
+    const issues = plan.issues.map(number => byNumber.get(number));
+    if (plan.action === 'add') {
+      const design = designs.find(item => item.number === plan.design);
+      gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${plan.design}`, '-f', `body=${withDesignIssues(design.body, issues)}`, '--jq', '.number']);
+      gh(['api', `repos/${env.REPO}/issues/${plan.design}/comments`, '-f', `body=The shape came back: ${plan.issues.map(number => `#${number}`).join(', ')} ${plan.issues.length === 1 ? 'was' : 'were'} closed with Shape: ${plan.shape}, so ${plan.issues.length === 1 ? 'it is' : 'they are'} added to the list above and no other issue is opened (#2757).`, '--jq', '.html_url']);
+      console.log(`Added ${plan.issues.map(number => `#${number}`).join(', ')} to #${plan.design} (${plan.shape}).`);
+    } else {
+      const fields = designIssue(plan.shape, issues);
+      const url = gh(['api', `repos/${env.REPO}/issues`, '-f', `title=${fields.title}`, '-f', `body=${fields.body}`, ...fields.labels.flatMap(label => ['-f', `labels[]=${label}`]), '--jq', '.html_url']).trim();
+      console.log(`Opened ${url} for the shape ${plan.shape}: ${plan.issues.map(number => `#${number}`).join(', ')}.`);
+    }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [command, ...rest] = process.argv.slice(2);
+  const commands = { 'check-pr': checkPullRequest, closed, backfill, set: setShape };
+  if (commands[command]) commands[command](process.env, rest);
+  else {
+    console.error(`usage: node scripts/flaky-shape.mjs ${Object.keys(commands).join(' | ')}`);
+    process.exit(2);
+  }
+}
