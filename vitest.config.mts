@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitest/config';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 import { playwright } from '@vitest/browser-playwright';
 // Offline by default (#266): the runner refuses outside connections and names the host; the browser runs behind a proxy
 // nothing answers (`nowhere`), and each outside address it tried is named.
@@ -11,8 +13,11 @@ const outside = new WeakMap<object, string[]>();
 
 // Screens tested as components in headless Chromium, as T3 Code does (#81).
 export default defineConfig({
-  // tsconfig keeps JSX for Next to compile; here Vite compiles it with React's automatic runtime.
-  oxc: { jsx: { runtime: 'automatic' } },
+  // The React Compiler builds the screens as Next builds them (#2751), so a component test runs the memoised code a person gets.
+  // tsconfig keeps JSX for Next to compile; here the React plugin compiles it with React's automatic runtime.
+  // The tests' own helper components are not the app: a compiled `frame()` that returns the same element for the same
+  // arguments would stop a test's rerender from reaching the screen under it, so only the app's files are compiled.
+  plugins: [react(), babel({ presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
   // Prebundled up front so Vite never reloads a running test to add it.
   optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows

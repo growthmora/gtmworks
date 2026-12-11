@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { toast } from './toast';
+import { reflow } from '@/lib/motion';
 import { invalidateAgentAbouts } from './agent-abouts';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
@@ -139,7 +140,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   if(!element) return;
   if(!dirty) { element.classList.remove('is-flash'); return; }
   if(!flash) return;
-  element.classList.remove('is-flash'); void element.offsetWidth; element.classList.add('is-flash');
+  element.classList.remove('is-flash'); reflow(element); element.classList.add('is-flash');
  },[flash,dirty]);
  const discard=()=>{ setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{

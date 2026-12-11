@@ -4,7 +4,7 @@ import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDro
 import { useI18n } from '@/lib/i18n-client';
 import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
-import { prefersReducedMotion } from '@/lib/motion';
+import { prefersReducedMotion, reflow } from '@/lib/motion';
 import { inEdgeBand, placeChanges, scrollAxes } from '@/lib/board-columns.mjs';
 import '@/app/board.css';
 import { counted } from '@/lib/i18n.mjs';
@@ -54,7 +54,7 @@ export function land(el:HTMLElement|null,from:{left:number,top:number}|null=null
  const to=el.getBoundingClientRect();
  el.style.transition='none';
  el.style.transform=`translate(${from?from.left-to.left:0}px, ${from?from.top-to.top:-6}px)${from?' rotate(2deg) scale(1.03)':''}`;
- void el.offsetWidth;
+ reflow(el);
  el.style.transition='transform 320ms var(--gw-ease-spring)';
  el.style.transform='';
  el.classList.add('is-landing');
