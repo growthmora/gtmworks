@@ -93,7 +93,7 @@ test('the Team chat\'s box says it before sending, and sends nothing', async () 
  </LanguageProvider></div>));
  const field = screen.getByRole('textbox');
  await field.fill(words(messageChars + 1));
- await expect.element(screen.getByRole('alert')).toHaveTextContent(ar.conversationTooLong);
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(ar.conversationTooLongFile);
  await expect.element(screen.getByRole('button', sendButton('ar'))).toBeDisabled();
  await userEvent.click(field);
  await userEvent.keyboard('{Enter}');
