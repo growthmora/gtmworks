@@ -58,11 +58,15 @@ async def interrupt(client: Any, session: str, params: dict) -> dict:
     return answer if isinstance(answer, dict) else {}
 
 
-# The Engine's own id of a prompt, and the choices a Permission request is answered with (gateway/session_controls.py).
+# The Engine's own id of a prompt, and the choices a Team chat answers a Permission request with: the Engine's own
+# (gateway/session_controls.py) less `always`, a standing rule no shared chat sets (#2083), refused here too so no caller of
+# the route sets one.
 PROMPT = re.compile(r"^[A-Za-z0-9_@-]{1,120}$")
-CHOICES = ("once", "session", "always", "deny")
-# The longest answer a question takes from here: the words a person may type into a question's card.
-ANSWER_LIMIT = 20000
+CHOICES = ("once", "session", "deny")
+# The longest answer a question takes from here: the 20,000 characters a person may type into a question's card, as gtmworks
+# sends them, several picks or a part that takes several as one JSON list (its brackets, quotes and escapes, at most six
+# characters for each one typed).
+ANSWER_LIMIT = 6 * 20000 + 8
 
 
 def prompt_of(params: dict) -> tuple[str, int]:

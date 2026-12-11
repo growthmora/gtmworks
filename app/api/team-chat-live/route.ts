@@ -34,7 +34,9 @@ export async function GET(request:NextRequest) {
   if(target.state==='missing'||target.state==='profileMissing'||target.state==='invalid') return refuse('teamChatNotFound',404);
   if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
   // The Permission choices the reader's Role may send (#2083): a card offers only those, as a private Conversation's does.
-  const {data:may}=await db.rpc('permission_choices',{c:company});
+  // A read that failed is a reader not made, so the page asks again, never cards drawn with no choice to press.
+  const {data:may,error:mayFailed}=await db.rpc('permission_choices',{c:company});
+  if(mayFailed) return new Response(line({end:'unreachable'}),{headers});
   const watch=target.engine.teamChat.watch({agent,company});
   const ended=new AbortController();
   const finish=()=>{ ended.abort(); watch.leave(); };

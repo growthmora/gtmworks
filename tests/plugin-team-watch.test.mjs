@@ -180,7 +180,9 @@ async def main():
                      {'id': 'd', 'method': 'clarify', 'params': {'prompt_id': 'not an id', 'execution_generation': 4, 'answer': 'x'}},
                      {'id': 'e', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': '4', 'answer': 'x'}},
                      {'id': 'f', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'answer': 7}},
-                     {'id': 'g', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'answer': 'x' * 20001}},
+                     {'id': 'g', 'method': 'clarify', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'answer': 'x' * 120009}},
+                     {'id': 'j', 'method': 'approve', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'choice': 'always'}},
+                     {'id': 'k', 'method': 'clarify', 'params': {'prompt_id': 'p2', 'execution_generation': 4, 'answer': 'x' * 120008}},
                      {'id': 'h', 'method': 'approve', 'params': {'prompt_id': 'p1', 'execution_generation': 4, 'choice': 'yolo'}},
                      {'id': 'i', 'method': 'approve', 'params': {'prompt_id': 'p1', 'execution_generation': True, 'choice': 'once'}}])
     await run(socket, 'alpha', client)
@@ -247,7 +249,7 @@ test('the Stop stops the turn named by its execution generation on the route\'s 
 });
 
 test('a question and a Permission request are answered by the prompt\'s id and generation on the route\'s own chat, and a bad one is refused before the Engine',()=>{
- assert.deepEqual(out.answers.asked,[
+ assert.deepEqual(out.answers.asked.filter(([,params])=>params.prompt_id!=='p2'),[
   ['clarify.respond',{session_id:'local-chat-of-alpha',prompt_id:'6483cea2b7',execution_generation:4,answer:'Team'}],
   ['approval.respond',{session_id:'local-chat-of-alpha',prompt_id:'req-1',execution_generation:4,choice:'once'}],
   ['approval.respond',{session_id:'local-chat-of-alpha',prompt_id:'req-1',execution_generation:3,choice:'deny'}]],'the chat is the route\'s own, and a session the caller names is dropped');
@@ -257,7 +259,10 @@ test('a question and a Permission request are answered by the prompt\'s id and g
  assert.deepEqual(out.answers.answers.d,[4004,'prompt']);
  for(const id of ['e','i']) assert.deepEqual(out.answers.answers[id],[4004,'generation'],id);
  for(const id of ['f','g']) assert.deepEqual(out.answers.answers[id],[4004,'answer'],id);
- assert.deepEqual(out.answers.answers.h,[4004,'choice']);
+ // Always allow is no choice a Team chat sends (#2083): refused before the Engine, whoever calls the route.
+ for(const id of ['h','j']) assert.deepEqual(out.answers.answers[id],[4004,'choice'],id);
+ // The longest answer a card sends, as one JSON list with every character escaped, reaches the Engine.
+ assert.equal(out.answers.asked.filter(([,params])=>params.prompt_id==='p2').length,1);
 });
 
 test('what is no call is let go, and a gateway that drops ends the watch',()=>{

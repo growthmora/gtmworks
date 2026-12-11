@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -140,6 +140,9 @@ test('an answer the Engine took is settled before who answered is kept: a Turn t
  assert.deepEqual(await answering,{state:'answered',name:'Nour'});
  assert.deepEqual(settles().at(-1),{id:ask.id,kind:'permission',choice:'once',by:'Nour'});
  assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:'deny',by:named('Omar')}),{state:'taken',name:'Nour'});
+ // The server reads who answered without answering again (lib/team-chat.ts, a later answer told taken); a prompt never answered here is none.
+ assert.deepEqual(teamChatAnswered(agent,ask.id),{name:'Nour'});
+ assert.equal(teamChatAnswered(agent,'never-asked'),null);
  reader.leave();
 });
 

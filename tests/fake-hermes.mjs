@@ -1001,7 +1001,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
-  teamCallDelay:0,
+  teamCallDelay:0,teamCallGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -3542,10 +3542,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const generation=call.params?.execution_generation;
    if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
    const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};
-   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does).
-   setTimeout(()=>chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer},
+   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does): by a time, or until a test
+   // lets the call through (`teamCallGate`, a promise taken as the call comes).
+   const gate=settings.teamCallGate??Promise.resolve();
+   gate.then(()=>setTimeout(()=>chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer},
     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
-    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0);
+    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
   });
  };
  management.on('upgrade',(request,socket,head)=>{

@@ -51,7 +51,10 @@ const deliveryLike=/^[a-z0-9]{16,80}$/;
 // the Engine kept it under and keeping its line (`ref`), as a private Conversation's are (lib/conversation-messages.ts), and
 // never the Engine's block, which is the Agent's reading and not what the Member wrote.
 const fileLines=/^((?:@file:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)\n)+)\n/;
-const engineBlocks=/\n\n--- (?:Attached Context|Context Warnings) ---\n[\s\S]*$/;
+// The Engine appends its blocks after the words, warnings first (agent/context_references.py): each is taken off from its last
+// heading, so the same heading typed in the Member's own words stays theirs.
+const engineBlock=(text:string,head:string)=>{ const at=text.lastIndexOf(`\n\n--- ${head} ---\n`); return at<0?text:text.slice(0,at); };
+const withoutEngineBlocks=(text:string)=>engineBlock(engineBlock(text,'Attached Context'),'Context Warnings');
 /** A stored user message's files and the rest of its words, the Engine's block after them left out. */
 const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
  const lines=fileLines.exec(raw);
@@ -60,7 +63,7 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
   const value=ref.slice('@file:'.length).replace(/^([`"'])(.*)\1$/,'$2');
   return {id,name:value.slice(value.lastIndexOf('/')+1),ref,...(pastedContent.test(value)?{pasted:true as const}:{})};
  });
- return {files,rest:raw.slice(lines[0].length).replace(engineBlocks,'')};
+ return {files,rest:withoutEngineBlocks(raw.slice(lines[0].length))};
 };
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
@@ -282,8 +285,16 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
  const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
- const staged=files.length?await target.engine.teamChat.attach({session:opened.session,files}):{state:'attached' as const,refs:[]};
+ // A send tried again with its key sends the same Run: the files the first try put on the Engine are named again, never put
+ // there twice, as the Engine would number a second copy and the Run's words would differ under the same key.
+ const kept=stagedSends.get(`${agent}:${sendKey}`);
+ const sameFiles=kept?.files===filesOf(files);
+ const staged=!files.length?{state:'attached' as const,refs:[]}:sameFiles?{state:'attached' as const,refs:kept!.refs}:await target.engine.teamChat.attach({session:opened.session,files});
  if(staged.state!=='attached') return {state:staged.state==='refused'?'filesRefused':'failed'};
+ if(files.length&&!sameFiles) {
+  stagedSends.set(`${agent}:${sendKey}`,{files:filesOf(files),refs:staged.refs});
+  if(stagedSends.size>stagedSendsMost) stagedSends.delete(stagedSends.keys().next().value!);
+ }
  const named=staged.refs.length?`${staged.refs.join('\n')}\n\n`:'';
  const run=await target.engine.botChat.send({session:opened.session,input:`${named}${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
@@ -299,6 +310,12 @@ async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer
   await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
  }
 }
+
+// The files each recent send put on the Engine, by its Agent and send key, with what they were (names, types and sizes), so a
+// send tried again names the same ones (sendTeamChat). In this process alone: a send tried after a restart puts them again.
+const stagedSends=new Map<string,{files:string,refs:string[]}>();
+const stagedSendsMost=200;
+const filesOf=(files:{name:string,type:string,body:Uint8Array}[])=>JSON.stringify(files.map(file=>[file.name,file.type,file.body.byteLength]));
 
 /** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
  * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
@@ -358,7 +375,8 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
  if(given!==undefined) {
   const ask=target.engine.teamChat.asked(agent,prompt);
   const card=ask?liveAskingOf('',ask,[]):null;
-  if(!ask) return {state:'gone'};
+  // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
+  if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
   if(card?.kind!=='question') return {state:'invalid'};
   if('text' in given) answer=card.multiple?[given.text]:given.text;
   else if(typeof given.choice==='number') answer=card.choices[given.choice];

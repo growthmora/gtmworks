@@ -984,7 +984,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
   {line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
    {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
-  {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
+  {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&linksOffered&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {dragging&&<DropLayer/>}
   {!dragging&&linking.layer&&<ChatDropLayer chat={linking.layer} agent={agent}/>}

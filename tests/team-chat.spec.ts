@@ -40,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
  fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
- fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0;
+ fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0; fake.settings.teamCallGate=null;
  for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -262,17 +262,17 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  // Every Member sees the question's card, the Viewer too, with no way to answer it.
  for(const each of [page,second,viewer]) await expect(planCard(each)).toBeVisible({timeout:20000});
  await expect(planCard(viewer).getByRole('button')).toHaveCount(0);
- // Two Members answer at once: the Engine is slow to take the first, so the second press finds it taken.
- fake.settings.teamCallDelay=1500;
+ // Two Members answer at once: the Engine holds the first until the second press was told it is taken.
+ let letThrough=()=>{}; fake.settings.teamCallGate=new Promise<void>(resolve=>{ letThrough=resolve; });
  await pick(page,'Team');
  await expect.poll(()=>fake.settings.teamCalls.length).toBe(before+1);
  await pick(second,'Starter');
  await expect(second.getByText('Another Member answered this first.')).toBeVisible({timeout:20000});
+ fake.settings.teamCallGate=null; letThrough();
  // The first answer counted: one answer reached the Engine, with the prompt's generation, and both Members see who gave it.
  expect(fake.settings.teamCalls.slice(before).map(call=>[call.method,call.params.answer])).toEqual([['clarify','Team']]);
  expect(Number.isSafeInteger(fake.settings.teamCalls.at(-1)!.params.execution_generation)).toBe(true);
  for(const each of [page,second,viewer]) await expect(each.locator('.note[data-outcome=answered-by]').first()).toHaveText('Answered by Omar',{timeout:20000});
- fake.settings.teamCallDelay=0;
  // The Turn goes on to its Permission request: the choices a Team chat offers, never Always allow, and none for the Viewer.
  await expect(publishCard(second).getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once'],{timeout:20000});
  await expect(publishCard(viewer)).toBeVisible();
@@ -336,6 +336,13 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  }
  await page.reload();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'And this one?'}).last().locator('.file-chip')).toHaveText(['pasted.txt'],{timeout:20000});
+ // A send tried again with its key is the same Run: its file is not put on the Engine a second time under another name.
+ const again={company,agent:lead,message:'Once only',sendKey:randomUUID(),files:{name:'again.txt',mimeType:'text/plain',buffer:Buffer.from('Again 2084')}};
+ expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
+ const once={runs:runsIn().length,staged:fake.settings.chat.staged.size};
+ expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
+ expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual(once);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Again 2084',{timeout:30000});
  // A Viewer has no box to attach with, and the route refuses a message with a file from a Viewer.
  const viewer=await browser.newPage();
  await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
