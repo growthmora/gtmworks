@@ -58,7 +58,9 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 
 // `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457). Anyone else
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
-export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
+// `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
+// for the person's press, so a page opened after it says so as the page that saw it end did.
+export function EngineLoaded({initial,team,open=false,limited,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
  const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
@@ -89,7 +91,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  // The Turn that first message started, followed by its name (#1511).
  const [handedTurn]=useState(()=>sentTurn(conversation.id));
- const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn);
+ const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
@@ -165,7 +167,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // with the Owner's way to fix it. A last message of the person's with no Run open is #877's no reply, below.
  // A retry waiting for a rate limit's reset (#1493) says so itself; a Turn a rate limit ended is no model to fix.
  const ending=run.working||run.retry||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
- const limited=run.unfinished?.cause==='rateLimit';
+ const rateLimited=run.unfinished?.cause==='rateLimit';
  const cause=ending&&run.unfinished?.cause!=='rateLimit'?run.unfinished?.cause:undefined;
  // The Runs Try again started (#980): each repeats the words already drawn, stamped with its own Run id, and the page
  // hides that row. The Engine keeps the words twice; the Conversation holds them once, and this tab keeps the ids so a
@@ -533,6 +535,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
  // sent; its end on the live read then says the limit, under the person's message, with Try again.
+ // Retry at the reset (#2520): a limit a day or more away schedules nothing on its own; the press schedules the retry for
+ // the reset, and the Turn it is is followed from here, its line saying when it is sent.
+ const armRetry=async()=>{
+  const {failure}=await postMessageAnswer({company,conversation:conversation.id,intent:'arm'});
+  if(failure) toast(t(failure),{icon:'alert'});
+  else run.follow(false,true);
+ };
  const cancelRetry=async()=>{
   if(!run.retry) return;
   const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
@@ -562,10 +571,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,working:run.working,noConnection:run.noConnection,
+  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
-   ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
+   ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
+   ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}

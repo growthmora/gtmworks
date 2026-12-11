@@ -12,7 +12,7 @@ import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { takenSend } from '@/lib/conversation-start.mjs';
-import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
+import { answerConversationTurn, armConversationRetry, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
 import { attachedCommandRefusal } from '@/lib/conversation-commands.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
@@ -126,6 +126,12 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
 async function stop(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
  return steered(await stopConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
+}
+
+// Retry at the reset (#2520): the press that schedules a far rate limit's retry (lib/conversation-steer.ts).
+async function arm(db:Database,body:Record<string,unknown>) {
+ if(!isUuid(body.conversation)) return refuse('conversationFailed',400);
+ return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation}));
 }
 
 // Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent
@@ -245,7 +251,7 @@ async function branches(db:Database,person:string,company:string,conversation:st
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,steer,answer,permit,react};
+const writes={stop,arm,steer,answer,permit,react};
 
 async function respond(request:NextRequest) {
  try {

@@ -4,7 +4,7 @@ import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows } from
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveWait } from '@/lib/live-steps.mjs';
 import { turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -27,7 +27,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // ended: every one's view each time one changes (`{relay}`, lib/engine/turns.mjs followSubagents), until none works,
 // then `{end:'none'}`.
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
-type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
+type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.

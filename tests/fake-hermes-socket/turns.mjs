@@ -241,6 +241,8 @@ export function turnsOf(ctx) {
   }
   const thinks=lines=>{ for(const piece of lines.join('').match(/\S+\s*/g)??[]) emit(chat,'reasoning.delta',{text:piece}); };
   thinks(plan.think[0]);
+  // The Engine's explained provider waits (a `WAIT <line>` of the message), as its status line sends them before a held turn goes on.
+  for(const line of plan.waits??[]) emit(chat,'thinking.delta',{text:line});
   // The reasoning rides on the first assistant row the turn writes.
   const said=plan.think.flat().join('').trimEnd();
   let reasoning=plan.kept&&said?said:null;

@@ -13,11 +13,11 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Opening a Conversation's session for a Turn (resumed, or made) | `open.mjs` |
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
-| The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, Steps, words, its end), kept for readers | `events.mjs` |
+| The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
 | Steer: a person's words sent into the running Turn, where each lands, or the next Turn (#1499) | `steer.mjs` |
-| The rate limit's retry at its reset (#1493) | `retry.mjs` |
+| The rate limit's retry at its reset (#1493), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
@@ -68,7 +68,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
-| The lines in the thread: stopped, a rate limit, a retry, cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
+| The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
 | A command's answer in the thread | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
@@ -100,6 +100,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
+| A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |

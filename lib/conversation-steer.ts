@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
+import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
@@ -29,6 +29,18 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
  // The Turn named, checked again by the holder as it stops: the one checked above may have ended while the Engine was read.
  const stopped=await target.engine.turns.stop({conversation:steer.conversation,turn:steer.run});
  return stopped==='unreachable'?{error:'conversationEngineNotReached',status:502}:{stopped:stopped==='stopped'};
+}
+
+// Retry at the reset (#2520): a Turn a provider's rate limit ended, whose reset is a day or more away, is not retried on its
+// own. The person's press schedules it for the reset, as a near limit's is, and its name is the Conversation's open Turn
+// until it begins. Checked as a stop is: the person may write in the Company and the Conversation is theirs.
+export async function armConversationRetry(db:Database,arm:{company:string,conversation:string}):Promise<{retry:{run:string,in:number}}|Refused> {
+ const {data:writer}=await db.rpc('conversation_can_write',{c:arm.company});
+ if(!writer) return {error:'conversationNotAllowed',status:403};
+ const {data:found}=await db.from('conversations').select('id').eq('id',arm.conversation).eq('company_id',arm.company).maybeSingle();
+ if(!found) return {error:'conversationNotFound',status:404};
+ const armed=armRetry(arm.conversation);
+ return armed?{retry:{run:armed.turn,in:Math.max(0,armed.at-Date.now())}}:{error:'conversationFailed',status:409};
 }
 
 // Steer (#1499): the person's words sent into the Conversation's running Turn on the Engine's socket, which the Agent reads
