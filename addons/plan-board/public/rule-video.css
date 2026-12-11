@@ -1,0 +1,9 @@
+/* The video overview of rules (#2595), from design-reference-plan-board/d/automation.html: a 116 px picture with its caption
+   and a play button, its note under it. A link, so it opens in a new tab as a link does. Values are DESIGN.md's `pb-` tokens. */
+.au-video { display: grid; gap: 8px; text-align: center; color: var(--pb-list-fg-subtle); font-size: 12px; line-height: 16px; }
+.au-video-play { height: 116px; border-radius: 4px; background: var(--pb-acc-black-1); color: var(--pb-acc-black-t); display: grid; place-items: center; position: relative; overflow: hidden; text-decoration: none; }
+.au-video-play:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+.au-video-play .cap { position: absolute; top: 8px; inset-inline: 12px; text-align: start; font-size: 12px; line-height: 16px; font-weight: 700; }
+.au-video-play .play { width: 48px; height: 34px; border-radius: 8px; background: var(--pb-acc-black-t); color: var(--pb-surface-overlay); display: grid; place-items: center; }
+.au-watch { display: inline-flex; align-items: center; gap: 4px; color: var(--pb-link); text-decoration: none; font-size: 14px; line-height: 20px; }
+.au-watch:hover { text-decoration: underline; }

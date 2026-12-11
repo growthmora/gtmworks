@@ -236,7 +236,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await panel.locator('#rule-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
    // The list reads as the reading's side menu, each kind of button under its own view; reports are offered as templates.
-   await expect(panel.locator('.au-side h3')).toHaveText([t.rulesGroupAutomations,t.rulesGroupButtons,t.rulesGroupMore]);
+   await expect(panel.locator('.au-side h3')).toHaveText([t.rulesGroupAutomations,t.rulesGroupButtons,t.rulesGroupApps,t.rulesGroupMore]);
    await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesBoardButtons);
    // No rule of the Automations group yet: the first-time explainer says so.
    await panel.locator('[data-auv="rules"]').click();

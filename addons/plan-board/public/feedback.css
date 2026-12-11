@@ -1,0 +1,19 @@
+/* Send feedback (#2595): the dialog over the board, the reference's `dialog` (design-reference-plan-board/shared/base.css) in
+   the Plan board's own tokens; its thanks takes the form's place. */
+.au-blanket { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding: 48px 16px; overflow-y: auto; background: var(--pb-blanket); }
+.au-dialog { width: min(480px, 100%); display: grid; gap: 16px; padding: 24px; background: var(--pb-surface-overlay); color: var(--pb-list-fg); border-radius: var(--pb-r-8); box-shadow: var(--pb-shadow-overlay); }
+.au-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.au-dialog-head h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 600; }
+.au-dialog .ibtn { width: 32px; height: 32px; padding: 8px; border: 0; border-radius: 6px; background: none; color: var(--pb-list-fg-subtle); display: grid; place-items: center; cursor: pointer; }
+.au-dialog .ibtn:hover { background: var(--pb-hover); color: var(--pb-list-fg); }
+.au-dialog .rule-field { display: grid; gap: 4px; }
+.au-dialog textarea { width: 100%; min-height: 128px; padding: 8px; border: 1px solid var(--pb-input-border); border-radius: 4px; background: var(--pb-input-bg); color: var(--pb-list-fg); font: 400 14px/20px var(--pb-font); resize: vertical; box-sizing: border-box; }
+.au-dialog textarea:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 0; }
+.au-dialog .note { margin: 0; min-height: 0; font-size: 13px; line-height: 18px; color: var(--pb-text-danger); }
+.au-dialog .note:empty { display: none; }
+.au-dialog-thanks { margin: 0; font-size: 14px; line-height: 20px; }
+.au-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.au-dialog .btn { height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 3px; background: var(--pb-btn-bg); color: var(--pb-btn-fg); font: 500 14px/20px var(--pb-font); cursor: pointer; }
+.au-dialog .btn-primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.au-dialog .btn-primary:hover { background: var(--pb-primary-hover); }
+.au-dialog .btn[disabled] { background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); opacity: .6; cursor: not-allowed; }

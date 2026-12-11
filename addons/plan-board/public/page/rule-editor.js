@@ -7,6 +7,7 @@ import { icon } from '../auto-icons.mjs';
 import { actionSaid, boardLists, cardEventWords, dateChoices, drawAutomation, eventOnly, fieldEvents, moreActions, moreTriggers, ordinals, readRules, reasonSaid, removeWords, sortWords,
   triggerSaid, unitWords, units, weekday, workdaysSaid, zone } from './automation.js';
 import { featureOn } from './features.js';
+import { watchLink } from './rule-video.js';
 
 // The rule editor (#1392, #2361): the trigger and action sentences, their category pickers, a button's name and icon,
 // the rule's steps, and its save. It is the Automation panel's editor, a module of its own so neither file carries the
@@ -414,7 +415,7 @@ export function drawEditor(main) {
     : draft.id ? t('auEditRule') : { rules: t('auCreateRule'), scheduled: t('auCreateSched'), due: t('auCreateDue') }[held.autoView] ?? t('auCreateRule');
   const canSave = button ? Boolean(draft.name.trim() && draft.actions.length) : Boolean(draft.trigger && draft.actions.length);
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1' }, title, el('span', { class: 'info', title: t('automationTriggerInfo'), 'aria-label': t('automationTriggerInfo') }, icon('info', 20))),
-    el('div', { class: 'acts' },
+    el('div', { class: 'acts' }, watchLink(),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'rule-save', disabled: !canSave, text: t('ruleSave'), onclick: saveRule }),
       el('button', { type: 'button', class: 'btn', id: 'rule-cancel', text: t('cancel'), onclick: () => {
         held.ruleDraft = null; held.autoPicking = null; held.autoSaid = ''; redraw(); document.getElementById('rule-new')?.focus(); } }))));

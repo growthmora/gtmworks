@@ -7,6 +7,12 @@ import { held } from './state.js';
 import { labelText } from './activity-words.js';
 import { workdays } from '../workdays.mjs';
 import { icon } from '../auto-icons.mjs';
+import { drawApps } from './app-automations.js';
+import { openFeedback } from './feedback.js';
+import { copyRule } from './rule-copy.js';
+import { closeRuleLog, keepRuleLog, refreshRuleLog, toggleRuleLog } from './rule-log.js';
+import { drawVideo } from './rule-video.js';
+import { drawSuggestions } from './suggestions.js';
 export { choose, redraw } from './rule-editor.js';
 export { editorHeads, listOptions, sortKeyFields } from './rule-editor.js';
 
@@ -152,18 +158,30 @@ export function actionSaid(action) {
   }
 }
 
-/** The board's rules and the Agents the person may mention, read again; the log with them. */
-export async function readRules() {
-  try {
-    const read = await api('GET', `boards/${boardId}/rules`);
-    held.rules = read.rules; held.ruleAgents = read.agents;
-    const log = await readLog();
-    if (log) held.ruleLog = log;
-    // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
-    held.ruleBoards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
-    for (const rule of held.rules) for (const action of rule.actions) if (action.board && action.board !== boardId) await boardLists(action.board);
-  } catch { held.autoSaid = t('loadFailed'); }
-  if (held.autoOpen) drawAutomation();
+let reads = 0, newest = Promise.resolve();
+/**
+ * The board's rules and the Agents the person may mention, read again; the log with them. Of reads that overlap only the
+ * last one asked is kept (an earlier one answered late would put back rules a save has since changed), and one that is
+ * not the last settles when the last has, so whoever waited for it finds the panel drawn with what it saved.
+ */
+export function readRules() {
+  const mine = ++reads;
+  return newest = (async () => {
+    try {
+      const read = await api('GET', `boards/${boardId}/rules`);
+      if (mine !== reads) return newest;
+      held.rules = read.rules; held.ruleAgents = read.agents;
+      const log = await readLog();
+      if (log && mine === reads) held.ruleLog = log;
+      // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
+      const boards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
+      if (mine === reads) held.ruleBoards = boards;
+      for (const rule of held.rules) for (const action of rule.actions) if (action.board && action.board !== boardId) await boardLists(action.board);
+    } catch { if (mine !== reads) return newest; held.autoSaid = t('loadFailed'); }
+    if (mine !== reads) return newest;
+    if (held.autoOpen) drawAutomation();
+    refreshRuleLog();
+  })();
 }
 /** Which filter of the log is asked for: a page read for an earlier one, answered late, is not shown. */
 let logFilter = 0;
@@ -222,6 +240,7 @@ export function openAutomation(view = 'rules') {
 }
 /** The panel closed, the focus back on Automation in the board's head. */
 export function closeAutomation() {
+  closeRuleLog();
   held.autoOpen = false;
   held.ruleDraft = null;
   held.ruleConfirm = null;
@@ -289,20 +308,13 @@ async function remove(rule) {
   await readRules();
   document.getElementById('rule-new')?.focus();
 }
-/** A rule's own log: the Activity view, read for it. */
-const showLog = rule => {
-  held.ruleLogOf = rule.id;
-  logFilter++;
-  openAutomation('activity');
-  document.getElementById('rule-log-of')?.focus();
-};
-
 /** A rule's state: on, off, or stopped and why. */
 const stateSaid = rule => rule.stopped ? t(rule.stopped === 'leftBoard' ? 'ruleStoppedBoard' : 'ruleStoppedCompany', rule.maker.name ?? '…')
   : t(rule.enabled ? 'ruleIsOn' : 'ruleIsOff');
-const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+/** When a run was, as the log writes it (rule-log.js tells each run of a rule's popover with it). */
 /** One run of the log as a sentence. */
-function runSaid(run) {
+export function runSaid(run) {
   return run.pressedBy ? t('rulePressedBy', ranSaid(run), run.pressedBy) : ranSaid(run);
 }
 /** Why a run failed: a list refused at the run is one no longer open on its board, not a rule left unfinished. */
@@ -326,7 +338,9 @@ const ruleItem = rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-s
     mayChange() && el('div', { class: 'row' },
       el('button', { type: 'button', class: 'ibtn', id: `rule-edit-${rule.id}`, 'aria-label': t('ruleEdit'), title: t('ruleEdit'), onclick: () => editRule({ id: rule.id, name: rule.name, trigger: rule.trigger, actions: rule.actions }) }, icon('pencil')),
       rule.trigger.kind === 'schedule' && rule.enabled && !rule.stopped && el('button', { type: 'button', class: 'ibtn', id: `rule-run-${rule.id}`, 'aria-label': t('ruleRunNow'), title: t('ruleRunNow'), onclick: () => runNow(rule) }, icon('play')),
-      el('button', { type: 'button', class: 'ibtn', id: `rule-log-${rule.id}`, 'aria-label': t('automationLog'), title: t('automationLog'), onclick: () => showLog(rule) }, icon('activity')),
+      el('button', { type: 'button', class: 'ibtn', id: `rule-copy-${rule.id}`, 'aria-label': t('ruleCopy'), title: t('ruleCopy'), onclick: () => copyRule(rule) }, icon('copy')),
+      el('button', { type: 'button', class: 'ibtn', id: `rule-log-${rule.id}`, 'aria-label': t('automationLog'), title: t('automationLog'), 'aria-haspopup': 'dialog',
+        'aria-expanded': 'false', 'aria-controls': 'rule-log-popover', onclick: () => toggleRuleLog(rule) }, icon('history')),
       held.ruleConfirm === rule.id
         ? el('button', { type: 'button', class: 'danger', id: `rule-delete-${rule.id}`, text: t(deleteWords(rule).sure), onclick: () => remove(rule) })
         : el('button', { type: 'button', class: 'ibtn', id: `rule-delete-${rule.id}`, 'aria-label': t('ruleDelete'), title: t('ruleDelete'), onclick: () => { held.ruleConfirm = rule.id; redraw(); document.getElementById(`rule-delete-${rule.id}`)?.focus(); } }, icon('trash'))),
@@ -338,16 +352,20 @@ const severities = { error: 'ruleSeverityError', warning: 'ruleSeverityWarning',
 
 /** The views of the panel, in the side menu's order. */
 const views = [['rules', 'rule', 'rulesTitle', 'automations'], ['scheduled', 'calendar', 'rulesScheduled', 'automations'], ['due', 'clock', 'rulesDue', 'automations'],
-  ['cardBtns', 'card', 'rulesCardButtons', 'buttons'], ['boardBtns', 'board', 'rulesBoardButtons', 'buttons'], ['reports', 'chart', 'rulesReports', 'more'], ['activity', 'activity', 'ruleActivity', 'more']];
+  ['cardBtns', 'card', 'rulesCardButtons', 'buttons'], ['boardBtns', 'board', 'rulesBoardButtons', 'buttons'], ['apps', 'plug', 'rulesViewApps', 'apps'],
+  ['suggestions', 'bulb', 'rulesSuggestions', 'more'], ['reports', 'chart', 'rulesReports', 'more'], ['activity', 'activity', 'ruleActivity', 'more']];
 /** The side menu: its groups, and the view the person is on marked. */
 function drawSide() {
   const side = el('nav', { class: 'au-side', 'aria-label': t('automation') }, el('h2', {}, icon('bolt'), el('span', { text: t('automation') })));
-  for (const [group, title] of [['automations', 'rulesGroupAutomations'], ['buttons', 'rulesGroupButtons'], ['more', 'rulesGroupMore']]) {
+  for (const [group, title] of [['automations', 'rulesGroupAutomations'], ['buttons', 'rulesGroupButtons'], ['apps', 'rulesGroupApps'], ['more', 'rulesGroupMore']]) {
     side.append(el('h3', { text: t(title) }));
     for (const [view, ic, said] of views.filter(([, , , at]) => at === group)) side.append(el('button', { type: 'button', 'data-auv': view,
       'aria-current': !held.ruleDraft && held.autoView === view ? 'page' : undefined, onclick: () => {
         held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
     icon(ic), el('span', { class: 'fill', text: t(said) })));
+    // Send feedback is no view: it opens its dialog (feedback.js), and is the board's Admins' alone, who send it.
+    if (group === 'more' && mayChange()) side.append(el('button', { type: 'button', id: 'automation-feedback-item', 'aria-haspopup': 'dialog', onclick: openFeedback },
+      icon('feedback'), el('span', { class: 'fill', text: t('rulesFeedback') })));
   }
   return side;
 }
@@ -368,7 +386,8 @@ function drawList(main) {
   else if (!items.length) main.append(el('div', { class: 'au-explain' }, el('div', {},
     el('h2', { text: t(view === 'rules' ? 'automationRulesSaid' : view === 'scheduled' ? 'automationScheduledSaid' : 'automationDueSaid') }),
     el('h3', { text: t('automationExamples') }),
-    el('ol', {}, (view === 'rules' ? ['automationExample1', 'automationExample2', 'automationExample3'] : view === 'scheduled' ? ['automationScheduledExample1', 'automationScheduledExample2'] : ['automationDueExample1', 'automationDueExample2']).map(said => el('li', { text: t(said) }))))));
+    el('ol', {}, (view === 'rules' ? ['automationExample1', 'automationExample2', 'automationExample3'] : view === 'scheduled' ? ['automationScheduledExample1', 'automationScheduledExample2'] : ['automationDueExample1', 'automationDueExample2']).map(said => el('li', { text: t(said) })))),
+    drawVideo()));
   if (items.length) main.append(el('section', { class: 'rule-section', 'data-section': view === 'rules' ? 'card' : view === 'scheduled' ? 'schedule' : view === 'due' ? 'due' : view === 'cardBtns' ? 'cardButtons' : 'boardButtons' },
     el('ul', { class: 'rules' }, items.map(ruleItem))));
   else if (buttonView) main.append(el('p', { class: 'empty', 'data-empty': view, text: t(view === 'cardBtns' ? 'buttonsCardNone' : 'buttonsBoardNone') }));
@@ -420,6 +439,8 @@ export function drawAutomation() {
   const main = el('div', { class: 'au-main', id: 'automation-main' });
   if (held.ruleDraft) drawEditor(main);
   else if (held.autoView === 'reports') drawReports(main);
+  else if (held.autoView === 'apps') drawApps(main);
+  else if (held.autoView === 'suggestions') drawSuggestions(main);
   else if (held.autoView === 'activity') drawActivity(main);
   else drawList(main);
   if (held.autoSaid) main.append(el('p', { class: 'au-said', role: 'status', text: held.autoSaid }));
@@ -429,6 +450,7 @@ export function drawAutomation() {
   overlay.replaceChildren(panel);
   document.getElementById('automation-button')?.setAttribute('aria-expanded', 'true');
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
+  keepRuleLog();
 }
 
 /** Automation in the board's head too, beside its menu: the panel. */

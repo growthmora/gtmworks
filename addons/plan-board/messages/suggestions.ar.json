@@ -1,0 +1,12 @@
+{
+  "suggestionsTitle": "أتمتة مقترحة",
+  "suggestionsSaid": "على حسب استخدام البورد ده.",
+  "suggestionsNoLists": "الاقتراحات بتظهر أول ما يبقى في البورد ليستة.",
+  "suggestionAdd": "ضيف",
+  "suggestionAdded": "اتضافت",
+  "suggestionMade": "«{0}» اتضافت للقواعد وشغالة دلوقتي.",
+  "suggestionAddLabel": "ضيف الأتمتة: {0}",
+  "suggestionDueName": "ميعادها بعد يومين أول ما تتنقل لـ {0}",
+  "suggestionFinishedName": "انقل الكروت اللي خلصت لـ {0}",
+  "suggestionSortName": "رتّب {0} بالميعاد كل صبح"
+}
