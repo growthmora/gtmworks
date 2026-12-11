@@ -1,1 +1,4 @@
-[]
+[
+  { "test": "conversation-link.spec.ts › a Conversation dragged from the list onto the box is linked, and the Agent's reply uses what was said there", "issue": 2410, "since": "2026-12-11" },
+  { "test": "provider-failover.spec.ts › one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log", "issue": 2708, "since": "2026-12-11" }
+]
