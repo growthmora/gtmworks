@@ -114,3 +114,11 @@ ready and does not wait for CodeRabbit to post. A thread opened after the pull r
 answered in its thread by the session that built the pull request. A finding that is real is fixed in a new pull
 request, under an issue that links the thread; the thread is answered with that issue and resolved. If Omar decides
 that reviews must finish before a pull request is armed, this rule and the merge line of `AGENTS.md` change with it.
+
+One late-review fix per pull request (Omar, 2026-12-11). A pull request gets at most one follow-up pull request for the
+findings that landed after it was queued, and that follow-up waits for CodeRabbit's review to post, with every thread
+answered, before auto-merge is armed: it is the one pull request that does wait. A finding that lands on the follow-up
+itself, or on the original after the follow-up opened, opens no further pull request: answer its thread with one line,
+write it as one comment on the original issue (the finding, the file, why it matters), resolve the thread, and stop.
+Why: each follow-up was queued before its own review and drew new findings, so one ticket (#2747) opened seven
+stacked pull requests in about 90 minutes, none merged and each showing about a thousand lines of the ones before it.
