@@ -1,0 +1,13 @@
+file: `components/conversation-store.test.tsx`
+promise: The Conversation store (ADR 0055) gives the page one view of a Conversation's reads, fed answers out of order through its interface, and an answer from an older read never replaces rows a newer read drew (#2754).
+promise; an older read that holds what the page lacks, or no longer holds a drawn message, asks for a read again and changes nothing itself, and a failed older read replaces nothing (#2754).
+promise; a newest page after an older page keeps the older rows and the question a person scrolled back to (#2211).
+promise; a newest catch-up read during a scroll back does not take the window, and draws the newest page once the scroll's read has landed (#2208).
+promise; a cut drops every read asked before it, whichever lands, and its own read is the whole history, and an older page asked before a cut is dropped (#2754).
+promise; a read that fails after a good one is told while the good rows stay, and one that fails first is unread (#2754).
+promise; a title a list held is kept when a later list does not hold the session yet, and an older title never replaces a newer (#1228).
+promise; the view changes only when something it holds changed, and each listener is told once (#2754).
+runtime: 0.3 s
+also guarded by: conversation-refresh-order.test.tsx (the same rules through the hook, over fetch)
+also guarded by; conversation-read.spec.ts (the older page read on a scroll to the top)
+decision: new (#2754)

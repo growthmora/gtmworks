@@ -1,5 +1,5 @@
 'use client';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
@@ -22,10 +22,17 @@ import { useView } from '@/app/conversation/chat-view';
 // The title a chat drawn by its Agent's name shows once the sidebar's poll reads its session (#1228): a Conversation just
 // started is opened before the Engine's list holds it (lib/conversation-list.ts waits only so long for it), and the page
 // is not drawn again, so its head and its menu take the sidebar's title of it, as its row shows. A title the page read
-// is the session's own and stays.
-function useShownTitle(conversation:string,title:string,unnamed:boolean) {
- const chats=useSidebarChats();
- return (unnamed&&chats?.find(chat=>chat.id===conversation)?.title)||title;
+// is the session's own and stays. The sidebar's list is a read of the Conversation like any other: it takes its number
+// from the Conversation's store (ADR 0055), which keeps the newest title a list held, so a list that does not hold the
+// session yet never takes one back.
+function useTitleFeed(conversation:string) {
+ const {store}=useView(); const chats=useSidebarChats();
+ useEffect(()=>{ if(chats) store.titled(store.read(),chats.find(chat=>chat.id===conversation)?.title??null); },[chats,conversation,store]);
+}
+function useShownTitle(title:string,unnamed:boolean) {
+ const {store}=useView();
+ const held=useSyncExternalStore(store.subscribe,()=>store.view().title,()=>null);
+ return (unnamed&&held)||title;
 }
 
 // The chat's floating title, as the loaded transcript keeps it (#297): it subscribes to the frame's store, so the record
@@ -33,7 +40,7 @@ function useShownTitle(conversation:string,title:string,unnamed:boolean) {
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
 export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean,unnamed:boolean}) {
- const {live:store}=useView(); const title=useShownTitle(conversation.id,drawn,unnamed);
+ const {live:store}=useView(); const title=useShownTitle(drawn,unnamed); useTitleFeed(conversation.id);
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const record=live?.record;
  // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.
@@ -50,7 +57,7 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{
 // opened, and a session the Engine would not resume is replaced by a new one.
 export function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
- const chat={id:conversation.id,title:useShownTitle(conversation.id,title,unnamed)};
+ const chat={id:conversation.id,title:useShownTitle(title,unnamed)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));

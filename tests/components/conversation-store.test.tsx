@@ -1,0 +1,167 @@
+import { expect, test, vi } from 'vitest';
+import { createConversationStore, type EngineRead, type Keep } from '@/app/conversation/conversation-store';
+import type { Messages } from '@/app/conversation/store-rows';
+
+// The Conversation store (ADR 0055) through its interface: answers fed out of order, and the view it gives back. The
+// store never asks the Engine: each case numbers its reads as the page does (`read()`), then lands the answers in the order
+// the Engine might.
+const at = '2026-06-10T09:41:00Z';
+const person = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Hello', created_at: at, turn: 'turn-1' };
+const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Hi, Omar.', created_at: at, turn: 'turn-1' };
+const card = { id: 3, author: 'agent' as const, author_name: 'Mona', body: '', created_at: '2026-06-10T09:40:00Z', turn: 'turn-1', kind: 'asked' as const };
+const found = (messages: Messages, hasMore = false): EngineRead => ({ state: 'found', messages, nextOffset: messages.length, hasMore });
+const keeping = () => { const keep = { remember: vi.fn(), forget: vi.fn() } satisfies Keep; return keep; };
+const store = () => createConversationStore(null, keeping());
+const words = (chat: ReturnType<typeof store>) => chat.view().page?.messages.map(message => message.body || message.kind).join(' | ') ?? 'none';
+
+test('an answer from an older read never replaces the rows a newer read drew', () => {
+ const chat = store();
+ const older = chat.read(); const newer = chat.read();
+ expect(chat.newest(newer, found([person, reply]))).toEqual({ outcome: 'read' });
+ // The older read, answered last, holds the person's message only: the reply stays. The page and the answer differ, so a
+ // read is asked again to settle which is the session's now (below); the same answer as the page asks for nothing.
+ expect(chat.newest(older, found([person]))).toEqual({ outcome: 'again', reconcile: true });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+ expect(chat.newest(chat.read(), found([person, reply]))).toEqual({ outcome: 'read' });
+ const olderStill = chat.read(); const newest = chat.read();
+ chat.newest(newest, found([person, reply]));
+ expect(chat.newest(olderStill, found([person, reply]))).toEqual({ outcome: 'read' });
+});
+
+test('an older read that holds what the page lacks is the newer snapshot: it asks for a read again, and the page is not changed by it', () => {
+ const chat = store();
+ const earlier = chat.read(); const later = chat.read();
+ chat.newest(later, found([person]));
+ expect(chat.newest(earlier, found([person, reply]))).toEqual({ outcome: 'again', reconcile: true });
+ expect(words(chat)).toBe('Hello');
+ // The read that asked again lands: the reply is drawn.
+ chat.newest(chat.read(), found([person, reply]));
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+});
+
+test('a failed older read says nothing of the session: it asks again and replaces nothing', () => {
+ const chat = store();
+ const earlier = chat.read(); const later = chat.read();
+ chat.newest(later, found([person, reply]));
+ expect(chat.newest(earlier, { state: 'unread' })).toEqual({ outcome: 'again' });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+ expect(chat.view().failed).toBe(false);
+});
+
+test('a newest page after an older page keeps the older rows, and a question a person scrolled back to stays (#2211)', () => {
+ const chat = store();
+ chat.newest(chat.read(), found([person, reply], true));
+ expect(chat.olderBegin()).toBe(true);
+ expect(chat.cursor()).toBe(2);
+ expect(chat.olderLanded(chat.read(), { state: 'found', messages: [card], nextOffset: 3, hasMore: false })).toBe('drew');
+ chat.olderEnd();
+ expect(words(chat)).toBe('asked | Hello | Hi, Omar.');
+ // A newest page that holds the same Run's reply but not the row that asked the question lands after.
+ chat.newest(chat.read(), found([person, reply], true));
+ expect(chat.view().page?.messages.map(message => message.kind ?? 'msg')).toEqual(['asked', 'msg', 'msg']);
+ expect(chat.view().page?.nextOffset).toBe(3);
+});
+
+test('a newest catch-up read during a scroll back does not take the window (#2208)', () => {
+ const chat = store();
+ chat.newest(chat.read(), found([person, reply], true));
+ expect(chat.olderBegin()).toBe(true);
+ // The scroll's own read is out. The catch-up read shares nothing with the window drawn: it must not replace it.
+ const newest = { ...person, id: 7, body: 'Newer', turn: 'turn-9' };
+ expect(chat.newest(chat.read(), found([newest]))).toEqual({ outcome: 'again' });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+ expect(chat.view().older).toBe(true);
+ // The scroll's read lands, then the catch-up read asked again draws the newest page.
+ chat.olderLanded(chat.read(), { state: 'found', messages: [card], nextOffset: 3, hasMore: false });
+ chat.olderEnd();
+ chat.newest(chat.read(), found([newest]));
+ expect(words(chat)).toBe('Newer');
+});
+
+test('a cut drops every read asked before it, whichever lands, and its own read is the whole history', () => {
+ const keep = keeping();
+ const chat = createConversationStore(null, keep);
+ chat.newest(chat.read(), found([person, reply]));
+ const before = chat.read();
+ const cut = chat.cut();
+ expect(keep.forget).toHaveBeenCalledOnce();
+ expect(chat.owed()).toBe(true);
+ // A read asked before the cut may still hold the rows /undo took: dropped.
+ expect(chat.newest(before, found([person, reply]))).toEqual({ outcome: 'stale' });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+ expect(chat.newest(cut, found([person]))).toEqual({ outcome: 'read' });
+ expect(words(chat)).toBe('Hello');
+ expect(chat.owed()).toBe(false);
+ expect(keep.remember).toHaveBeenCalledWith({ messages: [person], nextOffset: 1, hasMore: false });
+});
+
+test('an older page asked before a cut is dropped, and the cut\'s page is kept', () => {
+ const chat = store();
+ chat.newest(chat.read(), found([person, reply], true));
+ chat.olderBegin();
+ const asked = chat.read();
+ const cut = chat.cut();
+ expect(chat.olderLanded(asked, { state: 'found', messages: [card], nextOffset: 3, hasMore: false })).toBe('stale');
+ chat.newest(cut, found([person]));
+ expect(words(chat)).toBe('Hello');
+});
+
+test('a read that fails after a good one is told, and the good rows stay; one that fails first is unread', () => {
+ const chat = store();
+ expect(chat.newest(chat.read(), { state: 'unread' })).toEqual({ outcome: 'again' });
+ expect(chat.view()).toMatchObject({ mode: 'unread', unreadAgain: true, page: null });
+ chat.newest(chat.read(), found([person]));
+ expect(chat.newest(chat.read(), { state: 'unreachable' })).toEqual({ outcome: 'again' });
+ expect(chat.view()).toMatchObject({ mode: 'engine', failed: true });
+ expect(words(chat)).toBe('Hello');
+ chat.newest(chat.read(), found([person]));
+ expect(chat.view().failed).toBe(false);
+});
+
+test('a Conversation whose session is not made holds no message, and a refused read ends', () => {
+ const chat = store();
+ expect(chat.newest(chat.read(), { state: 'none' })).toEqual({ outcome: 'read' });
+ expect(chat.view()).toMatchObject({ mode: 'engine', page: { messages: [] } });
+ expect(chat.newest(chat.read(), { state: 'refused' })).toEqual({ outcome: 'stop' });
+ expect(chat.newest(chat.read(), { state: 'agentMissing' })).toEqual({ outcome: 'stop' });
+ expect(chat.view().mode).toBe('missing');
+});
+
+test('a title a read held is kept when the list answered before it holds the session, and an older title never replaces a newer (#1228)', () => {
+ const chat = store();
+ const first = chat.read(); const second = chat.read(); const third = chat.read();
+ expect(chat.view().title).toBeNull();
+ chat.titled(second, 'Launch plan');
+ // The sidebar's list, read later, does not hold the session yet (a chat just started): the title stays.
+ chat.titled(third, null);
+ expect(chat.view().title).toBe('Launch plan');
+ // A list read before the title answers last: it does not take the title back.
+ chat.titled(first, 'Mona');
+ expect(chat.view().title).toBe('Launch plan');
+ chat.titled(chat.read(), 'Launch plan, v2');
+ expect(chat.view().title).toBe('Launch plan, v2');
+});
+
+test('the view changes only when something it holds changed, and tells each listener once', () => {
+ const chat = store();
+ const heard = vi.fn(); const stop = chat.subscribe(heard);
+ const view = chat.view();
+ chat.titled(chat.read(), null);
+ expect(chat.view()).toBe(view);
+ expect(heard).not.toHaveBeenCalled();
+ chat.newest(chat.read(), found([person]));
+ expect(heard).toHaveBeenCalledTimes(1);
+ expect(chat.view()).not.toBe(view);
+ stop();
+ chat.titled(chat.read(), 'Named');
+ expect(heard).toHaveBeenCalledTimes(1);
+});
+
+test('the page the browser kept is drawn at once, and a later seed never replaces a page read', () => {
+ const chat = store();
+ chat.seed({ messages: [person], nextOffset: 1, hasMore: false });
+ expect(chat.view()).toMatchObject({ mode: 'engine' });
+ chat.newest(chat.read(), found([person, reply]));
+ chat.seed({ messages: [person], nextOffset: 1, hasMore: false });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+});

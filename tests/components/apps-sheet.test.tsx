@@ -144,7 +144,8 @@ test('when the signed-in person changes, the apps held for the one before are no
  // The Owner signing back in reads again rather than finding their old copy.
  seen.read = items;
  await screen.rerender(shell(true, 'c-handover', 'en', 'p-owner'));
- await expect.poll(() => seen.reads).toBe(4);
+ // The sheet opened while the Member's read was still on its way is given that read, not a second one (#2634).
+ await expect.poll(() => seen.reads).toBe(3);
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 

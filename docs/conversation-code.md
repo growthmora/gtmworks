@@ -58,7 +58,9 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
-| The Engine's messages as the page reads and keeps them; a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `engine-page.ts` | |
+| The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0055, #2754) | `conversation-store.ts` | |
+| The rows rules the store applies: how the newest page and an older page join the rows drawn, and a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `store-rows.ts` | |
+| The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`) | `engine-page.ts` | |
 | The open Turn as it happens on the page | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
@@ -97,6 +99,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 |---|---|
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
+| The Conversation store: answers fed out of order, the view it gives (ADR 0055, #2754) | `components/conversation-store.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
