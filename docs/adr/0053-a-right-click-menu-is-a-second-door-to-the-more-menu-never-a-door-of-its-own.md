@@ -1,0 +1,47 @@
+---
+status: accepted
+date: 2026-12-10
+---
+
+# A right-click menu is a second door to the ⋯ menu, never a door of its own
+
+Omar's decision (vault decision gtmworks/0167; spec #2531, first ticket #2532): in Trello and ClickUp a right-click on
+a card or a chat opens the app's own menu, so the web app works like a desktop program. In gtmworks a right-click opened
+the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's things.
+
+## Context
+
+- [ADR 0041](0041-pressing-an-agent-opens-its-team-chat-and-gtmworks-watches-it-inside-the-engine.md) refused putting
+  "New chat with this Agent" in a right-click menu, because such a menu is hidden and absent on a touch screen. That
+  refusal stays right: an act that is only in a right-click menu is an act a person on a phone, or one who never
+  right-clicks, cannot find.
+- Every thing that has a right-click menu in this spec already has a ⋯ menu (a Conversation, a Project, a message, a
+  Task, a card), which is on the screen, reached by touch and by keyboard.
+
+## Decision
+
+1. **A right-click menu holds exactly the items of the ⋯ menu of the same thing, for the same Role, and nothing else.**
+   Every act on it is also on the ⋯ menu. A thing that needs a new act gets it on its ⋯ menu first, and the right-click
+   menu has it because it is the same menu.
+2. **It is one menu with two doors, drawn once.** The shared More menu (`app/more-menu.tsx`, `useMoreMenu`) opens from
+   its row: the row hands it the area (a selector) that answers a right-click, a long press and the keys, and the menu
+   opens at the pointer instead of under its button. No screen builds a menu of its own for right-click. A menu drawn on
+   its own (the Project menu, with its colour swatches) opens through the same hook.
+3. **The other ways in are part of the door.** A long press (about half a second without moving; a move or a scroll
+   cancels it) on a touch screen, and Shift+F10 or the menu key on the row that has the focus, open the same menu; the
+   keyboard's opens it with the focus on the first item. Arrows, Home, End, Escape and Tab behave as in the ⋯ menu;
+   Escape and a press outside give the focus back to the row. Only one menu is open at a time: a second right-click
+   moves it.
+4. **The exceptions live in the one opener, and keep the browser's own menu:** on text that is selected, in a text field,
+   with Shift held, and on an empty spot, which no row answers.
+5. **A row that has its own address offers "Open in a new tab" and "Copy link" on its ⋯ menu,** so the right-click menu,
+   which replaces the browser's on a link, loses nothing.
+6. **An act chosen from the right-click menu is the ⋯ item's own:** the same confirmation, the same Undo, the same Activity
+   log line. The door changes nothing.
+
+## Consequences
+
+- A test of a screen proves the right-click item list equals the ⋯ item list for the same row and Role (a Viewer
+  included), so the two doors cannot drift.
+- A place where a long press already means something (the Plan board drags a card by it) does not hand the menu a long
+  press; its buttons stay the touch way to its menus.

@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
@@ -7,6 +7,7 @@ import Link from '@/lib/link';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookChoices } from '@/lib/agent-look-words.mjs';
+import { useMoreMenu } from './more-menu';
 import { toast } from './toast';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
@@ -15,7 +16,6 @@ import { useChatRows, type Chat } from './recent-chats';
 import './archive-confirm.css';
 
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,ArrowRight:(i,n)=>(i+1)%n,ArrowLeft:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 // Projects in the sidebar (#1497; design-reference-conversation/9-projects-floating-box.html: projectsSec, prjRow,
 // prjMenu, delDlg, picker), between the Agents and the person's Conversations: each project of each Agent this person
@@ -118,35 +118,20 @@ function Rename({project,done}:{project:Placed,done:(name:string|null)=>void}) {
 }
 
 type Item={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,apart?:boolean,danger?:boolean};
-// A project's ⋯ (design: prjMenu): the items, then its colours as swatches, then the rest. As every "More" menu
-// (app/more-menu.tsx): the keyboard starts on the first item, the arrows move through every item and swatch, Escape
-// gives the button the keyboard back, and a press outside closes it.
+// A project's ⋯ (design: prjMenu): the items, then its colours as swatches, then the rest. Opened as every "More" menu
+// (app/more-menu.tsx, useMoreMenu): from its button, or by a right-click, a long press or Shift+F10 on the project's row
+// (#2532); the keyboard starts on the first item, the arrows move through every item and swatch, Escape gives the
+// keyboard back, and a press outside closes it.
 function ProjectMenu({project,items,after,colour}:{project:Placed,items:Item[],after:Item[],colour:(colour:string)=>void}) {
- const {t}=useI18n(); const [open,setOpen]=useState(false);
- const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null);
- useEffect(()=>{
-  if(!open) return;
-  box.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
-  const outside=(event:PointerEvent)=>{ if(!box.current?.contains(event.target as Node)) setOpen(false); };
-  document.addEventListener('pointerdown',outside);
-  return ()=>document.removeEventListener('pointerdown',outside);
- },[open]);
- const close=()=>{ setOpen(false); button.current?.focus(); };
- const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
-  if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-  if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
- };
+ const {t}=useI18n();
+ const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.prj-row',across:true});
  const item=(one:Item)=><Fragment key={one.key}>{one.apart&&<div className="menu__sep" role="separator"/>}
   <button type="button" className={`menu__item${one.danger?' is-danger':''}`} role="menuitem" onClick={()=>{ close(); one.run(); }}><ShellIcon name={one.icon}/>
    <span className="menu__t">{one.note?<><span>{one.label}</span><span className="menu__d">{one.note}</span></>:one.label}</span></button></Fragment>;
  const label=t('projectMoreOf',project.name);
  return <div ref={box} className="more-menu thread-menu">
-  <button ref={button} type="button" className={`thread-more${open?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(!open)}><ShellIcon name="dots"/></button>
-  {open&&<div className="menu more-menu__pop prj-menu" role="menu" aria-label={label} onKeyDown={keys}>
+  <button ref={button} type="button" className={`thread-more${open?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under} onClick={toggle}><ShellIcon name="dots"/></button>
+  {open&&<div ref={pop} className="menu more-menu__pop prj-menu" role="menu" aria-label={label} onKeyDown={keys}>
    {items.map(item)}
    <div className="menu__label" id={`swl-${project.id}`}>{t('projectColour')}</div>
    <div className="swatches" role="group" aria-labelledby={`swl-${project.id}`}>{lookChoices.colour.map(one=><button key={one} type="button" className="swatch" role="menuitemradio" aria-checked={project.color===one}

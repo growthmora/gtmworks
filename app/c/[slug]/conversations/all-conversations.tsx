@@ -10,6 +10,7 @@ import { toast } from '@/app/toast';
 import { useConversationArchive, type ArchivedChat } from '@/app/conversation-archive';
 import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu } from '@/app/more-menu';
+import { useConversationAddress } from '@/app/conversation-address';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
@@ -158,6 +159,7 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  });
  // A deleted row leaves this list at once.
  const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
+ const address=useConversationAddress(slug);
  // The next page extends the page it was asked after, as it is now (a row archived meanwhile stays out of it); a page
  // replaced meanwhile (a new search, filter or order, the server's page read again) is left as it is.
  const more=async()=>{
@@ -210,8 +212,9 @@ export default function AllConversations({slug,company,person,tab,first,conversa
    {end(chat)}
   </Link>
   {!selected&&<button type="button" className="ib cv-act" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><ShellIcon name={shelved?'restore':'archive'}/></button>}
-  {!selected&&<MoreMenu look="ib cv-act" className="more-menu cv-menu" label={t('allConversationsMoreOne',chat.title)} items={[
+  {!selected&&<MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" label={t('allConversationsMoreOne',chat.title)} items={[
    {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
+   ...address(chat),
    {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chatOf(chat))}]}/>}
  </li>; };
  const items=page?.items||[];
