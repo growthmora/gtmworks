@@ -45,10 +45,11 @@ function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
  * `area` is the selector of the row (its nearest ancestor that matches, else the first match of the page) that answers a
  * right-click, a long press on a touch screen, and Shift+F10 or the menu key on the focus inside it. The menu then opens
  * at the pointer (at the part of the row with the focus for a key), held inside the window and mirrored right to left. The browser's own
- * menu stays on selected text, in a text field, with Shift held, and on an empty spot, which no row answers. A second
+ * menu stays on selected text, in a text field, with Shift held, on an empty spot, which no row answers, and on a part
+ * the row names as `keep` (a link or an image in a reply's words, which have no ⋯ item for their own acts). A second
  * right-click moves the menu; Escape and a press outside close it and give the focus back to the row.
  */
-export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={}) {
+export function useMoreMenu({area,across=false,keep}:{area?:string,across?:boolean,keep?:string}={}) {
  const [open,setOpen]=useState(false); const [at,setAt]=useState<Box|null>(null);
  const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const pop=useRef<HTMLDivElement>(null);
  const row=useRef<HTMLElement|null>(null); const back=useRef<HTMLElement|null>(null); const opened=useRef(false);
@@ -72,6 +73,8 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    const part=target instanceof Element?target.closest<HTMLElement>(focusable):null;
    return boxOf(part&&part!==element&&element.contains(part)?part:element);
   };
+  // `keep` is a part of the row that has its own menu in the browser (a link or an image in a reply's words): the row has no ⋯ item for its acts.
+  const inKept=(target:EventTarget|null)=>!!keep&&target instanceof Element&&!!target.closest(keep)&&element.contains(target.closest(keep));
   const show=(where:Box,target:EventTarget|null)=>{
    back.current=target instanceof Element?target.closest<HTMLElement>(focusable):null;
    if(!back.current||!element.contains(back.current)) back.current=null;
@@ -88,6 +91,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    const finger=performance.now()-touched<1500;
    if(event.shiftKey&&!finger) return;
    if(!finger&&keepsBrowserMenu(event.target,event.clientX,event.clientY)) return;
+   if(inKept(event.target)) return;
    if(finger&&inField(event.target)) return;
    event.preventDefault(); stop();
    show(pointBox(event.clientX,event.clientY),event.target);
@@ -103,7 +107,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    // A pointer's press is no key's: the right-click that follows it is the person's own, however soon after a key it comes.
    held=false; keyed=-Infinity; stop();
    if(event.pointerType==='mouse'||inPop(event.target)||inDialog(event.target)) return;
-   if(inField(event.target)) return;
+   if(inField(event.target)||inKept(event.target)) return;
    from={x:event.clientX,y:event.clientY}; touched=performance.now();
    const target=event.target;
    timer=window.setTimeout(()=>{ if(!from) return; held=true; show(pointBox(from.x,from.y),target); stop(); },holdMs);
@@ -122,7 +126,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    element.removeEventListener('pointerup',stop); element.removeEventListener('pointercancel',stop); element.removeEventListener('click',lift,true);
    window.removeEventListener('scroll',stop,true);
   };
- },[area]);
+ },[area,keep]);
  useEffect(()=>{
   if(!open) return;
   pop.current?.querySelector<HTMLElement>(itemSelector)?.focus();

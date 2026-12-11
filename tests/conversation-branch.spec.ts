@@ -298,6 +298,42 @@ test('a right-click on a reply made in Arabic opens the same menu, right to left
  } finally { query(`update public.people set language='en' where id='${omar}'`); }
 });
 
+test('a right-click on a link or an image in a reply keeps the browser\'s own menu, in English and in Arabic, and the rest of the reply still opens its menu',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY Read [the guide](https://example.com/guide) first. ![a dot](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ const check=async(link:string,image:string)=>{
+  const reply=replies(page).first();
+  await expect(reply.getByRole('link',{name:link})).toBeVisible({timeout:20000});
+  await page.evaluate(()=>{ const log:boolean[]=[]; (window as unknown as {prevented:boolean[]}).prevented=log; document.addEventListener('contextmenu',event=>log.push(event.defaultPrevented)); });
+  const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
+  const menu=page.getByRole('menu');
+  // The link and the image keep the browser's menu: nothing took the right-click and no menu of the reply opened.
+  await reply.getByRole('link',{name:link}).click({button:'right'});
+  expect(await answered()).toBe(false);
+  await expect(menu).toHaveCount(0);
+  const picture=reply.getByRole('img',{name:image});
+  if(await picture.count()) { await picture.click({button:'right',force:true}); expect(await answered()).toBe(false); await expect(menu).toHaveCount(0); }
+  // The reply's own words, away from them, still open its ⋯ menu.
+  const place=(await reply.boundingBox())!;
+  await page.mouse.click(place.x+place.width-20,place.y+10,{button:'right'});
+  await expect(menu).toBeVisible();
+  expect(await answered()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+ };
+ await check('the guide','a dot');
+ query(`update public.people set language='ar' where id='${omar}'`);
+ try {
+  await page.reload();
+  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
+  await check('the guide','a dot');
+ } finally { query(`update public.people set language='en' where id='${omar}'`); }
+});
+
 test.describe('on a phone',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
  // One protocol session holds a finger from its touch start to its end.

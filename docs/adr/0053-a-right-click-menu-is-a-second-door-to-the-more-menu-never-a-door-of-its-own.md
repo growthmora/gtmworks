@@ -33,7 +33,10 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    Escape and a press outside give the focus back to the row. Only one menu is open at a time: a second right-click
    moves it.
 4. **The exceptions live in the one opener, and keep the browser's own menu:** on text that is selected, in a text field,
-   with Shift held, and on an empty spot, which no row answers.
+   with Shift held, on an empty spot, which no row answers, and on a link or an image inside a message's content (#2534).
+   Point 5 covers rows that have their own address, but a link inside a reply has no ⋯ item for "Open in a new tab" or
+   "Copy link address", so taking the browser's menu there would remove those actions. A row names these parts to the
+   opener (`keep`); a sidebar row, which is itself a link, names none.
 5. **A row that has its own address offers "Open in a new tab" and "Copy link" on its ⋯ menu,** so the right-click menu,
    which replaces the browser's on a link, loses nothing.
 6. **A menu opened at the pointer is in the page's top layer** (the Popover API, #2534), so no ancestor's mask, clip or
