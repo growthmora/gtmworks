@@ -90,19 +90,26 @@ const openContexts = new Set<BrowserContext>();
 let runningTest: TestInfo | undefined;
 let runningDuplicates: Map<string, DuplicateId> | undefined;
 const alreadyFailed = () => !!runningTest?.status && runningTest.status !== 'passed';
-const readDuplicateIds = async (context: BrowserContext) => {
+const readDuplicateIds = async (pages: Page[]) => {
   if (!runningDuplicates || alreadyFailed()) return;
-  for (const page of context.pages()) for (const frame of page.frames()) {
+  for (const page of pages) for (const frame of page.frames()) {
     // A page that is gone, crashed or too busy to answer is not a duplicate: the test's own steps say what happened to it.
     const found = await withinMs(frame.evaluate(duplicateIdsOnPage).catch(() => []), 3000, []);
     for (const { id, count } of found) runningDuplicates?.set(`${frame.url()}\n${id}`, { id, count, url: frame.url() });
   }
 };
+// A page is read before it closes, whether the test closes the page (a test of what a closed page lets go) or its context
+// does (#2576): the page's own close and the context's both go through here.
 const watchDuplicateIds = (context: BrowserContext) => {
   openContexts.add(context);
   context.on('close', () => openContexts.delete(context));
+  const watchPage = (page: Page) => {
+    const close = page.close.bind(page);
+    page.close = async (...args: Parameters<Page['close']>) => { await readDuplicateIds([page]); return close(...args); };
+  };
+  context.on('page', watchPage);
   const close = context.close.bind(context);
-  context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context); return close(...args); };
+  context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context.pages()); return close(...args); };
 };
 const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
 
@@ -144,10 +151,12 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     const found = runningDuplicates = new Map<string, DuplicateId>();
     runningTest = testInfo;
     await use();
-    for (const context of [...openContexts]) await readDuplicateIds(context);
+    for (const context of [...openContexts]) await readDuplicateIds(context.pages());
+    // A test that failed on its own keeps its own error alone (#2576), though a context it closed before may have been read.
+    const failedAlone = alreadyFailed();
     runningDuplicates = undefined;
     runningTest = undefined;
-    const duplicates = [...found.values()].map(duplicateNamed);
+    const duplicates = failedAlone ? [] : [...found.values()].map(duplicateNamed);
     expect(duplicates, `the page held elements with the same id in "${testInfo.titlePath.slice(1).join(' › ')}": ${duplicates.join('; ')} (tests/offline-browser.ts)`).toEqual([]);
   }, { auto: true }],
   // The errors this test expects, then the errors the page reported: one nobody declared fails the test, naming it.

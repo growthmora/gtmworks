@@ -1,11 +1,12 @@
 file: `offline.spec.ts`
 promise: The browser guard: a page's outside request is aborted and its host reported, a context from `browser.newContext()` is guarded the same way, an outside WebSocket is closed and named, a local address that redirects outside is stopped there and named, a `beforeAll`'s request fails no test but is kept for the worker, named with the test before it, and fails the worker when it ends, an outside call of the page's API client is reported, a test's own page and API requests to this machine still answer, a test that leaves one fails, and a page error or a client error nobody declares fails a real Playwright run naming the message, source and path while a declared one passes.
-promise: A page with two elements of one id fails a real Playwright run naming the id and the page, and a page of unique ids passes (#2554).
+promise: A page with two elements of one id fails a real Playwright run naming the id and the page, and a page of unique ids passes (#2554), also a page the test closes itself, and a test that failed on its own keeps its own error alone (#2576).
 promise: (#266, #2343)
 runtime: 5 s
 also guarded by: components/offline.test.tsx (the component tests' browser)
 decision: new (#266)
 decision, extended (#2554)
+decision, extended (#2576)
 
 ## Cases
 

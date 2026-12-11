@@ -259,6 +259,23 @@ test('a page of unique ids', async ({ page }) => {
  });
 });
 
+test('a page the test closes itself', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/duplicated\`);
+  await page.close();
+ });
+});
+
+test('a test that closed a duplicate context and then failed on its own names only its own error', async ({ browser }) => {
+ await withServer(async base => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(\`\${base}/duplicated\`);
+  await context.close();
+  expect(1, 'its own failure after the close').toBe(2);
+ });
+});
+
 test('a test that failed on its own names only its own error', async ({ page }) => {
  await withServer(async base => {
   await page.goto(\`\${base}/duplicated\`);
@@ -288,6 +305,13 @@ test('a test that failed on its own names only its own error', async ({ page }) 
     const closed = resultOf('a context the test closes itself');
     expect(closed?.status, output).toBe('failed');
     expect(closed!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const closedPage = resultOf('a page the test closes itself');
+    expect(closedPage?.status, output).toBe('failed');
+    expect(closedPage!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const closedThenFailed = resultOf('a test that closed a duplicate context and then failed on its own names only its own error');
+    expect(closedThenFailed?.status, output).toBe('failed');
+    expect(closedThenFailed!.errors.join('\n')).toMatch(/its own failure after the close/);
+    expect(closedThenFailed!.errors.join('\n')).not.toMatch(/same id/);
     const frame = resultOf('a frame of the page');
     expect(frame?.status, output).toBe('failed');
     expect(frame!.errors.join('\n')).toMatch(/id "inner" on 2 elements at about:srcdoc/);
