@@ -72,10 +72,11 @@ test('a search no App answers lists the Skills that reach it with their Agents, 
  await expect(skills).toHaveCount(2);
  await expect(skills.nth(0)).toContainText('google-workspace');
  await expect(skills.nth(0)).toContainText(workspace);
- await expect(skills.nth(0).locator('a')).toHaveText(['Lead']);
+ await expect(skills.nth(0).locator('a')).toHaveText(['google-workspace','Lead']);
  await expect(skills.nth(1)).toContainText('inbox-triage');
- await expect(skills.nth(1).locator('a')).toHaveText(['Writer']);
- await expect(skills.nth(0).locator('a')).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}#set-h-tools`);
+ await expect(skills.nth(1).locator('a')).toHaveText(['inbox-triage','Writer']);
+ await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}#set-h-skills`);
+ await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/settings?agent=${writer}#set-h-skills`);
  await expect(reach).toContainText('If it has an MCP server, it can be added as “Your own tool (MCP)”.');
  await expect(reach.locator('#apps-reach-none')).toHaveCount(0);
  // The same words a part of the name or the description holds, in the case typed.
@@ -86,8 +87,8 @@ test('a search no App answers lists the Skills that reach it with their Agents, 
   await expect(reach).toBeVisible();
   await testInfo.attach(`reach-${theme}`,{body:await page.screenshot(),contentType:'image/png'});
  }
- // A Skill's Agent link leaves the sheet for that Agent's page, at its tools and skills.
- await skills.nth(0).locator('a').click();
+ // A Skill's link leaves the sheet for the page of an Agent that has it, at its Skills.
+ await skills.nth(0).locator('a').first().click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}`));
  await expect(sheetOf(page)).toHaveCount(0);
  expect(made,'a search and its Skills are only read').toEqual([]);

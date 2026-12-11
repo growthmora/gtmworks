@@ -3,11 +3,11 @@ import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } 
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref, agentToolsAnchor } from '@/lib/settings-overlay.mjs';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
-import { skillsReaching } from '@/lib/skills-reaching.mjs';
+import { skillsReaching, type ReachAgent } from '@/lib/skills-reaching.mjs';
 import { partUrl, useSettingsPart, foundRead, firstReading } from './settings-part-read';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
@@ -119,10 +119,10 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
 }
 
 // What else reaches a service no App is for (#2515): the Skills the reader's Agents have on whose name or description holds
-// what was typed, each with the Agents that have it, then the way to add "Your own tool (MCP)", which every empty search
+// what was typed, each with the Agents that have it, then the way to add "Your own tool (MCP)" (an Administrator's to add), which every empty search
 // offers; with no Skill either, a line says nothing reaches it. The Skills are read from the Engine by the same part as
 // Settings' Agents (GET /api/settings-parts, appSkills) only once a search comes up empty, and are kept nowhere here.
-type AppSkills={state:string,agents:{id:string,name:string,skills:{name:string,description:string}[]|null}[]|null}|null;
+type AppSkills={state:string,agents:ReachAgent[]|null}|null;
 function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[],query:string,say:Say}) {
  const read=useSettingsPart<AppSkills>(partUrl(company,'appSkills'),0,foundRead as (data:AppSkills)=>boolean);
  const agents=read.data?.agents??null;
@@ -131,14 +131,16 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
  const own=items.find(item=>item.key==='own');
  const slug=place.slug;
  const leave=place.kind==='sheet'?place.close:undefined;
+ // A Skill is listed on its Agent's page, in its Skills group.
+ const skillHref=(agent:string)=>`${overlayHref(slug!,'agents',{agent})}#set-h-skills`;
  return <div className="apps-reach" id="apps-reach">
   {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
    :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>
     <ul className="apps-reach__list">{skills.map(skill=><li key={skill.name} className="apps-reach__skill">
-     <code dir="ltr" className="apps-reach__name">{skill.name}</code>
-     {skill.description&&<span className="apps-reach__d" dir="auto">{skill.description}</span>}
-     <span className="apps-reach__on">{say('reachOn')} {skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
-      {slug?<Link className="link-btn" href={`${overlayHref(slug,'agents',{agent:agent.id})}#${agentToolsAnchor}`} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
+     {slug?<Link className="link-btn apps-reach__name" href={skillHref(skill.agents[0].id)} onClick={leave}><code dir="ltr">{skill.name}</code></Link>:<code dir="ltr" className="apps-reach__name">{skill.name}</code>}
+     {skill.description&&<span className="od-clamp-2" dir="auto">{skill.description}</span>}
+     <span>{say('reachOn')} {skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
+      {slug?<Link className="link-btn" href={skillHref(agent.id)} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
     </li>)}</ul></section>
    :<p className="apps-reach__line" id="apps-reach-none">{unread?say('reachUnread'):say('reachNothing',query)}</p>}
   {own&&<p className="apps-reach__line" id="apps-reach-own-line">{say('reachOwn',own.name)}{' '}

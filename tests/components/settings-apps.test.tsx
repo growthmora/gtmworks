@@ -86,8 +86,9 @@ test('an empty search lists the Skills that reach it with their Agents, and offe
   await expect.element(screen.getByText('These Skills your Agents already have may reach it:')).toBeVisible();
   await expect.element(screen.getByText('google-workspace')).toBeVisible();
   await expect.element(screen.getByText(workspace)).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-tools`);
-  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${writer}#set-h-tools`);
+  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${writer}#set-h-skills`);
   expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
   await expect.element(screen.getByText('If it has an MCP server, it can be added as “Your own tool (MCP)”.', { exact: false })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=own');
