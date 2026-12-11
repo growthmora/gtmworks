@@ -7,11 +7,11 @@ runtime: 60 s
 also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
 also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
 also guarded by, supabase/tests/team_chat_writers.sql (who writes a row)
+also guarded by, supabase/tests/team_chat_stops.sql (who stopped a Turn, and a Member of another Company reads nothing)
 decision: new (#1027)
 decision, extended (#2080)
 decision, extended (#2081)
 decision, extended (#2082)
-also guarded by, supabase/tests/team_chat_stops.sql (who stopped a Turn: a Member of another Company reads nothing)
 
 ## Cases
 
