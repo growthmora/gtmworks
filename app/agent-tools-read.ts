@@ -31,6 +31,8 @@ export function useAgentToolsRead({company,agent,given}:{company:string,agent:st
  const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
  // Each connected app's own test (#770).
  const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({});
+ // The apps whose test has answered or failed: one whose test failed stays as it was drawn, but is no longer waited for.
+ const [answered,setAnswered]=useState<{checking:string,keys:readonly string[]}>({checking:'',keys:[]});
  // A request of the list is out, for the region's `aria-busy` (#2752): busy through a failed read's next request, settled in the pause before it.
  const [out,setOut]=useState(false);
  useEffect(()=>{
@@ -55,11 +57,11 @@ export function useAgentToolsRead({company,agent,given}:{company:string,agent:st
   let live=true;
   for(const key of checking.split(',')) void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
    .then(response=>response.ok?response.json():null).catch(()=>null)
-   .then(body=>{ if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
+   .then(body=>{ if(live) setAnswered(now=>({checking,keys:[...(now.checking===checking?now.keys:[]),key]})); if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
   return ()=>{ live=false; };
  },[checking,company,agent]);
  // The part is busy while its list is read, a request of it is out, or an app's test has not answered yet.
- useReadOpen(given===undefined&&(out||read===undefined||(read??[]).some(tool=>tool.state==='checking'&&tested[tool.key]===undefined)));
+ useReadOpen(given===undefined&&(out||read===undefined||(read??[]).some(tool=>tool.state==='checking'&&!(answered.checking===checking&&answered.keys.includes(tool.key)))));
  const reload=useCallback(()=>setReads(count=>count+1),[]);
  return {tools:given!==undefined?given:read,tested,reload};
 }

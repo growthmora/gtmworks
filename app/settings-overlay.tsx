@@ -319,7 +319,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     <Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
      {/* Everything the Agent can use, in one place (#2514): its Apps, then the Engine's own tools it runs with, then below
          its standing permissions and its Skills. A view only: nothing here switches an App or a tool (ADR 0020). */}
-     <AgentAppsPart company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
+     <AgentAppsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
      <AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>

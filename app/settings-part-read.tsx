@@ -83,6 +83,9 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
  // Whether a request of this part is out, for its region's `aria-busy` (#2752): a read that failed and is asked again stays
  // busy through that request, not through the pause before it.
  const [out,setOut]=useState(false);
+ // The reader and drawing the last answer was for: until one lands for this one, its kept probe and the request behind it are
+ // a read open, so the part is busy from the moment its address or drawing changes.
+ const [answeredFor,setAnsweredFor]=useState('');
  useEffect(()=>{ latest.current=read; });
  const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url,drawn)):next}));
  useEffect(()=>{
@@ -100,7 +103,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
    const shared=share(url,round,latest.current.kept); leave=shared.leave; setOut(true);
    void shared.answer.then(body=>{
     if(stopped) return;
-    setOut(false);
+    setOut(false); setAnsweredFor(`${id}|${asked}`);
     // Kept under the reader who asked: a read that lands after another person signed in is never theirs.
     // A read some Engine call of did not answer never replaces the last good read this part shows or this browser kept: it
     // is a failed read, asked again after a pause. With nothing to keep it draws as it always has.
@@ -123,7 +126,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
   return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
- useReadOpen(out||read.state==='reading'||read.state==='read'&&read.asked!==asked);
+ useReadOpen(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked);
  return read;
 }
 

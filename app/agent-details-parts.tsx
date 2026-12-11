@@ -28,8 +28,9 @@ function usePart<T>(url:string,parse:(body:unknown)=>T|null):[Read<T>,()=>void] 
  const [out,setOut]=useState(false);
  useEffect(()=>{
   const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const ask=()=>{ setOut(true); void settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal).then(async response=>{
+  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal).then(async response=>{
    const body=response.ok?await response.json() as unknown:null; if(!response.ok) await response.arrayBuffer().catch(()=>{});
+   if(stopped.signal.aborted) return;
    const value=body===null?null:parse(body);
    if(!stopped.signal.aborted) setOut(false);
    if(value!==null) { setRead({state:'found',value}); return; }
