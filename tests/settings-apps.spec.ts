@@ -80,9 +80,19 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // The apps' requests of this page, each with when it was asked and answered, so a chip that stays "Checking…" says which
+ // test the Engine never answered (#2498).
+ const asked=Date.now(), told:string[]=[];
+ const mark=(what:string,url:string)=>{ if(url.includes('/api/company-apps')) told.push(`${Date.now()-asked} ms ${what} ${new URL(url).search.replace(/company=[^&]*&?/,'')}`); };
+ page.on('request',request=>mark('asked',request.url()));
+ page.on('response',response=>mark(`answered ${response.status()}`,response.url()));
+ page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Connect apps');
- await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected');
+ await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected').catch(async error=>{
+  const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
+  throw new Error(`${error.message}\nstill checking: ${states.join(', ')}\nthe apps' requests:\n${told.join('\n')}`);
+ });
  await expect(page.locator('.apps-tally'),'the rest are told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
  // #2513: "Connected" holds only the app that works; the two that wait for the Owner sit under "Waiting for you".
  const on=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Connected/})});
