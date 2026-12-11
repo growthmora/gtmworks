@@ -263,7 +263,7 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
  assert.match(said.act_read.path,/gtmworks-plan-images\/72000000-0000-4000-8000-000000000001\.png$/);
  assert.equal(said.act_read.saved,true,'the image is saved for the Agent\'s vision tool');
  assert.deepEqual(said.act_summary,{success:true,suggested:'summary'});
- assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card or image: the one the act asks for.']);
+ assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card, plan or image: the one the act asks for.']);
  assert.deepEqual(said.act_cover,{success:true,suggested:'image'});
  assert.deepEqual(said.act_own_profile,{success:true,suggested:'image'},'an image the image tool made in the Run\'s own profile is handed');
  for(const refused of [said.act_not_image,said.act_outside,said.act_other_profile,said.act_scratch]) assert.match(refused.error,/is not a PNG, JPEG, GIF or WebP image of at most 10 MB you made/);
@@ -279,7 +279,7 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
 
 test('the plugin offers every Agent the four tools alone, none that moves, changes, archives or joins a card (#1384, #1385)',()=>{
  const said=run();
- assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']],['gtmworks_plan_suggest','gtmworks',['card','checklist','image','summary']]]);
+ assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']],['gtmworks_plan_suggest','gtmworks',['card','checklist','image','plan','summary']]]);
  const init=readFileSync(join(plugin,'__init__.py'),'utf8');
  // Registered before the main Agent's own tools, so every profile has them.
  assert.ok(init.indexOf('plan.register(ctx)')<init.indexOf('if MAIN_PROFILE.match(_profile()):'));

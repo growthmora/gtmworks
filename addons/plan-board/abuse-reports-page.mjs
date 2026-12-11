@@ -6,7 +6,7 @@ import { escape, page, wordsOf } from './pages.mjs';
 // 2026-12-11). Each report says who sent it, when, its reason, its words and the board (and card) it is about, linked;
 // an open one is marked handled with one press (a form, no script), and a handled one says who marked it and when.
 /** The words each reason is said by (store/abuse-reports.mjs abuseReasons). */
-export const reasonWords=Object.freeze({spam:'reportReasonSpam',harassment:'reportReasonHarassment',inappropriate:'reportReasonInappropriate',private:'reportReasonPrivate',other:'reportReasonOther'});
+const reasonWords=Object.freeze({spam:'reportReasonSpam',harassment:'reportReasonHarassment',inappropriate:'reportReasonInappropriate',private:'reportReasonPrivate',other:'reportReasonOther'});
 
 /**
  * The queue page. @param {import('./contract.mjs').GateAt} at @param {import('./store/abuse-reports.mjs').AbuseReport[]} reports
