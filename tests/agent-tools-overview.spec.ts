@@ -140,7 +140,15 @@ for(const [language,dialog,heading,apps,tools,connected,off_] of [['en','Setting
      await expect(appRows(page,dialog).first()).toBeVisible();
      await view.locator('section[aria-labelledby="set-h-settingsTools"]').scrollIntoViewIfNeeded();
      // The page's colours follow the theme the device asks for, and no row is wider than the screen.
-     const luminance=await page.evaluate(()=>{ const [r,g,b]=getComputedStyle(document.body).backgroundColor.match(/\d+/g)!.map(Number); return (r+g+b)/3; });
+     const luminance=await view.evaluate(group=>{
+      // The first background that paints, from the group up: the page's own surface, whichever element holds it.
+      for(let element:Element|null=group;element;element=element.parentElement) {
+       const [r,g,b,a=1]=(getComputedStyle(element).backgroundColor.match(/[\d.]+/g)||[]).map(Number);
+       if(a>0.9) return (r+g+b)/3;
+      }
+      return -1;
+     });
+     expect(luminance).toBeGreaterThanOrEqual(0);
      if(theme==='dark') expect(luminance).toBeLessThan(80); else expect(luminance).toBeGreaterThan(170);
      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
      const overflow=await view.locator('.panel-row').evaluateAll((rows,limit)=>rows.filter(row=>row.getBoundingClientRect().right>limit+1||row.getBoundingClientRect().left<-1).length,width);
