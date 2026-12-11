@@ -40,7 +40,8 @@ export const isProtected = name => /sign-in|isolation/i.test(parseTest(name)?.fi
 export function grepInvert(entries) {
   return entries.flatMap(({ test }) => {
     const parsed = parseTest(test);
-    return parsed ? [new RegExp(`(?:^|\\s)${escapeRegex(parsed.file)}\\s${escapeRegex(parsed.path.join(' '))}$`)] : [];
+    // A title may hold the separator itself ("Settings › Routines"), so between two parts the title has a space or the separator.
+    return parsed ? [new RegExp(`(?:^|\\s)${escapeRegex(parsed.file)}\\s${parsed.path.map(escapeRegex).join(`(?:${escapeRegex(SEPARATOR)}|\\s)`)}$`)] : [];
   });
 }
 

@@ -157,7 +157,8 @@ export function quarantinePullRequest(added, today) {
     ? `ci(quarantine): ${added[0].test.split(SEPARATOR)[0]} is skipped in the merge queue until #${added[0].issue} is fixed`
     : `ci(quarantine): ${added.length} flaky tests are skipped in the merge queue until their fixes merge`;
   const body = [
-    ...added.map(item => `- Quarantines #${item.issue}: \`${item.test}\` failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours.`),
+    // The marker is what the next run reads (a title may hold a backtick, which the line above would end on); the line is for people.
+    ...added.map(item => `- Quarantines #${item.issue}: \`${item.test}\` failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours. <!-- quarantines:${item.issue}:${encodeURIComponent(item.test)} -->`),
     '',
     `It is skipped in the merge queue's run only; it still runs, and still gates, on every pull request's own run and on \`main\`. Its issue (${issues}) stays \`priority:p0\` and \`ready-for-agent\`, so the fix is built first, and the fix removes the entry in the same change (docs/testing.md, "The quarantine", #2747).`,
     '',
@@ -223,7 +224,7 @@ function watch(env) {
   const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
   // By the test the pull request names, not by its issue: one issue can record several tests, and a pull request for one does
   // not add the others (#2767).
-  const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+): `([^`]+)`/g)].map(match => [`${match[1]} ${match[2]}`, pull])));
+  const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/<!-- quarantines:(\d+):(\S+) -->/g)].map(match => [`${match[1]} ${decodeURIComponent(match[2])}`, pull])));
   const room = LIMIT - entries.length;
   const added = [];
   for (const item of due) {
@@ -232,6 +233,12 @@ function watch(env) {
       const pull = waiting.get(key);
       console.log(`#${item.issue}: an open quarantine pull request (#${pull.number}) already adds ${item.test}.`);
       resume(repo, pull);
+      continue;
+    }
+    // Two proposals made from one list both rewrite its lines, so the second conflicts once the first merges: one at a time. The
+    // test is still due when that one has merged, since it keeps failing the groups (#2774).
+    if (open.length > 0) {
+      console.log(`::notice::${item.test}: the open quarantine pull request #${open[0].number} changes ${FILE}, so this one is opened after it merges.`);
       continue;
     }
     if (added.length >= room) {

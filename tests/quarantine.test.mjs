@@ -78,6 +78,11 @@ test('the queue leaves out a listed test by its file and title, and no other tes
   assert.equal(plain.test(' functional board.spec.ts card 1'), true);
   assert.equal(plain.test(' functional board.spec.ts card 10'), false);
   assert.equal(plain.test(' functional board.spec.ts archive card 1'), false, 'the same title under a describe is another test (#2760)');
+  // A title that holds the separator itself keeps it in Playwright's text (#2774).
+  const [literal] = grepInvert([{ test: 'agent.spec.ts › Settings › Routines › shows its list', issue: 1, since: '2026-12-11' }]);
+  assert.equal(literal.test(' functional agent.spec.ts Settings › Routines shows its list'), true);
+  assert.equal(literal.test(' functional agent.spec.ts Settings Routines shows its list'), true);
+  assert.equal(literal.test(' functional agent.spec.ts Settings › Other shows its list'), false);
   const [nested] = grepInvert([entry(1, { test: 'board.spec.ts › archive › card 1' })]);
   assert.equal(nested.test(' functional board.spec.ts archive card 1'), true);
   assert.equal(nested.test(' functional board.spec.ts card 1'), false);
@@ -343,7 +348,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: \`${names}\` failed."}]' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}]' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
@@ -359,15 +364,27 @@ test('watch: a test an open quarantine pull request already adds is left to it, 
   assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n');
 });
 
-test('watch: an open pull request for another test of the same issue is not taken for the one that is due (#2767)', t => {
+test('watch: a pull request for another test of the same issue is not taken for the one that is due, and waits for it to merge (#2767, #2774)', t => {
   const { calls, result } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}', names: 'board.spec.ts › card 9' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout, /already adds/);
-  assert.ok(calls().some(call => call.join(' ').startsWith('pr merge 900 ')), 'its own pull request is opened');
+  assert.match(result.stdout, /is opened after it merges/);
+  assert.equal(calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0, 'two proposals from one list would conflict: only one is open at a time');
+});
+
+test('watch: a test whose title holds a backtick is still known to its open pull request (#2774)', t => {
+  const { calls, result } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}', names: 'board.spec.ts › card 1' });
+  assert.match(result.stdout, /already adds/);
+  assert.equal(calls().filter(call => call[0] === 'pr').length, 0);
+  // The marker, not the display line, is what is read: a backtick in a title cannot end it.
+  const { body } = quarantinePullRequest([{ test: 'a.spec.ts › has a `tick` in it', issue: 7, prs: [1, 2] }], '2026-12-11');
+  const [, issue, test] = body.match(/<!-- quarantines:(\d+):(\S+) -->/);
+  assert.equal(`${issue} ${decodeURIComponent(test)}`, '7 a.spec.ts › has a `tick` in it');
 });
 
 test('watch: the issue of a test it quarantines is set to priority:p0 and ready-for-agent before the pull request opens (#2767)', t => {
-  const { calls, result } = waitingMachine(t, { run: 1, autoMerge: 'null', names: 'board.spec.ts › card 9' });
+  const { calls, run } = failingMachine(t);
+  const result = run({});
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const patch = calls().map(call => call.join(' ')).find(call => call.includes('--method PATCH') && call.includes('issues/500'));
   assert.ok(patch, 'the issue is patched');
