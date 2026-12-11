@@ -5,17 +5,14 @@ import { visitorPath } from '../addons/plan-board/contract.mjs';
 
 // The Plan board Add-on's code is a file per area (#1701): two tickets that change two areas never edit one file, so one's
 // merge leaves the other's pull request without a conflict. A file past 600 lines holds more than one area; split it
-// along addons/plan-board/README.md's map. Its migrations and its message catalogues are lists, not code, and are left out,
-// and so is its part of the design system (DESIGN.md, ADR 0053, #2524): a list of tokens and components that the
-// ticket on a Plan board look edits, and that no other area's ticket does.
+// along addons/plan-board/README.md's map. Its migrations and its message catalogues are lists, not code, and are left out.
 const root='addons/plan-board';
 const longest=600;
 const skipped=new Set(['migrations','messages','node_modules']);
-const lists=new Set([`${root}/DESIGN.md`]);
 /** @param {string} directory @returns {string[]} */
 const files=directory=>readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
  if(entry.isDirectory()) return skipped.has(entry.name)&&directory===root?[]:files(`${directory}/${entry.name}`);
- return lists.has(`${directory}/${entry.name}`)?[]:[`${directory}/${entry.name}`];
+ return [`${directory}/${entry.name}`];
 });
 
 /** A file's lines, its last counted whether or not it ends in a newline (#1772). @param {string} text */
@@ -31,7 +28,7 @@ test('a file\'s lines are counted with its last, ended by a newline or not, so 6
  assert.equal(linesOf('x'),1);
 });
 
-test('no file of the Plan board Add-on, but its migrations, catalogues and design part, is longer than 600 lines (#1701)',()=>{
+test('no file of the Plan board Add-on, but its migrations and catalogues, is longer than 600 lines (#1701)',()=>{
  const long=files(root).map(path=>({path,lines:linesOf(readFileSync(path,'utf8'))})).filter(file=>file.lines>longest);
  assert.deepEqual(long,[],`split each along ${root}/README.md: ${long.map(file=>`${file.path} (${file.lines} lines)`).join(', ')}`);
 });
