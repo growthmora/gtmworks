@@ -223,10 +223,11 @@ test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({p
  await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);
  // The route refuses a Viewer's Stop, and the Engine is asked nothing.
  const before=fake.settings.teamCalls.length;
+ const kept=(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).length;
  const refused=await viewer.request.post('/api/team-chat-stop',{data:{company,agent:lead}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.teamCalls.length).toBe(before);
- expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(0);
+ expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(kept);
  await viewer.close();
 });
 
