@@ -54,6 +54,7 @@ running full run holds such an edit.
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
+| `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
 
