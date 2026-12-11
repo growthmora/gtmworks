@@ -6,7 +6,7 @@ import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
 import { Greeting } from '@/components/face-moments';
 import { ProjectHead, ProjectTitle } from '@/app/projects';
 import { HeadPill, type DetailsAgent, type DetailsPanel } from '@/app/agent-details';
-import { conversationTitle } from '@/lib/conversation-title.mjs';
+import { conversationTitle, sessionTitle } from '@/lib/conversation-title.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { WakeEar } from '@/app/wake-word';
 import { MoreMenu } from '@/app/more-menu';
@@ -25,9 +25,15 @@ import { useView } from '@/app/conversation/chat-view';
 // is the session's own and stays. The sidebar's list is a read of the Conversation like any other: it takes its number
 // from the Conversation's store (ADR 0055), which keeps the newest title a list held, so a list that does not hold the
 // session yet never takes one back.
-function useTitleFeed(conversation:string) {
+function useTitleFeed(conversation:string,agentName:string) {
  const {store}=useView(); const chats=useSidebarChats();
- useEffect(()=>{ if(chats) store.titled(store.read(),chats.find(chat=>chat.id===conversation)?.title??null); },[chats,conversation,store]);
+ useEffect(()=>{
+  if(!chats) return;
+  // A row the list draws before it holds the session carries its Agent's name as its title: that is no title the session
+  // gave, so it never takes the place of one a read held (#2839).
+  const chat=chats.find(each=>each.id===conversation);
+  store.titled(store.read(),chat?sessionTitle({title:chat.title,agentName}):null);
+ },[chats,conversation,agentName,store]);
 }
 function useShownTitle(title:string,unnamed:boolean) {
  const {store}=useView();
@@ -40,7 +46,7 @@ function useShownTitle(title:string,unnamed:boolean) {
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
 export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean,unnamed:boolean}) {
- const {live:store}=useView(); const title=useShownTitle(drawn,unnamed); useTitleFeed(conversation.id);
+ const {live:store}=useView(); const title=useShownTitle(drawn,unnamed); useTitleFeed(conversation.id,conversation.agent_name);
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const record=live?.record;
  // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.

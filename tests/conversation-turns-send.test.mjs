@@ -328,6 +328,9 @@ test('every line of a Turn the server relays carries the key of the send that st
  assert.deepEqual(lines.filter(line=>line.key!==key),[],'every line');
  // Nothing of the key is sent to the Engine: its session holds the message and no key.
  assert.equal(JSON.stringify([...fake.settings.sessions.get(opened.session).messages]).includes(key),false);
+ // Nor in the prompt.submit the Engine was given: its parameters hold the words and no key.
+ assert.ok(fake.settings.chat.submitted.length>0);
+ assert.equal(JSON.stringify(fake.settings.chat.submitted.map(each=>each.params)).includes(key),false);
 });
 
 test('a Turn sent with no key tells none, and a key is let go of with its Turn\'s end (#2755)',async()=>{
