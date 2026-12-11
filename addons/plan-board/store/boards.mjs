@@ -112,8 +112,7 @@ export const boardsStore=({inCompany,watchers})=>({
    * @param {Asker} by @param {{colourBlind?:unknown,shortcuts?:unknown,aiActs?:unknown,aiAgent?:unknown}} body
    */
   changeSettings:(by,body)=>inCompany(by,async db=>{
-   const named=['colourBlind','shortcuts','aiActs','aiAgent'].filter(name=>body[name]!==undefined);
-   if(!named.length) throw new Refused(400,'settingsInvalid');
+   if(!['colourBlind','shortcuts','aiActs','aiAgent'].some(name=>body[name]!==undefined)) throw new Refused(400,'settingsInvalid');
    if(body.colourBlind!==undefined&&typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
    if(body.shortcuts!==undefined&&typeof body.shortcuts!=='boolean') throw new Refused(400,'shortcutsInvalid');
    if(body.aiActs!==undefined&&typeof body.aiActs!=='boolean') throw new Refused(400,'aiActsInvalid');

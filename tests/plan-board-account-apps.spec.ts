@@ -221,11 +221,11 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:false}]);
   await manager.page.goto(`${frame}/c/${card}`);
   await expect(open(manager.page)).toBeVisible();
-  await expect(inside(manager.page).locator('#board')).toHaveAttribute('data-ai-acts','off');
+  await expect(inside(manager.page).locator('#board')).toHaveAttribute('data-ai-acts','false');
   await expect(open(manager.page).getByRole('region',{name:en.actsHeading})).toHaveCount(0);
   await manager.page.screenshot({path:test.info().outputPath('account-ai-card-off.png')});
   await reviewer.page.goto(`${frame}/c/${theirCard}`);
-  await expect(inside(reviewer.page).locator('#board')).toHaveAttribute('data-ai-acts','on');
+  await expect(inside(reviewer.page).locator('#board')).toHaveAttribute('data-ai-acts','true');
   await expect(open(reviewer.page,'Their post').getByRole('region',{name:en.actsHeading})).toBeVisible();
   // The Contributor has no row of settings: nothing of the Manager's choices is theirs.
   expect(laneRows(`select count(*)::int as n from plan_board.person_settings where person_id='${people.reviewer}'`)).toEqual([{n:0}]);

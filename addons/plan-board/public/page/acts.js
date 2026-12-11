@@ -20,7 +20,7 @@ export const starts = { when: 'after-menu', after: ['templates'] };
  */
 const role = document.body.dataset.role;
 export const actsOffered = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor
-  && document.getElementById('board')?.dataset.aiActs !== 'off';
+  && document.getElementById('board')?.dataset.aiActs !== 'false';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
 const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false, changed: 0 };
 /** How often the person's acts are read while one is still working. */
