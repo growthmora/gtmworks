@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { load } from 'js-yaml';
+import { DEFAULT_EACH, SHARDS, parseEach, parseRepeat, playwrightArgs } from '../scripts/ci-repeat.mjs';
+
+// A manual CI run repeats chosen browser tests (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<file>[:<grep>] ...'
+// -f repeat_each=<n>` proves a flaky fix with no change to a CI file. The script turns the input into each shard's
+// Playwright arguments; ci.sh passes them on, and the workflow gives each entry a shard.
+const workflow = () => load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+const args = (repeat, shard, each) => execFileSync('node', ['scripts/ci-repeat.mjs', 'args', repeat, String(shard), String(each)], { encoding: 'utf8' }).trimEnd().split('\n');
+
+test('an entry is a spec file, with a grep after a colon that may hold spaces', () => {
+  assert.deepEqual(parseRepeat('tests/a.spec.ts'), [{ file: 'tests/a.spec.ts', grep: '' }]);
+  assert.deepEqual(parseRepeat('tests/a.spec.ts:opens the chat tests/b.spec.ts tests/c.spec.ts:one › two'), [
+    { file: 'tests/a.spec.ts', grep: 'opens the chat' },
+    { file: 'tests/b.spec.ts', grep: '' },
+    { file: 'tests/c.spec.ts', grep: 'one › two' },
+  ]);
+  assert.deepEqual(parseRepeat('  tests/a.spec.ts:a|b  \n tests/b.spec.ts '), [{ file: 'tests/a.spec.ts', grep: 'a|b' }, { file: 'tests/b.spec.ts', grep: '' }]);
+  assert.deepEqual(parseRepeat(''), []);
+  assert.deepEqual(parseRepeat(undefined), []);
+});
+
+test('a shard gets its file as an escaped path filter, its grep, and the repeats with no retry and a trace on failure', () => {
+  assert.deepEqual(playwrightArgs({ file: 'tests/chat-steps.spec.ts', grep: '' }, 20), ['tests/chat-steps\\.spec\\.ts', '--repeat-each=20', '--retries=0', '--trace=retain-on-failure']);
+  assert.deepEqual(playwrightArgs({ file: 'tests/a.spec.ts', grep: 'opens a chat' }, 50), ['tests/a\\.spec\\.ts', '--grep=opens a chat', '--repeat-each=50', '--retries=0', '--trace=retain-on-failure']);
+});
+
+test('ci.sh gets each shard\'s arguments one per line, a grep with spaces kept whole', () => {
+  const repeat = 'tests/a.spec.ts:opens a chat tests/b.spec.ts';
+  assert.deepEqual(args(repeat, 1, 5), ['tests/a\\.spec\\.ts', '--grep=opens a chat', '--repeat-each=5', '--retries=0', '--trace=retain-on-failure']);
+  assert.deepEqual(args(repeat, 2, ''), ['tests/b\\.spec\\.ts', `--repeat-each=${DEFAULT_EACH}`, '--retries=0', '--trace=retain-on-failure']);
+  const past = spawnSync('node', ['scripts/ci-repeat.mjs', 'args', repeat, '3', '5'], { encoding: 'utf8' });
+  assert.equal(past.status, 1);
+  assert.match(past.stderr, /shard 3 has no entry/);
+});
+
+test('more entries than shards fails, naming the limit', () => {
+  const entries = Array.from({ length: SHARDS + 1 }, (_, index) => `tests/s${index}.spec.ts`);
+  assert.deepEqual(parseRepeat(entries.slice(0, SHARDS).join(' ')).length, SHARDS);
+  assert.throws(() => parseRepeat(entries.join(' ')), new RegExp(`${SHARDS + 1} entries.*at most ${SHARDS}`));
+});
+
+test('an input that cannot be placed fails with what to change', () => {
+  assert.throws(() => parseRepeat('opens a chat'), /"opens" is no spec file/);
+  assert.throws(() => parseRepeat('tests/a.spec.ts tests/b.spec.ts extra'), /"extra" follows tests\/b\.spec\.ts, which has no :<grep>/);
+  assert.throws(() => parseRepeat('tests/a.spec.ts:'), /empty grep/);
+  assert.throws(() => parseRepeat('tests/proxy/a.spec.ts'), /proxy spec/);
+});
+
+test('the repeats default to 20 and are a whole number of 1 or more', () => {
+  assert.equal(parseEach(''), 20);
+  assert.equal(parseEach(undefined), 20);
+  assert.equal(parseEach('50'), 50);
+  for (const bad of ['0', '-3', '2.5', 'many', '1e3']) assert.throws(() => parseEach(bad), /whole number/);
+});
+
+test('plan answers the shards the run needs, and every shard when nothing is repeated', () => {
+  const plan = env => spawnSync('node', ['scripts/ci-repeat.mjs', 'plan'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '', ...env } });
+  assert.equal(plan({ REPEAT: 'tests/addons.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '7' }).stdout, 'repeat=true\nrepeat-shards=[1,2]\n');
+  assert.equal(plan({ REPEAT: '', REPEAT_EACH: '' }).stdout, 'repeat=false\nrepeat-shards=[1,2,3,4,5,6,7,8,9,10]\n');
+  const missing = plan({ REPEAT: 'tests/no-such-file.spec.ts' });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /no such spec file: tests\/no-such-file\.spec\.ts/);
+  assert.equal(plan({ REPEAT: 'tests/addons.spec.ts', REPEAT_EACH: 'x' }).status, 1);
+});
+
+test('the workflow takes the inputs and gives each entry a shard of the browser suite', () => {
+  const run = workflow();
+  const inputs = run.on.workflow_dispatch.inputs;
+  assert.equal(inputs.repeat.type, 'string');
+  assert.equal(inputs.repeat_each.type, 'number');
+  assert.equal(inputs.repeat_each.default, DEFAULT_EACH);
+  const { integration, changes } = run.jobs;
+  // The shards `plan` counts are the matrix's ten, and a run with no repeat keeps all ten.
+  assert.match(integration.strategy.matrix.shard, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.repeat-shards \|\| '\[1,2,3,4,5,6,7,8,9,10\]'\) \}\}$/);
+  assert.equal(SHARDS, 10);
+  const shard = integration.steps.find(step => step.name === 'integration');
+  assert.equal(shard.run, './ci.sh integration --shard=${{ matrix.shard }}/10');
+  assert.equal(shard.env.CI_REPEAT, '${{ inputs.repeat }}');
+  assert.equal(shard.env.CI_REPEAT_EACH, '${{ inputs.repeat_each }}');
+  assert.equal(changes.steps.find(step => step.id === 'repeat').run, 'node scripts/ci-repeat.mjs plan');
+  assert.match(changes.steps.find(step => step.id === 'classify').run, /if \[\[ \$REPEAT == true \]\]; then\n\s+areas=\$\(printf '%s\\n' components=false database=false integration=true specs=false install=false\)/);
+});
+
+test('a manual run that repeats skips every other stage', () => {
+  const { jobs } = workflow();
+  for (const name of ['budgets', 'chat-open', 'cloud-verify', 'install-measure']) assert.match(jobs[name].if, /outputs\.repeat != 'true'/, name);
+  // `check` expects the stages `repeat` skips to be skipped.
+  const verdict = jobs.check.steps.find(step => step.name === 'all required stages green').env;
+  for (const name of ['CHAT_OPEN_RUN', 'CLOUD_VERIFY_RUN']) assert.match(verdict[name], /outputs\.repeat != 'true'/, name);
+});
+
+test('ci.sh gives a shard its repeat entry in place of its spec files and the proxy suite', () => {
+  const sh = readFileSync('ci.sh', 'utf8');
+  const repeat = sh.match(/if \[\[ -n \$shard && -n \$\{CI_REPEAT:-\} \]\]; then\n([\s\S]*?)\n  elif \[\[ -n \$shard \]\]/)[1];
+  assert.match(repeat, /proxy=false/);
+  assert.match(repeat, /node scripts\/ci-repeat\.mjs args "\$CI_REPEAT" "\$\{shard%%\/\*\}" "\$\{CI_REPEAT_EACH:-\}"/);
+  assert.match(repeat, /set -- "\$\{args\[@\]\}"/);
+  assert.doesNotMatch(repeat, /browser-shards/);
+});

@@ -123,7 +123,16 @@ case "${1:-check}" in
   [[ -n $shard ]] && [[ $shard != 1/* ]] && proxy=false
   [[ -n $light ]] && proxy=false
   files=()
-  if [[ -n $shard ]]; then
+  if [[ -n $shard && -n ${CI_REPEAT:-} ]]; then
+    # A manual run's `repeat` (#2566, scripts/ci-repeat.mjs): this shard runs its one entry, a spec file and perhaps a
+    # grep, CI_REPEAT_EACH times with no retry and a trace kept for a failed repeat, on the same image and lanes as the
+    # queue's shard. The proxy suite and the shard's own files are left out.
+    proxy=false
+    mapfile -t args < <(node scripts/ci-repeat.mjs args "$CI_REPEAT" "${shard%%/*}" "${CI_REPEAT_EACH:-}")
+    [[ ${#args[@]} -gt 0 ]] || { echo "browser shard $shard has no entry of the repeat input" >&2; exit 1; }
+    set -- "${args[@]}"
+    echo "browser shard $shard repeats: $*"
+  elif [[ -n $shard ]]; then
     list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard")
     [[ -n $list ]] || { echo "browser shard $shard has no spec files" >&2; exit 1; }
     mapfile -t files <<< "$list"

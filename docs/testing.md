@@ -57,7 +57,7 @@ running full run holds such an edit.
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
 | `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
-A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
+A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does, and with `-f repeat='<spec file>[:<grep>] ...'` it repeats the browser tests it names and nothing else (#2566, under "Recording an unstable test").
 
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
   On a pull request it asks only for the light stage's suites (#2494): the components when screens, `lib/`, the
@@ -86,7 +86,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
-  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
+  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `temporary` check (a line of `ci.sh` or
+  `ci.yml` marked `TEMPORARY` fails it, so a hack that proves something on CI never reaches `main`, #2566), a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
   Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
@@ -279,7 +280,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   run only with `-f e2e=true` and `-f install=true`, both off by default (like Hermes `e2e` and `e2e_upgrade`), and
   `-f full=true` (#2494) asks for the merge queue's whole suite at once: every shard, the chat's open time, the cloud walk
   and every install area, on the branch's own head. Its `check` shows on the pull request like a pull request run's, so a
-  session reads one verdict before it queues. The profile-size measurement and the image it loads run on every manual run.
+  session reads one verdict before it queues. The profile-size measurement and the image it loads run on every manual run,
+  except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its entries name.
 - `check` is the one required check (like Hermes `all-checks-pass`): a suite `changes` did not ask for passes only when
   it was skipped; one it asked for must succeed; a failed or cancelled stage is red; it lists each step of the fast job
   and every step must succeed (`scripts/ci-verdict.mjs`). The install proof is one stage (#406): its matrix is red when
@@ -526,6 +528,8 @@ and no retry was added. The Agent page's rows (#1567 to #1723, #1949) were repea
 `ci.sh` commit on #2030's branch that was reverted before its pull request. The #1948 rows (#1597, #1239, #1560) were repeated the same way on #1957's branch, and #1594's on its own pull request's branch. The #1945
 rows (#1438 to #1880) were repeated the same way on #2041's branch, each listed test alone (`--grep`) 20 times on every shard. The #1310 and #1593 rows (#1951) were repeated the same way, by a temporary `ci.sh` commit on #1951's branch that was reverted before its pull request. The #1947 rows (#1563, #1294, #1763, #1750) were repeated the same way on #1947's branch; #1750 stays open. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #2216 rows (#2114, #2056, #2058) were repeated the same way on #2216's branch, by a temporary `ci.sh` commit that the pull request then reverted: one test 20 times on each of shards 1, 2 and 3, with no retry. The #2215 rows were repeated the same way on its own branch, each listed test 20 times on every shard. #1907's row was repeated the same way on its own branch, by a temporary `ci.sh` commit that its pull request then reverted: the whole file 20 times on shard 9, with no retry. #2325's row (a component test) was repeated on its own branch, by a temporary commit to `scripts/ci-fast.mjs` that the pull request then reverted: the file 20 times in a row in CI's `fast` job, with no retry. #2302's row was repeated on its own branch by a temporary `ci.sh` commit that its pull request then reverted: shard 4 ran its own files and the test 12 times with no retry. The #2070 row was repeated the same way on its own branch, by a temporary `ci.sh` commit that the pull request then reverted: the test 20 times on each of the ten browser shards, with no retry.
 
+A fix is proved from now on with one command and no change to a CI file (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f repeat_each=<n>`, which repeats each named test `n` times with no retry on a shard of its own, in the merge queue's image (how, under "Recording an unstable test"). A temporary commit to `ci.sh` is not needed, and `./ci.sh static` fails on a line marked `TEMPORARY`.
+
 Each row lives in a file of its own, `docs/testing/flaky/<issue>.md`, named after the row's first issue (#2095), in
 the columns below. Two pull requests that add different rows never edit one file, so neither puts the other in
 conflict, as `tests/rows/` keeps test rows (#229). The pull request that adds a row writes only its own file.
@@ -558,6 +562,22 @@ in a helper repeated nothing, and ten repeats let a fault of 1 run in 24 through
 through 12% of the time. The issue's own title and every line of its `## Also records` list are the tests (the format
 below, #2544). Measured on 2026-12-11, 21 times a flaky issue closed by a fix's pull request opened again for the same
 test, and #2346 closed #2281 after ten clean repeats of `conversation-queue.spec.ts`, which came back that day as #2383.
+
+A session proving a fix of its own asks CI for the repeats with one command and changes no CI file (#2566):
+
+```
+gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f repeat_each=<n>
+```
+
+Each entry of `repeat` is a spec file and, after a colon, a Playwright `--grep` pattern that narrows it to some of its tests
+(a grep may hold spaces; a word that is no spec file belongs to the grep before it). Each entry runs on a shard of its own, so
+a list names no more entries than the browser suite has shards, and the run fails at its first job, naming the limit, when it
+does. A shard runs its entry `repeat_each` times (20 when the input is left out) with `--retries=0` and
+`--trace retain-on-failure`, in the same image, with the same four lanes, as the merge queue's shards; Playwright's own report
+names how many repeats failed, and the report and the traces of the failed ones are uploaded with the run. The fast job and the
+image run beside them; the database, the chat's open time, the cloud walk, the install proof and the budgets do not. A run with
+no `repeat` is what it was. A proof hack that edits `ci.sh` or `ci.yml` and marks its line `TEMPORARY` is no longer needed,
+and `./ci.sh static` fails on one, so it can never reach `main`.
 
 The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its

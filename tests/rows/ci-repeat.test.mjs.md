@@ -1,0 +1,7 @@
+file: `ci-repeat.test.mjs`
+promise: A manual run's `repeat` input is a list of `<spec file>[:<grep>]` entries, a grep may hold spaces, and more entries than shards fails naming the limit (#2566).
+promise: Each shard gets its entry's file as an escaped path filter, its `--grep`, and `--repeat-each=<n>` with `--retries=0` and `--trace=retain-on-failure`; `repeat_each` defaults to 20 and is a whole number (#2566).
+promise: The workflow takes `repeat` and `repeat_each`, runs one shard of the browser suite per entry, skips every other stage on such a run, and `ci.sh` swaps the shard's spec files and the proxy suite for the entry (#2566).
+runtime: 0.5 s
+also guarded by: —
+decision: new (#2566)

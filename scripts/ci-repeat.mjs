@@ -1,0 +1,90 @@
+// A manual CI run that repeats chosen browser tests many times (#2566), so a session proving a flaky-test fix asks CI for
+// the proof with one command and changes no CI file:
+//
+//   gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f repeat_each=<n>
+//
+// `repeat` is a space-separated list of entries, each a spec file and, after a colon, a Playwright `--grep` pattern that
+// narrows it to some of its tests. A grep may hold spaces: a word that does not start with a spec file belongs to the
+// grep of the entry before it. Each entry runs on a shard of its own, `repeat_each` times with no retry, so a failed
+// repeat is Playwright's own count (docs/testing.md, "Recording an unstable test").
+//
+//   node scripts/ci-repeat.mjs plan
+//       reads REPEAT and REPEAT_EACH (the run's inputs, empty on any other run); fails on a list it cannot place; writes
+//       `repeat=true|false` and `repeat-shards=<json>` (the shards the browser suite runs) to GITHUB_OUTPUT
+//   node scripts/ci-repeat.mjs args <repeat> <shard> <repeat_each>
+//       prints the Playwright arguments of that shard's entry, one per line (ci.sh integration)
+import { appendFileSync, existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+/** The shards of the browser suite (the `integration` job's matrix, tests/ci-repeat.test.mjs reads both). */
+export const SHARDS = 10;
+/** The repeats of each entry when the run names none. */
+export const DEFAULT_EACH = 20;
+
+const SPEC = /^(?<file>[^\s:]+\.spec\.ts)(?::(?<grep>.*))?$/;
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The entries of a `repeat` input, `[{ file, grep }]` (`grep` is '' for a whole file). Throws a sentence that says what to
+ * change: more entries than shards (naming the limit), a word before any spec file, an empty grep, or a proxy spec, which
+ * runs through the proxy config and not on a shard. */
+export function parseRepeat(text) {
+  const entries = [];
+  for (const word of String(text ?? '').split(/\s+/).filter(Boolean)) {
+    const spec = SPEC.exec(word);
+    if (spec) entries.push({ file: spec.groups.file, grep: spec.groups.grep ?? '', colon: word.includes(':') });
+    else if (entries.length === 0) throw new Error(`repeat: "${word}" is no spec file; an entry is <file>.spec.ts or <file>.spec.ts:<grep>`);
+    else {
+      const last = entries.at(-1);
+      if (!last.colon) throw new Error(`repeat: "${word}" follows ${last.file}, which has no :<grep>, and is no spec file`);
+      last.grep = last.grep ? `${last.grep} ${word}` : word;
+    }
+  }
+  if (entries.length === 0) return [];
+  if (entries.length > SHARDS) throw new Error(`repeat: ${entries.length} entries, but each entry runs on a shard of its own and the browser suite has ${SHARDS}; name at most ${SHARDS}`);
+  return entries.map(({ file, grep, colon }) => {
+    if (colon && !grep) throw new Error(`repeat: ${file}: has an empty grep; leave the colon out to repeat the whole file`);
+    if (file.startsWith('tests/proxy/')) throw new Error(`repeat: ${file} is a proxy spec, which runs on the proxy stack and not on a shard`);
+    return { file, grep };
+  });
+}
+
+/** The repeats per entry: a whole number of 1 or more, the default when the input is empty. */
+export function parseEach(text) {
+  const value = String(text ?? '').trim();
+  if (!value) return DEFAULT_EACH;
+  if (!/^[1-9]\d*$/.test(value)) throw new Error(`repeat_each: "${value}" is not a whole number of 1 or more`);
+  return Number(value);
+}
+
+/** The Playwright arguments of one entry: its file as a path filter (a regex, so escaped), its grep, and the repeats with no
+ * retry and a trace kept for a failed repeat. */
+export function playwrightArgs({ file, grep }, each) {
+  return [escapeRegex(file), ...(grep ? [`--grep=${grep}`] : []), `--repeat-each=${each}`, '--retries=0', '--trace=retain-on-failure'];
+}
+
+function main([command, ...rest], env = process.env) {
+  if (command === 'plan') {
+    const entries = parseRepeat(env.REPEAT);
+    parseEach(env.REPEAT_EACH);
+    const missing = entries.filter(({ file }) => !existsSync(file));
+    if (missing.length) throw new Error(`repeat: no such spec file: ${missing.map(({ file }) => file).join(', ')}`);
+    const shards = Array.from({ length: entries.length || SHARDS }, (_, index) => index + 1);
+    const lines = `repeat=${entries.length > 0}\nrepeat-shards=${JSON.stringify(shards)}\n`;
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, lines);
+    else process.stdout.write(lines);
+  } else if (command === 'args') {
+    const [text, shard, each] = rest;
+    const entry = parseRepeat(text)[Number(shard) - 1];
+    if (!entry) throw new Error(`repeat: shard ${shard} has no entry`);
+    process.stdout.write(`${playwrightArgs(entry, parseEach(each)).join('\n')}\n`);
+  } else {
+    throw new Error('usage: node scripts/ci-repeat.mjs plan | args <repeat> <shard> <repeat_each>');
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { main(process.argv.slice(2)); } catch (error) {
+    console.error(`::error::${error.message}`);
+    process.exit(1);
+  }
+}
