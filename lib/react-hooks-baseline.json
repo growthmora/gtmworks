@@ -53,7 +53,7 @@
   "react-hooks/exhaustive-deps": 1
  },
  "app/settings-apps-client.tsx": {
-  "react-hooks/exhaustive-deps": 2
+  "react-hooks/exhaustive-deps": 1
  },
  "app/settings-part-read.tsx": {
   "react-hooks/exhaustive-deps": 1

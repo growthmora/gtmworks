@@ -191,7 +191,7 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
  return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text}/>:<CatalogueDetail {...props}/>;
 }
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
- const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company); const {language}=reader;
+ const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
@@ -240,7 +240,11 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   vendor.current?.close();
   toast(left.said,{icon:'x'});
  },[]);
- // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes.
+ // While the vendor's window is open the sign-in is followed until it connects, fails, or the page closes. It follows the
+ // Agent, not the render: the poll reads the latest run and words from a ref, so a draw that changes nothing about the
+ // sign-in neither restarts the timer nor drops an answer already on its way.
+ const following=useRef({run,refreshApps,say,nameOf,names});
+ useEffect(()=>{ following.current={run,refreshApps,say,nameOf,names}; });
  useEffect(()=>{
   const agent=run.following;
   if(!agent) return;
@@ -248,25 +252,25 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   const poll=async()=>{
    const answer=await ask({company,agent,app:item.key,action:'poll'});
    if(stopped) return;
+   const now=following.current;
    const status=String(answer.body.status||'');
    if(answer.ok&&status==='waiting'&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    if(!(answer.ok&&status==='connected')) {
     setError(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
     // Agents already connected in this run stay so; the rest wait for another click.
-    if(run.done.length) { setRun({...run,following:null}); refreshApps(); } else setRun(idle);
+    if(now.run.done.length) { setRun({...now.run,following:null}); now.refreshApps(); } else setRun(idle);
     return;
    }
-   const done=[...run.done,agent]; const queue=run.queue.filter(id=>id!==agent);
-   if(queue.length) { setRun({...run,queue,following:null,done}); focusNext.current='app-connect'; return; }
+   const done=[...now.run.done,agent]; const queue=now.run.queue.filter(id=>id!==agent);
+   if(queue.length) { setRun({...now.run,queue,following:null,done}); focusNext.current='app-connect'; return; }
    setRun(idle);
-   if(run.one) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
-   else { toast(say('connectedNames',item.name,names(done))); focusNext.current='apps-done'; }
-   refreshApps();
+   if(now.run.one) { toast(now.say('agentCanUse',now.nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
+   else { toast(now.say('connectedNames',item.name,now.names(done))); focusNext.current='apps-done'; }
+   now.refreshApps();
   };
   timer=setTimeout(poll,pollEvery);
   return ()=>{ stopped=true; clearTimeout(timer); };
- // eslint-disable-next-line react-hooks/exhaustive-deps
- },[run,company,item.key,router,language,address]);
+ },[run.following,company,item.key,item.name]);
  // Leaving with a queue part done reads the apps again, so the list behind this page shows those Agents connected.
  const leaving=useRef({done:0,refreshApps});
  useEffect(()=>{ leaving.current={done:run.done.length,refreshApps}; });
