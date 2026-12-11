@@ -7,8 +7,8 @@ list of the Engine's read routes it needs; each is answered inside the Engine, b
 network between (the dashboard's application called in process), so every answer is the one the same request over HTTP
 would have been, status and body. A part reads the Engine's answers exactly as it read the single ones.
 
-Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there: nothing
-that writes, no route of the plugin's own, and the routes' own answers hold only previews of a secret. The one reveal a
+Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
+the one reveal below, a POST of the Engine's own route): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of a secret. The one reveal a
 batch carries is a profile's key and address for a provider that lists its own models (REVEALED, #2499): the Models page
 reads the list a key is served from the provider (lib/served-models.mjs), and asking the Engine for each profile's key
 and address one call at a time grew with the number of profiles. Each is the Engine's own reveal route (POST
@@ -76,7 +76,7 @@ def check(paths) -> list[str]:
         raise ValueError(f"name 1 to {MAX} paths")
     seen: dict[str, None] = {}
     for path in paths:
-        if not isinstance(path, str) or len(path) > 200 or not ALLOWED.match(path):
+        if not isinstance(path, str) or len(path) > 200 or not ALLOWED.fullmatch(path):
             raise ValueError("not a path this route answers")
         seen.setdefault(path)
     return list(seen)

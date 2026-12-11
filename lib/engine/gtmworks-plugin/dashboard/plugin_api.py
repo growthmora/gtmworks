@@ -312,8 +312,8 @@ async def reads(request: Request, body: Reads):
             if path.startswith("/api/env/reveal?"):
                 # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499):
                 # the Engine's own reveal route, which answers a POST.
-                asked_for = parse_qs(urlsplit(path).query)
-                answer = await client.post("/api/env/reveal", json={"key": asked_for["key"][0], "profile": asked_for["profile"][0]})
+                revealed = parse_qs(urlsplit(path).query)
+                answer = await client.post("/api/env/reveal", json={"key": revealed["key"][0], "profile": revealed["profile"][0]})
             else:
                 answer = await client.get(path)
             try:

@@ -149,6 +149,11 @@ test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go ke
   assert.equal(fake.settings.batches[0].filter(path=>path.startsWith('/api/env/reveal')).length,2*(AGENTS+1),'the keys and addresses of every profile asked in that one call');
   assert.equal(go.asked.length,1,'the provider is read once for the key all of them share');
   assert.deepEqual(go.asked,['Bearer sk-go-test-in-one-call-0123456789'],'with the key the Engine holds');
+  // Within the five minutes the provider is not asked again, and the Engine is still asked once for all the keys.
+  go.asked.length=0; fake.settings.batches.length=0;
+  assert.deepEqual(await inReadScope(()=>readCompanyModels(db,{company,owner:true})),alone,'the same models again');
+  assert.equal(go.asked.length,0,'kept: the provider is not read again');
+  assert.equal(fake.settings.batches.length,1,'one call to the Engine');
   const lists=together.models.agents.map(agent=>agent.options.filter(option=>option.provider==='opencode-go').map(option=>option.model));
   assert.deepEqual(lists[0],['glm-5.3','gemini-4-argon'],'what the provider does not serve is not offered');
  } finally { await go.close(); await fake.close(); }

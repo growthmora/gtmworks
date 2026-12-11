@@ -37,7 +37,7 @@ bad = [
     '/api/config/defaults?profile=x', '/api/profiles?x=1', '//api/env', 'api/env', '/api/env?profile=x&include_defaults=false',
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
-    '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x',
+    '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
     '/api/mcp/servers?profile=x', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
 ]
 out['bad'] = []
@@ -89,7 +89,7 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  const out=JSON.parse(ran.stdout);
  assert.equal(out.good,true,'every read route of the list is accepted');
  assert.deepEqual(out.revealed,servedEnvs(),'a batch reveals the key and the address of each provider that lists its own models, and nothing else (#2499)');
- assert.deepEqual(out.bad,[],'anything else is refused: another query, another route, a route that writes or reveals, a path of the plugin\'s own');
+ assert.deepEqual(out.bad,[],'anything else is refused: another query, another route, a route that writes, a variable that is no provider\'s key or address, a path of the plugin\'s own');
  assert.deepEqual(out.dedupe,['/api/profiles','/api/config/defaults'],'a path named twice is asked once');
  assert.equal(out.order,true,'the answers are in the order asked');
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);

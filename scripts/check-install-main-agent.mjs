@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
+const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool,madeAgentTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
@@ -143,7 +144,7 @@ const offered=async()=>{
  }
  // The key and address a provider that lists its own models is read with (#2499, profile_reads.py REVEALED) come in the
  // same call, each the answer of the Engine's own reveal route: a profile holding none is its 404 and detail, with no value.
- const revealed=['OPENCODE_GO_API_KEY','OPENCODE_GO_BASE_URL'].map(key=>({key,path:`/api/env/reveal?profile=${profile}&key=${key}`}));
+ const revealed=servedEnvs().map(key=>({key,path:`/api/env/reveal?profile=${profile}&key=${key}`}));
  const revealing=await batch(revealed.map(one=>one.path));
  assert.equal(revealing.status,200,'the batch route answers a reveal of the two variables');
  for(const [at,one] of (await revealing.json()).answers.entries()) {
