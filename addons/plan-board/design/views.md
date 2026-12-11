@@ -164,3 +164,5 @@ components:
 # Design System, the Plan board's views part
 
 The Plan board's views and labels (#2358, #2359): the view switcher and the five views, the Inbox, Planner and Switch boards panels, and the ten label hues, as `pb-view-*`, `pb-inbox-*`, `pb-planner-*`, `pb-switch-*` and `pb-acc-*` tokens and their components. A ticket on a view or on labels edits this file, `scripts/plan-board-tokens.mjs` and the view's stylesheet. The rules and where a new token goes are in `../DESIGN.md`.
+
+The Inbox's "More" menu and its sources (#2596, `public/inbox.css`) add no token: the popover is the filter popover's (`.inbox-filter`, 248 px wide there, 274 px here, on `pb-surface` with `pb-shadow-overlay`), its rows are 36 px high on `pb-hover`, and the empty Drawer's source tiles are 44 px circles on `pb-surface` with `pb-shadow-raised`, the "New" badge on `pb-brand-bg`.
