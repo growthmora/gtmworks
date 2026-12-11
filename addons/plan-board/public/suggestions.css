@@ -1,0 +1,5 @@
+/* The Automation panel's Suggestions (#2595): each is a rule's card with Add, or Added. */
+.au-suggestion { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.au-suggestion .row { flex: none; }
+.au-suggestion-added { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 3px; background: var(--pb-btn-bg); color: var(--pb-list-fg); font: 500 14px/20px var(--pb-font); }
+.au-suggestion:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
