@@ -56,7 +56,8 @@ const toolRows=(page:Page,name:string)=>group(page,name).locator('section[aria-l
 // What the Engine lists and the install gives every Agent (lib/agent-toolsets.mjs), On first, then Off, as the fake words them.
 const on=['web','terminal','file','code_execution','vision','video','image_gen','video_gen','x_search','skills','todo','kanban','memory','session_search','connections','clarify','delegation','cronjob','computer_use'];
 const off=['browser','tts'];
-const writes=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET').length;
+// The app asks the Engine's plugin for many reads in one POST (lib/engine/read-batch.mjs, #2478): it changes nothing.
+const writes=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&!request.path?.startsWith('/api/plugins/gtmworks/reads')).length;
 
 test('Writer\'s page lists its Apps with their states, the Engine\'s tools On then Off, and its Skills, with no Soon and nothing to switch',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(writer));
