@@ -121,7 +121,7 @@ test('an act chosen from the menu does what it does from the Task window, with t
  expect(task(cards.email).status).toBe('ready');
  // An act the window leaves off is off here too: nothing happens.
  await rightClick(page,cards.email);
- await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click();
+ await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click({force:true});
  await expect(menuOf(page)).toBeVisible();
  expect(task(cards.email).status).toBe('ready');
  await page.keyboard.press('Escape');
