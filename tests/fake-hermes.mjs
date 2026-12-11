@@ -938,6 +938,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
   skillProvenance:/** @type {Map<string,string>} */(new Map()),learnedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
+  // The Skills a profile wrote while it worked, whose node says `createdBy:"learn"` (#2537).
+  workedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
   // The skills hub (#1259, docs/engine-probes/skills-hub.md): what the hub's sources serve, by identifier (each with its
   // SKILL.md, its other files, its scan and a version, which a test raises to stand for an update); what each profile
   // installed from it, by name, as its hub lock file records it (the version taken, and whether its copy was changed
@@ -2728,10 +2730,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const named=url.searchParams.get('profile')||'default';
   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
   // A skill node says `createdBy:"agent"` only for what the profile learned on its own (#180: settings.learnedSkills).
-  const learned=settings.learnedSkills.get(named)||new Set();
-  const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned])];
+  const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
+  const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
   return send(response,200,{
-   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':'user',pinned:false})),
+   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':worked.has(name)?'learn':'user',pinned:false})),
     ...cards.map(card=>({id:card.id,label:memoryTitle(card.text),kind:'memory',memorySource:card.source,timestamp:null,category:'memory',useCount:0,state:'active',createdBy:'memory',pinned:false}))],
    edges:[],clusters:[],
    memory:cards.map(card=>({source:card.source,title:memoryTitle(card.text),body:card.text,fingerprint:card.id.split(':')[3]})),
