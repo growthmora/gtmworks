@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 // database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
 // are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
 // head, whose own full run the queue's run on the newest main would only repeat. A change to the CI definition, `scripts/`
-// or the Dockerfile gets no heavier check on a pull request either: the merge queue runs it, and a session that wants
+// or the Dockerfile gets no heavier check on a pull request either: the push to main runs it, and a session that wants
 // the whole suite first dispatches the workflow with `full=true`. With --main (a push to main) every suite runs unless
 // every file is a document, the install proof's every area. With --queue (a group of the merge queue, #1219) the fast gate
 // runs unless every file is a document (#2800, decision 0175): the components, the database, the browser smoke set

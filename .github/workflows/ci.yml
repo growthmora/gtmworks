@@ -122,7 +122,7 @@ jobs:
           if [[ "$EVENT_NAME" == pull_request ]]; then
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false'
           elif [[ "$EVENT_NAME" == merge_group ]]; then
-            areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=true\nboot=true'
+            areas=$'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true'
           fi
           main=
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
@@ -136,7 +136,7 @@ jobs:
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
             areas=$(printf '%s\n' components=true database=true "integration=$E2E" specs=false "install=$INSTALL" smoke=false boot=false)
-            # `full=true` runs the whole suite on the branch, as the queue's group runs it (#2494); the repeated specs stage
+            # `full=true` runs the whole suite on the branch, as a push to main runs it (#2494, #2800); the repeated specs stage
             # is a pull request's own and stays off, and the install job's matrix is every area.
             if [[ $FULL == true ]]; then
               areas=$(printf '%s\n' components=true database=true integration=true specs=false install=true smoke=false boot=false)
@@ -344,7 +344,7 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh database
 
-  # The fast gate's browser smoke set (#2800, decision 0175, ADR 0055): the few spec files of tests/smoke.json (sign-in, a
+  # The fast gate's browser smoke set (#2800, decision 0175): the few spec files of tests/smoke.json (sign-in, a
   # Conversation the Agent replies in, and the day's main flow), chosen from the measured week of the queue's runs, in one
   # job with a lane per worker, in the merge queue. The whole browser suite runs after the merge, on the push to main. It
   # builds the app from the checkout, as `chat-open` does, so it waits for no image, and the queue's run leaves out the

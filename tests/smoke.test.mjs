@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { smokeSpecs } from '../scripts/smoke.mjs';
 
-// #2800 (decision 0175, ADR 0055): the fast gate's browser smoke set is one list, tests/smoke.json, of spec files that each
+// #2800 (decision 0175): the fast gate's browser smoke set is one list, tests/smoke.json, of spec files that each
 // say what they cover. The list must name files that exist, run in the shared functional lanes, and appear once.
 const list = entries => JSON.stringify(entries);
 const entry = (spec, covers = 'something a person does') => ({ spec, covers });
@@ -34,7 +34,7 @@ test('a list that is not one, is empty, or names a file badly, twice, outside th
 
 // The gate's job runs the list through `./ci.sh smoke`, with the quarantine applied in the queue (#2747) and the report
 // the flaky record and the quarantine watch read, under the name they look for.
-test('the smoke job runs the list in the queue and on main with the quarantine, and keeps its report as a shard does', () => {
+test('the smoke job runs the list in the queue with the quarantine, and keeps its report as a shard does', () => {
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const step = jobs.smoke.steps.find(entry => entry.run === './ci.sh smoke');
   assert.equal(step.env.GTMWORKS_QUARANTINE, "${{ github.event_name == 'merge_group' && 'true' || 'false' }}");
