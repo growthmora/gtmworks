@@ -1,5 +1,6 @@
 file: `components/run-steps.test.tsx`
-promise: Under the sender line, before the bubble, a reply with one, two and four steps shows "Used N tool(s) · 41 sec" in English and "استخدم N أداة/أدوات · 41 ثانية" in Arabic with the reference's plural; pressing it opens and closes the list, says so with aria-expanded and keeps the focus, by click and by Enter and Space; each line is the tool's name and the Engine's preview with Done and its check; a failed call reads Failed in the danger colour with its alert and no check, the first line of its error under its row without opening it, wrapped inside the column and never cut (#2742), and a failed call with no error text shows no line (#1640)
+promise: Under the sender line, before the bubble, a reply with one, two and four steps shows "Used N tool(s) · 41 sec" in English and "استخدم N أداة/أدوات · 41 ثانية" in Arabic with the reference's plural; pressing it opens and closes the list, says so with aria-expanded and keeps the focus, by click and by Enter and Space; each line is the tool's name and the Engine's preview with Done and its check; a failed call reads Failed in the danger colour with its alert and no check, the first line of its error under its row without opening it, cut with an ellipsis, and a failed call with no error text shows no line (#1640)
+promise; a failed call's error line, since #2742, wraps inside the column and is never cut, a path breaking anywhere (#2742)
 promise; the danger colour keeps WCAG AA on the chat in light and dark (#1640)
 promise; a call with no reported end has no state; a reply with no steps shows no button; the length reads in seconds below a minute and in minutes and seconds after; the steps rise and their checks draw only for 700 ms after opening.
 promise: (#141)
@@ -9,3 +10,4 @@ runtime: 1 s
 also guarded by: run-steps.test.mjs (what is sealed)
 also guarded by, supabase/tests/run_steps.sql (who reads it)
 decision: new
+decision, extended (#2742)
