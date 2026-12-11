@@ -355,6 +355,8 @@ for(const language of ['en','ar'] as const) {
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
    const versions:Array<{registrationId:string,status:string}>=[];
+   const logged:string[]=[];
+   context.on('console',message=>{ logged.push(message.text()); });
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
    cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
@@ -371,7 +373,7 @@ for(const language of ['en','ar'] as const) {
    } catch(error) {
     // What the worker and the browser held when the push was not shown (#2101): a failure names them, not only its absence.
     const held=await Promise.all(context.serviceWorkers().map(worker=>worker.evaluate(async()=>{ const own=(self as unknown as {registration:ServiceWorkerRegistration}).registration; return {scope:own.scope,permission:Notification.permission,shown:(await own.getNotifications()).length}; }).catch(failure=>String(failure))));
-    throw new Error(`${(error as Error).message}\nworkers: ${JSON.stringify(held)}\nregistrations: ${JSON.stringify(registrations)}\nversions: ${JSON.stringify(versions)}\ndelivered to: ${registration.registrationId}`);
+    throw new Error(`${(error as Error).message}\nworkers: ${JSON.stringify(held)}\nregistrations: ${JSON.stringify(registrations)}\nversions: ${JSON.stringify(versions)}\ndelivered to: ${registration.registrationId}\nconsole: ${JSON.stringify(logged.slice(-10))}`);
    }
    // The installed app's scope holds the card's address, so the notification opens in it.
    expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
