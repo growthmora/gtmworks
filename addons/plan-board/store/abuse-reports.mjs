@@ -19,7 +19,8 @@ export const abuseReasons=Object.freeze(['spam','harassment','inappropriate','pr
 /** The most characters one report's text has. */
 const longestReport=2000;
 /** How many reports an Administrator reads at a time. */
-const page=50;
+/** How many reports one read gives: the queue page links the next ones when it shows this many. */
+export const reportsAtOnce=50;
 /** Refused to anyone but one of the Company's Administrators. @param {Asker} by */
 const administrator=by=>{ if(by.role!=='owner'||!by.person) throw new Refused(403,'adminOnly'); };
 const nameOf=(/** @type {string} */ person)=>`(select p.name from plan_board.people p where p.person_id=${person} and p.company_id=r.company_id)`;
@@ -64,7 +65,7 @@ export const abuseReportsStore=({inCompany})=>({
     from plan_board.abuse_reports r left join plan_board.abuse_reports k on k.id=$2 and k.company_id=$1
     where r.company_id=$1 and ($2::uuid is null or (r.handled_at is not null)>(k.handled_at is not null)
      or ((r.handled_at is not null)=(k.handled_at is not null) and (r.made_at,r.id)<(k.made_at,k.id)))
-    order by (r.handled_at is not null),r.made_at desc,r.id desc limit ${page}`,[by.company,before?idOf(before):null]);
+    order by (r.handled_at is not null),r.made_at desc,r.id desc limit ${reportsAtOnce}`,[by.company,before?idOf(before):null]);
    return rows.map(row=>({id:row.id,reason:row.reason,text:row.text,at:/** @type {string} */(iso(row.at)),board:{id:row.board,name:row.boardName},
     card:row.card?{id:row.card,name:row.cardName}:null,person:{id:row.person,name:row.personName},
     handled:row.handledAt?{at:/** @type {string} */(iso(row.handledAt)),person:{id:row.handledBy,name:row.handledName}}:null}));

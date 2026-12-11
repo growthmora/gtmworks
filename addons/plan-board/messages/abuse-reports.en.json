@@ -26,5 +26,7 @@
   "reportMarkHandledNamed": "Mark the report \"{0}\" from {1} handled",
   "reportHandledBy": "Handled by {0}, {1}",
   "reportMarkedHandled": "The report is marked handled.",
-  "reportReasonInvalid": "Choose why you are reporting this board."
+  "reportReasonInvalid": "Choose why you are reporting this board.",
+  "reportsOlder": "Older reports",
+  "reportsFirst": "Newest reports"
 }

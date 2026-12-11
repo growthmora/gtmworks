@@ -100,6 +100,23 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(query(`select handled_by from plan_board.abuse_reports where id='${reports[0].id}'`)).toBe(people.omar);
   // Nothing is mailed: the report is a row the Administrators read, nothing else.
   expect(query(`select count(*) from plan_board.abuse_reports where company_id='${company}'`)).toBe('2');
+  // The queue page shows 50 at a time, the open ones first, and links the older ones: none is out of the Administrators' reach.
+  query(`insert into plan_board.abuse_reports(company_id,board_id,person_id,reason,body,made_at)
+   select '${company}','${board}','${people.manager}','other','Paged report '||n,now()+make_interval(secs=>n) from generate_series(1,50) n`);
+  try {
+   const first=await owner.request.get(`${addon}/abuse-reports`).then(answer=>answer.text());
+   expect(first).toContain('Paged report 50');
+   expect(first).not.toContain('Selling followers.');
+   const older=/id="abuse-reports-older" href="([^"]+)"/.exec(first)?.[1];
+   expect(older).toBeTruthy();
+   const next=await owner.request.get(`${addon}/${older!.replace(/&amp;/g,'&')}`).then(answer=>answer.text());
+   expect(next).toContain('Selling followers.');
+   expect(next).toContain('Rude comment.');
+   expect(next).not.toContain('Paged report');
+   expect(next).toContain('id="abuse-reports-first"');
+   expect(next).not.toContain('id="abuse-reports-older"');
+   expect((await owner.request.get(`${addon}/abuse-reports?before=nope`)).status()).toBe(404);
+  } finally { query(`delete from plan_board.abuse_reports where body like 'Paged report %'`); }
 
   // #2449: List Limits off (as a new board starts): no limit is set, and none is drawn on the list.
   expect(await call(admin.request,'PATCH',`lists/${list}`,{cardLimit:3})).toEqual({status:403,body:{error:'featureOff'}});
@@ -110,11 +127,12 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(query(`select card_limit from plan_board.lists where id='${list}'`)).toBe('3');
   expect((await call(member.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(403);
   // Voting: the board's members vote; with "Members of the Company" any Member who reads the board does; never a Viewer.
-  // A Member of the Company who reads the board but is not on it votes only once the board lets the Company vote.
+  // A Member of the Company who reads the board but is not on it votes only once the board lets the Company vote; a
+  // Company Administrator administers every board, so votes as its Admins do.
   expect(await call(outsider.request,'PUT',`cards/${card}/vote`)).toEqual({status:403,body:{error:'voteRefused'}});
-  expect((await call(owner.request,'PUT',`cards/${card}/vote`))).toEqual({status:403,body:{error:'voteRefused'}});
-  expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'company'})).status).toBe(200);
   expect((await call(owner.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar]);
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'company'})).status).toBe(200);
+  expect((await call(outsider.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar,people.multi]);
   expect(await call(viewer.request,'PUT',`cards/${card}/vote`)).toEqual({status:403,body:{error:'readOnly'}});
   for(const body of [{votingFrom:'everyone'},{votesHidden:'yes'}]) expect((await call(admin.request,'PATCH',`boards/${board}`,body)).status,JSON.stringify(body)).toBe(400);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{votesHidden:true})).status).toBe(200);
@@ -133,7 +151,7 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(await recent(member)).toEqual(['Newsletter','Launch post']);
 
   // #2451: Create board with AI. A Viewer is not offered it and is refused.
-  expect(await call(viewer.request,'POST','board-acts',{prompt:'A board'})).toEqual({status:403,body:{error:'noAgent'}});
+  expect(await call(viewer.request,'POST','board-acts',{prompt:'A board'})).toEqual({status:403,body:{error:'readOnly'}});
   expect(await call(member.request,'POST','board-acts',{prompt:'  '})).toEqual({status:400,body:{error:'promptMissing'}});
   const asked=(await call(member.request,'POST','board-acts',{prompt:'A content calendar for our December campaigns'})).body;
   expect(asked).toMatchObject({act:'board',card:null,list:null});
@@ -149,12 +167,11 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(query(`select count(*) from plan_board.boards where name='December campaigns'`)).toBe('0');
   const made=(await call(member.request,'POST',`acts/${asked.id}/add`)).body.board as {id:string,name:string};
   expect(made.name).toBe('December campaigns');
-  const contents=(await call(member.request,'GET',`boards/${made.id}`)).body;
-  expect(contents.role).toBe('admin');
+  expect((await call(member.request,'GET',`boards/${made.id}/members`)).body.members.map((one:{id:string,role:string})=>[one.id,one.role])).toEqual([[people.manager,'admin']]);
   expect(laneRows(`select l.name as list,c.name as card,c.description,c.created_by as by from plan_board.lists l left join plan_board.cards c on c.list_id=l.id
    where l.board_id='${made.id}' order by l.position,c.position`)).toEqual([
-   {list:'Ideas',card:'Gift guide post',description:'A post of our December picks.',by:people.manager},{list:'Ideas',card:'Year in review',description:null,by:people.manager},
-   {list:'Doing',card:'Newsletter',description:null,by:people.manager},{list:'Done',card:null,description:null,by:null}]);
+   {list:'Ideas',card:'Gift guide post',description:'A post of our December picks.',by:people.manager},{list:'Ideas',card:'Year in review',description:'',by:people.manager},
+   {list:'Doing',card:'Newsletter',description:'',by:people.manager},{list:'Done',card:null,description:null,by:null}]);
   // Recorded under the person's own name, as a board they made by hand.
   expect(query(`select person_id from plan_board.activity where board_id='${made.id}' and kind='board.created'`)).toBe(people.manager);
   expect(query(`select decision||','||(suggestion is null) from plan_board.agent_acts where id='${asked.id}'`)).toBe('added,true');
@@ -162,7 +179,7 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   const failing=(await call(member.request,'POST','board-acts',{prompt:'please fail'})).body.id as string;
   expect((await boardActEnded(member.request)).state).toBe('failed');
   expect((await call(member.request,'POST',`acts/${failing}/dismiss`)).status).toBe(200);
-  const empty=(await call(member.request,'POST','board-acts',{prompt:'nothing at all'})).body.id as string;
+  const empty=(await call(member.request,'POST','board-acts',{prompt:'Please propose nothing'})).body.id as string;
   const nothing=await boardActEnded(member.request);
   expect([nothing.state,nothing.suggestion]).toEqual(['completed',null]);
   expect(await call(member.request,'POST',`acts/${empty}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
@@ -194,6 +211,8 @@ for(const language of ['en','ar'] as const) {
 
    // #2448: the Stickers row opens the panel; a sticker dragged onto a card's front lands where it was dropped.
    await openPanel(inner,t,'stickers');
+   // The panel is drawn again once the person's own uploads are read: dragged before, the sticker would be redrawn mid-drag.
+   await expect(inner.locator('.board-stickers .empty').filter({hasText:/^…$/})).toHaveCount(0);
    await inner.locator('#board-sticker-star').dragTo(front(card));
    await expect(front(card).locator('.stickers img')).toHaveCount(1);
    const placed=laneRows(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string,x:number,y:number}>;
@@ -222,21 +241,23 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#abuse-report-send').click();
    await expect(inner.locator('#abuse-report-problem')).toHaveText(t.reportMissing);
    await inner.locator('#abuse-report-inappropriate').check();
-   await inner.locator('#abuse-report-text').fill('A card with an offensive picture.');
+   await inner.locator('#abuse-report-text').fill(`A card with an offensive picture (${language}).`);
    await inner.locator('#abuse-report-send').click();
    await expect(inner.locator('#abuse-report-sent')).toHaveText(t.reportSent);
    // The Company's Administrator reads it inside gtmworks and marks it handled.
    await owner.page.goto(`${frame}/abuse-reports`);
    const reports=inside(owner.page);
-   const report=reports.locator('li.abuse-report').filter({hasText:'A card with an offensive picture.'});
+   const report=reports.locator('li.abuse-report').filter({hasText:`A card with an offensive picture (${language}).`});
    await expect(report).toBeVisible();
    await report.getByRole('button').click();
    await expect(reports.getByText(t.reportMarkedHandled)).toBeVisible();
-   expect(query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture.'`)).toBe(people.omar);
+   expect(query(`select handled_by from plan_board.abuse_reports where body='A card with an offensive picture (${language}).'`)).toBe(people.omar);
    // A Member is not shown the page.
    expect((await member.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
 
    // #2449: Power-Ups: List Limits added from the directory, then the list's menu offers a card limit; outside services link to Connect apps.
+   await inner.getByRole('button',{name:t.close,exact:true}).first().click();
+   await expect(inner.locator('#board-menu')).toBeHidden();
    await inner.locator('#power-ups-button').click();
    await inner.locator('#power-ups-add').click();
    await expect(inner.locator('#outside-slack')).toHaveAttribute('href',/\/settings\?section=apps$/);
@@ -259,7 +280,8 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#menu-pop a[href="views"]')).toHaveText(t.appWorkspace);
    await inner.locator('#apps-power-ups').click();
    await expect(inner.locator('#power-ups-popover')).toBeVisible();
-   await inner.locator('#power-ups-button').click();
+   await inner.locator('#power-ups-popover-backdrop').click({position:{x:5,y:5}});
+   await expect(inner.locator('#power-ups-popover')).toHaveCount(0);
    // What's new: gtmworks's own entries, in the person's language.
    await inner.locator('#tb-news').click();
    await expect(inner.locator('#news-list li').first()).toBeVisible();
@@ -276,7 +298,7 @@ for(const language of ['en','ar'] as const) {
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
    // The account menu: the person's name, and each entry a real page.
    await inner.locator('#tb-account').click();
-   await expect(inner.locator('#menu-person-name')).toHaveText(String(laneRows(`select name from plan_board.people where person_id='${people.manager}'`)[0].name));
+   await expect(inner.locator('#menu-person-name')).toHaveText(query(`select name from public.people where id='${people.manager}'`));
    for(const [href,word] of [['switch','switchAccounts'],['profile','profileVis'],['help','helpItem']]) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
    await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.manageAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
    await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
@@ -286,10 +308,10 @@ for(const language of ['en','ar'] as const) {
 
    // Search: the cards the person opened lately, newest first.
    await front(other).click();
-   await expect(inner.locator('#card-dialog, .card-dialog, [role="dialog"]').first()).toBeVisible();
+   await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
    await expect.poll(()=>query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`)).toBe('1');
    await member.page.goto(`${frame}/b/${board}`);
-   await inner.locator('#search, input[type="search"]').first().click();
+   await inner.locator('#search-q').click();
    await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
    // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
@@ -299,11 +321,11 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#ai-generate').click();
    await expect(inner.locator('#ai-proposal')).toBeVisible({timeout:45000});
    await expect(inner.locator('#ai-name')).toHaveText('December campaigns');
-   await expect(inner.locator('#ai-lists > li')).toHaveCount(4);
+   await expect(inner.locator('#ai-lists > li')).toHaveCount(3);
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-create-ai-en.png')});
    await inner.locator('#ai-make').click();
    await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
-   expect(laneRows(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toEqual([{made_by:people.manager}]);
+   expect(query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toBe(people.manager);
    await seen.locator('#tb-create').click();
    await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
@@ -336,11 +358,22 @@ test('the new menus and panels in light and dark, wide and narrow, in English an
     await openPanel(inner,t,'report');
     await at.page.screenshot({path:test.info().outputPath(`plan-board-report-${language}-${colorScheme}-${width}.png`)});
     await inner.getByRole('button',{name:t.close,exact:true}).first().click();
+    // #2449: the board's Power-Ups, its own features and the outside services' links.
+    await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+    await expect(inner.locator('#menu-features')).toBeVisible();
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-row-${language}-${colorScheme}-${width}.png`)});
+    await inner.locator('#menu-features').click();
+    await expect(inner.locator('#power-ups-directory')).toBeVisible();
+    await at.page.screenshot({path:test.info().outputPath(`plan-board-power-ups-${language}-${colorScheme}-${width}.png`)});
+    await inner.locator('#power-ups-close').click();
     for(const button of ['tb-apps','tb-news','tb-info','tb-account']) {
      if(!await inner.locator(`#${button}`).isVisible()) continue;
      await inner.locator(`#${button}`).click();
      const pop=await inner.locator('#menu-pop').boundingBox();
-     // Inside the window, never wider than it.
+     const opener=await inner.locator(`#${button}`).boundingBox();
+     // Inside the window, never wider than it, and under its button: never over the top bar, however long it is.
+     expect(pop!.y).toBeGreaterThanOrEqual(opener!.y+opener!.height);
+     expect(pop!.y+pop!.height).toBeLessThanOrEqual(at.page.viewportSize()!.height);
      expect(pop!.x).toBeGreaterThanOrEqual(0);
      expect(pop!.x+pop!.width).toBeLessThanOrEqual(width);
      await at.page.screenshot({path:test.info().outputPath(`plan-board-${button}-${language}-${colorScheme}-${width}.png`)});

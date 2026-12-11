@@ -26,5 +26,7 @@
   "reportMarkHandledNamed": "علّم بلاغ \"{0}\" من {1} إنه اتعامل معاه",
   "reportHandledBy": "اتعامل معاه {0}، {1}",
   "reportMarkedHandled": "البلاغ اتعلّم إنه اتعامل معاه.",
-  "reportReasonInvalid": "اختار انت بتبلّغ عن البورد ده ليه."
+  "reportReasonInvalid": "اختار انت بتبلّغ عن البورد ده ليه.",
+  "reportsOlder": "بلاغات أقدم",
+  "reportsFirst": "أحدث البلاغات"
 }

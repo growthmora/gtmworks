@@ -1,4 +1,5 @@
 import { escape, page, wordsOf } from './pages.mjs';
+import { reportsAtOnce } from './store/abuse-reports.mjs';
 
 // The Company's report queue (#2450, spec #2350): what people reported from a board's ⋯ menu, for the Company's
 // Administrators alone (app.mjs answers anyone else with the missing page), beside the Guests page and the import on the
@@ -11,8 +12,9 @@ const reasonWords=Object.freeze({spam:'reportReasonSpam',harassment:'reportReaso
 /**
  * The queue page. @param {import('./contract.mjs').GateAt} at @param {import('./store/abuse-reports.mjs').AbuseReport[]} reports
  * @param {string} [said] what the last press did @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
+ * @param {boolean} [later] whether this page is one after the first, which then links back to it
  */
-export function abuseReportsPage(at,reports,said='',shortcuts=true) {
+export function abuseReportsPage(at,reports,said='',shortcuts=true,later=false) {
  const t=wordsOf(at.language);
  const when=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(at.language==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(iso));
  const someone=(/** @type {{name:string|null}} */ person)=>person.name??t('reportSomeone');
@@ -30,5 +32,8 @@ export function abuseReportsPage(at,reports,said='',shortcuts=true) {
  const list=reports.length?`<ul class="abuse-reports" id="abuse-reports">${reports.map(row).join('')}</ul>`:`<p class="empty" id="abuse-reports-none">${escape(t('reportsNone'))}</p>`;
  return page(at,t('reportsTitle'),`<main class="home guests-page abuse-reports-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('reportsTitle'))}</h1>`
   +`<p>${escape(t('reportsSaid'))}</p><p class="note" id="abuse-reports-open">${escape(t('reportsOpen',String(open)))}</p>`
-  +`${said?`<p class="said" role="status">${escape(said)}</p>`:''}${list}</main>`,undefined,'',null,shortcuts);
+  +`${said?`<p class="said" role="status">${escape(said)}</p>`:''}${list}`
+  // A full page has more after it: the next ones, read after its last (store/abuse-reports.mjs).
+  +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="abuse-reports?before=${escape(reports[reports.length-1].id)}">${escape(t('reportsOlder'))}</a></p>`:''}`
+  +`${later?`<p><a id="abuse-reports-first" href="abuse-reports">${escape(t('reportsFirst'))}</a></p>`:''}</main>`,undefined,'',null,shortcuts);
 }

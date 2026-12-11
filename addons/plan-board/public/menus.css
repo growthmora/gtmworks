@@ -42,10 +42,10 @@
 .menu-pad { margin: 0; padding: 4px 12px 8px; }
 .ai-body { display: grid; gap: 8px; padding: 0 12px 4px; }
 .menu-field-label { font: 600 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
-.ai-text { width: 100%; min-height: 80px; padding: 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4, 3px); resize: vertical;
+.ai-text { width: 100%; min-height: 80px; padding: 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); resize: vertical;
   background: var(--pb-input-bg); color: var(--pb-list-fg); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .ai-text:focus-visible { outline: 2px solid var(--pb-focus-ring); outline-offset: 0; }
-.ai-body .btn { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4, 3px); background: var(--pb-btn-bg); color: var(--pb-btn-fg);
+.ai-body .btn { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-btn-bg); color: var(--pb-btn-fg);
   font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
 .ai-body .btn:hover { background: var(--pb-btn-hover); }
 .ai-body .btn-primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }

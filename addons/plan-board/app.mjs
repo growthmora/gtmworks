@@ -314,8 +314,12 @@ export function planBoardServer({key,store}) {
   // missing page. A report marked handled comes back to the queue, which says so.
   if(path==='/abuse-reports'&&reading&&store.abuseReports) {
    if(at.role!=='owner') return missing(response);
-   const handled=new URL(request.url??'/','http://plan-board').searchParams.has('handled');
-   return send(abuseReportsPage(at,await store.abuseReports(by),handled?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
+   const asked=new URL(request.url??'/','http://plan-board').searchParams;
+   const before=asked.get('before');
+   // A `before` that names no report is the missing page, as a wrong id is anywhere here.
+   const reports=await store.abuseReports(by,{before}).catch(error=>{ if(error instanceof Refused&&error.status===404) return null; throw error; });
+   if(!reports) return missing(response);
+   return send(abuseReportsPage(at,reports,asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts,Boolean(before)));
   }
   const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
   if(handling&&store.handleAbuseReport) {

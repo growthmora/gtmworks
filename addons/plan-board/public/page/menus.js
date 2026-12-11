@@ -237,14 +237,17 @@ function back() {
   here.stack.pop();
   draw(true);
 }
-/** Puts the panel under its button as Trello does: its start edge on the button's, 8 px under it, inside the window. */
+/**
+ * Puts the panel under its button as Trello does: its start edge on the button's, 8 px under it, inside the window. A
+ * panel taller than the room under its button scrolls its body there, never rising over the top bar's other buttons.
+ */
 function place() {
   if (!here) return;
   const at = here.anchor.getBoundingClientRect(), width = panel.offsetWidth;
   let left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
   left = Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4);
-  let top = at.bottom + 8;
-  if (top + panel.offsetHeight > innerHeight - 4) top = Math.max(4, innerHeight - 4 - panel.offsetHeight);
+  const top = at.bottom + 8;
+  panel.style.maxHeight = `${Math.max(0, innerHeight - top - 8)}px`;
   panel.style.left = `${left}px`;
   panel.style.top = `${top}px`;
 }
