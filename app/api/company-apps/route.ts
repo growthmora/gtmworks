@@ -7,7 +7,7 @@ import { agentToolItems, agentToolTest, companyAppItems, companyAppTest } from '
 import { getI18n } from '@/lib/i18n-server';
 import { inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
-import { keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
+import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -55,8 +55,11 @@ export async function GET(request:NextRequest) {
   const readAt=Date.now();
   // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
   const read=await measuredRead(()=>inReadScope(()=>companyAppItems(company,language)));
-  // A list the Engine did not give (null), or one an Engine call inside it did not answer, is no read to keep.
-  if(key&&record) keepRead(key,{data:{apps:read.value},readAt,engine:record.address,profiles:read.profiles,good:read.good&&Array.isArray(read.value),company,person:user.id,section:keptSection});
+  // A list the Engine did not give (null), or one an Engine call inside it did not answer, is no read to keep. Nor is one
+  // that names an Agent the key's view does not hold: the list read the Agents it may show itself, so a grant between the
+  // two reads must not leave a broader list under the narrower view's key.
+  const inView=appsWithin(read.value,seen);
+  if(key&&record) keepRead(key,{data:{apps:read.value},readAt,engine:record.address,profiles:read.profiles,good:read.good&&inView,company,person:user.id,section:keptSection});
   written('engine',read.profiles);
   return reply({apps:read.value});
  } catch { return reply({error:'appsFailed'},500); }

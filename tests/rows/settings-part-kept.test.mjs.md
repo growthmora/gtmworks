@@ -5,3 +5,4 @@ runtime: 0.1 s
 also guarded by: settings-part-kept.spec.ts (the memory in the running app)
 decision: new
 decision, extended (#2498)
+decision, extended (#2498): a list naming an Agent the view does not hold is not kept

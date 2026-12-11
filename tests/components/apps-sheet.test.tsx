@@ -545,3 +545,37 @@ test('a list the web process kept, with the read behind it failing, is tested as
  // Each part of the page that shows the apps reads on its own (#2634), so an app may be tested once for each of them.
  await expect.poll(() => [...new Set(tests)].sort(), { message: 'each app that is on is tested, so none stays checking' }).toEqual(['klaviyo', 'notion']);
 });
+
+// A list the web process kept is no longer shown once the read behind it says this person may not read it (#2498).
+test('a list the web process kept is dropped when the read behind it refuses the person', async () => {
+ const refuse: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => url.endsWith('&kept=1')
+  ? Promise.resolve(new Response(JSON.stringify({ apps: items, readAt: 1, kept: true }), { status: 200 }))
+  : new Promise<Response>(resolve => { refuse.push(resolve); }));
+ await render(shell(true, 'c-kept-refused'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ refuse.forEach(resolve => resolve(new Response('{"error":"appsNotAllowed"}', { status: 403 })));
+ await expect.poll(() => appsButton().textContent?.trim()).toBe('Connect apps');
+});
+
+// An app changed while the ask for the kept list was on its way: the answer may be from before the change, so it is not shown.
+test('a kept list answered after an app changed is not shown, and a read that then fails shows none', async () => {
+ const waiting: ((response: Response) => void)[] = [];
+ let reads = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  // Only the first ask for the kept list is held; each later one answers that nothing is kept.
+  if (url.endsWith('&kept=1')) return waiting.length ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => { waiting.push(resolve); });
+  reads++;
+  return Promise.resolve(new Response('{}', { status: 500 }));
+ });
+ void render(shell(true, 'c-kept-changed'));
+ await expect.poll(() => waiting.length).toBe(1);
+ await appsChanged({ company: 'c-kept-changed', person: 'p-owner', language: 'en' });
+ const before = reads;
+ waiting[0](new Response(JSON.stringify({ apps: items, readAt: 1, kept: true }), { status: 200 }));
+ // The held ask goes on to its own read once it has decided whether to show what it was answered.
+ await expect.poll(() => reads, { message: 'the ask that was held reads the list too' }).toBeGreaterThan(before);
+ // Let the page draw what the store now holds before looking.
+ await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ expect(appsButton().textContent?.trim()).toBe('Connect apps');
+});

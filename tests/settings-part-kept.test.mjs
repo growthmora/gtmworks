@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
+import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '../lib/diagnostics.mjs';
 
 // The web process's last good read of a Settings part (#2477, ADR 0030 point 4): kept per Company, reader and the Agents
@@ -135,4 +135,14 @@ test('the settings_part_read line names the apps read like any part', () => {
   const line = JSON.parse(settingsPartReadLine({ company, part: 'apps', ms: 17400.4, profiles: 19, source: 'engine' }, { now: new Date('2026-12-11T08:00:00Z') }));
   assert.deepEqual(line, { event: 'settings_part_read', at: '2026-12-11T08:00:00.000Z', company, part: 'apps', ms: 17400, profiles: 19, source: 'engine' });
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'apps', ms: 4, profiles: 19, source: 'kept' })).source, 'kept');
+});
+
+test('a list of apps is within a view only when every Agent it names is one the view holds (#2498)', () => {
+  const seen = [{ agent: 'a1' }, { agent: 'a2' }];
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }, { id: 'a2' }] }, { agents: [{ id: 'a1' }] }], seen), true);
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }, { id: 'a3' }] }], seen), false, 'an Agent the view does not hold');
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }] }], [{ agent: 'a2' }]), false, 'a narrower view than the list read');
+  assert.equal(appsWithin([], seen), true, 'a list that names no Agent holds none');
+  assert.equal(appsWithin(null, seen), false);
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }] }], null), false);
 });
