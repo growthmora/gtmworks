@@ -80,7 +80,9 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
    const body=response?await response.json().catch(()=>null):null;
    if(body?.kept===false) { pending.delete(request); return; }
    const state=unreadIn(body?.data??(body?.error?null:body));
-   if(response?.status()!==200||body?.error||body?.partial===true||state) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'')}`);
+   // The Apps route answers 200 with `{apps:null}` (or `{tools:null}`) when its read failed: a list, empty or not, is the read.
+   const list=body&&!('data' in body)&&('apps' in body||'tools' in body)?body.apps??body.tools:[];
+   if(response?.status()!==200||body?.error||body?.partial===true||state||!Array.isArray(list)) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'no list')}`);
    else succeeded++;
   } catch { failed.push(`${where}: no answer`); }
   pending.delete(request);
