@@ -12822,8 +12822,12 @@ CREATE TABLE public.people (
     voice_longest_recording integer,
     voice_turn_end numeric(2,1),
     voice_thinking_sound text,
+    username text,
+    bio text,
+    CONSTRAINT people_bio_check CHECK (((char_length(bio) >= 1) AND (char_length(bio) <= 500))),
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
     CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text]))),
+    CONSTRAINT people_username_check CHECK ((username ~ '^[a-z0-9_]{1,30}$'::text)),
     CONSTRAINT people_voice_longest_recording_check CHECK ((voice_longest_recording = ANY (ARRAY[30, 60, 120, 300]))),
     CONSTRAINT people_voice_thinking_sound_check CHECK ((voice_thinking_sound = ANY (ARRAY['none'::text, 'tick'::text, 'hum'::text]))),
     CONSTRAINT people_voice_turn_end_check CHECK ((voice_turn_end = ANY (ARRAY[0.5, (1)::numeric, 1.5, 2.5])))
@@ -16173,6 +16177,12 @@ CREATE INDEX note_runs_connection ON public.note_runs USING btree (connection_id
 CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (outcome IS NULL);
 
 --
+-- Name: people_username_key; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX people_username_key ON public.people USING btree (username);
+
+--
 -- Name: plan_board_acts_card; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -18821,6 +18831,12 @@ CREATE POLICY people_team_read ON public.people FOR SELECT TO authenticated USIN
 --
 
 CREATE POLICY permission_read ON public.role_permissions FOR SELECT TO authenticated USING (public.is_member(company_id));
+
+--
+-- Name: people person_edit_own; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY person_edit_own ON public.people FOR UPDATE TO authenticated USING ((id = ( SELECT auth.uid() AS uid))) WITH CHECK ((id = ( SELECT auth.uid() AS uid)));
 
 --
 -- Name: people person_read; Type: POLICY; Schema: public; Owner: postgres
@@ -22962,9 +22978,21 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
 -- Name: TABLE people; Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON TABLE public.people TO anon;
-GRANT ALL ON TABLE public.people TO authenticated;
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.people TO anon;
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.people TO authenticated;
 GRANT ALL ON TABLE public.people TO service_role;
+
+--
+-- Name: COLUMN people.username; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(username) ON TABLE public.people TO authenticated;
+
+--
+-- Name: COLUMN people.bio; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(bio) ON TABLE public.people TO authenticated;
 
 --
 -- Name: TABLE addon_erasures; Type: ACL; Schema: public; Owner: postgres

@@ -1,0 +1,22 @@
+{
+  "profileUsername": "Username",
+  "profileBio": "Bio",
+  "profileSaved": "Profile saved",
+  "profileSaveFailed": "Your profile was not saved. Try again.",
+  "usernameRequired": "Username is required",
+  "usernameInvalid": "Use lowercase letters, numbers and underscores only",
+  "usernameTaken": "That username is taken. Choose another.",
+  "bioTooLong": "Your bio can be 500 characters at most.",
+  "bioInvalid": "Your bio must be text.",
+  "helpTab": "Help",
+  "helpGuideTitle": "Getting started guide",
+  "helpGuideSaid": "Boards, lists and cards in five minutes.",
+  "helpSupportSaid": "Tell the gtmworks team what is wrong or ask a question. It opens in a new tab.",
+  "helpSupport": "Contact support",
+  "privacyTab": "Privacy",
+  "privacyOne": "Your boards, cards and comments are visible only to the people you share them with, following each board’s visibility.",
+  "privacyTwo": "Your profile shows your name, username and bio to members of your Company. You can change your bio under Profile and Visibility.",
+  "profileBioPlaceholder": "Write something about yourself",
+  "helpSaid": "Guides and answers for working on gtmworks.",
+  "continue": "Continue"
+}

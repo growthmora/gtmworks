@@ -6,7 +6,7 @@
 /** The most searches a person saves. */
 export const mostSavedSearches = 50;
 
-/** The search page's filters, in the order its form writes them (pages.mjs searchPage). */
+/** The search page's filters, in the order its form writes them (account-pages.mjs searchBody). */
 const searchFilters = Object.freeze(['updated', 'board', 'closed', 'starred', 'descriptions', 'sort']);
 
 /**
