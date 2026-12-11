@@ -4,7 +4,7 @@ An open-source, self-hosted marketing operating system whose aim is marketing ru
 
 ## How work is done
 
-Each ticket is built by its own session with Matt's `/implement` and Ponytail, and opens one pull request that says `Closes #<n>` (a `Stop` hook, `scripts/cloud-stop-hook.mjs`, stops a cloud session once while its branch has no ready pull request with auto-merge armed: finish it, or say what proof it waits on). The ticket and its spec are the scope: open an issue for anything else you find. A ticket carries the Hermes charter (`docs/agents/issue-tracker.md`); a pull request is opened only when every line of its ticket's acceptance list is ticked in the pull request's body with where it was proved, and `check` fails a body with an unticked box. Every review thread, from CodeRabbit, `code-review`, or a Codex or Claude review comment, is fixed or answered in its thread.
+Each ticket is built by its own session with Matt's `/implement` and Ponytail, and opens one pull request that says `Closes #<n>` (the `Stop` hook `scripts/cloud-stop-hook.mjs` stops a cloud session once without a ready one). The ticket and its spec are the scope: open an issue for anything else you find. A ticket carries the Hermes charter (`docs/agents/issue-tracker.md`); a pull request is opened only when every line of its ticket's acceptance list is ticked in the pull request's body with where it was proved, and `check` fails a body with an unticked box. Every review thread, from CodeRabbit, `code-review`, or a Codex or Claude review comment, is fixed or answered in its thread.
 
 Architecture (Omar, 2026-11-19): judge a design choice by the right shape for the product, not the quickest fix. Replace a wrong old shape inside the scope; outside it, open an issue.
 

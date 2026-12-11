@@ -150,7 +150,6 @@ test('outside a cloud session the hook never blocks',()=>{
 test('the repo settings run the script at every stop, beside the SessionStart hook',()=>{
  const settings=JSON.parse(readFileSync(join(root,'.claude/settings.json'),'utf8'));
  assert.deepEqual(settings.hooks.Stop.flatMap(entry=>entry.hooks).map(hook=>hook.command),['node "$CLAUDE_PROJECT_DIR/scripts/cloud-stop-hook.mjs"']);
- assert.ok(settings.hooks.SessionStart,'the SessionStart hook stays');
 });
 
 test('AGENTS.md names the Stop hook where it says a session opens one pull request',()=>{

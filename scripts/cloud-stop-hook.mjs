@@ -18,7 +18,13 @@ const REASON = [
   "If it truly waits, say why in your reply and name the running proof or check it is still waiting on.",
 ].join(' ');
 
-const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 });
+// One time budget for every call, inside the 60 seconds `.claude/settings.json` gives the hook; a call past it throws, and the stop passes.
+const deadline = Date.now() + 45000;
+const run = (command, args) => {
+  const timeout = Math.min(15000, deadline - Date.now());
+  if (timeout <= 0) throw new Error('out of time');
+  return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout });
+};
 const gh = (endpoint) => JSON.parse(run('gh', ['api', endpoint]));
 
 // The commits of this branch that origin/main lacks, and the branch's name; null when git cannot say.
@@ -42,7 +48,7 @@ function inMergeQueue(number) {
 }
 
 // True when the branch's work is where AGENTS.md wants it: merged, or a ready pull request that auto-merge or the queue holds.
-function settled({ branch, head }) {
+function workIsHandedOff({ branch, head }) {
   const pulls = gh(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(branch)}&state=all&per_page=30`);
   for (const pull of pulls) {
     if (pull.state === 'open') {
@@ -61,7 +67,7 @@ function main() {
   let state;
   try {
     state = branchState();
-    if (!state || settled(state)) return;
+    if (!state || workIsHandedOff(state)) return;
   } catch { return; }
   process.stdout.write(`${JSON.stringify({ decision: 'block', reason: REASON })}\n`);
 }
