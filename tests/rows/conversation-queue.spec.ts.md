@@ -5,9 +5,9 @@ promise: "Steer with this" sends a queued message into the running Turn while th
 promise: One the Engine took whose answer was lost is asked again under its key and runs once.
 promise: One whose key the server does not know (its hand-off never arrived, or the server let the key go) is neither sent nor dropped but kept "Maybe sent" for the person, also when another device sent the same words meanwhile; Send next runs it once.
 promise: A message with a file goes to the Engine's own queue, and after a reload is still drawn as waiting behind the reply in progress until its Turn runs.
+promise: A right-click on a queued message opens its ⋯ menu at the pointer through the shared opener (#2534, ADR 0053), with the ⋯ menu's items and Steer with this chosen only while the Agent works; Send next, Delete (with its Undo) and Edit chosen from it are the ⋯ items' own; the box keeps the browser's menu; Shift+F10 and a long press at a phone's size open it too, in English and Arabic.
 runtime: 4 min
 also guarded by: components/conversation-queue.test.tsx (the panel and the browser's queue alone)
-promise: A right-click on a queued message opens its ⋯ menu at the pointer through the shared opener (#2534, ADR 0053), with the ⋯ menu's items and Steer with this chosen only while the Agent works; Send next, Delete (with its Undo) and Edit chosen from it are the ⋯ items' own; the box keeps the browser's menu; Shift+F10 and a long press at a phone's size open it too, in English and Arabic.
 decision: new (#1500)
 
 ## Cases

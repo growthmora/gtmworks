@@ -1,10 +1,10 @@
 file: `conversation-branch.spec.ts`
 promise: From a reply in the person's own private Conversation on the Engine's socket (#1491)
 promise, ⋯ holds "Branch into a new Conversation"; its confirm says what the new Conversation starts with, Branch has the keyboard first and Escape makes nothing; Branch opens the new Conversation at once with its note, its messages up to that reply and the line naming the original, as the person's own row with the same Agent on a session of its own, in their list; a message sent there is the branch's alone; another Member's branch is refused; the original keeps all its messages, nothing of the branch, and the quiet line under the reply it came from, which opens the branch; a branch whose row was lost and then adopted under another id (#1694) answers the same press with the adopted Conversation.
+promise: A right-click on a reply opens its ⋯ menu at the pointer through the shared opener, with the ⋯ menu's items (#2534, ADR 0053); a long press at a phone's size and Shift+F10 open it too; the browser's own menu stays on selected text, on a person's message and in the box; Branch chosen from it asks as from ⋯; in Arabic it is right to left and ends at the pointer.
 runtime: 3 min
 also guarded by: conversation-turns-react-branch-import.test.mjs and engine-chat-socket.test.mjs (session.branch without a browser)
 also guarded by; conversation-branch-adoption.test.mjs and supabase/tests/conversation_branch.sql (the adoption and the row's rules)
-promise: A right-click on a reply opens its ⋯ menu at the pointer through the shared opener, with the ⋯ menu's items (#2534, ADR 0053); a long press at a phone's size and Shift+F10 open it too; the browser's own menu stays on selected text, on a person's message and in the box; Branch chosen from it asks as from ⋯; in Arabic it is right to left and ends at the pointer.
 decision: new (#1491)
 decision, adoption (#1694)
 
