@@ -87,20 +87,24 @@ export function fingerDrag(element, drop) {
   element.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary || event.target.closest('button, input, textarea, select, a, label')) return;
     whenHeld(event, () => {
-      if (!element.isConnected || held.dragging) return;
-      const box = element.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
-      const ghost = element.cloneNode(true);
+      if (held.dragging) return;
+      // The open card drawn again while the finger was held (an answer, or another person's change) took the pressed part
+      // from the page: what stands under the still finger now is the same part, and it is carried (#2546).
+      const carried = element.isConnected ? element : document.elementFromPoint(event.clientX, event.clientY)?.closest(`.${element.classList[0]}`);
+      if (!carried) return;
+      const box = carried.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
+      const ghost = carried.cloneNode(true);
       // Over the open card, which stands above the board (touch-drag.css).
       ghost.classList.add('ghost', 'over-card');
       ghost.style.width = `${box.width}px`;
       document.body.append(ghost);
-      element.classList.add('is-drag-src');
+      carried.classList.add('is-drag-src');
       document.body.classList.add('dragging');
       held.dragging = true;
       let at = { x: event.clientX, y: event.clientY };
       const place = () => { ghost.style.transform = `translate(${at.x - dx}px, ${at.y - dy}px)`; };
       place();
-      const scroller = element.closest('.card-backdrop') ?? document.scrollingElement;
+      const scroller = carried.closest('.card-backdrop') ?? document.scrollingElement;
       const stopScrolling = scrollNearEdges(() => [{ element: scroller, axis: 'y' }], () => at, () => {});
       const follow = moved => { if (moved.pointerId === event.pointerId) { at = { x: moved.clientX, y: moved.clientY }; place(); } };
       const end = ended => {
@@ -110,7 +114,7 @@ export function fingerDrag(element, drop) {
         window.removeEventListener('pointercancel', end);
         stopScrolling();
         ghost.remove();
-        element.classList.remove('is-drag-src');
+        carried.classList.remove('is-drag-src');
         document.body.classList.remove('dragging');
         held.dragging = false;
         // Others' changes held while it was carried, once the drop is on its way.
