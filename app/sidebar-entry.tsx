@@ -6,9 +6,9 @@ import { opensHere } from '@/lib/opens-here';
 import { useShellPlace, type Place } from './shell-place';
 import { rememberOpener } from './settings-opener';
 
-// Whether a sidebar entry names the page shown (#789): Chats any Team chat, chat or Conversation (it opens the main Agent's Team chat, #2080); Marketing board every
+// Whether a sidebar entry names the page shown (#789): Chats any chat or Conversation, and the main Agent's Team chat, which it opens: its `entry` names both, `chat team/<main Agent>` (#2080); Marketing board every
 // view of the work; any other entry its own page.
-const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat||place.section==='team':entry.startsWith('team/')?place.section==='team'&&place.agent===entry.slice(5):entry==='work/kanban'?place.section.startsWith('work/'):place.section===entry;
+const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat:entry.startsWith('team/')?place.section==='team'&&place.agent===entry.slice(5):entry==='work/kanban'?place.section.startsWith('work/'):place.section===entry;
 
 // One of the sidebar's entries, marked as the current page while its page is the one shown under the Shell. An entry
 // whose address is a Settings section (`settings?section=<key>`, #1826, #2062) is current while that overlay is open,
@@ -20,6 +20,6 @@ export function SidebarEntry({entry,onClick,...props}:ComponentProps<typeof Link
  const search=useSearchParams();
  const atSettings=usePathname().endsWith('/settings');
  const overlaySection=entry.startsWith('settings?section=')?entry.slice('settings?section='.length):null;
- const current=overlaySection?atSettings&&search.get('section')===overlaySection:entryOpen(place,entry);
+ const current=overlaySection?atSettings&&search.get('section')===overlaySection:entry.split(' ').some(one=>entryOpen(place,one));
  return <Link {...props} onClick={overlaySection?event=>{ if(opensHere(event,event.currentTarget)) rememberOpener(); onClick?.(event); }:onClick} aria-current={current?'page':undefined}/>;
 }

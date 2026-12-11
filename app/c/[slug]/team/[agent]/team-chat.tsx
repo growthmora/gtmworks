@@ -8,6 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { MessageBox } from '@/app/conversation-composer';
+import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -174,7 +175,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  return <div className="convo">
   <div className="chat">
-   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<Link className="circle-btn head-pen" href={`/c/${slug}/chat/${agent.id}`} aria-label={t('newPrivateChatWith',agent.name)} title={t('newPrivateChatWith',agent.name)}><ShellIcon name="compose"/></Link>}/>
+   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name}/>}/>
    <div className="transcript" ref={transcript}>
     <div className="transcript__col">
      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>

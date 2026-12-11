@@ -101,7 +101,7 @@ export default async function Shell({company,companies,personId,personName,role,
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
    <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
-    <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
+    <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">

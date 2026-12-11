@@ -33,7 +33,7 @@ function Marked() {
  return <p data-testid="place">{JSON.stringify(place)}</p>;
 }
 const shell = (marks?: ComponentProps<typeof PageMarks>) => <ShellPlace lead="lead" chatAgents={{ c1: 'ads' }}>
- <nav>{[['chat', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry}`} entry={entry}>{name}</SidebarEntry>)}</nav>
+ <nav>{[['chat team/lead', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry.split(' ')[0]}`} entry={entry}>{name}</SidebarEntry>)}</nav>
  {marks && <PageMarks {...marks}/>}<Marked/>
 </ShellPlace>;
 const current = () => [...document.querySelectorAll('[aria-current="page"]')].map(link => link.textContent);
@@ -54,10 +54,13 @@ test('the sidebar marks the page shown, the Agent of its chat or Conversation, a
  route.segments = ['conversations', 'c1'];
  await screen.rerender(shell());
  expect(place()).toMatchObject({ conversation: 'c1', agent: 'ads' });
- // An Agent's Team chat is a chat place too: Chats, which opens the main Agent's, is current on it (#2080).
- route.segments = ['team', 'ads'];
+ // Chats opens the main Agent's Team chat, so it is current there and on no other Agent's (#2080).
+ route.segments = ['team', 'lead'];
  await screen.rerender(shell());
  expect(current()).toEqual(['Chats']);
+ route.segments = ['team', 'ads'];
+ await screen.rerender(shell());
+ expect(current()).toEqual([]);
  expect(place()).toMatchObject({ section: 'team', agent: 'ads' });
  // A Conversation the sidebar does not list names its Agent, and the board the Card it opens.
  route.segments = ['conversations', 'c2'];

@@ -7,6 +7,7 @@ import { AgentTile, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
 import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
+import NewPrivateChatLink from './new-private-chat-link';
 
 export type SidebarAgent={id:string,name:string,speciality?:string,is_default:boolean,fresh:boolean};
 
@@ -31,7 +32,7 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
     {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
    </AgentTile>
-   {writer&&<Link className="circle-btn agent-cell__pen" href={`/c/${slug}/chat/${agent.id}`} aria-label={t('newPrivateChatWith',agent.name)} title={t('newPrivateChatWith',agent.name)}><ShellIcon name="compose"/></Link>}
+   {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
   </li>})}
   {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
   {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
