@@ -230,6 +230,33 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  fake.settings.transcriptionTranscript=arabic;
  const conversation=fresh();
  await page.addInitScript(soundsStub);
+ await page.addInitScript(()=>{
+  type F={tag:number,flags:number,subtreeFlags:number,child:F|null,sibling:F|null,alternate:F|null,type:unknown,memoizedState:unknown};
+  const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
+  w.__renders=new Map(); w.__commits=0; w.__collect=false;
+  const src=(fn:unknown,n:number)=>typeof fn==='function'?String(fn).replace(/\s+/g,' ').slice(0,n):typeof fn;
+  const walk=(fiber:F|null)=>{
+   for(let at=fiber;at;at=at.sibling) {
+    if(!((at.flags&1)||(at.subtreeFlags&1))) continue;
+    if((at.flags&1)&&at.alternate&&(at.tag===0||at.tag===15||at.tag===11||at.tag===14)) {
+     const changed:string[]=[]; let now=at.memoizedState as {memoizedState:unknown,next:unknown}|null; let before=at.alternate.memoizedState as typeof now;
+     for(let index=0;now&&before&&index<60;index++,now=now.next as typeof now,before=before.next as typeof now) {
+      if(Object.is(now.memoizedState,before.memoizedState)) continue;
+      const value=now.memoizedState as {create?:unknown,tag?:number}|unknown[]|null;
+      if(value&&typeof value==='object'&&'create' in value) changed.push(`${index}:effect ${src(value.create,70)}`);
+      else if(Array.isArray(value)&&value.length===2) changed.push(`${index}:memo`);
+      else if(value&&typeof value==='object'&&'current' in (value as object)) changed.push(`${index}:ref`);
+      else changed.push(`${index}:state ${typeof value==='object'?JSON.stringify(value)?.slice(0,40):String(value).slice(0,40)}`);
+     }
+     const key=`${src(at.type,90)} => ${changed.slice(0,4).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
+    }
+    walk(at.child);
+   }
+  };
+  (window as unknown as Record<string,unknown>).__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,renderers:new Map(),inject:()=>1,checkDCE:()=>{},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{},
+   onCommitFiberRoot:(_id:number,root:{current:F})=>{ w.__commits++; if(w.__collect) { try { walk(root.current); } catch {} } }};
+ });
+ 
  await opening(page,conversation);
  await box(page).fill(`CALL skills_list {}\nHOLD\nREPLY ${reply}\n`);
  await box(page).focus();
@@ -353,6 +380,12 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
     return JSON.stringify({...lanes,callback:root.callbackNode?'yes':'none',timeoutHandle:String(root.timeoutHandle),pendingChildren:root.pendingChildren?'set':'none'});
    } catch(e) { return 'react probe failed '+e; }
   }).catch(e=>'evaluate failed '+e);
+  const renders=await page.evaluate(()=>new Promise<string>(done=>{
+   const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
+   w.__renders.clear(); const start=w.__commits; w.__collect=true;
+   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
+  })).catch(e=>'render probe failed '+e);
+  console.log(`DIAG RENDERS ${renders}`);
   const mutations=await page.evaluate(()=>new Promise<string>(done=>{
    const counts=new Map<string,number>(); let total=0;
    const describe=(node:Node)=>{ const element=node.nodeType===1?node as Element:node.parentElement; if(!element) return 'null'; const trail:string[]=[]; for(let at:Element|null=element,depth=0;at&&depth<4;at=at.parentElement,depth++) trail.push(`${at.tagName.toLowerCase()}${at.id?'#'+at.id:''}${typeof at.className==='string'&&at.className?'.'+at.className.split(' ').slice(0,2).join('.'):''}`); return trail.join('<'); };
