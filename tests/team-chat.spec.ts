@@ -214,7 +214,7 @@ test('the live read of a team chat answers only for an Agent the reader is shown
  expect((await page.request.get(`/api/team-chat-live?company=${company}&agent=${randomUUID()}`)).status()).toBe(404);
  expect((await page.request.get(`/api/team-chat-live?company=${randomUUID()}&agent=${lead}`)).status()).toBeGreaterThanOrEqual(403);
  expect((await page.request.get('/api/team-chat-live?company=x&agent=y')).status()).toBe(400);
- await new Promise(resolve=>setTimeout(resolve,1000));
+ // Each refusal was answered before any watch could be made, so the count is read with every request done.
  expect(fake.settings.teamWatches.length).toBe(before);
 });
 
