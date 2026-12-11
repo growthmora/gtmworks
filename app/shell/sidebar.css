@@ -209,5 +209,5 @@
 @media (hover: none) { .gw .thread-row .thread-item__done, .gw .thread-row:focus-within .thread-item__done, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__done { visibility: visible; } }
 /* A row that opens its menu with a long press (app/more-menu.tsx, #2532): the phone's own callout and text selection
    would open over it. */
-.gw .thread-row, .gw .cv-row, .gw .prj-row { -webkit-touch-callout: none; }
-@media (hover: none) { .gw .thread-row, .gw .cv-row, .gw .prj-row { -webkit-user-select: none; user-select: none; } }
+.gw .thread-row, .gw .prj-row { -webkit-touch-callout: none; }
+@media (hover: none) { .gw .thread-row, .gw .prj-row { -webkit-user-select: none; user-select: none; } }

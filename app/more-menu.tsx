@@ -15,9 +15,10 @@ const acrossMoves:typeof moves={...moves,ArrowRight:moves.ArrowDown,ArrowLeft:mo
 type Box={top:number,bottom:number,left:number,right:number};
 // How long a finger rests, and how far it may wander, for a long press (the half second of a phone's own menu).
 const holdMs=500; const wander=10;
-const items='[role^="menuitem"]';
+const itemSelector='[role^="menuitem"]';
 const focusable='a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
 const fields='input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+const inField=(target:EventTarget|null)=>target instanceof Element&&!!target.closest(fields);
 
 // The box a menu opens beside, for a point of the pointer: a menu below the point starts at it and a menu above it ends
 // at it, as menuPlace's gap puts a menu under its button.
@@ -26,7 +27,7 @@ const boxOf=(element:Element):Box=>{ const {top,bottom,left,right}=element.getBo
 
 // Where the browser's own menu stays (#2532; ADR 0053): in a text field, and over text that is selected.
 function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
- if(target instanceof Element&&target.closest(fields)) return true;
+ if(inField(target)) return true;
  const selection=window.getSelection();
  if(!selection||selection.isCollapsed||!selection.rangeCount) return false;
  return [...selection.getRangeAt(0).getClientRects()].some(rect=>x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom);
@@ -46,7 +47,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
  const [open,setOpen]=useState(false); const [at,setAt]=useState<Box|null>(null);
  const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const pop=useRef<HTMLDivElement>(null);
  const row=useRef<HTMLElement|null>(null); const back=useRef<HTMLElement|null>(null); const opened=useRef(false);
- const [key,setKey]=useState(0);
+ const [opens,setOpens]=useState(0);
  useEffect(()=>{ opened.current=open; },[open]);
  // The row's own focus: the part of it that held the keyboard, else its first part that can.
  const giveBack=()=>{
@@ -62,7 +63,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   const show=(where:Box,target:EventTarget|null)=>{
    back.current=target instanceof Element?target.closest<HTMLElement>(focusable):null;
    if(!back.current||!element.contains(back.current)) back.current=null;
-   setAt(where); setKey(was=>was+1); setOpen(true);
+   setAt(where); setOpens(was=>was+1); setOpen(true);
   };
   const stop=()=>{ window.clearTimeout(timer); timer=undefined; from=null; };
   const context=(event:MouseEvent)=>{
@@ -74,21 +75,21 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    const finger=performance.now()-touched<1500;
    if(event.shiftKey&&!finger) return;
    if(!finger&&keepsBrowserMenu(event.target,event.clientX,event.clientY)) return;
-   if(finger&&event.target instanceof Element&&event.target.closest(fields)) return;
+   if(finger&&inField(event.target)) return;
    event.preventDefault(); stop();
    show(pointBox(event.clientX,event.clientY),event.target);
   };
   const pressed=(event:globalThis.KeyboardEvent)=>{
    if(!(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))) return;
-   if(event.target instanceof Element&&event.target.closest(fields)) return;
-   event.preventDefault(); keyed=performance.now();
+   if(inField(event.target)) return;
+   held=false; event.preventDefault(); keyed=performance.now();
    if(inPop(event.target)) return;
    show(boxOf(element),event.target);
   };
   const press=(event:PointerEvent)=>{
    held=false; stop();
    if(event.pointerType==='mouse'||inPop(event.target)) return;
-   if(event.target instanceof Element&&event.target.closest(fields)) return;
+   if(inField(event.target)) return;
    from={x:event.clientX,y:event.clientY}; touched=performance.now();
    const target=event.target;
    timer=window.setTimeout(()=>{ if(!from) return; held=true; show(pointBox(from.x,from.y),target); stop(); },holdMs);
@@ -110,7 +111,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
  },[area]);
  useEffect(()=>{
   if(!open) return;
-  pop.current?.querySelector<HTMLElement>(items)?.focus();
+  pop.current?.querySelector<HTMLElement>(itemSelector)?.focus();
   const outside=(event:PointerEvent)=>{
    if(box.current?.contains(event.target as Node)) return;
    setOpen(false);
@@ -120,7 +121,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   document.addEventListener('pointerdown',outside);
   return ()=>document.removeEventListener('pointerdown',outside);
   // eslint-disable-next-line react-hooks/exhaustive-deps
- },[open,key]);
+ },[open,opens]);
  // Opened at a point or at the row: held inside the window, as every popover (lib/menu-place.mjs), whatever it sits in.
  useLayoutEffect(()=>{
   const element=pop.current; if(!open||!at||!element) return;
@@ -137,20 +138,20 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   place();
   window.addEventListener('resize',place);
   return ()=>window.removeEventListener('resize',place);
- },[open,at,key]);
+ },[open,at,opens]);
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
   const move=(across?acrossMoves:moves)[event.key]; if(!move) return;
   event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(items)];
+  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(itemSelector)];
   list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
  };
  // The ⋯ button opens the menu under itself, or moves one opened at the pointer there.
- const toggle=()=>{ if(open&&!at) { setOpen(false); return; } setAt(null); setKey(was=>was+1); setOpen(true); };
+ const toggle=()=>{ if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
  const under=open&&!at;
- return {open,at,box,button,pop,close,keys,toggle,under};
+ return {open,box,button,pop,close,keys,toggle,under};
 }
 
 // A "More" menu of a row or a sheet (design-reference-card: #cw-more, popHTML 'more'): the Card sheet's head (#670), a
@@ -159,13 +160,13 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
 // to the ends, Escape closes it back to the button without closing the Card, Tab closes it and moves on, and a press
 // outside closes it. Choosing an item closes it, gives the button the keyboard back, then runs the item. `area` is the
 // row's right-click, long press and key door to the same menu (useMoreMenu).
-export function MoreMenu({items:list,label,look='circle-btn',className='more-menu',area}:{items:MoreMenuItem[],label:string,look?:string,className?:string,area?:string}) {
+export function MoreMenu({items,label,look='circle-btn',className='more-menu',area}:{items:MoreMenuItem[],label:string,look?:string,className?:string,area?:string}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
  return <div ref={box} className={className}>
   <button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>
   {open&&<div ref={pop} className="menu more-menu__pop" id={id} role="menu" aria-label={named} onKeyDown={keys}>
-   {list.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className="menu__item" role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
+   {items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className="menu__item" role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
   </div>}
  </div>;
 }

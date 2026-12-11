@@ -1,5 +1,12 @@
 file: `sidebar-right-click.spec.ts`
-promise: A right-click on a Conversation or a Project in the sidebar opens that row's own ⋯ menu at the pointer, kept inside the window, with exactly the ⋯ menu's items (#2532, ADR 0053); Escape and a press outside close it and give the focus back to the row, a second right-click moves it, only one menu is open, and an act chosen from it (Archive with its Undo, Rename) is the ⋯ item's own; Shift+F10 and the menu key open it on the focused row with the focus on the first item, and the arrows, Home, End and Tab work as in ⋯; the browser's own menu stays on selected text, in a text field, with Shift held, and on an empty spot; a Viewer's right-click list equals the Viewer's ⋯ list; a Conversation's menus both offer "Open in a new tab" and "Copy link", which open its address and copy it; in Arabic the menu is right to left and ends at the pointer; on a phone a long press opens it and a scroll does not.
+promise: A right-click on a Conversation or a Project in the sidebar opens that row's own ⋯ menu at the pointer, kept inside the window, with exactly the ⋯ menu's items (#2532, ADR 0053).
+promise: Escape and a press outside close it and give the focus back to the row, a second right-click moves it so only one menu is open, and an act chosen from it (Archive with its Undo, Rename) is the ⋯ item's own (#2532).
+promise: Shift+F10 and the menu key open it on the focused row with the focus on the first item, and the arrows, Home, End and Tab work as in ⋯ (#2532).
+promise: The browser's own menu stays on selected text, in a text field, with Shift held, and on an empty spot (#2532).
+promise: A Viewer's right-click list equals the Viewer's ⋯ list (#2532).
+promise: A Conversation's menus both offer "Open in a new tab" and "Copy link", in English and Arabic, which open its address and copy it (#2532).
+promise: In Arabic the menu is right to left and ends at the pointer (#2532).
+promise: On a phone a long press opens it and a scroll does not (#2532).
 runtime: 2 min
 also guarded by: none
 decision: new (#2532)

@@ -114,8 +114,10 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await projectRow(page,'launch').click({button:'right'});
  await expect(page.getByRole('menu')).toHaveCount(1);
  await expect(page.getByRole('menu')).toHaveAttribute('aria-label','More: launch');
- await page.mouse.click(700,300);
+ await page.locator('#lbl-projects').click();
  await expect(page.getByRole('menu')).toHaveCount(0);
+ // A press outside, on nothing that takes the focus, gives the focus back to the row the menu was opened on.
+ await expect(projectRow(page,'launch').locator('a,button').first()).toBeFocused();
  // Archive from right-click asks as it does from ⋯, and Undo brings it back.
  await chatRow(page,3).click({button:'right'});
  await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
@@ -245,6 +247,7 @@ test('in Arabic the menu is laid out right to left and opens toward the inside o
   const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
   expect(await menu.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
   expect(await itemsOf(menu)).toEqual(expected);
+  expect(expected).toEqual(expect.arrayContaining(['افتح في تبويب جديد','انسخ الرابط']));
   const place=(await menu.boundingBox())!;
   // Right to left: the menu ends at the pointer and opens toward the window's inside.
   expect(Math.abs(place.x+place.width-x)).toBeLessThan(3);
