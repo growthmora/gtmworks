@@ -204,6 +204,9 @@ function useAppHistory(company:string,app:string,changed:string) {
  },[company,app,changed]);
  return history;
 }
+// What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test
+// that is still running is no change.
+const agentStatesKey=(agents:AppAgent[])=>agents.map(agent=>`${agent.id}:${agent.state==='checking'||agent.state==='unchecked'?'on':agent.state}`).join();
 function SaidAt({at}:{at:string}) { const {zone,when}=useSaidWhen(at); return <time dateTime={at} data-utc={zone}>{when}</time>; }
 function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,none?:string}) {
  if(!event) return <dd id={id}>{none??say('historyUnknown')}</dd>;
@@ -230,7 +233,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const [pending,startTransition]=useTransition();
  const focusNext=useRef<string|null>(null);
  const state=item.state; const on=state!=='off'; const waiting=run.following!==null;
- const history=useAppHistory(company,item.key,item.agents.map(agent=>`${agent.id}:${agent.state==='checking'||agent.state==='unchecked'?'on':agent.state}`).join());
+ const history=useAppHistory(company,item.key,agentStatesKey(item.agents));
  // A server with no sign-in, a token or a command in the work sandbox is turned on at the click: no vendor window opens.
  const direct=item.auth==='none'||item.auth==='header'||item.auth==='command';
  const custom=item.source==='custom';
