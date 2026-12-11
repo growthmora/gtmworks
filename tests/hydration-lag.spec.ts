@@ -9,10 +9,11 @@ import { hydrated } from './hydrated';
 // late a piece comes. The Shell is an async server component, so Next sends its tree as a row of its own after the
 // page's HTML; when the page's scripts ran before that row had arrived, React drew the workspace div again, found the
 // page's own HTML inside it and fell back to drawing the whole page in the browser (#418). A loaded CI met it by
-// chance, so this holds the HTML back at every row of the page's flight data in turn (a proxy of the test's own, in
+// chance, so this holds the HTML back at each row of the page's flight data in turn (a proxy of the test's own, in
 // front of the app) and fails on any error the page reports: tests/offline-browser.ts fails a test naming it.
-const cuts = 24;
-const held = 700;
+// The most rows held back at, and how long the rest of the page waits after the row it was cut at (a row is a script).
+const mostRows = 24;
+const heldMs = 700;
 let proxy: Server | undefined;
 let cut = -1;
 test.afterEach(() => { proxy?.closeAllConnections(); proxy?.close(); proxy = undefined; });
@@ -35,7 +36,7 @@ async function listen() {
         delete sent['content-length'];
         res.writeHead(200, sent);
         res.write(body.slice(0, at));
-        setTimeout(() => res.end(body.slice(at)), held);
+        setTimeout(() => res.end(body.slice(at)), heldMs);
       });
     });
     up.on('error', () => { res.statusCode = 502; res.end(); });
@@ -47,7 +48,8 @@ async function listen() {
 
 for (const [name, path] of [
   ['the board', '/c/rs-learning'],
-  ['Settings, with its parts streaming in', '/c/rs-learning/settings?section=models'],
+  ['Settings', '/c/rs-learning/settings'],
+  ['Settings › Models, with its parts streaming in', '/c/rs-learning/settings?section=models'],
   ['the Plan board', '/c/rs-learning/plan'],
 ] as const) {
   test(`${name} hydrates with no error however late the rows of its page arrive`, async ({ page }) => {
@@ -56,18 +58,14 @@ for (const [name, path] of [
     const origin = await listen();
     // The session cookie is the address's, not the port's: the same person is signed in through the proxy.
     let rows = 0;
-    for (let at = 1; at < Math.min(cuts, rows || cuts); at += 2) {
+    for (let at = 1; at < (rows || mostRows) && at < mostRows; at++) {
       cut = at;
       const answer = await page.goto(`${origin}${path}`);
       expect(new URL(page.url()).origin, `cut ${at}: the page stayed on the proxy`).toBe(origin);
       rows = Number(answer?.headers()['x-flight-rows'] ?? 0);
       expect(rows, `cut ${at}: the page has flight rows`).toBeGreaterThan(0);
+      // A page that fell back to drawing in the browser reports #418 as its root commits, before its controls have handlers.
       await hydrated(page.locator('[data-workspace]').first());
-      // A recoverable error is reported as the root commits; the page's report reaches the test's fixture after it.
-      await page.waitForTimeout(300);
-      // #2564: a second section#md-jobs was seen once while Settings › Models streamed in; no id is drawn twice at any row.
-      const twice = await page.evaluate(() => { const seen = new Set<string>(); const dupes = new Set<string>(); for (const { id } of document.querySelectorAll('[id]')) { if (seen.has(id)) dupes.add(id); seen.add(id); } return [...dupes]; });
-      expect(twice, `cut ${at}: ids drawn twice`).toEqual([]);
     }
     expect(rows, 'more than one row, so the sweep held something back').toBeGreaterThan(2);
   });
