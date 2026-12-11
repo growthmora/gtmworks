@@ -107,20 +107,22 @@ export const between = (before, after) => before !== undefined && after !== unde
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
 /** The newest move of each item on the page, so a refused one does not put the item back over a newer one (#1908). */
 const newestMove = new WeakMap();
+/** What a refused move put back out of the list the page showed it in: it stands saved where it was, not in that list (#2279). */
+const putOut = new WeakMap();
 /**
  * The nearest saved neighbour on each side of the place `index` of `among`, found when a write's turn comes: the greatest
  * saved position before it and the least after it. Its neighbours are the ones it was put between, so a later move does
  * not change where this one goes. One still being added, or whose add was refused, has no saved position and anchors
- * nothing; one whose own move was refused and put back out of `live` (the array the page keeps the place's items in,
- * `among` itself unless a stand-in is in it) has the saved position of another place and anchors nothing either. With none
- * saved on a side the place keeps its start or end (#1903, #1908, #2279). The one at `index` is not a neighbour: where
- * nothing stands there yet (a copy still to be made), a stand-in does, or `index` is `among.length`.
+ * nothing; one whose own move was refused and put back out of `live` (the list `among` stands for, `among` itself unless
+ * a stand-in is in it) has the saved position of another place and anchors nothing either. One moved away on the page
+ * whose move is still to be answered is saved where it was, so it keeps anchoring. With none saved on a side the place
+ * keeps its start or end (#1903, #1908, #2279). The one at `index` is not a neighbour: where nothing stands there yet (a
+ * copy still to be made), a stand-in does, or `index` is `among.length`.
  */
 export const neighboursAmong = (among, index, live = among) => {
   const before = among.slice(0, index), after = among.slice(index + 1);
   return () => {
-    const standing = new Set(live);
-    const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined || !standing.has(one) ? at
+    const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined || putOut.get(one) === live ? at
       : at === undefined || (greatest ? one.position > at : one.position < at) ? one.position : at, undefined);
     return { before: nearest(before, true), after: nearest(after, false) };
   };
@@ -136,6 +138,7 @@ export const placedAmong = (among, index) => {
  */
 export const moveOf = item => {
   const token = {};
+  putOut.delete(item);
   newestMove.set(item, token);
   return () => newestMove.get(item) === token;
 };
@@ -146,7 +149,10 @@ export const moveOf = item => {
  */
 export const putBack = (item, from, to) => {
   const now = to.indexOf(item);
-  if (now !== -1) to.splice(now, 1);
+  // Not in the place the page showed it: archived, deleted or moved again since, so there is nothing to put back (#2279).
+  if (now === -1) return;
+  to.splice(now, 1);
+  if (to !== from) putOut.set(item, to);
   const at = item.position === undefined ? -1 : from.findIndex(one => one.position !== undefined && one.position > item.position);
   from.splice(at === -1 ? from.length : at, 0, item);
 };

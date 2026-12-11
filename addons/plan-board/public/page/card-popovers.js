@@ -98,6 +98,8 @@ export function drawPopover(card, list) {
       const { card: moving, list: from } = found;
       if (chosen.board !== held.board.id) {
         from.cards.splice(from.cards.indexOf(moving), 1);
+        // The newest move of the card: an earlier move of it refused after this does not put it back on this page.
+        moveOf(moving);
         held.popover = null;
         closeCard();
         draw();
