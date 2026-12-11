@@ -1,0 +1,64 @@
+{
+ "app/agent-details-parts.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/board-archive.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/board-switcher.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/c/[slug]/[[...section]]/board.tsx": {
+  "react-hooks/set-state-in-effect": 1
+ },
+ "app/c/[slug]/chat/[[...agent]]/agent-chat.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/c/[slug]/log/log-client.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/card-window-edit.tsx": {
+  "react-hooks/exhaustive-deps": 4
+ },
+ "app/company-knowledge-client.tsx": {
+  "react-hooks/exhaustive-deps": 2
+ },
+ "app/composer-mic.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/conversation-composer.tsx": {
+  "react-hooks/exhaustive-deps": 6
+ },
+ "app/conversation/composer.tsx": {
+  "react-hooks/exhaustive-deps": 2,
+  "react-hooks/memo-dependencies": 1
+ },
+ "app/conversation/transcript.tsx": {
+  "react-hooks/exhaustive-deps": 10,
+  "react-hooks/memo-dependencies": 3
+ },
+ "app/conversation/turns.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/more-menu.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/preview-dialog.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/projects.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/read-aloud.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/settings-apps-client.tsx": {
+  "react-hooks/exhaustive-deps": 2
+ },
+ "app/settings-part-read.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ },
+ "app/team-dialog.tsx": {
+  "react-hooks/exhaustive-deps": 1
+ }
+}

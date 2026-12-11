@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
 import { BoardIcon } from '@/components/board-icon';
@@ -79,7 +79,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // The Card a dragged id or a drawn Card's data-card-id names (#837: the old board's ids are numbers, the Engine's
  // strings), from the Cards as now drawn: the pointer's listeners below are set once.
  const drawnCards=useRef(cards); useLayoutEffect(()=>{ drawnCards.current=cards; });
- const idOf=(raw:unknown):I|null=>drawnCards.current.find(card=>String(card.id)===String(raw))?.id??null;
+ const idOf=useCallback((raw:unknown):I|null=>drawnCards.current.find(card=>String(card.id)===String(raw))?.id??null,[]);
  const [place,setPlace]=useState<DropPlace>(nowhere);
  // The Card flying back to its place: it stays dimmed there until the carried copy arrives (design-reference: dragEnd).
  const [returning,setReturning]=useState<I|null>(null);
@@ -105,13 +105,13 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // own edge bands, measured now, on an axis it can scroll.
  const finger=useRef<{x:number,y:number}|null>(null);
  // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end).
- const placeAt=(x:number,y:number,id:I):DropPlace=>{
+ const placeAt=useCallback((x:number,y:number,id:I):DropPlace=>{
   const column=document.elementFromPoint(x,y)?.closest<HTMLElement>('#board-cols .col');
   if(!column) return nowhere;
   const under=[...column.querySelectorAll<HTMLElement>('.kcard[data-card-id]')].filter(card=>idOf(card.dataset.cardId)!==id);
   const next=under.find(card=>{ const box=card.getBoundingClientRect(); return box.top+box.height/2>y; });
   return {column:column.getAttribute('data-column'),before:next?idOf(next.dataset.cardId):null};
- };
+ },[idOf]);
  // After a drag, the release must not open the Card (design-reference: MOT.swallow): a click on a Card within 60ms of a
  // drag's end is swallowed.
  const swallowUntil=useRef(0);
@@ -133,7 +133,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   const options={capture:true,passive:true};
   window.addEventListener('touchstart',follow,options); window.addEventListener('touchmove',follow,options); window.addEventListener('mousedown',follow,options); window.addEventListener('mousemove',follow,options); window.addEventListener('scroll',read,options);
   return ()=>{ window.removeEventListener('touchstart',follow,options); window.removeEventListener('touchmove',follow,options); window.removeEventListener('mousedown',follow,options); window.removeEventListener('mousemove',follow,options); window.removeEventListener('scroll',read,options); };
- },[]);
+ },[placeAt]);
  // While a Card is carried, each frame leans it with the pointer's speed and scrolls the columns near an edge of the
  // board (design-reference: dragMove's tilt, dragScroll). Read per frame, so a pointer that stands still lets the lean
  // settle back to 2deg.

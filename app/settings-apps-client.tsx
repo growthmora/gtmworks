@@ -228,7 +228,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // test of this app alone (#1363). Once per page, so a test that stays unchecked never loops.
  const retest=()=>{ retestApp(reader,item.key); };
  const retried=useRef(false);
- useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retest(); },[state,retest]);
+ useEffect(()=>{ if(retried.current||state!=='unchecked') return; retried.current=true; retestApp(reader,item.key); },[state,reader,item.key]);
  // The vendor's window, and the sign-in being followed in it, for the page closing under it (the sheet closed, Settings
  // left): that sign-in is cancelled, its window closed, and the person told.
  const vendor=useRef<Window|null>(null);
@@ -483,7 +483,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
   const gone=left.current; if(!gone) return;
   void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:gone.agent,app:gone.key,action:'cancel'})}).catch(()=>{});
   vendor.current?.close();
- },[]);
+ },[company]);
  useEffect(()=>{
   const agent=following?.agent, key=following?.key;
   if(!agent||!key) return;

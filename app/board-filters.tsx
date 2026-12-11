@@ -60,7 +60,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
   const outside=(event:PointerEvent)=>{ if(!menu.current?.contains(event.target as Node)&&!button.current?.contains(event.target as Node)) setOpen(false); };
   document.addEventListener('pointerdown',outside);
   return ()=>document.removeEventListener('pointerdown',outside);
- },[open]);
+ },[open,button]);
  const choose=(item:Choice)=>{ setOpen(false); button.current?.focus(); if(item.act) item.act(); else onChoose(item.value); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
