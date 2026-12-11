@@ -60,6 +60,8 @@ case "${1:-check}" in
   # (.github/workflows/ci.yml, scripts/ci-areas.mjs).
   bash ci.sh fast
   bash ci.sh database
+  bash ci.sh boot
+  bash ci.sh smoke
   bash ci.sh budgets
   bash ci.sh integration
   bash ci.sh chat-open
@@ -104,7 +106,7 @@ case "${1:-check}" in
   # Playwright's own --shard, which splits by test count (#653).
   # --light=<base> is for a session's own run (#2364): the specs the change touches or that import a changed file, chosen
   # by the same script, with no image and no proxy suite. No CI job runs it: a pull request runs no browser suite and the
-  # queue runs every shard (#2494).
+  # push to main runs every shard (#2494, #2800).
   shift
   shard='' light='' args=()
   for arg in "$@"; do
@@ -250,6 +252,44 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   wait_lanes
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
+  ;;
+ smoke)
+  # The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names
+  # (scripts/smoke.mjs reads and checks the list), on as many lanes as GTMWORKS_TEST_LANES, with no image and no proxy
+  # suite, as one build of the app from the checkout. The merge queue's run leaves out the tests of tests/quarantine.json
+  # (#2747, GTMWORKS_QUARANTINE). The whole browser suite runs on the push to main.
+  mapfile -t files < <(node scripts/smoke.mjs files)
+  ((${#files[@]})) || { echo 'tests/smoke.json names no spec file' >&2; exit 1; }
+  echo "smoke set: ${files[*]}"
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}"
+  ;;
+ boot)
+  # The fast gate's boot proof (#2800): the app image runs on a fresh stack, answers its health check with the database
+  # reached, and its worker polls without an error (scripts/ci-image.sh). `--start` starts the stack in the background,
+  # so CI builds the image meanwhile; `boot` alone waits for that stack (or starts one) and runs the proof, building the
+  # image itself unless CI_IMAGE_PREBUILT=true.
+  lanes=1
+  if [[ ${2:-} == --start ]]; then
+    mkdir -p playwright-report
+    rm -f playwright-report/lane-0.status
+    touch playwright-report/boot-started
+    nohup setsid bash -c 'bash scripts/supabase-images.sh load; LANE=0 bash scripts/local-db.sh > playwright-report/lane-0-db.log 2>&1; echo $? > playwright-report/lane-0.status' < /dev/null > playwright-report/boot-images.log 2>&1 &
+    exit 0
+  fi
+  if [[ ! -e playwright-report/boot-started ]]; then
+    load_images
+    images_loaded
+    start_lanes
+  fi
+  rm -f playwright-report/boot-started
+  wait_lanes
+  bash scripts/ci-image.sh
+  echo 'the app and its worker boot from the image'
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
@@ -397,5 +437,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

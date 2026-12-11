@@ -62,9 +62,9 @@ test('the public tree deploys nothing of ours', () => {
  assert.deepEqual(offenders(new RegExp(piece('\\benvironment', ':')), inWorkflows), [], 'deployment environment');
  assert.deepEqual(offenders(new RegExp(piece('\\bsecrets', '\\.(?!GITHUB_TOKEN\\b)')), inWorkflows), [], 'secret other than GITHUB_TOKEN');
  const ci = load(texts.get('.github/workflows/ci.yml'));
- for (const job of ['changes', 'fast', 'image', 'database', 'budgets', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'edit-code-result', 'check']) assert.ok(ci.jobs[job], job);
+ for (const job of ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'budgets', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'edit-code-result', 'check']) assert.ok(ci.jobs[job], job);
  for (const job of ['deploy', 'deploy-db']) assert.equal(ci.jobs[job], undefined, job);
- assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
+ assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
 });
 
 // Playwright's own reporters and retries replace our CI tooling around it (#81). The one exception records a test
@@ -79,12 +79,13 @@ test('CI keeps no tooling of its own around Playwright', () => {
 });
 
 // A test that passed only on its retry is recorded on main and in the merge queue, never from a pull request's own run,
-// and the recording cannot change the required check: `check` does not wait for it and its step may fail (#1220).
+// and the recording cannot change the required check: `check` does not wait for it and its step may fail (#1220). It reads
+// the browser shards and the queue's smoke set alike (#2800).
 test('a flaky browser test is recorded outside a pull request and outside the required check', () => {
  const ci = load(texts.get('.github/workflows/ci.yml'));
  const job = ci.jobs['flaky-record'];
  assert.ok(job, 'the flaky-record job');
- assert.deepEqual(job.needs, ['integration']);
+ assert.deepEqual(job.needs, ['integration', 'smoke']);
  assert.match(job.if, /github\.event_name == 'push' \|\| github\.event_name == 'merge_group'/);
  assert.doesNotMatch(job.if, /pull_request/);
  assert.deepEqual(ci.on.push.branches, ['main']);
