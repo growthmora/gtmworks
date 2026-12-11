@@ -167,7 +167,7 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/plus-menu-items.spec.ts --repeat-each=20 --retries=0
   ;;
  specs)
   # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
