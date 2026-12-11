@@ -1,14 +1,15 @@
 import { accountIcons, escape, page, wordsOf, writes } from './pages.mjs';
 
-// A person's own pages in Trello's settings frame (#1395, #2362, #2582): Profile and Visibility with its About form, their
-// cards, their activity, their settings, Search, Help and Privacy, each a page of the Personal Settings sidebar. The frame
-// is `page()` of pages.mjs; the words are in messages/home.*.json (the frame, Profile, Settings, Cards, Activity),
-// messages/account.*.json (the About form, Help, Privacy) and messages/search.*.json (Search); public/page/me.js moves
-// the focus and the frame, saves the About form and reads their cards and activity.
+// A person's own pages in Trello's settings frame (#1395, #2362, #2582, #2583): Profile and Visibility with its About form,
+// their cards, their activity, their settings, Search, Help, Privacy, Account and Switch accounts, each a page of the
+// Personal Settings sidebar. The frame is `page()` of pages.mjs; the words are in messages/home.*.json (the frame, Profile,
+// Settings, Cards, Activity), messages/account.*.json (the About form, Help, Privacy, Account, Switch accounts) and
+// messages/search.*.json (Search); public/page/me.js moves the focus and the frame, saves the About form, reads their cards
+// and activity, and does Account's and Switch accounts' calls to gtmworks's account routes.
 
-/** @typedef {'profile'|'cards'|'activity'|'settings'|'search'|'help'|'privacy'} MePage */
+/** @typedef {'profile'|'cards'|'activity'|'settings'|'search'|'help'|'privacy'|'account'|'switch'} MePage */
 /** The account pages' sidebar (#2362), in Trello's order: each page's address, its icon and its word. */
-const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab'],['search','search','searchTitle'],['help','help','helpTab'],['privacy','lock','privacyTab']];
+const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab'],['search','search','searchTitle'],['help','help','helpTab'],['privacy','lock','privacyTab'],['account','user','accountTab'],['switch','userPlus','switchTab']];
 /** gtmworks's own place to ask for help (#2582): its /support, which sends the person to the project's tracker, so this folder names no repository. */
 const supportHref='/support';
 /** The Company Role each standing is said by (#2362), and the theme and language a person reads on their Settings. */
@@ -71,6 +72,55 @@ function privacyBody(at) {
   +`<a class="st-link" id="privacy-back" href="profile">${escape(t('profileTab'))}</a></div>`;
 }
 /**
+ * Account (#2583), as the reference's Manage account draws it: the person's face and name, their email, Change password and
+ * Delete account behind a confirmation. All three are gtmworks's, never a copy here: the email is read from gtmworks's
+ * account route (page/me.js), Change password opens gtmworks's own password setting (a person's password goes from their
+ * browser straight to the auth service and never through a server of ours), and Delete account is sent to the account
+ * route, which refuses a Company's last Administrator and says which. A Guest has no gtmworks settings to open, so no
+ * Change password. @param {import('./contract.mjs').GateAt} at @param {{name?:string,username?:string|null}} person
+ */
+function accountBody(at,{name='',username=null}) {
+ const t=wordsOf(at.language);
+ const role=t(companyRoleWords[/** @type {keyof typeof companyRoleWords} */(at.role)]??'companyRoleGuest');
+ const section=(/** @type {string} */ id,/** @type {string} */ title,/** @type {string} */ inner)=>`<section class="set-sec" aria-labelledby="${id}-title"><h2 id="${id}-title">${escape(title)}</h2>${inner}</section>`;
+ return `<h1 class="st-title">${escape(t('accountTab'))}</h1>`
+  +`<section class="prof-banner" aria-label="${escape(t('accountTab'))}">${name?`<span class="face" aria-hidden="true">${escape(initialsOf(name))}</span>`:''}`
+  +`<span class="who"><strong>${escape(name)}</strong><span>${username?`<bdi dir="ltr">@${escape(username)}</bdi>`:escape(role)}</span></span></section>`
+  +section('account-email',t('accountEmail'),`<p class="acc-email" id="account-email" dir="ltr">…</p><p class="prof-error" id="account-email-error" role="alert" hidden>${escape(t('accountEmailUnread'))}</p>`)
+  +(at.role==='guest'?'':section('account-password',t('accountPassword'),`<p class="set-helper acc-said">${escape(t('changePasswordSaid'))}</p>`
+   +`<a class="st-btn" id="account-password" href="${escape(settingsHref(at))}" target="_top">${escape(t('changePassword'))}</a>`))
+  +section('account-delete',t('deleteAccount'),`<p class="acc-said">${escape(t('deleteAccountSaid'))}</p>`
+   +`<button type="button" class="st-btn st-btn-danger" id="account-delete">${escape(t('deleteAccount'))}</button>`)
+  +`<dialog class="acc-dialog" id="account-delete-dialog" aria-labelledby="account-delete-ask"><form method="dialog" id="account-delete-form">`
+  +`<h2 id="account-delete-ask">${escape(t('deleteAccountAsk'))}</h2><p>${escape(t('deleteAccountSure'))}</p>`
+  +`<p class="prof-error" id="account-delete-error" role="alert" hidden></p>`
+  +`<div class="acc-actions"><button type="button" class="st-btn" id="account-delete-cancel">${escape(t('cancel'))}</button>`
+  +`<button type="submit" class="st-btn st-btn-danger" id="account-delete-confirm">${escape(t('deleteAccount'))}</button></div></form></dialog>`;
+}
+/**
+ * Switch accounts (#2583), as the reference's Switch accounts dialog draws it, as a page: who is signed in, the Companies
+ * they belong to (each opens that Company's Plan board, the one they are on marked), Add another account, which signs this
+ * browser out and opens gtmworks's sign-in, and Log out of all accounts, which ends every session of the person. The email
+ * and the Companies are read from gtmworks's account route by page/me.js; the sign-outs are gtmworks's own sign-out route.
+ * @param {import('./contract.mjs').GateAt} at @param {{name?:string}} person
+ */
+function switchBody(at,{name=''}) {
+ const t=wordsOf(at.language);
+ const button=(/** @type {string} */ id,/** @type {keyof typeof accountIcons} */ icon,/** @type {string} */ title,/** @type {string} */ said,/** @type {string} */ extra='')=>`<div class="sw-action"><button type="button" class="st-btn${extra}" id="${id}">${accountIcons[icon]}${escape(title)}</button><span class="set-helper">${escape(said)}</span></div>`;
+ return `<h1 class="st-title">${escape(t('switchTab'))}</h1>`
+  +`<section class="set-sec" aria-labelledby="switch-signed-title"><h2 id="switch-signed-title">${escape(t('switchSignedIn'))}</h2>`
+  +`<div class="sw-me" id="switch-me">${name?`<span class="face" aria-hidden="true">${escape(initialsOf(name))}</span>`:''}`
+  +`<span class="who"><span>${escape(name)}</span><span class="sub" id="switch-email" dir="ltr">…</span></span><span class="sw-check">${accountIcons.check}</span></div></section>`
+  +`<section class="set-sec" aria-labelledby="switch-companies-title"><h2 id="switch-companies-title">${escape(t('switchCompanies'))}</h2>`
+  +`<ul class="sw-companies" id="switch-companies" data-current="${escape(companySlugOf(at))}" data-none="${escape(t('switchCompaniesNone'))}"></ul></section>`
+  +`<p class="prof-error" id="switch-error" role="alert" hidden>${escape(t('switchFailed'))}</p>`
+  +`<div class="sw-actions">${button('switch-add','userPlus',t('switchAdd'),t('switchAddSaid'))}${button('switch-logout-all','logout',t('switchLogoutAll'),t('switchLogoutAllSaid'))}</div>`;
+}
+/** The Company's address under the gate (/c/<slug>/plan/addon): its slug. @param {import('./contract.mjs').GateAt} at */
+const companySlugOf=at=>at.prefix.split('/')[2]??'';
+/** gtmworks's own settings of a person's account, where their password is changed (its Settings overlay, Your account). @param {import('./contract.mjs').GateAt} at */
+const settingsHref=at=>`/c/${companySlugOf(at)}/settings?section=account`;
+/**
  * Help (#2582), as Trello's Help draws it: the getting-started guide in steps, and Contact support, which opens gtmworks's
  * own place to ask (`supportHref`) in a new tab. @param {import('./contract.mjs').GateAt} at
  */
@@ -113,7 +163,7 @@ function settingsBody(at,settings) {
  * @param {import('./contract.mjs').GateAt} at @param {MePage} which
  * @param {{colourBlind:boolean,shortcuts:boolean}} settings
  * @param {{name?:string,username?:string|null,bio?:string|null,q?:string}} [more] the person's name, username and bio, for
- * Profile; the words searched, for Search
+ * Profile, Account and Switch accounts; the words searched, for Search
  */
 export function mePage(at,which,settings,more={}) {
  const t=wordsOf(at.language);
@@ -123,6 +173,8 @@ export function mePage(at,which,settings,more={}) {
   :which==='search'?searchBody(at,more.q??'')
   :which==='help'?helpBody(at)
   :which==='privacy'?privacyBody(at)
+  :which==='account'?accountBody(at,more)
+  :which==='switch'?switchBody(at,more)
   :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body"><p class="empty">…</p></div>`;
  return accountPage(at,which,title,inner,settings);
 }

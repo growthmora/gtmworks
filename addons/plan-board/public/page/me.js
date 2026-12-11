@@ -206,7 +206,95 @@ function startProfile() {
   });
 }
 
+// ---------- their account and their other accounts (#2583) ----------
+/** gtmworks's own account routes: the person's email and Companies, their account's removal, and signing out. Never the Add-on's API. */
+const accountRoute = '/api/account', signOutRoute = '/api/account/sign-out';
+/** What gtmworks's account route says of the person ({email, companies}), or null when it cannot be read. */
+async function readAccount() {
+  try {
+    const answer = await fetch(accountRoute, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    return answer.ok ? await answer.json() : null;
+  } catch { return null; }
+}
+/** Opens a page of gtmworks's own (its sign-in, a Company's Plan board) in the whole window, not inside the Plan board's frame. */
+const openInWindow = address => (window.top ?? window).location.assign(address);
+
+/**
+ * Account: the email gtmworks keeps for the person, and Delete account behind a confirmation. The account route removes the
+ * person as a Member's removal does, in every Company; a Company they alone administer refuses it, and the dialog says
+ * which, so nothing is deleted. Once it is deleted the person's sessions are ended, and gtmworks's sign-in opens.
+ */
+function startAccount() {
+  const email = document.getElementById('account-email'), unread = document.getElementById('account-email-error');
+  readAccount().then(account => {
+    if (account?.email) email.textContent = account.email;
+    else { email.hidden = true; unread.hidden = false; }
+  });
+  const dialog = document.getElementById('account-delete-dialog'), form = document.getElementById('account-delete-form');
+  const confirmButton = document.getElementById('account-delete-confirm'), cancel = document.getElementById('account-delete-cancel');
+  const failure = document.getElementById('account-delete-error'), opener = document.getElementById('account-delete');
+  const say_ = word => { failure.textContent = word; failure.hidden = !word; };
+  opener.addEventListener('click', () => { say_(''); dialog.showModal(); cancel.focus(); });
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => opener.focus());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    say_('');
+    confirmButton.disabled = cancel.disabled = true;
+    try {
+      const answer = await fetch(accountRoute, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const sent = await answer.json().catch(() => ({}));
+      if (answer.ok) { openInWindow('/sign-in'); return; }
+      say_(sent.error === 'lastOwner' && Array.isArray(sent.companies) && sent.companies.length ? t('deleteAccountLastOwner', sent.companies.join(locale.startsWith('ar') ? '، ' : ', ')) : t('deleteAccountFailed'));
+    } catch {
+      say_(t('deleteAccountFailed'));
+    } finally {
+      confirmButton.disabled = cancel.disabled = false;
+    }
+  });
+}
+
+/**
+ * Switch accounts: the signed-in email, the Companies the person belongs to (each a link to that Company's Plan board, the
+ * one they are on marked), Add another account (this browser signed out, then gtmworks's sign-in) and Log out of all
+ * accounts (every session of the person ended, then the same sign-in).
+ */
+function startSwitch() {
+  const email = document.getElementById('switch-email'), list = document.getElementById('switch-companies');
+  const failure = document.getElementById('switch-error');
+  readAccount().then(account => {
+    if (account?.email) email.textContent = account.email;
+    else { failure.textContent = t('accountEmailUnread'); failure.hidden = false; }
+    const companies = account?.companies ?? [];
+    if (!companies.length) { if (account) list.replaceChildren(el('li', { class: 'sw-none', text: list.dataset.none })); return; }
+    list.replaceChildren(...companies.map(company => {
+      const here = company.slug === list.dataset.current;
+      const link = el('a', { class: 'sw-company', href: `/c/${encodeURIComponent(company.slug)}/plan`, target: '_top' });
+      link.append(el('span', { class: 'sw-name', text: company.name }));
+      if (here) { link.setAttribute('aria-current', 'true'); link.insertAdjacentHTML('beforeend', `<span class="sw-check">${document.getElementById('switch-me').querySelector('.sw-check').innerHTML}</span>`); }
+      return el('li', {}, [link]);
+    }));
+  });
+  const signOut = async all => {
+    failure.hidden = true;
+    for (const button of document.querySelectorAll('.sw-action button')) button.disabled = true;
+    try {
+      const answer = await fetch(signOutRoute, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all }) });
+      if (!answer.ok) throw new Error(String(answer.status));
+      openInWindow('/sign-in');
+    } catch {
+      failure.textContent = t('switchFailed');
+      failure.hidden = false;
+      for (const button of document.querySelectorAll('.sw-action button')) button.disabled = false;
+    }
+  };
+  document.getElementById('switch-add').addEventListener('click', () => signOut(false));
+  document.getElementById('switch-logout-all').addEventListener('click', () => signOut(true));
+}
+
 if (which === 'profile') startProfile();
+else if (which === 'account') startAccount();
+else if (which === 'switch') startSwitch();
 else if (which === 'search') await import('./saved-searches.js');
 else if (which === 'cards') readCards();
 else if (which === 'activity') readMine();

@@ -1,0 +1,87 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabase } from '@/lib/supabase';
+import { setupAdmin } from '@/lib/first-run';
+import { crossSiteWrite } from '@/lib/app-origin.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
+import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
+
+// A person's own account, for the Plan board's Account and Switch accounts pages (#2583): the email they signed in with and
+// the Companies they belong to (GET), and the removal of the account (DELETE). The request runs as the signed-in person, so
+// what is read is what their own session may read. Removing is a Member's removal for every Company the person is in
+// (public.delete_my_account, one transaction): the database refuses it while the person is the last Administrator of a
+// Company, and then nothing changes. After it the person's sessions end and their sign-in is closed (a banned identity, as
+// a legacy role agent's is, since other rows still name it), so the same email and password open nothing.
+const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+/** What the database says when the person is a Company's last Administrator (guard_member). */
+const lastOwnerMessage = 'last owner cannot be removed or demoted';
+/** The sign-in of a deleted account stays closed for good: a hundred years, the longest the auth service takes in hours. */
+const closedFor = '876000h';
+
+/** The Companies the person belongs to, by name, as their session reads them. */
+async function companiesOf(db: Awaited<ReturnType<typeof supabase>>, person: string) {
+ const { data: members, error } = await db.from('members').select('company_id,role,companies(slug,name)').eq('person_id', person).is('removed_at', null);
+ if (error || !members) return null;
+ const rows = members.map(row => {
+  const company = Array.isArray(row.companies) ? row.companies[0] : row.companies;
+  return { id: row.company_id as string, role: row.role as string, slug: String(company?.slug ?? ''), name: String(company?.name ?? '') };
+ }).filter(row => row.slug);
+ return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function GET() {
+ try {
+  const db = await supabase();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return reply({ error: 'signedOut' }, 401);
+  const allowed = await routePermission(db, 'app/api/account/route.ts', 'GET', null, user.id);
+  if (allowed !== 'allowed') return reply({ error: 'notAllowed' }, allowed === 'failed' ? 503 : 403);
+  const companies = await companiesOf(db, user.id);
+  if (!companies) return reply({ error: 'accountReadFailed' }, 500);
+  // The Companies whose Plan board they are a Guest of count too: they switch to those boards as a Member does to theirs.
+  const { data: guestOf } = await db.rpc('guest_companies');
+  const guest = (Array.isArray(guestOf) ? guestOf : []).map((row: { slug: string; name: string }) => ({ slug: String(row.slug), name: String(row.name) }));
+  const seen = new Set(companies.map(row => row.slug));
+  const all = [...companies.map(({ slug, name }) => ({ slug, name })), ...guest.filter(row => !seen.has(row.slug))].sort((a, b) => a.name.localeCompare(b.name));
+  return reply({ person: user.id, email: user.email ?? '', companies: all });
+ } catch { return reply({ error: 'accountReadFailed' }, 500); }
+}
+
+export async function DELETE(request: NextRequest) {
+ try {
+  const db = await supabase();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return reply({ error: 'signedOut' }, 401);
+  const allowed = await routePermission(db, 'app/api/account/route.ts', 'DELETE', null, user.id);
+  if (allowed !== 'allowed') return reply({ error: 'notAllowed' }, allowed === 'failed' ? 503 : 403);
+  if (crossSiteWrite(request.headers)) return reply({ error: 'notAllowed' }, 403);
+  const before = await companiesOf(db, user.id);
+  if (!before) return reply({ error: 'accountDeleteFailed' }, 500);
+  const { error } = await db.rpc('delete_my_account');
+  if (error) {
+   if (!error.message?.includes(lastOwnerMessage)) { logActionFailure('deleteAccount', { code: error.code, message: 'delete_my_account refused' }); return reply({ error: 'accountDeleteFailed' }, 500); }
+   // The Companies the person alone administers, named in the refusal so they know whom to make an Administrator first.
+   const sole: string[] = [];
+   for (const company of before.filter(row => row.role === 'owner')) {
+    const { count } = await db.from('members').select('person_id', { count: 'exact', head: true }).eq('company_id', company.id).eq('role', 'owner').is('removed_at', null);
+    if ((count ?? 0) <= 1) sole.push(company.name);
+   }
+   return reply({ error: 'lastOwner', companies: sole }, 409);
+  }
+  // A person who was an Administrator has every mark of theirs taken off the Agents' plugins, as a Member's removal does
+  // (app/member-actions.ts): the removal is saved by now, so a cleanup that throws is logged and the removal still stands.
+  for (const company of before.filter(row => row.role === 'owner')) {
+   try {
+    const forgotten = await forgetOwnerMarks(db, { company: company.id, person: user.id });
+    if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
+   } catch (cleanupError) { logActionFailure('deleteAccount', cleanupError); }
+  }
+  // Every session of theirs ends, this browser's included, and then the sign-in is closed. A failure of either is logged:
+  // the removal is saved, and a second press finds no Company to remove and finishes the two.
+  const ended = await db.auth.signOut({ scope: 'global' });
+  if (ended.error) logActionFailure('deleteAccount', ended.error);
+  const closed = await setupAdmin().auth.admin.updateUserById(user.id, { ban_duration: closedFor });
+  if (closed.error) { logActionFailure('deleteAccount', closed.error); return reply({ error: 'accountDeleteFailed' }, 500); }
+  return reply({ deleted: true });
+ } catch { return reply({ error: 'accountDeleteFailed' }, 500); }
+}

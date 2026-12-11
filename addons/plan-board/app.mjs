@@ -249,10 +249,10 @@ export function planBoardServer({key,store}) {
   };
   if(reading&&path==='/') return home();
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
-  // Profile and Visibility (#2362) reads the person's name, username and bio, Help and Privacy (#2582) read nothing.
-  const mine=reading&&/^\/(cards|activity|settings|profile|help|privacy)$/.exec(path);
+  // Profile and Visibility (#2362) reads the person's name, username and bio, Help and Privacy (#2582) read nothing, and Account and Switch accounts (#2583) read the name and username for the face they show.
+  const mine=reading&&/^\/(cards|activity|settings|profile|help|privacy|account|switch)$/.exec(path);
   if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./account-pages.mjs').MePage} */(mine[1]),await settingsOf(at),
-   mine[1]==='profile'&&store.myProfile?await store.myProfile(by):{}));
+   (mine[1]==='profile'||mine[1]==='account'||mine[1]==='switch')&&store.myProfile?await store.myProfile(by):{}));
   // Company views (#1389): page/company-views.js reads the boards picked and their cards from the API.
   if(reading&&path==='/views'&&at.person&&store.companyViews) return send(companyViewsPage(at,await settingsOf(at)));
   // The search page (#1390), drawn in the account frame (#2582): page/search.js reads what it finds from the API.

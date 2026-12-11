@@ -59,7 +59,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    expect(Math.round(sidebar.width)).toBe(296);
    expect(Math.round(sidebar.x)).toBe(language==='ar'?frameWidth-296:0);
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab]);
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
    await expect(personal.getByRole('link',{name:t.settingsTab})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.settingsTab})).toHaveCSS('font-size','24px');
    // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
@@ -159,6 +159,36 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await inner.locator('#privacy-back').click();
    await expect(personal.getByRole('link',{name:t.profileTab})).toHaveAttribute('aria-current','page');
 
+   // Account (#2583): the person's face and name, their email from gtmworks, Change password into gtmworks's own settings, and
+   // Delete account, which asks first. Switch accounts: who is signed in, the Companies to switch to, Add another account and
+   // Log out of all accounts. Drawn as the reference draws them, in this language and theme.
+   await personal.getByRole('link',{name:t.accountTab}).click();
+   await expect(personal.getByRole('link',{name:t.accountTab})).toHaveAttribute('aria-current','page');
+   await expect(inner.getByRole('heading',{level:1,name:t.accountTab})).toBeVisible();
+   await expect(inner.locator('#account-email')).toHaveText('manager@example.com');
+   await expect(inner.locator('.prof-banner .who strong')).not.toBeEmpty();
+   const change=inner.getByRole('link',{name:t.changePassword});
+   await expect(change).toHaveAttribute('href','/c/rs-learning/settings?section=account');
+   await expect(change).toHaveAttribute('target','_top');
+   await expect(inner.getByRole('button',{name:t.deleteAccount})).toHaveCSS('background-color',theme==='light'?'rgb(201, 55, 44)':'rgb(248, 113, 104)');
+   await expect(inner.locator('#account-delete-dialog')).toBeHidden();
+   await page.screenshot({path:test.info().outputPath(`account-account-${language}-${theme}.png`)});
+   await inner.getByRole('button',{name:t.deleteAccount}).click();
+   await expect(inner.getByRole('dialog')).toBeVisible();
+   await expect(inner.getByText(t.deleteAccountSure)).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`account-delete-${language}-${theme}.png`)});
+   await inner.getByRole('button',{name:t.cancel}).click();
+   await expect(inner.getByRole('dialog')).toBeHidden();
+   await personal.getByRole('link',{name:t.switchTab}).click();
+   await expect(personal.getByRole('link',{name:t.switchTab})).toHaveAttribute('aria-current','page');
+   await expect(inner.getByRole('heading',{level:1,name:t.switchTab})).toBeVisible();
+   await expect(inner.locator('#switch-email')).toHaveText('manager@example.com');
+   await expect(inner.locator('#switch-companies .sw-company')).toHaveText(['RS Learning']);
+   await expect(inner.locator('#switch-companies .sw-company')).toHaveAttribute('aria-current','true');
+   await expect(inner.getByRole('button',{name:t.switchAdd})).toBeVisible();
+   await expect(inner.getByRole('button',{name:t.switchLogoutAll})).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`account-switch-${language}-${theme}.png`)});
+
    // Help: the getting-started guide, and Contact support, which opens gtmworks's own place to ask in a new tab.
    await personal.getByRole('link',{name:t.helpTab}).click();
    await expect(inner.getByRole('heading',{level:1,name:t.helpTab})).toBeVisible();
@@ -213,3 +243,118 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
   }
  });
 }
+
+// #2583: Account and Switch accounts on gtmworks's own routes. Each case signs in as a seeded person whose standing it
+// needs; the last, which erases a person, runs after the others.
+const scalar=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-tAc',sql],{encoding:'utf8'}).trim();
+const reviewer='20000000-0000-0000-0000-000000000003', multi='20000000-0000-0000-0000-000000000005';
+const seededPassword='local-seed-password';
+
+test('Change password opens gtmworks\'s own password setting, and the new password signs the person in (#2583)',async({browser})=>{
+ test.setTimeout(120_000);
+ const context=await browser.newContext({viewport:{width:1440,height:741}});
+ const page=await context.newPage();
+ try {
+  await signIn(page,'reviewer@example.com',`${frame}/account`);
+  await inside(page).getByRole('link',{name:catalogues.en.changePassword}).click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Change password'})});
+  await panel.getByLabel('New password').fill('plan-board-new-41');
+  await panel.getByLabel('Confirm password').fill('plan-board-new-41');
+  await panel.getByRole('button',{name:'Save password'}).click();
+  await expect(panel.getByRole('status')).toHaveText('Password saved.');
+  // The new password opens a new browser; the old one no longer does.
+  const other=await browser.newContext();
+  const second=await other.newPage();
+  await signIn(second,'reviewer@example.com',`${frame}/account`,'plan-board-new-41');
+  await expect(second).toHaveURL(/\/c\/rs-learning\/plan\/account$/);
+  await other.close();
+ } finally {
+  query(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+test('Switch accounts opens the Company picked, Add another account signs this browser out alone, and Log out of all accounts signs a second browser out (#2583)',async({browser})=>{
+ test.setTimeout(180_000);
+ const first=await browser.newContext({viewport:{width:1440,height:741}}), second=await browser.newContext();
+ const page=await first.newPage(), other=await second.newPage();
+ try {
+  await signIn(other,'omar@example.com',frame);
+  await signIn(page,'omar@example.com',`${frame}/switch`);
+  const inner=inside(page);
+  // Every Company the person belongs to, the one they are on marked, each opening that Company's Plan board.
+  await expect(inner.locator('#switch-email')).toHaveText('omar@example.com');
+  await expect(inner.locator('#switch-companies .sw-company')).toHaveText(['Aleem','R&S Consultations','RS Learning']);
+  await expect(inner.locator('#switch-companies .sw-company[aria-current]')).toHaveText('RS Learning');
+  await inner.getByRole('link',{name:'Aleem'}).click();
+  await expect(page).toHaveURL(/\/c\/aleem\/plan/);
+  // Add another account signs this browser out and opens gtmworks's sign-in; the second browser's session is not touched.
+  await page.goto(`${frame}/switch`);
+  await inner.getByRole('button',{name:catalogues.en.switchAdd}).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.goto(frame);
+  await expect(page).toHaveURL(/\/sign-in/);
+  await other.goto(frame);
+  await expect(other).not.toHaveURL(/\/sign-in/);
+  // Log out of all accounts ends every session of the person: the second browser is signed out on its next request.
+  await signIn(page,'omar@example.com',`${frame}/switch`);
+  await inner.getByRole('button',{name:catalogues.en.switchLogoutAll}).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await other.goto(frame);
+  await expect(other).toHaveURL(/\/sign-in/);
+  // Both routes answer a signed-out caller with 401 and read nothing.
+  expect((await other.request.get('/api/account')).status()).toBe(401);
+  expect((await other.request.delete('/api/account')).status()).toBe(401);
+  expect((await other.request.post('/api/account/sign-out',{data:{all:true}})).status()).toBe(401);
+ } finally {
+  await first.close(); await second.close();
+ }
+});
+
+test('Delete account refuses a Company\'s last Administrator with the reason, and erases a Contributor as a Member\'s removal does (#2583)',async({browser})=>{
+ test.setTimeout(180_000);
+ const words=catalogues.en;
+ const owner=await browser.newContext({viewport:{width:1440,height:741}});
+ const page=await owner.newPage();
+ try {
+  // Omar alone administers all three Companies: the dialog says so, naming them, and nothing is deleted.
+  await signIn(page,'omar@example.com',`${frame}/account`);
+  const inner=inside(page);
+  await expect(inner.locator('#account-email')).toHaveText('omar@example.com');
+  await inner.getByRole('button',{name:words.deleteAccount}).click();
+  await inner.getByRole('dialog').getByRole('button',{name:words.deleteAccount}).click();
+  await expect(inner.getByRole('alert').filter({hasText:'Aleem, R&S Consultations, RS Learning'})).toHaveText(words.deleteAccountLastOwner.replace('{0}','Aleem, R&S Consultations, RS Learning'));
+  expect(scalar(`select count(*) from public.members where person_id='${omar}' and removed_at is null`)).toBe('3');
+  expect(scalar(`select banned_until is null from auth.users where id='${omar}'`)).toBe('t');
+  await expect(inner.getByRole('dialog')).toBeVisible();
+  await page.goto(frame);
+  await expect(page).not.toHaveURL(/\/sign-in/);
+ } finally { await owner.close(); }
+
+ // A Contributor of two Companies deletes their account: every membership is removed, their sign-in is closed, every session
+ // of theirs ends (a second browser too), and their username and bio are let go.
+ query(`update public.people set username='multi_one',bio='In two Companies' where id='${multi}'`);
+ const mine=await browser.newContext({viewport:{width:1440,height:741}}), elsewhere=await browser.newContext();
+ const person=await mine.newPage(), second=await elsewhere.newPage();
+ try {
+  await signIn(second,'multi@example.com','/c/aleem/home');
+  await signIn(person,'multi@example.com',`${frame}/account`);
+  const inner=inside(person);
+  await expect(inner.locator('#account-email')).toHaveText('multi@example.com');
+  await inner.getByRole('button',{name:words.deleteAccount}).click();
+  await inner.getByRole('dialog').getByRole('button',{name:words.deleteAccount}).click();
+  await expect(person).toHaveURL(/\/sign-in/);
+  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('0');
+  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is not null`)).toBe('2');
+  expect(scalar(`select (username is null and bio is null) from public.people where id='${multi}'`)).toBe('t');
+  expect(scalar(`select banned_until is not null from auth.users where id='${multi}'`)).toBe('t');
+  await second.goto('/c/aleem/home');
+  await expect(second).toHaveURL(/\/sign-in/);
+  // The same email and password open nothing now.
+  const config=await (await person.request.get('/api/config')).json();
+  const again=await person.request.post(`${config.url}/auth/v1/token?grant_type=password`,{headers:{apikey:config.anonKey,'content-type':'application/json'},data:{email:'multi@example.com',password:seededPassword}});
+  expect(again.status()).toBe(400);
+  expect((await again.json()).error_code).toBe('user_banned');
+ } finally { await mine.close(); await elsewhere.close(); }
+});

@@ -24,6 +24,10 @@ _Avoid_: user, account
 A person's place in one company, carrying the role they hold there. One person can be a member of many companies with a different role in each.
 _Avoid_: user, seat, staff
 
+**Account removal / مسح الحساب**:
+A Person's own removal of themselves, from the Plan board's Personal Settings › Account › Delete account, behind a confirmation (#2583). It is a Member's removal run for every Company the Person is in, in one go: each place is kept as removed, their username and bio are let go, every session of theirs ends and their sign-in is closed for good. What they wrote stays with its Company under their name. It is refused, with the Companies named, while the Person is the only Administrator of any of them. Switch accounts, beside it, lists the Companies a Person belongs to and signs them out of this browser (Add another account) or of every device (Log out of all accounts).
+_Avoid_: deleting a user
+
 **Agent / وكيل**:
 A named worker running in Hermes, attached to a Company with a free name and speciality. On the bundled Engine an Agent is one Engine profile, with its own memory, Skills and settings (ADR 0016); the people who talk to the same Agent share its memory. Each Company has one default Agent for new conversations, its main Agent. A profile serves one Company only, inside that Company's own Engine (ADR 0018); the bundled Hermes is the only kind of Engine (ADR 0017). It gets the Engine's full power: it may publish and spend, through its apps or on its Screen, when a Member asks, with no sign-off first (ADR 0020). Removing an Agent removes it for good: an Owner confirms it, its profile is deleted in the Engine with its memory, Skills, Routines and keys, and every Conversation with it goes; the Activity log keeps the entry, and the Activity log and its Tasks keep drawing its name and face. Its Tasks stay on the Kanban board with no Agent working them.
 
