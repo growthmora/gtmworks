@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
+import { dropKept } from './drop-kept';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 
@@ -148,6 +149,9 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheetMatches(page,await catalogueOf(page.locator('.sov')));
 
  // An Engine that does not answer: the button stays, with no count, and the sheet says the apps can't be read.
+ // The web process keeps the last list it read until a save drops it (#2498), and shows it while the Engine does not answer: a save
+ // is written first, so nothing is kept to show.
+ await dropKept(page,company,lead);
  fake.settings.managementStatus=503;
  await page.reload();
  await page.locator('#btn-apps').click();
