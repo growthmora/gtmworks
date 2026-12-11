@@ -248,3 +248,12 @@ test('the dev server keeps the pages it compiled, and the journey compiles its p
  const journey=readFileSync(join(root,'scripts/cloud-verify.mjs'),'utf8');
  assert.match(journey,/async function journey\(page\) \{\n await compileJourneyPages\(/);
 });
+
+// The journey's reply to its first message was not drawn in 30 s on a slow runner (#2738): the Conversation's API routes
+// compiled for the first time during the walk, one after another. The warm-up asks each once, before the pages.
+test('the journey compiles the routes a Conversation asks for before it walks',()=>{
+ const journey=readFileSync(join(root,'scripts/cloud-verify.mjs'),'utf8');
+ const warmed=journey.slice(journey.indexOf('const journeyRoutes='),journey.indexOf('async function compileJourneyRoutes'));
+ for(const route of ['conversations','conversation-shelf','conversation-live','agent-face','agent-screen','agent-routines','agent-permissions','company-apps','waits']) assert.match(warmed,new RegExp(`'${route}'`),route);
+ assert.match(journey,/await signIn\(page,seeded\.email,seeded\.password\);\n  await compileJourneyRoutes\(page\);\n  for\(const path of journeyPages/);
+});
