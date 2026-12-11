@@ -7,7 +7,10 @@ import { dropKept } from './drop-kept';
 
 // #2564: every Settings part's section is in the document once at every moment of a load. #2554's check reads the page
 // once at a test's end, so a second `section#md-jobs` that comes and goes during a load (#2504's `specs` run) is not
-// seen by it. This watches every change to the document, from its first byte, for an id two elements hold at once.
+// seen by it. This watches every change to the document, from its first byte, for an id two elements hold at once, on a
+// load, a reload and a client navigation to the part, the page slowed fourfold on every other round (a loaded lane).
+// Measured on #2564's branch, once #2392 had landed: a production build, 12 rounds, 3844 changes, and a development build
+// (which names a mismatching element), 8 rounds, 2833 changes; no id was held twice. MODELS_ONCE_LOADS sets the rounds.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -50,6 +53,8 @@ const watchEveryChange=()=>{
  document.addEventListener('readystatechange',read); document.addEventListener('DOMContentLoaded',read); window.addEventListener('load',read);
 };
 const twice=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
+// The page has stopped changing: its count of changes is the same on two reads made a poll apart.
+const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await twice(page)).changes; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
 
 const loads=Number(process.env.MODELS_ONCE_LOADS||'3');
 test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context},testInfo)=>{
@@ -67,16 +72,16 @@ test('Settings → Models holds each id once at every change of its load, a relo
   await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
   await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
   await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(1500);
+  await settled(page);
   await note(`load ${n}`);
   await page.reload({waitUntil:'commit'});
   await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
-  await page.waitForTimeout(1500);
+  await settled(page);
   await note(`reload ${n}`);
   await page.locator('#sov-nav-account').click(); await expect(page).toHaveURL(/section=account/);
   await page.locator('#sov-nav-models').click(); await expect(page).toHaveURL(/section=models/);
   await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
-  await page.waitForTimeout(500);
+  await settled(page);
   await note(`navigation ${n}`);
  }
  // The watcher sees a duplicate that goes away at once: a second element with the page's own id, added and removed.
