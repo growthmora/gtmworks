@@ -134,6 +134,16 @@ test('the integration job runs as 10 shards, and check reads the matrix result (
   assert.match(ci, /npm run test:e2e -- "\$\{files\[@\]\}" "\$@"\n/);
 });
 
+// #2317: a pull request over the repeat's budget of spec files is asked for the browser suite once and for no repeat, so its
+// own `check` waits on the shards, the image, the chat's open time and the cloud walk, and passes with the repeat skipped.
+test('a pull request over the specs budget is judged by the browser suite, not the repeat (#2317)', () => {
+  const over = { SPECS_RUN: 'false', SPECS_RESULT: 'skipped', INSTALL_RUN: 'false', INSTALL_RESULT: 'skipped' };
+  assert.equal(verdict(over), 0);
+  for (const stage of ['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...over, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
+  }
+});
+
 // #2342, #2432: the repeated specs stage runs only on a pull request that adds or changes a browser spec, and repeats
 // exactly those spec files ten times with no retry: --repeat-each=10 and --retries=0, and no --only-changed, whose
 // helper imports would select the whole suite.

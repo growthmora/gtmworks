@@ -15,6 +15,9 @@
 // passes skipped there, and the merge queue, main and a manual run with `full=true` ask for them all.
 // The repeated specs stage is one stage too (#2342, #2432): it runs only on a pull request that adds or changes a
 // browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A
+// A pull request that changes more browser spec files than the repeat's budget (#2317) is asked for the browser suite once
+// instead, in its shards, with the image, the chat's open time and the cloud walk, and for no repeat: those stages are then
+// required like the queue's. A
 // draft pull request runs what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.

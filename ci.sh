@@ -176,7 +176,7 @@ case "${1:-check}" in
   # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
   # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
   # whole suite once. A helper-only change has nothing to repeat
-  # and skips the stage. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
+  # and skips the stage, and so does a change to more spec files than the budget below. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
   # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
   # give it.
   shift
@@ -201,6 +201,14 @@ case "${1:-check}" in
   rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
     echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
+    exit 0
+  fi
+  # Past the budget the repeat cannot finish (#2317): ten repeats of ten spec files are about a thousand test runs (the Plan
+  # board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), and the first job (scripts/ci-areas.mjs, which holds
+  # the number) has already asked such a pull request for the browser suite once, in its shards, instead of this stage.
+  budget=$(node scripts/ci-areas.mjs --spec-budget)
+  if (( ${#changed[@]} > budget )); then
+    echo "this pull request changes ${#changed[@]} browser specs, more than the $budget the repeat takes; its browser verdict is the sharded suite's" >&2
     exit 0
   fi
   # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with

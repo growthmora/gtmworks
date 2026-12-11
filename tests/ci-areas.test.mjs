@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inArea } from '../scripts/ci-areas.mjs';
+import { inArea, overSpecBudget, specFileBudget } from '../scripts/ci-areas.mjs';
 
 // The first CI job decides which suites a change needs (#76, as Hermes `detect` and T3 Code `Changes` do): each suite
 // runs only when the files it covers changed; main runs every suite unless the change is documents only.
@@ -154,6 +154,30 @@ test('the repeated specs stage never runs in the merge queue or on main', () => 
     assert.equal(areas(path).specs, 'true', path);
     assert.equal(mainAreas(path).specs, 'false', path);
   }
+});
+
+// #2317: a mechanical change to hundreds of spec files cannot repeat ten times in one job of 90 minutes, however long the
+// limit: over the budget the pull request runs the browser suite once, in its shards, and no repeat.
+const specs = count => Array.from({ length: count }, (_, index) => `tests/budget-${index}.spec.ts`);
+test('a pull request that changes no more browser spec files than the budget repeats them', () => {
+  assert.equal(specFileBudget, 10);
+  assert.equal(run(['--spec-budget']).trim(), String(specFileBudget));
+  assert.deepEqual(areas(...specs(specFileBudget)), light('false', 'false', 'true'));
+  assert.equal(overSpecBudget(specs(specFileBudget)), false);
+});
+
+test('a pull request that changes more browser spec files than the budget runs the browser suite once and repeats none (#2317)', () => {
+  const pull = areas(...specs(specFileBudget + 1));
+  assert.deepEqual(pull, { components: 'false', database: 'false', integration: 'true', specs: 'false', install: 'false' });
+  assert.equal(overSpecBudget(specs(specFileBudget + 1)), true);
+  // The count is of spec files only: helpers, node tests and the proxy suite's specs add none.
+  assert.equal(areas(...specs(specFileBudget), 'tests/sign-in.ts', 'tests/lane.mjs', 'tests/proxy/production-shape.spec.ts').specs, 'true');
+  assert.equal(areas(...specs(specFileBudget), 'tests/sign-in.ts').integration, 'false');
+});
+
+test('the budget changes nothing in the merge queue, on main or for an unknown change list', () => {
+  assert.deepEqual(mainAreas(...specs(specFileBudget + 1)), all);
+  assert.equal(run([], '\0').trim().includes('integration=true'), false);
 });
 
 test('a migration runs the database tests on a pull request, and every suite in the merge queue and on main', () => {
