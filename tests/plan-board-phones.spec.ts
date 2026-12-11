@@ -550,6 +550,7 @@ test('on a phone a checklist held still by its head is carried although another 
   const checklists=open.locator('section.checklist');
   await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
   await expect(inner.locator('#live')).toHaveText(catalogues.en.live);
+  await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
   const cdp=await context.newCDPSession(page);
   const hand=finger(page,cdp,inner);
   // The finger is on the second checklist's head; at once the other person changes the card, which the page draws again.

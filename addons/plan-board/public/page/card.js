@@ -184,6 +184,7 @@ export function redrawFront(card) {
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
+  if (held.pressing) { held.pressed = true; return; }
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
   if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
@@ -213,6 +214,8 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
 const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
+  // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
+  if (held.pressing) { held.pressed = true; return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
@@ -236,6 +239,9 @@ export function drawCard() {
   const drawn = held.drawnCard === card.id ? cardWindow : null;
   const mainScroll = drawn?.querySelector('.card-main')?.scrollTop ?? 0;
   const sideScroll = drawn?.querySelector('.card-side')?.scrollTop ?? 0;
+  // On a phone the card's columns do not scroll, the card does: it keeps its place too, or it jumps to its top under a finger
+  // on it each time it is drawn again (#2546).
+  const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     cardWindow.replaceChildren(box);
@@ -270,6 +276,8 @@ export function drawCard() {
     const searchInput = box.querySelector('.popover input[type="search"]');
     if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
+    // Focusing a control scrolls the card to it or to its top: it is put back where it was after the focus.
+    box.scrollTop = windowScroll;
   };
   // The quick editor (#1378) is drawn in the card's place, over its front.
   if (held.quick) return put(drawQuick(card, list));

@@ -25,21 +25,28 @@ export function whenHeld(event, pick) {
   // nothing up, so one carry's end cannot clear another's.
   if (!event.isPrimary) return;
   const x = event.clientX, y = event.clientY;
+  // While the finger is held the page draws nothing again (`held.pressing`, read by draw, drawCard and redrawFront): the part
+  // it presses stays where it is, as a browser sends a touch's moves only to the part that was pressed, and one drawn again
+  // under the finger ends it with a cancel (#2546). What was asked for meanwhile is drawn when the hold ends (board.js idle).
+  held.pressing = true;
   const stop = () => {
     clearTimeout(timer);
+    held.pressing = false;
     window.removeEventListener('pointermove', moved);
     window.removeEventListener('pointerup', lifted);
     window.removeEventListener('pointercancel', lifted);
   };
   // Only this finger lifted ends its hold: another finger's lift leaves it held.
-  const lifted = up => { if (up.pointerId === event.pointerId) stop(); };
-  const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) stop(); };
+  const lifted = up => { if (up.pointerId === event.pointerId) { stop(); queueMicrotask(idle); } };
+  const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) { stop(); queueMicrotask(idle); } };
   const timer = setTimeout(() => {
     stop();
-    if (held.dragging) return;
+    if (held.dragging) { queueMicrotask(idle); return; }
     // The finger has not lifted: from here on its moves carry, and none scrolls (the drag sets held.dragging at once).
     navigator.vibrate?.(15);
     pick(true);
+    // Nothing is drawn again while it is carried; if nothing was picked up, what waited is drawn now.
+    queueMicrotask(idle);
   }, holdFor);
   window.addEventListener('pointermove', moved);
   window.addEventListener('pointerup', lifted);
@@ -87,24 +94,20 @@ export function fingerDrag(element, drop) {
   element.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary || event.target.closest('button, input, textarea, select, a, label')) return;
     whenHeld(event, () => {
-      if (held.dragging) return;
-      // The open card drawn again while the finger was held (an answer, or another person's change) took the pressed part
-      // from the page: what stands under the still finger now is the same part, and it is carried (#2546).
-      const carried = element.isConnected ? element : document.elementFromPoint(event.clientX, event.clientY)?.closest(`.${element.classList[0]}`);
-      if (!carried) return;
-      const box = carried.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
-      const ghost = carried.cloneNode(true);
+      if (!element.isConnected || held.dragging) return;
+      const box = element.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
+      const ghost = element.cloneNode(true);
       // Over the open card, which stands above the board (touch-drag.css).
       ghost.classList.add('ghost', 'over-card');
       ghost.style.width = `${box.width}px`;
       document.body.append(ghost);
-      carried.classList.add('is-drag-src');
+      element.classList.add('is-drag-src');
       document.body.classList.add('dragging');
       held.dragging = true;
       let at = { x: event.clientX, y: event.clientY };
       const place = () => { ghost.style.transform = `translate(${at.x - dx}px, ${at.y - dy}px)`; };
       place();
-      const scroller = carried.closest('.card-backdrop') ?? document.scrollingElement;
+      const scroller = element.closest('.card-backdrop') ?? document.scrollingElement;
       const stopScrolling = scrollNearEdges(() => [{ element: scroller, axis: 'y' }], () => at, () => {});
       const follow = moved => { if (moved.pointerId === event.pointerId) { at = { x: moved.clientX, y: moved.clientY }; place(); } };
       const end = ended => {
@@ -114,7 +117,7 @@ export function fingerDrag(element, drop) {
         window.removeEventListener('pointercancel', end);
         stopScrolling();
         ghost.remove();
-        carried.classList.remove('is-drag-src');
+        element.classList.remove('is-drag-src');
         document.body.classList.remove('dragging');
         held.dragging = false;
         // Others' changes held while it was carried, once the drop is on its way.
