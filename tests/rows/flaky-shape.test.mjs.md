@@ -1,0 +1,10 @@
+file: `flaky-shape.test.mjs`
+promise: Each `flaky` issue names its shape (#2757): the recorder opens it with `Shape: unknown`, a shape is read case and spacing apart, and a line that is missing, empty or names none of the five shapes is unknown.
+promise; `check-pr` fails a pull request that closes a `flaky` issue with its shape unknown, one error per issue naming the five shapes and the command that sets one; a set shape, an issue that is not `flaky`, a pull request's number and a number that is no issue pass (#2757).
+promise; the third issue of one shape closed within 14 days opens one design issue at `priority:p0`, naming the three and what the shape asks for; two do not, nor an issue closed longer ago, one with no stamp or one with its shape unknown, and each shape is counted alone (#2757).
+promise; a fourth issue of the shape adds to the open design issue with one comment and opens no other, found under any `priority:*` label, and is not added twice; a design issue closed by its fix does not count its issues again, not even to add them to another open one of the shape, so the next needs three new ones, and a stamp from the future counts for nothing (#2757).
+promise; `stamp` writes the time of a close into the issue as it is now, and leaves one with its shape unknown; `backfill`, with a stand-in `gh`, gives each open `flaky` issue with no `Shape:` line `Shape: unknown` and leaves one that has it, so a second run changes nothing; `set` writes a shape and refuses a name that is no shape or an issue that is not `flaky` (#2757).
+promise; `docs/testing.md` lists every shape with its fault and the example from the spec, and the workflow's condition runs the count only for a `flaky` issue a person closed as completed; `check` runs the shape check on a pull request with the issues permission (#2757).
+runtime: 2 s
+also guarded by: `ci-verdict.test.mjs` for `check`
+decision: new (#2757)

@@ -114,7 +114,12 @@ export const accountIcons={
  keyboard:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4 6.5h.1M6.5 6.5h.1M9 6.5h.1M11.5 6.5h.1M4.5 9.5h7"/></svg>',
  userPlus:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="5.5" r="2.75"/><path d="M1.5 13.5a5 5 0 0 1 10 0M12.5 4.5v4M10.5 6.5h4"/></svg>',
  logout:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.75h-3v10.5h3M6 8h7.5M11 5.5 13.5 8 11 10.5"/></svg>',
- check:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>'
+ check:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+ hexagon:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.75 13.5 4.9v6.2L8 14.25 2.5 11.1V4.9z"/><circle cx="8" cy="8" r="2"/></svg>',
+ sparkles:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5 7 5.5 10 6.5 7 7.5 6 10.5 5 7.5 2 6.5 5 5.5z"/><path d="M11.5 9.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>',
+ flask:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 2.5h3.5M6.75 2.5v4L3.5 12.25a1 1 0 0 0 .9 1.5h7.2a1 1 0 0 0 .9-1.5L9.25 6.5v-4"/><path d="M4.75 10h6.5"/></svg>',
+ external:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>',
+ emptyArt:'<svg class="empty-art" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><rect x="4" y="14" width="52" height="40" rx="4" fill="var(--pb-background-neutral-hovered)" transform="rotate(6 30 34)"/><rect x="4" y="12" width="52" height="40" rx="4" fill="var(--pb-surface-sunken)" stroke="var(--pb-divider)"/><rect x="10" y="20" width="12" height="16" rx="2" fill="var(--pb-background-neutral-hovered)"/><rect x="25" y="20" width="12" height="10" rx="2" fill="var(--pb-background-neutral-hovered)"/><rect x="40" y="20" width="10" height="14" rx="2" fill="var(--pb-background-neutral-hovered)"/><circle cx="54" cy="10" r="7" fill="var(--pb-icon-success)"/><path d="M54 6.5v7M50.5 10h7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
@@ -310,14 +315,14 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
- * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,layout?:unknown}} settings
+ * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,layout?:unknown,aiActs?:boolean}} settings
  */
 export function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
  // A person's Drawer (#1394) is named in their own words, whatever its row is called.
  const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
+ return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${board.drawer?' data-drawer="true"':''}${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   // A Drawer (#1810) is its owner's alone: no role, Share, Join board or visibility in its head.
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1>${board.drawer?'':`<p class="role" id="your-role">${escape(role)}</p>`}<div class="board-tools" id="board-tools"></div>`

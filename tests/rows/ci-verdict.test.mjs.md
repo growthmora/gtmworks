@@ -20,3 +20,4 @@ decision: keep
 decision, extended
 decision, extended (#2317): a pull request over the specs budget is judged by the browser suite, the image, the chat's open time and the cloud walk, with the repeat skipped.
 decision, extended (#2600)
+decision, extended (#2800): the smoke set and the boot proof are stages of their own, which the fast gate asks for and the whole suite does not; the gate passes with every stage of the whole suite skipped and is red when either is not green.

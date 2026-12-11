@@ -200,7 +200,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     else change(queue=>queueActs.pause(queueActs.handing(queue,id,false)));
    });
   } finally { handing.current=false; if(again) setHanded(count=>count+1); }
- },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps -- sendNow reads this render's sending
+ },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/memo-dependencies -- sendNow reads this render's sending
  const head=nextUp(queue);
  useEffect(()=>{
   if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;

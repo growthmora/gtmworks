@@ -3,14 +3,16 @@ import { pathToFileURL } from 'node:url';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
-// entry here. Prints components=, database=, integration=, specs= and install= lines for $GITHUB_OUTPUT.
+// entry here. Prints components=, database=, integration=, specs=, install=, smoke= and boot= lines for $GITHUB_OUTPUT.
 // A pull request runs the light stage only (#2494, which replaces #2364's light browser job): the components and the
 // database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
 // are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
 // head, whose own full run the queue's run on the newest main would only repeat. A change to the CI definition, `scripts/`
-// or the Dockerfile gets no heavier check on a pull request either: the merge queue runs it, and a session that wants
+// or the Dockerfile gets no heavier check on a pull request either: `Full suite after merge` runs it after the merge, and a session that wants
 // the whole suite first dispatches the workflow with `full=true`. With --main (a push to main, or a group of the merge
-// queue, #1219) every suite runs unless every file is a document, the install proof's every area.
+// queue, #1219) the fast gate runs unless every file is a document (#2800, decision 0175, ADR 0055): the components, the
+// database, the smoke set (`smoke`, tests/smoke.json) and the app's boot proof (`boot`), and never the browser shards or
+// the install proof, which run after the merge in `Full suite after merge` (.github/workflows/full-suite.yml).
 // The repeated specs stage runs on a pull request only, when a browser spec changed (#2342, #2432). The navigation
 // budgets are not here: they run on main only, never on a pull request (#257, #805). The `integration`
 // level below still says which files the browser suite covers: `scripts/browser-shards.mjs` reads it to place a changed
@@ -107,10 +109,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A pull request over the repeat's budget (#2317) is asked for the browser suite once, as the queue runs it, and for no
   // repeat: its own head gets a real verdict from every spec, never a stage that cannot finish.
   const overBudget = !main && paths !== null && overSpecBudget(paths);
-  for (const suite of ['components', 'database', 'integration', 'specs', 'install']) {
+  for (const suite of ['components', 'database', 'integration', 'specs', 'install', 'smoke', 'boot']) {
     const patterns = Object.values(suites[suite] ?? {}).flat();
     let runs;
-    if (suite === 'specs') {
+    if (suite === 'smoke' || suite === 'boot') {
+      // The fast gate's browser smoke set and boot proof (#2800): the queue's and main's, for every change but documents.
+      // A pull request keeps its light stage.
+      runs = main && (paths === null || !paths.every(isDocument));
+    } else if (main && (suite === 'integration' || suite === 'install')) {
+      // The browser shards and the install proof run after the merge, in `Full suite after merge` (#2800), and block
+      // nothing.
+      runs = false;
+    } else if (suite === 'specs') {
       // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
       // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
       runs = paths === null ? !main : !main && !overBudget && touches(patterns);
@@ -119,7 +129,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } else if (main) {
       runs = paths === null || !paths.every(isDocument);
     } else {
-      // The browser suite and the install proof are the queue's (#2494): a pull request's head runs neither.
+      // The browser suite and the install proof are the full suite's (#2494, #2800): a pull request's head runs neither.
       runs = suite !== 'integration' && suite !== 'install' && (paths === null || touches(patterns));
     }
     console.log(`${suite}=${runs}`);

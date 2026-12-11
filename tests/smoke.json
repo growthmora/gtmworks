@@ -1,0 +1,6 @@
+[
+  { "spec": "tests/password.spec.ts", "covers": "sign-in: the right email and password reach the Company home, a wrong one gets no session" },
+  { "spec": "tests/reply-files.spec.ts", "covers": "a Conversation where the Agent replies, its reply drawn with the files it hands over" },
+  { "spec": "tests/home-agents.spec.ts", "covers": "the day's main flow: the Company home, the Agents a Member is shown and what each works on now" },
+  { "spec": "tests/board.spec.ts", "covers": "the day's main flow: Waiting on you, answering the Agent's question in its Conversation" }
+]

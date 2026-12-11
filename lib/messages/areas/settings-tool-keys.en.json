@@ -11,5 +11,12 @@
   "toolKeysOwnerOnly": "Only an Administrator changes the tools' keys.",
   "toolKeysNoEngine": "The company's Engine isn't ready yet.",
   "toolKeysXSearch": "X search uses the xAI key, which you give in Providers.",
-  "toolKeysUnconfirmed": "The Engine didn't confirm the change. The list shows what it holds now; try again if it's not what you wanted."
+  "toolKeysUnconfirmed": "The Engine didn't confirm the change. The list shows what it holds now; try again if it's not what you wanted.",
+  "toolKeysGroupWeb": "Web search",
+  "toolKeysGroupBrowser": "Browser",
+  "toolKeysGroupMedia": "Images and video",
+  "toolKeysGroupVoice": "Voice",
+  "toolKeysGroupMemory": "Memory",
+  "toolKeysGroupOther": "Other",
+  "toolKeysGroupSet": "{0} of {1} set"
 }

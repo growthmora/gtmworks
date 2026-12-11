@@ -9,7 +9,10 @@ export type { PermissionChoice };
 // (`kind` fromAgent, toAgent and the profile lines). The rule record is gone (#929). The request queues are gone (#930).
 // gtmworks's own cards are gone (#1059): a Conversation draws only the Engine's own question and permission request,
 // from the Run's live turn.
-export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:string[],fresh:boolean,created_at:string};
+// An App the make tool gave the new Agent and the state it answered (#2517): it works, waits for the Administrator's own
+// sign-in for that Agent, or the Agent had it already.
+export type MadeApp={app:string,state:'working'|'sign_in'|'had'};
+export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:MadeApp[],fresh:boolean,created_at:string};
 // A question and a permission request are the Engine's own: open until its person answers it, then answered with that
 // answer (a claimed answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits.
 type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[]};
@@ -67,8 +70,9 @@ export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'
 export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null};
 // `steer` (#1499): a person's words steered into the Agent's running Turn, drawn where they landed; `steered`: the Steps that
 // Turn made before them, which have no reply of their own: the reply after the steer answers both. `unsent` (#1940): a
-// message sent here whose answer was lost and whose Turn never began, which no read of the session holds.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,via?:string};
+// message sent here whose answer was lost and whose Turn never began, which no read of the session holds. `stoppedBy` (#2082):
+// in a Team chat, the Member who stopped the Turn this line closes, read through the row gtmworks keeps (lib/team-chat-stops.mjs).
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted'|'stoppedBy',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,via?:string,stoppedBy?:string};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

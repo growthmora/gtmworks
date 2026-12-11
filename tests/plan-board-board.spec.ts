@@ -804,7 +804,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
    expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true,aiActs:true,aiAgent:null});
   expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
   expect((await call(viewer.page.request,'PUT','me/settings',{shortcuts:'yes'})).body).toEqual({error:'shortcutsInvalid'});
   expect((await call(viewer.page.request,'PUT','me/settings',{})).body).toEqual({error:'settingsInvalid'});
@@ -1279,6 +1279,199 @@ test('an older refused move does not put a card back over a newer move of it, an
    .toEqual([['Ideas',[]],['Doing',[]],['Later',['Y']]]);
   await expect.poll(()=>cardNames(board,'Later')).toEqual(['Y']);
   await expect.poll(()=>cardNames(board,'Doing')).toEqual([]);
+ } finally { await context.close(); }
+});
+
+// #2279: every add or move placed among the page's cards works its position out when its write's turn comes, from the
+// nearest neighbours saved by then. P is typed after A in Ideas, between A and B, and its add is held at the browser, then
+// refused: P has no saved position, so a write placed after it must stand between A and B, the saved cards around it.
+type Held={page:Page,request:APIRequestContext,board:FrameLocator,boardId:string,ids:Record<string,string>,
+ listNamed:(name:string)=>ReturnType<FrameLocator['locator']>,front:(name:string)=>ReturnType<FrameLocator['locator']>,refuse:()=>void,saved:(list:string)=>Promise<string[]>};
+async function pendingAfterA(browser:Browser,title:string,work:(held:Held)=>Promise<void>,{positions=false}={}) {
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ try {
+  await signIn(page,'reviewer@example.com',frame);
+  const request=page.request, board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:title})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Doing'})).body.id as string;
+  const ids:Record<string,string>={};
+  for(const name of ['A','B']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  for(const name of ['M1','M2']) ids[name]=(await call(request,'POST',`lists/${doing}/cards`,{name})).body.id;
+  await page.goto(`${frame}/b/${boardId}`);
+  const listNamed=(name:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${name}")`)});
+  const front=(name:string)=>board.locator('.card',{has:board.locator(`.card-title-text:text-is("${name}")`)});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B']);
+  let release=()=>{}, asked=0;
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/lists/${ideas}/cards`,async route=>{
+   asked++;
+   if(asked===1) { await holding; await route.fulfill({status:500,json:{error:'failed'}}); }
+   else await route.continue();
+  });
+  // P is typed after A (the N key opens the composer under the card in focus); its add is held.
+  await front('A').focus();
+  await page.keyboard.press('n');
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).fill('P');
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','P','B']);
+  const saved=async(list:string)=>((await call(request,'GET',`boards/${boardId}`)).body.lists as {name:string,cards:{name:string}[]}[]).find(one=>one.name===list)!.cards.map(card=>card.name);
+  await work({page,request,board,boardId,ids,listNamed,front,refuse:release,saved});
+ } finally { await context.close(); }
+}
+/** The place of a card's form (Move, Copy, Mirror) set to Ideas and its third position: after P, before B. */
+async function afterP(form:ReturnType<FrameLocator['locator']>) {
+ await form.getByRole('combobox',{name:en.list}).selectOption({label:'Ideas'});
+ await form.getByRole('combobox',{name:en.position}).selectOption({label:'3'});
+}
+
+test('a card typed in the composer after a card whose add is then refused is saved among the saved cards, in the order the person made (#2279)',async({browser})=>{
+ await pendingAfterA(browser,'Composer beside pending',async({board,listNamed,refuse,saved})=>{
+  // Z is typed after P, whose add is held: P is Z's neighbour on the page, and no saved card.
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).fill('Z');
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','P','Z','B']);
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  refuse();
+  await expect.poll(()=>saved('Ideas'),{timeout:15000}).toEqual(['A','Z','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','Z','B']);
+ });
+});
+
+test('a card moved from its Move form after a card whose add is then refused is saved among the saved cards, in the order the person made (#2279)',async({browser})=>{
+ await pendingAfterA(browser,'Move form beside pending',async({board,listNamed,front,refuse,saved})=>{
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  await front('M1').click();
+  const open=board.getByRole('dialog',{name:'M1'});
+  await open.getByRole('button',{name:fill(en.moveFromList,'Doing')}).click();
+  const moving=open.getByRole('dialog',{name:en.moveCard});
+  await afterP(moving);
+  await moving.getByRole('button',{name:en.move,exact:true}).click();
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','P','M1','B']);
+  refuse();
+  await expect.poll(()=>saved('Ideas'),{timeout:15000}).toEqual(['A','M1','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','M1','B']);
+ });
+});
+
+test('a card copied from its form after a card whose add is then refused is saved among the saved cards, in the order the person made (#2279)',async({browser})=>{
+ await pendingAfterA(browser,'Copy beside pending',async({board,listNamed,front,refuse,saved})=>{
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  await front('M1').click();
+  const open=board.getByRole('dialog',{name:'M1'});
+  await open.getByRole('button',{name:en.actions,exact:true}).click();
+  await open.getByRole('button',{name:en.copyAction}).click();
+  const copying=open.getByRole('dialog',{name:en.copyCard});
+  await copying.getByRole('textbox',{name:en.cardTitle}).fill('Copy');
+  await afterP(copying);
+  await copying.getByRole('button',{name:en.copyCardButton}).click();
+  refuse();
+  await expect.poll(()=>saved('Ideas'),{timeout:15000}).toEqual(['A','Copy','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','Copy','B']);
+ });
+});
+
+test('a card mirrored from its form after a card whose add is then refused is saved among the saved cards, in the order the person made (#2279)',async({browser})=>{
+ await pendingAfterA(browser,'Mirror beside pending',async({board,listNamed,front,refuse,request,boardId,ids})=>{
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  await front('M1').click();
+  const open=board.getByRole('dialog',{name:'M1'});
+  await open.getByRole('button',{name:en.actions,exact:true}).click();
+  await open.getByRole('button',{name:en.mirrorAction}).click();
+  const mirroring=open.getByRole('dialog',{name:en.mirrorCard});
+  await afterP(mirroring);
+  await mirroring.getByRole('button',{name:en.mirrorButton}).click();
+  refuse();
+  const ideasOf=async()=>(((await call(request,'GET',`boards/${boardId}`)).body.lists as {name:string,cards:{id:string,mirrorOf:string|null}[]}[]).find(one=>one.name==='Ideas')!.cards.map(card=>card.mirrorOf?'mirror':card.id===ids.A?'A':'B'));
+  await expect.poll(ideasOf,{timeout:15000}).toEqual(['A','mirror','B']);
+ });
+});
+
+test('the cards of the selection moved from its panel after a card whose add is then refused are saved among the saved cards, in the order the person made (#2279)',async({browser})=>{
+ await pendingAfterA(browser,'Selection beside pending',async({board,listNamed,front,refuse,saved})=>{
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  for(const name of ['M1','M2']) await front(name).click({modifiers:['Shift']});
+  const bar=board.getByRole('region',{name:fill(en.selectedCount,'2')});
+  await bar.getByRole('button',{name:en.moveAction,exact:true}).click();
+  const panel=bar.getByRole('dialog',{name:en.bulkMoveTitle});
+  await afterP(panel);
+  await panel.getByRole('button',{name:en.move,exact:true}).click();
+  refuse();
+  await expect(board.locator('#status')).toHaveText(fill(en.bulkMoved,'2'),{timeout:15000});
+  await expect.poll(()=>saved('Ideas')).toEqual(['A','M1','M2','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','M1','M2','B']);
+ });
+});
+
+test('a card pasted at the end of a list after a card whose add is then refused is saved after the saved cards (#2279)',async({browser})=>{
+ // The saved cards are far past where no neighbour at all would put a card, so one that took the pending card as its
+ // neighbour would land before them.
+ await pendingAfterA(browser,'Paste beside pending',async({page,board,request,ids,listNamed,front,refuse,saved})=>{
+  await call(request,'PATCH',`cards/${ids.A}`,{position:2**47+5*16384});
+  await call(request,'PATCH',`cards/${ids.B}`,{position:2**47+6*16384});
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  // Z is typed at the end of Ideas, after B: its add waits behind P's.
+  await listNamed('Ideas').getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).fill('Z');
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','P','B','Z']);
+  await listNamed('Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  // M1 is copied and pasted at the end of Ideas, whose last card is Z, still being added.
+  await front('M1').hover();
+  await page.keyboard.press('Control+c');
+  await expect(board.locator('#status')).toHaveText(en.cardCopied);
+  await listNamed('Ideas').locator('.list-head').hover();
+  await page.keyboard.press('Control+v');
+  refuse();
+  await expect.poll(()=>saved('Ideas'),{timeout:15000}).toEqual(['A','B','Z','M1']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B','Z','M1']);
+ });
+});
+
+test('a card move refused from the Move form puts the card back, and a card moved after it is saved among the saved cards (#2279)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused Move form'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Doing'})).body.id as string;
+  const ids:Record<string,string>={};
+  for(const name of ['A','B']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  for(const name of ['M1','M2']) ids[name]=(await call(request,'POST',`lists/${doing}/cards`,{name})).body.id;
+  // M1's saved position is far past B's: a move that took M1 as a neighbour after its move was refused would land past B.
+  await call(request,'PATCH',`cards/${ids.M1}`,{position:2**47+20*16384});
+  await page.goto(`${frame}/b/${boardId}`);
+  const front=(name:string)=>board.locator('.card',{has:board.locator(`.card-title-text:text-is("${name}")`)});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['M2','M1']);
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/cards/${ids.M1}`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  const moveTo=async(name:string,place:string)=>{
+   await front(name).click();
+   const open=board.getByRole('dialog',{name});
+   await open.getByRole('button',{name:fill(en.moveFromList,'Doing')}).click();
+   const moving=open.getByRole('dialog',{name:en.moveCard});
+   await moving.getByRole('combobox',{name:en.list}).selectOption({label:'Ideas'});
+   await moving.getByRole('combobox',{name:en.position}).selectOption({label:place});
+   await moving.getByRole('button',{name:en.move,exact:true}).click();
+   await page.keyboard.press('Escape');
+   await expect(open).toBeHidden();
+  };
+  // M1 between A and B, its answer held; then M2 right after M1.
+  await moveTo('M1','2');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','M1','B']);
+  await moveTo('M2','3');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','M1','M2','B']);
+  release();
+  const saved=async(list:string)=>((await call(request,'GET',`boards/${boardId}`)).body.lists as {name:string,cards:{name:string}[]}[]).find(one=>one.name===list)!.cards.map(card=>card.name);
+  await expect.poll(()=>saved('Ideas'),{timeout:15000}).toEqual(['A','M2','B']);
+  await expect.poll(()=>saved('Doing')).toEqual(['M1']);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['M1']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','M2','B']);
  } finally { await context.close(); }
 });
 

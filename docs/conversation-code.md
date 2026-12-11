@@ -36,6 +36,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
 | A Team chat's live read for a page: its Turns one after another as the lines a Conversation's live read sends (`lib/team-chat-live.mjs`, `app/api/team-chat-live/route.ts`), and the page's hook that draws them with the Conversation's own parts (`app/c/[slug]/team/[agent]/team-live.ts`) (#2081) | `lib/team-chat-live.mjs` |
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
+| A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
@@ -74,6 +75,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
+| The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |

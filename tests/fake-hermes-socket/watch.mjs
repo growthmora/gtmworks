@@ -62,6 +62,8 @@ export function watchOf(ctx) {
    trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
   keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
+   // A test says the Engine's Turn moved on to another generation, so a Stop that names the old one is stale (#2082).
+   moveOn:(/** @type {string} */ id)=>{ chatFor(id).generation+=1; },
   },
   // The turn a Run of the Bot Chat is, played by the fake's Run fake (tests/fake-hermes.mjs playTurn): each step of it
   // sends the frame the Engine does, to the viewers attached then. The turn's own generation and admission are new.
@@ -128,6 +130,9 @@ export function watchOf(ctx) {
    }],
    [['session.interrupt'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
+    // The probe recorded `stale_generation` for a turn that is over (question 2). A review of #2716 says the pinned Engine
+    // answers the last generation with the session idle and stops nothing; a test sets `interruptIdle` to meet that (#2725).
+    if(settings.interruptIdle&&!chat.running&&params.execution_generation===chat.generation&&chat.generation>0) return ok({execution_state:'idle'}),true;
     if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const run=chat.run;
     run.interrupted=true; run.stopped=true;

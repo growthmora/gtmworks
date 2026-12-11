@@ -114,7 +114,7 @@
 .gw .turn[data-flash] .bubble { outline: 2px solid transparent; animation: gw-prompt-ring 1.2s var(--gw-ease-out) both; }
 @keyframes gw-prompt-ring { 0%, 35% { outline-color: var(--gw-text-2); } 100% { outline-color: transparent; } }
 
-/* the current prompt kept in view under the head, at the person's side of the column */
+/* the current prompt kept in view under the head, at the person's side of the column. Its place under the head is cleared of messages by the transcript's mask (app/conversation/thread.css, #2742). */
 .gw .kept-wrap {
   position: absolute; z-index: 4; top: calc(var(--gw-head-h) + 4px); inset-inline: 16px; display: grid; justify-content: center;
   grid-template-columns: minmax(0, var(--gw-chat-col)); justify-items: end; pointer-events: none;

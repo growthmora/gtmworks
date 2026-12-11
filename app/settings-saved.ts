@@ -10,9 +10,10 @@ import { toast } from './toast';
 // match goes back to the value held before it and says why.
 
 type Held={value:unknown,at:number};
-const held=new Map<string,Held>();
-// Bumped by every hold, so a control that reads many keys at once (useSavedEach) sees each new one.
-let version=0;
+// Every hold makes a new map, so the map is its own snapshot: a control that reads many keys at once (useSavedEach) takes
+// the map from the store and draws from it, and the React Compiler (#2751) sees a new one as a new input.
+const none:ReadonlyMap<string,Held>=new Map();
+let held=none;
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 
@@ -20,7 +21,7 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 export function holdSaved(key:string,value:unknown,at:number) {
  const was=held.get(key);
  if(was&&was.at>at) return;
- held.set(key,{value,at}); version++;
+ held=new Map(held).set(key,{value,at});
  listeners.forEach(listener=>listener());
 }
 
@@ -33,8 +34,8 @@ export function useSaved<T>(key:string,server:T,readAt:number):T {
 
 /** useSaved for a list read together: each entry's server value, unless a save confirmed after `readAt` holds another. */
 export function useSavedEach<T>(entries:{key:string,server:T}[],readAt:number):T[] {
- useSyncExternalStore(subscribe,()=>version,()=>0);
- return entries.map(({key,server})=>shownOf(held.get(key),server,readAt));
+ const holds=useSyncExternalStore(subscribe,()=>held,()=>none);
+ return entries.map(({key,server})=>shownOf(holds.get(key),server,readAt));
 }
 
 export type Answer={ok:boolean,error:string,data:Record<string,unknown>|null};

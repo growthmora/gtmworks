@@ -145,6 +145,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   // A message sent is drawn after the Engine's messages until a read of the session holds it (#876): one of the person's
   // messages with the same words, not on the page when it was sent, stands for it, and each stands for one send.
   const used=new Set<number>(); const held:{id:number,by:number}[]=[];
+  // eslint-disable-next-line react-hooks/memo-dependencies -- the dependencies are the reads this list answers
   const waiting=drawnSent.filter(message=>{
    const seen=before.get(message.id)??new Set(people.map(drawn=>drawn.id));
    // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); words
@@ -208,7 +209,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
    ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
- },[record.messages,drawnPage,run.sends,run.view,run.begun]);
+ },[record.messages,drawnPage,run.sends,run.view]);
  // The Engine's rows of the person's messages the session's read holds: a message another page sent is the session's from
  // then on, and the drawn copy is retired for good, so a cut that later takes its row back does not draw it again (#1589).
  const heldRows=useMemo(()=>new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[])),[drawnPage]);
@@ -335,6 +336,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
    await rerunning.retry(lastAsked);
    return null;
   },
+   // eslint-disable-next-line react-hooks/memo-dependencies -- the reads the retry and the cut take, listed below
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
  }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
@@ -346,12 +348,12 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
    ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string)=>{
+    // eslint-disable-next-line react-hooks/memo-dependencies -- the Steer is rebuilt on the page's own signals, listed below
     run.steerAsking();
     const {failure,answer}=await postMessageAnswer({company,conversation:conversation.id,run:followed,intent:'steer',text});
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
     const steered=(answer as {steered?:unknown}|null)?.steered;
     const back=run.steerSent(typeof steered==='string'?steered:null);
-    // eslint-disable-next-line react-hooks/refs -- inside the press's async answer, not during render
     if(back!==null&&writer&&!steersMoved.current.has(steered as string)) { steersMoved.current.add(steered as string); suggest(back,true); }
     return failure;
    }}:{}),

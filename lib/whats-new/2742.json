@@ -1,0 +1,6 @@
+{
+ "issue": 2742,
+ "date": "2026-12-11",
+ "en": { "title": "A turn's tool list stays inside the chat and reads each step in full", "body": "In a turn's tool list, each step's Done or Failed is no longer cut off, a long error wraps inside the chat column, and the question pinned at the top no longer covers the message under it." },
+ "ar": { "title": "قائمة أدوات الرد بتفضل جوه عمود الشات وكل خطوة بتتقرا كاملة", "body": "في قائمة أدوات الرد، كلمة تم أو فشلت مبقتش بتتقطع، وسطر الخطأ الطويل بيلف جوه العمود، والسؤال المثبّت فوق مبقاش بيغطي الرسالة اللي تحته." }
+}

@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitest/config';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 import { playwright } from '@vitest/browser-playwright';
 // Offline by default (#266): the runner refuses outside connections and names the host; the browser runs behind a proxy
 // nothing answers (`nowhere`), and each outside address it tried is named.
@@ -11,8 +13,11 @@ const outside = new WeakMap<object, string[]>();
 
 // Screens tested as components in headless Chromium, as T3 Code does (#81).
 export default defineConfig({
-  // tsconfig keeps JSX for Next to compile; here Vite compiles it with React's automatic runtime.
-  oxc: { jsx: { runtime: 'automatic' } },
+  // The React Compiler builds the screens as Next builds them (#2751), so a component test runs the memoised code a person gets.
+  // tsconfig keeps JSX for Next to compile; here the React plugin compiles it with React's automatic runtime.
+  // The tests' own helper components are not the app: a compiled `frame()` that returns the same element for the same
+  // arguments would stop a test's rerender from reaching the screen under it, so only the app's files are compiled.
+  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
   // Prebundled up front so Vite never reloads a running test to add it.
   optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
@@ -21,7 +26,7 @@ export default defineConfig({
   resolve: { alias: { '@': import.meta.dirname, 'server-only': 'next/dist/compiled/server-only/empty.js' } },
   test: {
     include: ['tests/components/**/*.test.tsx'],
-    setupFiles: ['tests/components/offline-setup.ts', 'tests/components/fresh-storage.ts'],
+    setupFiles: ['tests/components/offline-setup.ts', 'tests/components/fresh-storage.ts', 'tests/components/fresh-pointer.ts'],
     browser: {
       enabled: true, headless: true, provider: playwright({ launchOptions: { proxy: nowhere } }), instances: [{ browser: 'chromium' }],
       commands: {
@@ -34,6 +39,8 @@ export default defineConfig({
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.
         outsideRequests: async ({ context, page }) => { await page.evaluate(() => 0); return outside.get(context)?.splice(0) ?? []; },
+        // The pointer just outside the window, which the test frame fills (#2713, tests/components/fresh-pointer.ts).
+        parkPointer: async ({ page }) => { await page.mouse.move(-1, -1); },
         // The address of every frame in the page (#1489): an Agent's page that moved its own frame elsewhere shows there.
         frameUrls: ({ page }) => page.frames().map(frame => frame.url()),
         // What's new as the server reads it from its files (#1231): the browser cannot read a folder.

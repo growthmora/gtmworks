@@ -1,7 +1,8 @@
 'use client';
 import type { ComponentProps, ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { CompanyProviders, SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort } from './settings-lazy';
+import { CompanyProviders } from './settings-providers';
+import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort } from './settings-models';
 import type { CompanySignIns } from '@/lib/company-sign-in.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';

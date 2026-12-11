@@ -10,14 +10,18 @@ import { inArea, overSpecBudget, specFileBudget } from '../scripts/ci-areas.mjs'
 const script = resolve('scripts/ci-areas.mjs');
 const run = (args, input = '') => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', input });
 const areas = (...paths) => Object.fromEntries(run(paths).trim().split('\n').map(line => line.split('=')));
-const none = { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false' };
-// The merge queue and main run every suite for a code change; the repeated specs stage is a pull request's own (#2342,
-// #2432).
-const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
+const none = { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false' };
+// The merge queue and main run the fast gate for a code change (#2800, decision 0175): the components, the database, the
+// smoke set and the boot proof, never the browser shards or the install proof, which run after the merge in `Full suite
+// after merge`. The repeated specs stage is a pull request's own (#2342, #2432).
+const all = { components: 'true', database: 'true', integration: 'false', specs: 'false', install: 'false', smoke: 'true', boot: 'true' };
 // An unknown change list asks a pull request for the light stage's suites only (#2494).
-const unknownList = { ...all, specs: 'true', integration: 'false', install: 'false' };
-// A pull request runs the light stage only (#2494): never the browser suite or the install proof, whatever changed.
-const light = (components = 'false', database = 'false', specs = 'false') => ({ components, database, integration: 'false', specs, install: 'false' });
+const unknownList = { ...all, specs: 'true', smoke: 'false', boot: 'false' };
+// A pull request runs the light stage only (#2494): never the browser suite, the install proof, the smoke set or the boot
+// proof, whatever changed.
+const light = (components = 'false', database = 'false', specs = 'false') => ({ components, database, integration: 'false', specs, install: 'false', smoke: 'false', boot: 'false' });
+// What the queue's and main's fast gate asks for (#2800): the smoke set and the boot proof, and no shard or install area.
+const gate = answer => answer.smoke === 'true' && answer.boot === 'true' && answer.integration === 'false' && answer.install === 'false';
 const mainAreas = (...paths) => Object.fromEntries(run(['--main', ...paths]).trim().split('\n').map(line => line.split('=')));
 
 test('design, docs and Markdown run no suite', () => {
@@ -33,7 +37,7 @@ test('the register of tables and worker loops runs no long suite: its node test 
 // examples, work sandbox image and CI machine) and the proxy suite break everything, but a pull request runs the light
 // stage for them as for any change: the merge queue runs the whole suite, and a session that wants it first dispatches
 // the workflow with `full=true`. The dependencies run the component tests, which they change.
-test('a change to the CI definition, ci.sh, scripts/, the Dockerfile or the install path runs the light stage on a pull request and every suite in the queue', () => {
+test('a change to the CI definition, ci.sh, scripts/, the Dockerfile or the install path runs the light stage on a pull request and the fast gate in the queue', () => {
   for (const path of [
     '.github/workflows/ci.yml', 'ci.sh', 'scripts/ci-areas.mjs', 'scripts/register.mjs', 'scripts/install.sh',
     'scripts/browser-shards.mjs', 'scripts/web-server.mjs', 'playwright.proxy.config.ts',
@@ -43,8 +47,7 @@ test('a change to the CI definition, ci.sh, scripts/, the Dockerfile or the inst
     const pull = areas(path);
     assert.equal(pull.integration, 'false', path);
     assert.equal(pull.install, 'false', path);
-    assert.equal(mainAreas(path).integration, 'true', path);
-    assert.equal(mainAreas(path).install, 'true', path);
+    assert.ok(gate(mainAreas(path)), path);
   }
   assert.deepEqual(areas('.github/workflows/ci.yml', 'ci.sh', 'scripts/ci-areas.mjs'), light());
   for (const path of ['package.json', 'package-lock.json']) assert.deepEqual(areas(path), light('true'), path);
@@ -58,25 +61,25 @@ test('unit test and brand file changes run no long suite: static covers them on 
 // Screens alone: the component tests prove how they behave, and their look is held to the design system (#805), so
 // screens alone start no browser job. None of them runs the database or the install.
 const screens = {
-  'app/page.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
-  'app/globals.css': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
-  'components/shell/sidebar.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
-  'lib/messages/areas/common.en.json': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
-  'tests/components/message-box.test.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'app/page.tsx': light('true'),
+  'app/globals.css': light('true'),
+  'components/shell/sidebar.tsx': light('true'),
+  'lib/messages/areas/common.en.json': light('true'),
+  'tests/components/message-box.test.tsx': light('true'),
 };
 for (const [path, expected] of Object.entries(screens)) {
   test(`${path} alone runs no journey, database or install`, () => assert.deepEqual(areas(path), expected));
 }
 
 test('screens together run the component tests only', () => {
-  assert.deepEqual(areas(...Object.keys(screens)), { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' });
+  assert.deepEqual(areas(...Object.keys(screens)), light('true'));
 });
 
 // The journeys' own files: a pull request runs none of the browser suite for them (#2494), the queue and main run it.
 test('a screen together with a file of the journeys\' area runs no browser suite on a pull request', () => {
   for (const path of ['tests/frame.spec.ts', 'app/api/health/route.ts', 'lib/engine.mjs']) {
     assert.equal(areas('app/page.tsx', 'lib/messages/areas/common.en.json', path).integration, 'false', path);
-    assert.equal(mainAreas('app/page.tsx', path).integration, 'true', path);
+    assert.ok(gate(mainAreas('app/page.tsx', path)), path);
   }
 });
 
@@ -108,8 +111,8 @@ for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.t
 }
 
 // #2494: a pull request's head runs no install area, not even for the install's own files or the code that starts an
-// Agent's Turn (which #2368 once ran there), and no browser shard. The queue and main run every suite for any code
-// change (#1219), so no commit reaches main without them.
+// Agent's Turn (which #2368 once ran there), and no browser shard. The queue and main run the fast gate for any code
+// change (#1219, #2800), and the full suite runs after the merge.
 for (const path of [
   'lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js',
   'lib/engine/turns/send.mjs', 'lib/engine/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
@@ -120,12 +123,11 @@ for (const path of [
   'scripts/check-work-sandbox.mjs', 'scripts/engine-managed.yml', 'scripts/engine-template.yml',
   'scripts/check-install-profiles.mjs', 'tests/check-install-profiles.test.mjs', 'addons/plan-board/pages.mjs',
 ]) {
-  test(`${path} runs no browser shard and no install area on a pull request, and every one in the merge queue and on main`, () => {
+  test(`${path} runs no browser shard and no install area on a pull request, and the fast gate in the merge queue and on main`, () => {
     const pull = areas(path);
     assert.equal(pull.integration, 'false');
     assert.equal(pull.install, 'false');
-    assert.equal(mainAreas(path).install, 'true');
-    assert.equal(mainAreas(path).integration, 'true');
+    assert.ok(gate(mainAreas(path)));
   });
 }
 
@@ -168,7 +170,7 @@ test('a pull request that changes no more browser spec files than the budget rep
 
 test('a pull request that changes more browser spec files than the budget runs the browser suite once and repeats none (#2317)', () => {
   const pull = areas(...specs(specFileBudget + 1));
-  assert.deepEqual(pull, { components: 'false', database: 'false', integration: 'true', specs: 'false', install: 'false' });
+  assert.deepEqual(pull, { ...light(), integration: 'true' });
   assert.equal(overSpecBudget(specs(specFileBudget + 1)), true);
   // The count is of spec files only: helpers, node tests and the proxy suite's specs add none.
   assert.equal(areas(...specs(specFileBudget), 'tests/sign-in.ts', 'tests/lane.mjs', 'tests/proxy/production-shape.spec.ts').specs, 'true');
@@ -180,7 +182,7 @@ test('the budget changes nothing in the merge queue, on main or for an unknown c
   assert.equal(run([], '\0').trim().includes('integration=true'), false);
 });
 
-test('a migration runs the database tests on a pull request, and every suite in the merge queue and on main', () => {
+test('a migration runs the database tests on a pull request, and the fast gate in the merge queue and on main', () => {
   for (const path of ['supabase/migrations/20260101000000_x.sql', 'supabase/schema.sql', 'supabase/config.toml']) {
     assert.deepEqual(areas(path), light('false', 'true'), path);
     assert.deepEqual(mainAreas(path), all, path);
@@ -201,7 +203,7 @@ for (const path of [
 }
 
 // The files the browser suite covers: `scripts/browser-shards.mjs` places a changed file on the specs that drive it from
-// this list (`./ci.sh integration --light`, run by hand), and the queue and main run the suite for any of them (#2494).
+// this list (`./ci.sh integration --light`, run by hand), and the queue and main run the fast gate for any of them (#2800).
 for (const path of [
   'tests/frame.spec.ts', 'tests/proxy/production-shape.spec.ts', 'tests/sign-in.ts',
   'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
@@ -223,9 +225,9 @@ for (const path of [
   // The cloud walk runs with the browser suite's area (#1221): the stack it brings up, its fake Engine and the walk.
   'scripts/cloud-up.sh', 'scripts/cloud-verify.mjs', 'scripts/cloud-hermes.mjs', 'scripts/cloud-session-setup.sh',
 ]) {
-  test(`${path} is in the browser suite's area, and starts the browser suite in the merge queue`, () => {
+  test(`${path} is in the browser suite's area, and starts the fast gate in the merge queue`, () => {
     assert.equal(inArea('integration', path), true);
-    assert.equal(mainAreas('docs/testing.md', path).integration, 'true');
+    assert.ok(gate(mainAreas('docs/testing.md', path)));
   });
 }
 
@@ -242,7 +244,7 @@ test('the install browser check is not a browser suite file, and a browser spec 
   assert.equal(areas('tests/frame.spec.ts').install, 'false');
 });
 
-test('every suite runs on main for a change to the CI definition or the dependencies, and a pull request never asks for the browser suite or the install proof', () => {
+test('the fast gate runs on main for a change to the CI definition or the dependencies, and a pull request never asks for the browser suite or the install proof', () => {
   for (const path of ['.github/workflows/ci.yml', 'ci.sh', 'scripts/ci-areas.mjs', 'scripts/ci-verdict.mjs', 'scripts/ci-runner.mjs', 'scripts/ci-fast.mjs', 'package.json', 'package-lock.json']) {
     assert.deepEqual(mainAreas(path), all, path);
     assert.equal(areas(path).integration, 'false', path);
@@ -250,16 +252,16 @@ test('every suite runs on main for a change to the CI definition or the dependen
   }
 });
 
-test('on main every suite runs unless every file is a document', () => {
+test('on main the fast gate runs unless every file is a document', () => {
   assert.deepEqual(mainAreas('app/page.tsx', 'README.md'), all);
   assert.deepEqual(mainAreas('docs/testing.md', 'design/a.html'), none);
   assert.deepEqual(mainAreas('public/README.md'), all);
 });
 
 test('stdin accepts NUL-separated git paths without splitting spaces or newlines', () => {
-  assert.equal(run([], 'docs/a page.md\0docs/a\npage.md\0'), 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\n');
-  assert.equal(run([], 'docs/a page.md\0app/a page.tsx\0'), 'components=true\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\n');
-  assert.equal(run(['--main'], 'app/a page.tsx\0'), 'components=true\ndatabase=true\nintegration=true\nspecs=false\ninstall=true\n');
+  assert.equal(run([], 'docs/a page.md\0docs/a\npage.md\0'), 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nsmoke=false\nboot=false\n');
+  assert.equal(run([], 'docs/a page.md\0app/a page.tsx\0'), 'components=true\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nsmoke=false\nboot=false\n');
+  assert.equal(run(['--main'], 'app/a page.tsx\0'), 'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true\n');
 });
 
 // An unknown change list asks a pull request for the suites its light stage runs, never for the queue's.
@@ -267,11 +269,11 @@ test('an empty, malformed or unreadable list runs every suite the event runs', t
   for (const paths of [[], [''], ['docs/../app/page.tsx'], ['/docs/guide.md'], ['docs//guide.md']]) {
     assert.deepEqual(areas(...paths), unknownList, JSON.stringify(paths));
   }
-  assert.equal(run([], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\n');
-  assert.equal(run(['--main'], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=true\nspecs=false\ninstall=true\n');
+  assert.equal(run([], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false\n');
+  assert.equal(run(['--main'], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true\n');
   const directory = openSync('.', 'r');
   t.after(() => closeSync(directory));
   const unreadable = spawnSync(process.execPath, [script], { encoding: 'utf8', stdio: [directory, 'pipe', 'pipe'] });
   assert.equal(unreadable.status, 0);
-  assert.equal(unreadable.stdout, 'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\n');
+  assert.equal(unreadable.stdout, 'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false\n');
 });

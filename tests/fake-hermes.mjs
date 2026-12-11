@@ -999,6 +999,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
+  // Each call a caller sent that route (#2082), the method and params as sent, in order.
+  teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
+  teamCallDelay:0,
+  interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")
@@ -1269,6 +1273,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
    // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};
+   // As the plugin's apps.give (#1135): each App the main Agent has switched on is copied into the new profile's own
+   // `mcp_servers`, working at once or, for a browser sign-in, waiting for its own (#2517 reads the answer's `apps`).
+   const given=Object.entries(main.config?.mcp_servers??{}).filter(([,server])=>server&&typeof server==='object'&&server.enabled!==false);
+   if(given.length) config.mcp_servers=Object.fromEntries(given.map(([key,server])=>[key,structuredClone(server)]));
    for(const skill of sharedSkillNames) settings.skillLocks.add(`${profile}:${skill}`);
    settings.profiles.set(profile,{soul:String(asked.instructions||'').trim(),provider:main.provider||'auto',model:main.model||'',key:settings.key,config,credentials:{},
     display_name:name,description:String(asked.speciality).split(/\s+/).filter(Boolean).join(' '),description_auto:true,bot_title:null,env:{API_SERVER_KEY:settings.key}});
@@ -1276,7 +1284,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // As the plugin keeps the make tool's own act, naming the person the session was marked for (#1353).
    settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_make_agent',session:run.sessionId,
     person:mark.person,agent_profile:profile,agent_name:name,setting:'made',old:null,new:null,old_chars:null,new_chars:null,at});
-   answer={success:true,profile,name,speciality:settings.profiles.get(profile).description};
+   const apps=given.map(([key,server])=>({app:key,state:server.auth==='oauth'||server.oauth?'sign_in':'working'}));
+   // One act per App given, as the plugin keeps them (acts.py), naming the person the session was marked for.
+   for(const one of apps) settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_give_apps',session:run.sessionId,
+    person:mark.person,agent_profile:profile,agent_name:name,setting:one.app,old:null,new:one.state,old_chars:null,new_chars:null,at});
+   answer={success:true,profile,name,speciality:settings.profiles.get(profile).description,...(given.length?{apps}:{})};
   }
   return answer;
  };
@@ -3517,7 +3529,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
-   ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}}));
+   // The route names one method so far, the Stop (#2082): `interrupt` with the Turn's execution generation, run as the
+   // Engine's `session.interrupt` on the profile's own Bot Chat, whatever session a caller names. Every other is refused.
+   settings.teamCalls.push({profile,method:call.method,params:call.params});
+   if(call.method!=='interrupt') { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   const generation=call.params?.execution_generation;
+   if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
+   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does).
+   setTimeout(()=>chat.call(ws,'session.interrupt',{session_id:bot.id,execution_generation:generation},
+    result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
+    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0);
   });
  };
  management.on('upgrade',(request,socket,head)=>{
