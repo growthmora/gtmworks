@@ -163,11 +163,7 @@ test('the gateway reads the Conversation\'s live stream for an hour, unbuffered,
  const conf=readFileSync('scripts/install-nginx.conf','utf8');
  const [,at,body]=[...conf.matchAll(/location ([^{]*)\{([^}]*)\}/g)].find(([,where])=>where.includes('conversation-live'))??[];
  assert.ok(body,'the live read has its own location');
- const exact=at.trim().replace(/^=\s*/,'');
- const path={test:asked=>asked===exact};
- assert.ok(path.test('/api/conversation-live'));
- assert.ok(!path.test('/api/conversation-live-x')&&!path.test('/api/conversation-steer'));
- assert.match(at,/^\s*=/,'an exact match: no other route holds a read for an hour');
+ assert.equal(at.trim(),'= /api/conversation-live','an exact match of that route alone: no other route holds a read for an hour');
  assert.match(body,/proxy_read_timeout 1h;/);
  assert.match(body,/proxy_buffering off;/);
  assert.match(body,/proxy_pass http:\/\/\$web;/);

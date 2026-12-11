@@ -6,7 +6,7 @@ import { beatEvery, withBeat } from '../lib/live-beat.mjs';
 const later=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 test('the beat comes well under the gateway\'s 60 s of silence', () => {
- assert.ok(beatEvery>0&&beatEvery<=30_000);
+ assert.ok(beatEvery>0&&beatEvery<=30_000,"under half the gateway's 60 s");
 });
 
 test('a silent source is beaten until its next value, which is still the source\'s next', async () => {
