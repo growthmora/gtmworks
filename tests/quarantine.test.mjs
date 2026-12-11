@@ -154,7 +154,9 @@ test('the summary lists each skipped test with its issue, or says none is skippe
 test('the pull request that quarantines a test says which groups it failed and never closes the issue', () => {
   const added = [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12] }];
   const { branch, title, body } = quarantinePullRequest(added, '2026-12-11');
-  assert.equal(branch, 'quarantine/2026-12-11-500');
+  assert.match(branch, /^quarantine\/2026-12-11-500-[0-9a-f]{7}$/);
+  const other = quarantinePullRequest([{ test: 'board.spec.ts › card 9', issue: 500, prs: [11, 12] }], '2026-12-11').branch;
+  assert.notEqual(other, branch, 'two tests of one issue are two branches (#2772)');
   assert.match(title, /^ci\(quarantine\): /);
   assert.match(body, /Quarantines #500/);
   assert.match(body, /#11, #12/);
@@ -244,7 +246,7 @@ esac`;
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(readFileSync(join(work, FILE), 'utf8').includes('"issue": 500'), true);
   const branch = git(work, 'branch', '--show-current').trim();
-  assert.match(branch, /^quarantine\/\d{4}-\d{2}-\d{2}-500$/);
+  assert.match(branch, /^quarantine\/\d{4}-\d{2}-\d{2}-500-[0-9a-f]{7}$/);
   assert.match(git(join(folder, 'origin.git'), 'branch', '--list', 'quarantine/*'), /quarantine\//, 'the branch is pushed');
   const made = calls().map(call => call.join(' '));
   assert.ok(made.some(call => /^api repos\/o\/r\/pulls .*head=quarantine\/.* base=main/.test(call)), made.join('\n'));
@@ -252,6 +254,47 @@ esac`;
   assert.ok(made.some(call => call === 'pr merge 900 --auto --squash -R o/r'), 'arms auto-merge');
   assert.equal(made.filter(call => /--method PATCH.*issues\/500/.test(call)).length, 1, 'the issue is set to priority:p0 and ready-for-agent, never closed (#2767)');
   assert.ok(!made.some(call => /issues\/500.*state=closed/.test(call)));
+});
+
+// A step that fails around the push (#2772): the issue's labels come first and leave nothing behind; a branch pushed with no
+// pull request is the workflow's own and is written again by the next run.
+const failingMachine = t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
+  *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+  *"repos/o/r/pulls"*) [ -n "$FAIL_PULL" ] && { echo refused >&2; exit 1; }; echo '{"number":900}' ;;
+esac`;
+  const made = machine(t, { gh });
+  shardZip(made.folder, 'shard', ['card 1']);
+  const remote = () => made.git(join(made.folder, 'origin.git'), 'branch', '--list', 'quarantine/*').trim();
+  return { ...made, remote, run: env => made.exec('watch', { ZIP: join(made.folder, 'shard.zip'), ...env }) };
+};
+
+test('watch: an issue that cannot be labelled leaves no branch behind (#2772)', t => {
+  const { remote, run } = failingMachine(t);
+  const result = run({ FAIL_LABEL: '1' });
+  assert.notEqual(result.status, 0);
+  assert.equal(remote(), '', 'nothing was pushed');
+});
+
+test('watch: a branch pushed with no pull request is written again by the next run, not refused (#2772)', t => {
+  const { work, git, remote, run, calls } = failingMachine(t);
+  const first = run({ FAIL_PULL: '1', GIT_AUTHOR_DATE: '2020-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' });
+  assert.notEqual(first.status, 0);
+  assert.match(remote(), /quarantine\//, 'the branch was pushed before the pull request failed');
+  // The next run is a fresh checkout of main, whose commit does not descend from the first.
+  git(work, 'switch', 'main');
+  git(work, 'branch', '-D', git(work, 'branch', '--list', 'quarantine/*').trim());
+  const second = run({ GIT_AUTHOR_DATE: '2021-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2021-01-01T00:00:00Z' });
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.ok(calls().some(call => call.join(' ') === 'pr merge 900 --auto --squash -R o/r'), 'its pull request opens and is armed');
 });
 
 test('watch: one failed group, or a test with no flaky issue, or a full list opens nothing', t => {

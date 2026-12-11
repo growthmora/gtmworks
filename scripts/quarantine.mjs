@@ -13,6 +13,7 @@
 //                                          that closes a quarantined test's issue and keeps its entry, and one that removes
 //                                          an entry and does not close its issue
 //   node scripts/quarantine.mjs summary    (`check`, in the queue) lists the skipped tests with their issues in the run's summary
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -162,7 +163,9 @@ export function quarantinePullRequest(added, today) {
     '',
     'Opened by `quarantine.yml`.',
   ].join('\n');
-  return { branch: `quarantine/${today}-${added.map(item => item.issue).join('-')}`, title, body };
+  // The tests are in the name: two tests of one issue are two proposals, and a branch both push to would refuse the second (#2772).
+  const tests = createHash('sha1').update(added.map(item => item.test).sort().join('\n')).digest('hex').slice(0, 7);
+  return { branch: `quarantine/${today}-${added.map(item => item.issue).join('-')}-${tests}`, title, body };
 }
 
 // --- the commands: the parts that talk to GitHub and git -------------------------------------------------------------
@@ -246,14 +249,15 @@ function watch(env) {
   const { branch, title, body } = quarantinePullRequest(added, day);
   git('config', 'user.name', 'github-actions[bot]');
   git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
+  // The issue is built first while its test is skipped (docs/testing.md): the recorder opens it as `flaky` and `needs-triage`
+  // only, so it is set here, before anything is pushed, and a failure leaves no branch behind (#2767, #2772).
+  for (const { issue } of added) holdIssue(repo, issue);
   git('switch', '-c', branch);
   writeFileSync(FILE, formatList(next));
   git('add', FILE);
   git('commit', '-m', title);
-  git('push', 'origin', `HEAD:refs/heads/${branch}`);
-  // The issue is built first while its test is skipped (docs/testing.md): the recorder opens it as `flaky` and `needs-triage`
-  // only, so it is set here, before the pull request says so (#2767).
-  for (const { issue } of added) holdIssue(repo, issue);
+  // Its own branch for these tests: one a failed step left with no pull request is written again, not refused (#2772).
+  git('push', '--force', 'origin', `HEAD:refs/heads/${branch}`);
   const number = ghJson(['api', `repos/${repo}/pulls`, '-f', `title=${title}`, '-f', `head=${branch}`, '-f', 'base=main', '-f', `body=${body}`, '--jq', '{number}']).number;
   console.log(`Opened #${number}: ${title}`);
   requestCheck(repo, branch);
