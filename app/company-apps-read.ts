@@ -64,16 +64,9 @@ const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
  });
 };
 // The list the web process last read for this reader (#2498), which answers with no call to the Engine: null when it kept
-// none, or did not answer within two seconds. Every part of a page that shows the list asks as the page is drawn: they
-// share one ask, so the web process answers (and logs) it once.
-const asking=new Map<string,Promise<AppItem[]|null>>();
-const keptApps=(reader:Reader)=>{
- const key=keyOf(reader); const shared=asking.get(key); if(shared) return shared;
- const ask=fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&kept=1`,{cache:'no-store',signal:AbortSignal.timeout(2000)})
-  .then(response=>response.ok?response.json():null).then(body=>body?.kept===true&&Array.isArray(body.apps)?body.apps as AppItem[]:null).catch(()=>null)
-  .finally(()=>{ if(asking.get(key)===ask) asking.delete(key); });
- asking.set(key,ask); return ask;
-};
+// none, or did not answer within two seconds.
+const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&kept=1`,{cache:'no-store',signal:AbortSignal.timeout(2000)})
+ .then(response=>response.ok?response.json():null).then(body=>body?.kept===true&&Array.isArray(body.apps)?body.apps as AppItem[]:null).catch(()=>null);
 export async function readApps(reader:Reader) {
  if(!current(reader)) return;
  const asked=signIns;

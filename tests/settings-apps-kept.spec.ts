@@ -73,7 +73,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  // The Engine answers: the new read replaces what was kept.
  engine.release();
  await expect(canva(page)).not.toHaveText('Not connected',{timeout:60000});
- await expect.poll(async()=>{ const read=await linesSince(from); return [read.filter(entry=>entry.source==='kept').length,read.filter(entry=>entry.source==='engine').length>=2]; },{timeout:30000}).toEqual([1,true]);
+ await expect.poll(async()=>{ const read=await linesSince(from); return [read.some(entry=>entry.source==='kept'),read.filter(entry=>entry.source==='engine').length>=2]; },{timeout:30000}).toEqual([true,true]);
  const read=await linesSince(from);
  const kept=read.find(entry=>entry.source==='kept')!;
  expect(kept.ms,'a kept read answers at once').toBeLessThan(1000);
