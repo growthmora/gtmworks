@@ -39,7 +39,7 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
 import { CommandLine } from '@/app/conversation/command-line';
-import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, SummaryNote } from '@/app/conversation/notes';
+import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, StoppedByNote, SummaryNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
@@ -254,6 +254,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // A message another profile was sent and that did not reach it (#1031): one line naming it, the Engine's words aside.
    :message.kind==='undelivered'?<li key={`undelivered${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>
    // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.
+   // The stop of a Turn whose line the Engine hides (#2082): the name of who stopped it is the whole line.
+   :message.kind==='stoppedBy'?<li key={`stoppedBy${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="stoppedBy"><StoppedByNote name={message.stoppedBy||''}/></li>
    :message.kind==='routineFailed'?<li key={`routineFailed${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: one folded line between the
    // turns, the words it kept of the turns it compacted, opening to its text (#2142).
@@ -342,6 +344,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
        read; the newest one, just stopped here, takes over the line under the transcript and its Try again. */}
+   {/* A Team chat's Turn a Member stopped (#2082): the Engine's own line stays the Agent's, and who stopped it is beside it. */}
+   {message.stoppedBy&&<StoppedByNote name={message.stoppedBy}/>}
    {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}

@@ -117,7 +117,7 @@ test('a message whose writer row is gone is shown as a Member\'s, with no name',
  await expect(message.locator('.sender--user')).not.toHaveText('Omar');
 });
 
-test('while a Run is open the screen says the Agent is writing and draws its Steps live, no Stop is drawn, and the reply shows when it ends',async({page})=>{
+test('while a Run is open the screen says the Agent is writing and draws its Steps live, a Member has Stop, and the reply shows when it ends',async({page})=>{
  test.setTimeout(120000);
  // #2081: the Engine's one watch of the chat (ADR 0041) draws a Turn's Steps with the Conversation's own parts. The Turn is
  // held after its Steps and the first word of its reply, so the page is seen mid-Turn.
@@ -128,8 +128,9 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
- await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
- // The one line says a team chat turn cannot be stopped here, and a question or a permission cannot be answered here yet.
+ // A Member who may write has Stop while the Turn runs (#2082).
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible();
+ // The one line says a question or a permission request cannot be answered here yet.
  await expect(page.locator('.note[data-outcome=team-chat]')).toContainText('question or a permission request');
  const run=runsIn().at(-1)!;
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
@@ -166,6 +167,67 @@ test('two Members on one team chat see the same Steps live, a Member who comes m
  await expect(back.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
  await expect(back.locator('[data-live]')).toHaveCount(0);
  await viewer.close(); await back.close();
+});
+
+// #2082, ADR 0041 items 5 and 7: any Member who may write stops a Turn, through the watch with the Turn's generation; the Engine's
+// own line for the stopped Turn stays the Agent's message and the chat says who stopped it, for every Member. gtmworks keeps
+// who stopped which Turn and no text of the chat.
+test('a Member stops a Turn whose model is slow: the reply never arrives and both Members see who stopped it',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const replies=()=>fake.settings.sessions.get(chatOf().id)!.messages.filter(message=>message.role==='assistant'&&String(message.content).includes('Got it')).length;
+ const before=replies();
+ await send(page,'Slow hello');
+ const run=runsIn().at(-1)!;
+ await expect.poll(()=>fake.settings.teamWatches.some(watch=>watch.socket.readyState===1),{timeout:20000}).toBe(true);
+ // Both Members have Stop: the other Member's page drew the Turn by its live read, with no message of its own.
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ await expect(second.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ await second.locator('.composer__send.is-stop').click();
+ // The stop went through the watch with the Turn's generation: one `interrupt` on the plugin's route, no Run stop.
+ await expect.poll(()=>fake.settings.teamCalls.map(call=>call.method)).toEqual(['interrupt']);
+ expect(Number.isSafeInteger(fake.settings.teamCalls[0].params.execution_generation)).toBe(true);
+ // The Engine's own line stays the Agent's message, and every Member's chat says who stopped it.
+ for(const each of [page,second]) {
+  await expect(each.locator('.msg[data-author=agent] .bubble').last()).toContainText('Your request was not processed',{timeout:20000});
+  await expect(each.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Nour',{timeout:20000});
+  await expect(each.locator('[data-live]')).toHaveCount(0);
+  await expect(each.locator('.composer__send.is-stop')).toHaveCount(0);
+ }
+ expect(replies()).toBe(before);
+ // The row names the Member by the Turn's generation, and the stop kept no text of the chat.
+ let held:Record<string,unknown>[]=[];
+ await expect.poll(async()=>(held=await laneRowsAsync(`select person_id,execution_generation from public.team_chat_stops where agent_id='${lead}'`)).length,{timeout:10000}).toBe(1);
+ expect(held[0].person_id).toBe(manager);
+ expect(Number(held[0].execution_generation)).toBe(fake.settings.teamCalls[0].params.execution_generation);
+ // A reload, and a later Member, find the same line with the same name.
+ await page.reload();
+ await expect(page.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Nour');
+ fake.settings.release(run.id);
+ await second.close();
+});
+
+test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const viewer=await browser.newPage();
+ await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'A held one');
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ // The Viewer reads the Turn and has no composer, so no Stop.
+ await expect(viewer.locator('.composer')).toHaveCount(0);
+ await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);
+ // The route refuses a Viewer's Stop, and the Engine is asked nothing.
+ const before=fake.settings.teamCalls.length;
+ const refused=await viewer.request.post('/api/team-chat-stop',{data:{company,agent:lead}});
+ expect(refused.status()).toBe(403);
+ expect(fake.settings.teamCalls.length).toBe(before);
+ expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(0);
+ await viewer.close();
 });
 
 test('a turn the Agent could not answer stops saying it is writing, and says it was not answered',async({page})=>{

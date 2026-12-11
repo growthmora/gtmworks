@@ -4,7 +4,9 @@ promise: Two Members on one chat are two readers of one watch, the watch is let 
 promise: A Member who joins mid-Turn is told the Steps already taken and the later ones, a Turn whose stream the Engine let go of is followed from the attach, a dropped watch reattaches with each Step told once, and a Turn that ended while it was away is told ended.
 promise: A Turn of the watched chat is an open Turn of its Agent, marked as the Team chat's, so the Agent's face works and the details' lookup of a Member's own Conversations skips its key.
 promise: A profile with no Bot Chat is refused by the Engine's route and nothing is followed.
+promise: A Stop (#2082, ADR 0041 item 5) is the watch's `interrupt` on the plugin's route with the generation of the Turn it follows, never a Run's stop: a Turn whose model is slow ends stopped and its reply never comes, a Stop with no Turn open or no watch asks the Engine nothing, and the Engine's refusal of a stale generation is told as over.
 runtime: 3 s
 also guarded by: plugin-team-watch.test.mjs (the Engine's route itself)
 also guarded by, team-chat.spec.ts (the same watch on a Member's page)
 decision: new (#2081)
+decision, extended (#2082)

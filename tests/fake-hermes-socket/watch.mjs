@@ -62,6 +62,8 @@ export function watchOf(ctx) {
    trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
   keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
+   // A test says the Engine's Turn moved on to another generation, so a Stop that names the old one is stale (#2082).
+   moveOn:(/** @type {string} */ id)=>{ chatFor(id).generation+=1; },
   },
   // The turn a Run of the Bot Chat is, played by the fake's Run fake (tests/fake-hermes.mjs playTurn): each step of it
   // sends the frame the Engine does, to the viewers attached then. The turn's own generation and admission are new.

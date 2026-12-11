@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { namedStops, stopWindow } from '../lib/team-chat-stops.mjs';
+
+// #2082, ADR 0041 item 7: who stopped a Team chat Turn is read through the row gtmworks keeps (the Member and the moment of the
+// stop) and joined to the Engine's own line for the stopped Turn by the moment, since the Engine's stored row names no
+// generation. Each line takes the nearest stop within the window, each stop one line.
+const at=seconds=>new Date(Date.UTC(2026,11,11,10,0,0)+seconds*1000).toISOString();
+
+test('a stopped Turn\'s line is named for the stop nearest in time, and a line with no stop near it has none',()=>{
+ const named=namedStops([{id:1,at:at(10)},{id:2,at:at(500)},{id:3,at:at(2000)}],[{at:at(9),name:'Omar'},{at:at(498),name:'Nour'}]);
+ assert.deepEqual([...named],[[1,'Omar'],[2,'Nour']]);
+});
+
+test('two stops close together are one each, in order, and a stop is never used twice',()=>{
+ const named=namedStops([{id:7,at:at(20)},{id:8,at:at(40)}],[{at:at(21),name:'Omar'},{at:at(39),name:'Nour'}]);
+ assert.deepEqual([...named],[[7,'Omar'],[8,'Nour']]);
+ assert.deepEqual([...namedStops([{id:7,at:at(20)},{id:8,at:at(22)}],[{at:at(21),name:'Omar'}])],[[7,'Omar']],'one stop names one line: the earlier');
+});
+
+test('the window is a minute and a half either side, a time or a name that is no time or name names nothing',()=>{
+ assert.equal(stopWindow,90000);
+ assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:at(90),name:'Omar'}])],[[1,'Omar']]);
+ assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:at(91),name:'Omar'}])],[]);
+ assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:at(-90),name:'Omar'}])],[[1,'Omar']],'the Engine may stamp its line before the stop is kept');
+ assert.deepEqual([...namedStops([{id:1,at:'not a time'}],[{at:at(0),name:'Omar'}])],[]);
+ assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:'not a time',name:'Omar'},{at:at(0),name:''}])],[]);
+ assert.deepEqual([...namedStops([],[{at:at(0),name:'Omar'}])],[]);
+});

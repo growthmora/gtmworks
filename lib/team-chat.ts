@@ -10,6 +10,8 @@ import { teamChatTimes } from './conversation-list';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
+import { isCutRow, isStopRow } from './stopped-turn';
+import { namedStops, stopWindow } from './team-chat-stops.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -77,6 +79,28 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
  return new Map((data as {delivery_id:unknown,name:unknown}[]).flatMap(row=>typeof row?.delivery_id==='string'&&typeof row?.name==='string'?[[row.delivery_id,row.name] as [string,string]]:[]));
 }
 
+/** Who stopped the Turns whose closing lines are on this page (#2082), read through the rows gtmworks keeps for each stop and
+ * joined to the Engine's own line by the moment (lib/team-chat-stops.mjs). A line with no name is left as the Engine wrote it,
+ * and an empty one the Engine hides is not drawn. @param {Database} db */
+async function stoppedNames(db:Database,{company,agent,messages}:{company:string,agent:string,messages:ConversationMessage[]}):Promise<ConversationMessage[]> {
+ const lines=messages.flatMap(message=>message.stoppedBy===''?[{id:message.id,at:message.created_at}]:[]);
+ if(!lines.length) return messages;
+ const since=new Date(Math.min(...lines.map(line=>Date.parse(line.at)).filter(Number.isFinite))-stopWindow);
+ let stops:{at:string,name:string}[]=[];
+ if(Number.isFinite(since.getTime())) {
+  const {data,error}=await db.rpc('team_chat_stops_since',{c:company,agent,since:since.toISOString()});
+  if(!error&&Array.isArray(data)) stops=(data as {stopped_at:unknown,name:unknown}[]).flatMap(row=>typeof row?.stopped_at==='string'&&typeof row?.name==='string'?[{at:row.stopped_at,name:row.name}]:[]);
+ }
+ const named=namedStops(lines,stops);
+ return messages.flatMap(message=>{
+  if(message.stoppedBy!=='') return [message];
+  const {stoppedBy:_unknown,...rest}=message;
+  const name=named.get(message.id);
+  if(name) return [rest.body?{...rest,stoppedBy:name}:{...rest,author:'engine' as const,kind:'stoppedBy' as const,stoppedBy:name}];
+  return rest.body?[rest]:[];
+ });
+}
+
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
 // Routine's result under its name or its failure as one line, and every other user turn as a plain line. Nothing is
 // dropped.
@@ -133,6 +157,11 @@ function drawn({messages,context,names,agentName,agents}:{messages:SessionMessag
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
+  // The line the Engine closes a Turn a Member stopped with (#2082) stays the Agent's message; `stoppedBy` is set once the row
+  // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn).
+  if(message?.role==='assistant'&&isStopRow(message)&&!isCutRow(message)) {
+   return [{id:idOf(message),author:'agent' as const,author_name:agentName,body:clean(textOf(message?.content)),created_at:atOf(message),stoppedBy:''}];
+  }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) {
    const body=clean(textOf(message?.content));
@@ -184,14 +213,15 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // name only when the reader may see it, and as a plain line naming its profile otherwise.
  const shown=await seenAgents(db,company)??[];
  const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
- const messages=drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents});
+ const messages=await stoppedNames(db,{company,agent,messages:drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents})});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
  // last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
  const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
-  writing:offset===0&&(held?held.state==='running':openTurn(messages)),failed:unanswered,
+  // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
+  writing:offset===0&&(held?held.state==='running':openTurn(messages)&&!isStopRow(read.messages.at(-1))),failed:unanswered,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 
@@ -225,6 +255,33 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(opened.state!=='found') return {state:'failed'};
  const run=await target.engine.botChat.send({session:opened.session,input:`${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
+}
+
+/** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
+ * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
+ * through the watch this process holds on the chat, with the Turn's execution generation (never the Run's stop, which cannot
+ * end a Bot Chat's Turn); the Member's name is then kept against that generation, so every Member's chat draws who stopped it.
+ * `over`: the Turn had ended already. `none`: no Turn is open as the watch knows it. `unreachable`: the Engine cannot be asked.
+ * @param {Database} db @param {{company:string,agent:string}} stop
+ * @returns {Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}>} */
+export async function stopTeamChat(db:Database,{company,agent}:{company:string,agent:string}):Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}> {
+ if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
+ if(target.state!=='found') return {state:'unreachable'};
+ const {data:writable,error}=await db.rpc('conversation_can_write',{c:company});
+ if(error) return {state:'failed'};
+ if(writable!==true) return {state:'notAllowed'};
+ const stopped=await target.engine.teamChat.stop(agent);
+ if(stopped.state!=='stopped') return {state:stopped.state};
+ // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
+ // tried again a few times, since it is the one record of who stopped.
+ for(let attempt=0;attempt<3;attempt++) {
+  const {error:kept}=await db.rpc('write_team_chat_stop',{c:company,agent,generation:stopped.generation});
+  if(!kept) break;
+  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
+ }
+ return {state:'stopped'};
 }
 
 /** The writer's row for the Run just started, written once the Engine answers its delivery id. A Run queued behind another

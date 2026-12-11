@@ -9,7 +9,6 @@
   "teamChatEarlierLoading": "Loading…",
   "teamChatEarlierFailed": "That did not load. Try again.",
   "teamChatNotAnswered": "The Agent did not answer this turn. You can try again from the link below.",
-  "teamChatNoStop": "A team chat turn shows its steps as they happen. It cannot be stopped from here, and a question or a permission request in it cannot be answered here yet.",
   "teamChatPrivate": "Open your private chat with {0}",
   "teamChatUnread": "The team chat could not be read. Try again in a moment.",
   "teamChatNotFound": "There is no team chat here.",
@@ -21,5 +20,8 @@
   "teamChatToProfile": "To {0}",
   "teamChatReplyFromProfile": "Reply from {0}",
   "teamChatUndelivered": "The message to {0} was not delivered.",
-  "newPrivateChatWith": "New private conversation with {0}"
+  "newPrivateChatWith": "New private conversation with {0}",
+  "teamChatStoppedBy": "Stopped by {0}",
+  "teamChatStopFailed": "The turn was not stopped. Try again.",
+  "teamChatNoAnswer": "A team chat turn shows its steps as they happen. A question or a permission request in it cannot be answered here yet."
 }

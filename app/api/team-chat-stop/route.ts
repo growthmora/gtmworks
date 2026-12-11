@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabase } from '@/lib/supabase';
+import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { stopTeamChat } from '@/lib/team-chat';
+import { isUuid } from '@/lib/uuid.mjs';
+
+// A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The page names a chat and the act,
+// nothing else: the Turn, its generation and the Engine's method are the server's (lib/team-chat.ts stopTeamChat). The Run's
+// own stop is not used. Only a Member who may write is let in, a Viewer's POST included in the refusal.
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const refuse=(error:string,status:number)=>reply({error},status);
+
+export async function POST(request:NextRequest) {
+ try {
+  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+  if(!user) return refuse('teamChatNotFound',401);
+  let body; try { body=await request.json() as Record<string,unknown>; } catch { return refuse('teamChatStopFailed',400); }
+  if(!isUuid(body.company)||!isUuid(body.agent)) return refuse('teamChatStopFailed',400);
+  const company=body.company, agent=body.agent;
+  if(!await routeAllowed(db,'app/api/team-chat-stop/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
+  const stopped=await stopTeamChat(db,{company,agent});
+  if(stopped.state==='notFound') return refuse('teamChatNotFound',404);
+  if(stopped.state==='notAllowed') return refuse('teamChatNotAllowed',403);
+  // A Turn already over, or none open, is the answer the Member wanted: it is not running.
+  if(stopped.state==='stopped'||stopped.state==='over'||stopped.state==='none') return reply({state:stopped.state});
+  return refuse('teamChatStopFailed',stopped.state==='unreachable'?503:502);
+ } catch { return refuse('teamChatStopFailed',500); }
+}
