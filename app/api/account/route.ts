@@ -77,12 +77,13 @@ export async function DELETE(request: NextRequest) {
     if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
    } catch (cleanupError) { logActionFailure('deleteAccount', cleanupError); }
   }
-  // Every session of theirs ends, this browser's included, and then the sign-in is closed. A failure of either is logged:
-  // the removal is saved, and a second press finds no Company to remove and finishes the two.
-  const ended = await db.auth.signOut({ scope: 'global' });
-  if (ended.error) logActionFailure('deleteAccount', ended.error);
+  // Their sign-in is closed first and every session of theirs ends after it (this browser's included). A failed close is
+  // answered while they are still signed in, so a second press finds no Company left to remove, closes it and finishes
+  // the sessions; a failed end of the sessions is logged, since the closed sign-in refuses every refresh.
   const closed = await setupAdmin().auth.admin.updateUserById(user.id, { ban_duration: closedFor });
   if (closed.error) { logActionFailure('deleteAccount', closed.error); return reply({ error: 'accountDeleteFailed' }, 500); }
+  const ended = await db.auth.signOut({ scope: 'global' });
+  if (ended.error) logActionFailure('deleteAccount', ended.error);
   return reply({ deleted: true });
  } catch { return reply({ error: 'accountDeleteFailed' }, 500); }
 }

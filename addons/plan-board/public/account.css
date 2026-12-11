@@ -26,7 +26,7 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-in { max-width: var(--pb-settings-content-w); padding-block: 44px 96px; padding-inline: 48px 104px; }
 .st-close { position: absolute; z-index: 6; inset-block-start: 16px; inset-inline-end: 41px; width: 40px; height: 40px; border: 1px solid var(--pb-divider); border-radius: 50%; display: grid; place-items: center; background: var(--pb-settings-main-bg); color: var(--pb-list-fg-subtle); text-decoration: none; }
 .st-close:hover { background: var(--pb-hover); }
-.st-skip:focus { position: fixed; z-index: 30; inset-block-start: 8px; inset-inline-start: 8px; width: auto; height: auto; clip-path: none; padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.st-skip:focus { position: fixed; z-index: 30; inset-block-start: 8px; inset-inline-start: 8px; width: auto; height: auto; clip-path: none; padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-card-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-raised); }
 .st-title { margin: 0 0 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--pb-fs-24); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); color: var(--pb-list-fg); }
 .st-lede { margin: 0 0 16px; max-width: 75ch; color: var(--pb-list-fg); }
 
