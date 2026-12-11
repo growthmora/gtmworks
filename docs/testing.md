@@ -190,7 +190,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
   drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
-  (#697). `tests/settings-engine-fanout.spec.ts` measures each Settings section of a Company of 20 Agents with no "Reading…" left one second after its page drew, with every Engine call taking 150 ms (#2478); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
+  (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
   the full browser suite was asked for (`scripts/ci-verdict.mjs`).
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
