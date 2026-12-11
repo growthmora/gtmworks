@@ -63,11 +63,12 @@ function theirs(was:Seen|null,now:Seen) {
 // page's own ask is not theirs (#1574), while it is pending: the place it asked for, or the place the browser clamped it
 // to as the content folded under it, its event coming after a frame had changed size too (#2325). Once its event is
 // consumed, `was` says the same: a place the last seen size explains is the size's, and one below it is theirs (#2380).
-// `sticking`: whether the reader was at the end before this scroll; a scroll no one made leaves it as it was.
+// `sticking`: whether the reader was at the end before this scroll; a scroll no one made does not take them from it, and
+// still brings back one the content carried to the end.
 export function keepsEnd(asked:Asked|null,was:Seen|null,view:Seen,sticking:boolean) {
  if(asked&&(view.scrollTop===asked.top||view.scrollTop===Math.max(0,view.scrollHeight-asked.client))) return true;
- if(!theirs(was,view)) return sticking;
- return view.scrollHeight-view.scrollTop-view.clientHeight<nearEnd;
+ const near=view.scrollHeight-view.scrollTop-view.clientHeight<nearEnd;
+ return theirs(was,view)?near:sticking||near;
 }
 
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a

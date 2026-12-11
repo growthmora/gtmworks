@@ -131,7 +131,8 @@ test('a scroll a size change made is not the person scrolling, with no ask of th
  expect(keepsEnd(null, was, seen(2917, 3817, 900), true), 'the box alone, at the end it leaves when it grows').toBe(true);
  expect(keepsEnd(null, seen(1054, 1800, 411), seen(654, 1465, 411), true), 'the person scrolled up while the answer folded: below the end the fold left').toBe(false);
  expect(keepsEnd(null, was, was, true), 'nothing moved').toBe(true);
- expect(keepsEnd(null, was, seen(754, 1465, 411), false), 'a size change does not bring back a reader who had left').toBe(false);
+ expect(keepsEnd(null, was, seen(754, 1465, 411), false), 'a size change does not bring back a reader it left 300px from the end').toBe(false);
+ expect(keepsEnd(null, was, seen(754, 1465, 711), false), 'but one the content carried to the end is at it, as before').toBe(true);
  expect(keepsEnd(null, was, seen(3100, 3817, 711), true), 'a few pixels up from the end is still the end').toBe(true);
 });
 
