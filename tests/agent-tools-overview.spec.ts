@@ -16,8 +16,10 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
-const lead=randomUUID(); const writer=randomUUID();
+const lead=randomUUID(); const writer=randomUUID(); const editor=randomUUID();
 const own=`ag-${writer.replaceAll('-','')}`;
+// Editor's page is opened by no other case, so no earlier good read of its tools stands in for one that fails.
+const editorProfile=`ag-${editor.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth',...appConfig(appByKey(key)!,`${appOrigin}/api/apps/callback/${key}`).mcp_servers[key]});
 const use=(key:string)=>(appsEn as Record<string,string>)[`use.${key}`];
@@ -27,7 +29,7 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- for(const name of [profile,own]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const name of [profile,own,editorProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.profiles.get(profile)!.config.mcp_servers={canva:installed('canva')};
  fake.settings.appTokens.add(`${profile}:canva`);
  fake.settings.profiles.get(own)!.config.mcp_servers={canva:installed('canva'),notion:{...installed('notion'),enabled:false}};
@@ -41,6 +43,8 @@ test.beforeAll(async({browser},testInfo)=>{
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${writer}',id,true from public.companies where id='${company}';
+   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${editor}',id,true from public.companies where id='${company}';
+   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${editor}','${company}','${randomUUID()}','Editor','Edits',false,'${editorProfile}');
    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${writer}','${company}','${randomUUID()}','Writer','Content',false,'${own}');
    insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}'),('${company}','20000000-0000-0000-0000-000000000004','${writer}');
   end $$;`);
@@ -96,12 +100,13 @@ test('a Viewer reads the same rows, and an App is no link to a page they cannot 
 });
 
 test('a toolsets read the Engine fails says so in its own group, and the Apps and the Skills still draw; so does an Apps read that fails',async({page})=>{
- fake.settings.toolsetsFail.add(own);
- await signIn(page,'omar@example.com',agentPage(writer));
+ fake.settings.toolsetsFail.add(editorProfile);
+ await signIn(page,'omar@example.com',agentPage(editor));
  const view=group(page,'Settings');
  await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty')).toHaveText('The Engine’s tools can’t be read right now. Try again in a minute.');
  await expect(toolRows(page,'Settings')).toHaveCount(0);
- await expect.poll(()=>appRows(page,'Settings').locator('.panel-row__t').allTextContents()).toEqual(['Canva','Notion']);
+ await expect.poll(()=>appRows(page,'Settings').locator('.panel-row__t').allTextContents()).toEqual([]);
+ await expect(view.locator('section[aria-labelledby="set-h-settingsApps"] .panel-empty')).toHaveText('Editor has no Apps yet.');
  await expect(view.locator('#set-h-skills')).toBeVisible();
  fake.settings.toolsetsFail.clear();
  // The Apps' own read fails alone: the tools and the Skills draw.
