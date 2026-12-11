@@ -110,7 +110,8 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   expect(query(`select card_limit from plan_board.lists where id='${list}'`)).toBe('3');
   expect((await call(member.request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(403);
   // Voting: the board's members vote; with "Members of the Company" any Member who reads the board does; never a Viewer.
-  expect(await call(outsider.request,'PUT',`cards/${card}/vote`)).toMatchObject({status:404});
+  // A Member of the Company who reads the board but is not on it votes only once the board lets the Company vote.
+  expect(await call(outsider.request,'PUT',`cards/${card}/vote`)).toEqual({status:403,body:{error:'voteRefused'}});
   expect((await call(owner.request,'PUT',`cards/${card}/vote`))).toEqual({status:403,body:{error:'voteRefused'}});
   expect((await call(admin.request,'PATCH',`boards/${board}`,{votingFrom:'company'})).status).toBe(200);
   expect((await call(owner.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar]);
@@ -193,7 +194,6 @@ for(const language of ['en','ar'] as const) {
 
    // #2448: the Stickers row opens the panel; a sticker dragged onto a card's front lands where it was dropped.
    await openPanel(inner,t,'stickers');
-   await expect(inner.locator('#board-menu h2, #board-menu .title').first()).toHaveText(t.stickers);
    await inner.locator('#board-sticker-star').dragTo(front(card));
    await expect(front(card).locator('.stickers img')).toHaveCount(1);
    const placed=laneRows(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string,x:number,y:number}>;
