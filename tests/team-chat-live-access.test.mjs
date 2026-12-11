@@ -30,11 +30,20 @@ test('a check that cannot answer keeps the reader',async()=>{
 });
 
 test('the check is asked before the first line of each Turn after the first, and a refusal lets the stream go before it is closed',async()=>{
- const closed={done:false}; let asked=0; let refused=0;
+ const closed={done:false}; let asked=0; let refused=0; let openAtRefusal=false;
  // Two Turns: the first ends with an `end` line, the second begins with its own lines.
- const out=await read(whileAllowed(lines([{run:1},{end:'ended'},{run:2},{end:'ended'}],closed),async()=>{ asked++; return false; },{every:60_000,refused:()=>{ refused++; }}));
+ const out=await read(whileAllowed(lines([{run:1},{end:'ended'},{run:2},{end:'ended'}],closed),async()=>{ asked++; return false; },{every:60_000,refused:()=>{ refused++; openAtRefusal=!closed.done; }}));
  assert.deepEqual(out,[{run:1},{end:'ended'}],'the second Turn was not read by a reader who may no longer');
  assert.equal(asked,1);
- assert.equal(refused,1,'the stream was told before it was closed');
+ assert.equal(refused,1);
+ assert.equal(openAtRefusal,true,'the stream was told while its source was still open');
  assert.equal(closed.done,true);
+});
+
+test('a beat between two Turns does not take the check the next Turn is owed',async()=>{
+ const closed={done:false}; let asked=0;
+ const out=await read(whileAllowed(lines([{run:1},{end:'ended'},{beat:true},{run:2},{end:'ended'}],closed),async()=>{ asked++; return false; },{every:60_000}));
+ // The beat takes no check (none is due by time) and the Turn's start it follows stays owed one: it falls on the next Turn's first line.
+ assert.deepEqual(out,[{run:1},{end:'ended'},{beat:true}],'the new Turn\'s first line was not read by a reader refused at its start');
+ assert.equal(asked,1);
 });
