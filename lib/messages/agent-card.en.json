@@ -7,7 +7,7 @@
   "madeAgentAppUndoLabel": "Take {0} away from {1}",
   "madeAgentAppUndone": "{0} taken away from {1}",
   "madeAgentAppGone": "Taken away",
-  "madeAgentAppUndoFailed": "{0} wasn’t taken away. Try again in a minute.",
+  "madeAgentAppUndoFailed": "{0} may not have been taken away. Check it, then try again.",
   "madeAgentNever": "Won’t do without asking you",
   "madeAgentPublish": "Publish anything",
   "madeAgentSpend": "Spend money",

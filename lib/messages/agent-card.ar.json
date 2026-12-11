@@ -7,7 +7,7 @@
   "madeAgentAppUndoLabel": "شيل {0} من {1}",
   "madeAgentAppUndone": "{0} اتشال من {1}",
   "madeAgentAppGone": "اتشال",
-  "madeAgentAppUndoFailed": "{0} ماتشالش. جرّب تاني كمان دقيقة.",
+  "madeAgentAppUndoFailed": "مش أكيد إن {0} اتشال. اتأكد وجرّب تاني.",
   "madeAgentNever": "مش هيعمل من غير ما يسألك",
   "madeAgentPublish": "ينشر حاجة",
   "madeAgentSpend": "يصرف فلوس",
