@@ -132,6 +132,7 @@ export const automationStore=({inCompany})=>({
    const board=await boardFor(db,by,boardId,'admin');
    const name=ruleName(body.name);
    const {trigger,actions}=await checked(db,by,board.id,body.trigger,body.actions);
+   if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
    const enabled=body.enabled!==false;
    const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at,enabled)
     values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10) returning id`,

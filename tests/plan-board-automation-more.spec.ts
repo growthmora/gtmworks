@@ -65,6 +65,12 @@ test('through the gate, a board\'s Admin sends feedback that is kept for the Com
   expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[0].id}`)).body.map((one:{id:string})=>one.id)).toEqual([read.body[1].id]);
   expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[1].id}`)).body).toEqual([]);
   for(const by of [admin,member,viewer]) expect(await call(by.request,'GET','automation-feedback')).toEqual({status:403,body:{error:'adminOnly'}});
+ // A rule is made on unless it is asked off with a boolean: the copy of a rule that is off is made off in the same write, and a value that is no boolean is refused, as changing a rule refuses it.
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const rule={name:'Created',trigger:{kind:'card',event:'added',list,by:'anyone'},actions:[{do:'complete',on:true}]};
+  expect((await call(admin.request,'POST',`boards/${board}/rules`,rule)).body.enabled).toBe(true);
+  expect((await call(admin.request,'POST',`boards/${board}/rules`,{...rule,enabled:false})).body).toMatchObject({enabled:false});
+  for(const enabled of ['false',0,null]) expect(await call(admin.request,'POST',`boards/${board}/rules`,{...rule,enabled})).toEqual({status:400,body:{error:'enabledInvalid'}});
  } finally { for(const one of [admin,member,viewer,owner]) await one.context.close(); }
 });
 
