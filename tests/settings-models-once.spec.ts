@@ -54,7 +54,7 @@ const watchEveryChange=()=>{
 };
 const twice=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
 // The page has stopped changing: its count of changes is the same on two reads made a poll apart.
-const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await twice(page)).changes; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
+const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await twice(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
 
 const loads=Number(process.env.MODELS_ONCE_LOADS||'3');
 test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context},testInfo)=>{
