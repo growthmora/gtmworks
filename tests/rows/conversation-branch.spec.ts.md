@@ -17,3 +17,4 @@ decision, extended (#2534)
 | `conversation-branch.spec.ts` "a right-click on a reply made in Arabic opens the same menu, right to left, ending at the pointer" | stays | New (#2534): in Arabic the menu's direction is right to left, its item equals the ⋯ menu's and it ends at the pointer. |
 | `conversation-branch.spec.ts` "on a phone › a finger that moves is a scroll and opens nothing" | stays | New (#2534): at a phone's size a finger that moves, held past half a second on the page's own clock, opens no menu on a reply. |
 | `conversation-branch.spec.ts` "on a phone › a finger that rests for half a second opens the reply's menu" | stays | New (#2534): nothing is open at 0.4 s and at 0.6 s the reply's menu is open with its ⋯ item. |
+| `conversation-branch.spec.ts` "on a phone › a right-click inside the ⋯ sheet opens no second menu" | stays | New (#2534): with a reply's ⋯ sheet open at a phone's size, a right-click on its Branch item keeps the one menu the sheet is. |
