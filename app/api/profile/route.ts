@@ -25,7 +25,7 @@ export async function PUT(request: NextRequest) {
   const checked = profileOf(JSON.parse(raw));
   if (!checked.ok) return reply({ error: checked.error }, 400);
   const { data, error } = await db.from('people').update({ username: checked.username, bio: checked.bio }).eq('id', user.id).select('username,bio');
-  if (error) return reply({ error: error.code === uniqueViolation ? 'usernameTaken' : 'profileSaveFailed' }, error.code === uniqueViolation ? 409 : 500);
+  if (error) return error.code === uniqueViolation ? reply({ error: 'usernameTaken' }, 409) : reply({ error: 'profileSaveFailed' }, 500);
   if (!data?.length) return reply({ error: 'profileSaveFailed' }, 500);
   return reply({ username: checked.username, bio: checked.bio });
  } catch { return reply({ error: 'profileSaveFailed' }, 400); }

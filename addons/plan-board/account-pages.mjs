@@ -116,7 +116,7 @@ function settingsBody(at,settings) {
  */
 export function mePage(at,which,settings,more={}) {
  const t=wordsOf(at.language);
- const title=t({profile:'profileTab',cards:'myCards',activity:'myActivity',settings:'settingsTab',search:'searchTitle',help:'helpTab',privacy:'privacyTab'}[which]);
+ const title=t(accountPages.find(([name])=>name===which)?.[2]??'profileTab');
  const inner=which==='profile'?profileBody(at,more)
   :which==='settings'?settingsBody(at,settings)
   :which==='search'?searchBody(at,more.q??'')
