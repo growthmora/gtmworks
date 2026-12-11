@@ -18,3 +18,4 @@ promise: Connected holds only a working App and Waiting for you the App that wai
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
+decision, extended (#2513)

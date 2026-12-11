@@ -10,6 +10,7 @@ runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql
 decision: keep (#218, case by case above)
+decision, extended (#2513)
 
 ## Cases
 
