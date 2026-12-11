@@ -541,7 +541,7 @@ test('in Arabic a right-click on a queued message opens the same menu, right to 
  try {
   await page.reload();
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const arabic=page.getByRole('region',{name:'الرسائل في الطابور'});
+  const arabic=page.getByRole('region',{name:'رسايل في الطابور'});
   await expect(arabic).toBeVisible({timeout:20000});
   const toggle=arabic.locator('.queue__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click();
   const first=arabic.locator('.qrow').nth(1);
