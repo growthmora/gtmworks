@@ -1,4 +1,4 @@
-// Written by scripts/plan-board-tokens.mjs from DESIGN.md and addons/plan-board/DESIGN.md: do not edit by hand.
+// Written by scripts/plan-board-tokens.mjs from DESIGN.md and the Plan board's parts (addons/plan-board/DESIGN.md, design/): do not edit by hand.
 export const labelValues={
  "green": {
   "subtle": "light-dark(#BAF3DB, #164B35)",
