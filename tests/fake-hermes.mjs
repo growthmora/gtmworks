@@ -889,7 +889,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     this.owner.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'wake.detected',session_id:'',payload:{phrase:this.phrase,profile:null,start_new_session:true}}}));
     return true;
    }},
-  screenCalls:/** @type {{method:string,params:any,token:string|null}[]} */([]),chatRefused:false,screenStartDelay:0,screenPictureUrl:/** @type {string|null} */(null),screenGrabs:0,
+  screenCalls:/** @type {{method:string,params:any,token:string|null}[]} */([]),chatRefused:false,watchFailure:/** @type {any} */(undefined),screenStartDelay:0,screenPictureUrl:/** @type {string|null} */(null),screenGrabs:0,
   // #713: the live stream (/api/display/ws, hermes_cli/web_routers/display.py): every ticket display.observe minted, and
   // every keyboard and pointer message that reached a Screen, which the Engine lets through only from the viewer holding
   // its lease (tools/bot_desktop/rfb_filter.py). `screenStreams` counts the streams open now.
@@ -1542,7 +1542,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
