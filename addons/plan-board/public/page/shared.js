@@ -107,8 +107,13 @@ export const between = (before, after) => before !== undefined && after !== unde
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
 /** The newest move of each item on the page, so a refused one does not put the item back over a newer one (#1908). */
 const newestMove = new WeakMap();
-/** What a refused move put back out of the list the page showed it in: it stands saved where it was, not in that list (#2279). */
+/**
+ * What a refused move put back out of the list the page showed it in, with the position it still holds: that is the
+ * position it was saved at in the list it went back to, not one in the list it was put out of. The mark stops applying
+ * once the card is saved at another position (#2279).
+ */
 const putOut = new WeakMap();
+const isPutOut = (item, list) => { const out = putOut.get(item); return out?.list === list && out.position === item.position; };
 /**
  * The nearest saved neighbour on each side of the place `index` of `among`, found when a write's turn comes: the greatest
  * saved position before it and the least after it. Its neighbours are the ones it was put between, so a later move does
@@ -122,7 +127,7 @@ const putOut = new WeakMap();
 export const neighboursAmong = (among, index, live = among) => {
   const before = among.slice(0, index), after = among.slice(index + 1);
   return () => {
-    const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined || putOut.get(one) === live ? at
+    const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined || isPutOut(one, live) ? at
       : at === undefined || (greatest ? one.position > at : one.position < at) ? one.position : at, undefined);
     return { before: nearest(before, true), after: nearest(after, false) };
   };
@@ -138,7 +143,6 @@ export const placedAmong = (among, index) => {
  */
 export const moveOf = item => {
   const token = {};
-  putOut.delete(item);
   newestMove.set(item, token);
   return () => newestMove.get(item) === token;
 };
@@ -152,7 +156,7 @@ export const putBack = (item, from, to) => {
   // Not in the place the page showed it: archived, deleted or moved again since, so there is nothing to put back (#2279).
   if (now === -1) return;
   to.splice(now, 1);
-  if (to !== from) putOut.set(item, to);
+  if (to !== from) putOut.set(item, { list: to, position: item.position });
   const at = item.position === undefined ? -1 : from.findIndex(one => one.position !== undefined && one.position > item.position);
   from.splice(at === -1 ? from.length : at, 0, item);
 };
