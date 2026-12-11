@@ -76,13 +76,16 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
 }
 
 // "N connected", counting only the apps connected (#1362), once the apps are read, with the apps waiting for a sign-in
-// and those needing attention told after it in a few words; left out when the Engine could not be read.
+// and those needing attention told after it in a few words; left out when the Engine could not be read and while an
+// app is still being checked (#2513).
 export function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
  const {language}=useI18n(); const items=useHeldApps(useAppsReader(company));
  if(!items) return null;
+ // While an app's test has not answered, the number of connected apps is not final: none is shown (#2513).
+ if(appsTally(items).checking>0) return null;
  const words:Record<string,string>=language==='ar'?ar:en; const tally=appsTally(items);
  const beside=[tally.waiting>0&&words.countWaitingShort.replace('{0}',String(tally.waiting)),tally.attention>0&&words.countAttentionShort.replace('{0}',String(tally.attention))].filter(Boolean);
  return <span className={className}>{[`${tally.connected} ${words.connected}`,...beside].join(' · ')}</span>;
