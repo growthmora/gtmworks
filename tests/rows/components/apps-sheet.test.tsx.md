@@ -7,9 +7,11 @@ promise, kept per Company and language: a read under a minute old serves the nex
 promise, closes the vendor's window and says so in a toast.
 promise, a page drawn with nothing held shows the list the web process kept at once while the Engine's read is held, and the read replaces it; when that read fails, the kept list's apps are tested as if it were the read (#2498).
 promise: While an app's test has not answered the sidebar's count and the sheet's chip name no connected number (#2513).
+promise: A test that never answers is asked again until it is given up and then leaves its app checking; the test counts only its own Company's asks, so a retry an earlier test left on the real clock cannot change it (#2736).
 runtime: 4 s
 also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new
 decision, extended (#2498)
 decision, extended (#2498): a refused read drops the kept list, and a kept list answered after a change is not shown
 decision, extended (#2513)
+decision, extended (#2736)
