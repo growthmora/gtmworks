@@ -74,19 +74,23 @@ export async function readApps(reader:Reader) {
  const asked=signIns;
  const key=keyOf(reader);
  // A list this tab holds nothing of (a page just loaded) is first drawn from what the web process last read, whatever its
- // age, so it never waits for the Engine's whole read; the read behind it replaces it. A write to the Company's Engine
- // dropped that read there, so what is shown is never from before a change made through this web process.
- if(!held.get(key)?.apps) {
-  const changesThen=changes;
-  const kept=await keptApps(reader);
-  if(!current(reader)||(reader.person&&asked!==signIns)) return;
-  // An app changed while the ask was on its way: the answer may be from before the change, so it is not shown.
-  if(kept&&changes===changesThen&&!held.get(key)?.apps) { held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener()); }
- }
+ // age, so it never waits for the Engine's whole read; the read behind it replaces it. The ask goes out beside the read,
+ // never before it, so it holds the read back by none of its time. A write to the Company's Engine dropped that read
+ // there, so what is shown is never from before a change made through this web process.
+ const changesThen=changes;
+ let landed=false;
+ const shown=held.get(key)?.apps?Promise.resolve():keptApps(reader).then(kept=>{
+  // The read landed first, an app changed while the ask was on its way (the answer may be from before the change), or
+  // this is no longer the person's page: nothing is shown from it.
+  if(!kept||landed||changes!==changesThen||!current(reader)||(reader.person&&asked!==signIns)||held.get(key)?.apps) return;
+  held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
+ });
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
  let refused=false;
  const read=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
+ // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
+ if(read) landed=true; else await shown;
  if(!current(reader)||(reader.person&&asked!==signIns)) return;
  const last=held.get(key);
  // The read refused this person (signed out, or no longer a Member): what the web process kept for them is no longer

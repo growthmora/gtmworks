@@ -564,21 +564,16 @@ test('a list the web process kept is dropped when the read behind it refuses the
 // An app changed while the ask for the kept list was on its way: the answer may be from before the change, so it is not shown.
 test('a kept list answered after an app changed is not shown, and a read that then fails shows none', async () => {
  const waiting: ((response: Response) => void)[] = [];
- let reads = 0;
  vi.stubGlobal('fetch', (url: string) => {
   // Only the first ask for the kept list is held; each later one answers that nothing is kept.
   if (url.endsWith('&kept=1')) return waiting.length ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => { waiting.push(resolve); });
-  reads++;
   return Promise.resolve(new Response('{}', { status: 500 }));
  });
  void render(shell(true, 'c-kept-changed'));
  await expect.poll(() => waiting.length).toBe(1);
  await appsChanged({ company: 'c-kept-changed', person: 'p-owner', language: 'en' });
- const before = reads;
  waiting[0](new Response(JSON.stringify({ apps: items, readAt: 1, kept: true }), { status: 200 }));
- // The held ask goes on to its own read once it has decided whether to show what it was answered.
- await expect.poll(() => reads, { message: 'the ask that was held reads the list too' }).toBeGreaterThan(before);
- // Let the page draw what the store now holds before looking.
- await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ // The read behind the held ask failed, so it waited for the ask: let the page draw what the store holds after both.
+ await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  expect(appsButton().textContent?.trim()).toBe('Connect apps');
 });
