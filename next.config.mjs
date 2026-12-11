@@ -25,7 +25,10 @@ const nextConfig = {
   // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
   // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session file brought from another
   // app (#1498) up to the Engine's importer's, with its form, so the middleware passes either whole.
-  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
+  // The React Compiler memoises every component and hook of the app (#2751), so a callback or a value keeps its identity
+  // between renders without a hand-written useCallback or useMemo, and a store fed from an effect cannot loop on a new one
+  // each render (#2225). The component tests build with the same compiler (vitest.config.mts).
+  experimental: { reactCompiler: true, staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
   ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

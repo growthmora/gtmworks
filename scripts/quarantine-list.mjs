@@ -30,12 +30,18 @@ export function parseTest(name) {
   return { file, path };
 }
 
+/** A sign-in or Company-isolation test is never set aside (vault decision 0036, tests/set-aside.test.mjs), so it is never
+ * quarantined either: a spec whose file name says so. */
+export const isProtected = name => /sign-in|isolation/i.test(parseTest(name)?.file ?? '');
+
 /** The patterns the queue's browser run leaves out (Playwright's `grepInvert`, which matches the project, the file, every
- * describe title and the test's title, joined by spaces): one per entry, from the file's start to the title's end. */
+ * describe title and the test's title, joined by spaces): one per entry, the file and then the whole title path, to the
+ * title's end. */
 export function grepInvert(entries) {
   return entries.flatMap(({ test }) => {
     const parsed = parseTest(test);
-    return parsed ? [new RegExp(`(?:^|\\s)${escapeRegex(parsed.file)}\\s(?:.*\\s)?${escapeRegex(parsed.path.join(' '))}$`)] : [];
+    // A title may hold the separator itself ("Settings › Routines"), so between two parts the title has a space or the separator.
+    return parsed ? [new RegExp(`(?:^|\\s)${escapeRegex(parsed.file)}\\s${parsed.path.map(escapeRegex).join(`(?:${escapeRegex(SEPARATOR)}|\\s)`)}$`)] : [];
   });
 }
 

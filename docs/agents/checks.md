@@ -4,6 +4,12 @@
 
 Which check proves what, and when CI runs it (on a pull request, in the merge queue, on a push to `main`, nightly, at a release), is said in one place: `docs/testing.md`, "What runs when". A number the workflow sets (a job's time limit, the shard count) is read in `.github/workflows/ci.yml`, beside the run it was measured on.
 
+## React's rules and the React Compiler
+
+Every rule of the installed `eslint-plugin-react-hooks` fails `npm run lint` (`eslint.config.mjs`, #2750), except the compiler's `todo` and `invariant`, which say a piece of syntax is one it does not handle yet. A violation whose fix is not mechanical keeps an inline `eslint-disable` and a line in `lib/react-hooks-baseline.json`; `tests/react-hooks-lint.test.mjs` fails when the code holds a disable the file lacks and when the file holds one the code lost, so the baseline only shrinks: delete the comment, then lower its line.
+
+The React Compiler builds the whole app, in Next (`experimental.reactCompiler`) and in the component tests (`vitest.config.mts`, the app's files only, never `tests/`) (#2751). Write a callback or a value without `useCallback` or `useMemo`; the compiler gives it its identity (a callback an effect lists as a dependency, which `exhaustive-deps` still checks, may keep its `useCallback`). It rewrites two forms wrongly, which `tests/react-compiler.test.mjs` bars: a bare layout read (`void el.offsetWidth`, call `reflow(el)` from `lib/motion.ts`) and a postfix update of a member used as a value (`next(ref.current++)`, take the value in a statement of its own). A store read in a render takes its value from `useSyncExternalStore` and draws from that value, never from a module's map beside it: the compiler caches by what a render reads, and a mutated map is not an input.
+
 ## A test's row
 
 A ticket that extends a test adds its own line to the test's row, in the promise and in the decision, and never edits another ticket's line, so two tickets that extend one test merge without a conflict (#2522). How a row is written: `docs/testing.md`, "How a row is written".

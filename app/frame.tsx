@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { composerWordsWaiting, offerComposerFocusAgain, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { opensPage, pageShown } from '@/lib/page-fade';
+import { reflow } from '@/lib/motion';
 import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
@@ -133,7 +134,7 @@ export function PageFrame({title,breadcrumb,children}:{title:string,breadcrumb?:
   faded.current=pathname;
   if(!pageShown(pathname)||first) return;
   const region=content.current; if(!region) return;
-  region.classList.remove('view-enter'); void region.offsetWidth; region.classList.add('view-enter');
+  region.classList.remove('view-enter'); reflow(region); region.classList.add('view-enter');
  },[pathname]);
  const loading=opening===null?null:loadingTitle(opening,t);
  return <>

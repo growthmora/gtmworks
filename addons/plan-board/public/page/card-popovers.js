@@ -1,4 +1,4 @@
-import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
+import { api, boardPage, el, moveOf, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -96,13 +96,14 @@ export function drawPopover(card, list) {
       const found = cardOf(card.id), chosen = place.chosen();
       if (!found || !chosen) return found ? undefined : close();
       const { card: moving, list: from } = found;
-      const position = () => between(chosen.before?.position, chosen.after?.position);
       if (chosen.board !== held.board.id) {
         from.cards.splice(from.cards.indexOf(moving), 1);
+        // The newest move of the card: an earlier move of it refused after this does not put it back on this page.
+        moveOf(moving);
         held.popover = null;
         closeCard();
         draw();
-        write('PATCH', () => `cards/${moving.id}`, () => ({ board: chosen.board, list: chosen.list.id, position: position() }))
+        write('PATCH', () => `cards/${moving.id}`, () => ({ board: chosen.board, list: chosen.list.id, position: chosen.position() }))
           .then(made => { if (made) say(t('movedTo', chosen.boardName)); });
         return;
       }
@@ -114,8 +115,14 @@ export function drawPopover(card, list) {
       target.cards.splice(chosen.index, 0, moving);
       held.popover = null;
       draw();
-      write('PATCH', () => `cards/${moving.id}`, () => ({ list: target.id, position: position() }))
-        .then(made => { if (made) moving.position = made.position; });
+      // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
+      // move the store refuses puts the card back, so a later write anchors on saved ones (#2279).
+      const owns = moveOf(moving);
+      write('PATCH', () => `cards/${moving.id}`, () => ({ list: target.id, position: chosen.position() }))
+        .then(made => {
+          if (made) moving.position = made.position;
+          else if (owns()) { putBack(moving, from.cards, target.cards); moving.list = from.id; draw(); }
+        });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
     return shell(t('moveCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
@@ -143,7 +150,7 @@ export function drawPopover(card, list) {
       if (!chosen) return;
       const keep = parts.filter(one => one.box.checked).map(one => one.part);
       sending = true;
-      write('POST', () => `cards/${card.id}/copy`, () => ({ name: named, board: chosen.board, list: chosen.list.id, position: between(chosen.before?.position, chosen.after?.position), keep, ...(request ? { request } : {}) }))
+      write('POST', () => `cards/${card.id}/copy`, () => ({ name: named, board: chosen.board, list: chosen.list.id, position: chosen.position(), keep, ...(request ? { request } : {}) }))
         .then(made => {
           sending = false;
           if (!made) return;
@@ -172,7 +179,7 @@ export function drawPopover(card, list) {
       held.popover = null;
       drawCard();
       cardWindow.querySelector('[data-focus="mirror-action"]')?.focus();
-      write('POST', () => `cards/${card.id}/mirror`, () => ({ board: chosen.board, list: chosen.list.id, position: between(chosen.before?.position, chosen.after?.position) }))
+      write('POST', () => `cards/${card.id}/mirror`, () => ({ board: chosen.board, list: chosen.list.id, position: chosen.position() }))
         .then(made => {
           if (!made) return;
           const into = chosen.board === held.board.id && listOf(chosen.list.id);
