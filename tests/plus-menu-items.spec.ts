@@ -13,7 +13,8 @@ import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 // Connect apps counts the connected apps and opens the apps sheet over the page (#202).
 // The fake Engine answers from this worker's own process, so nothing here blocks it with the Supabase CLI through
 // `execFileSync`: that took 3 to 6 s a call, five in a row in a test, and a worker silent past the server's 10 s bound for an
-// app test leaves the Engine's queue of tests held for 40 s, so the next test's count stayed at "0 connected" (#1907).
+// app test leaves the Engine's queue of tests held for 40 s, which kept the next page's count at "0 connected" in a
+// reproduction (#1907, docs/testing/flaky/1907.md).
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
