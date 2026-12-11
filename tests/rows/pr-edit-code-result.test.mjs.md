@@ -5,7 +5,9 @@ promise, because GitHub judges the newest check suite on the commit and the edit
 promise; the code run's own title/body failure is no evidence (that is what an edit re-reads)
 promise, and the jobs `check` does not judge (`supabase-images`, `flaky-record`, `install-measure`, `budgets`, the dispatcher's `review`, other workflows) are not read; the wait runs in a job of its own on an edit alone, before the verdict, and the required `check` reads that job's answer and keeps its short ceiling.
 promise: (#2407, #2443)
+promise; the flaky repeat (#2545) is not one of the judged jobs: every edit runs it again on the new body and `check` judges that run, so an older failed or running repeat on an older body vetoes no edit.
 runtime: 0.2 s
 also guarded by: —
 decision: new (#2407)
 decision, extended (#2443)
+decision, extended (#2600)

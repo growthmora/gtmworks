@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
+import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
@@ -166,7 +167,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveBeat; buffer=buffer.slice(at+1);
+       // The stream's beat (#2512) only keeps the gateway from cutting a read while the Turn is silent: nothing is drawn for it.
+       if('beat' in line) continue;
        // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
        if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
        else if('end' in line) {

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filter · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board.</noscript>
+<script>
+/* A4 · the filter popover with filters applied (labels Reel and Design): the board hides cards that do not match,
+   the header shows the count chip and "Clear all". #applied = filter applied with the popover closed; #empty = popover with nothing ticked. */
+(function () {
+  function preset(GW) { GW.filter.state.labels.add('reel'); GW.filter.state.labels.add('design'); GW.filter.apply(); }
+  GW.boot({
+    open: 'popover',
+    routes: {
+      popover: function (GW) { preset(GW); GW.openAct('filter'); },
+      applied: function (GW) { preset(GW); },
+      empty: function (GW) { GW.openAct('filter'); },
+      keyword: function (GW) { GW.filter.state.kw = 'المحاسب'; GW.filter.apply(); GW.openAct('filter'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>
