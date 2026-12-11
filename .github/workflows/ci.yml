@@ -528,7 +528,12 @@ jobs:
   # merge queue's, main's and a manual run with `full=true`.
   integration:
     needs: [changes, image]
-    if: ${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    # A manual run whose `repeat` the planner rejected (the `changes` job failed) starts no shard: with no answer from it the
+    # ordinary suite would run on a diagnostic request. A run with no `repeat` still runs every shard when `changes` fails.
+    # A manual run that repeats (#2566) is diagnostic: its legs carry another name, so an edit's code result
+    # (scripts/pr-edit-code-result.mjs) never takes one for the queue's shard of that number, and its timings are not kept.
+    name: ${{ needs.changes.outputs.repeat == 'true' && 'repeat' || 'integration' }} (${{ matrix.shard }})
+    if: ${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result == 'success' || inputs.repeat == '') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
     # A shard runs its files in about ten minutes; the hour is a ceiling for a hang, well clear of its slowest green run.
     timeout-minutes: 60
@@ -617,7 +622,7 @@ jobs:
         env:
           CI_IMAGE_PREBUILT: 'true'
           # A manual run's `repeat` (#2566): this shard runs its entry alone, `repeat_each` times with no retry (ci.sh).
-          CI_REPEAT: ${{ inputs.repeat }}
+          CI_REPEAT: ${{ needs.changes.outputs.repeat == 'true' && inputs.repeat || '' }}
           CI_REPEAT_EACH: ${{ inputs.repeat_each }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
@@ -645,7 +650,7 @@ jobs:
           retention-days: 30
       # The shard's Playwright JSON report: what `node scripts/browser-shards.mjs times` reads to measure the split again.
       - name: upload the shard's test times
-        if: always()
+        if: ${{ always() && needs.changes.outputs.repeat != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: browser-times-${{ matrix.shard }}
