@@ -176,7 +176,7 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
 // #2534 (spec #2531, ADR 0053): a right-click on a reply opens that reply's own ⋯ menu at the pointer, through the opener
 // the sidebar's rows use (app/more-menu.tsx), so it holds exactly the ⋯ items and an act chosen from it is the ⋯ item's own.
 // The browser's own menu stays on selected text and in the box; a long press at a phone's size and Shift+F10 open it too.
-const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>(one.textContent??'').trim().replace(/\s+/g,' ')));
+const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>((one as HTMLElement).innerText??'').trim().replace(/\s+/g,' ')));
 const branchItem='Branch into a new Conversation Goes on from this reply, in a new Conversation';
 const moreOf=(reply:Locator)=>reply.getByRole('button',{name:/^More for Ads’s .+ reply$/});
 // A conversation of two replies, the person's own words between them.

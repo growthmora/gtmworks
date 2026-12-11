@@ -402,7 +402,7 @@ test('a queued message cut off before the server is kept "Maybe sent" when anoth
 // sidebar's rows use (app/more-menu.tsx): the same items, Steer with this chosen only while the Agent works, and an act
 // chosen from it is the ⋯ item's own, Delete's Undo included. The box keeps the browser's own menu; a long press at a phone's
 // size and Shift+F10 on the row open it too.
-const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({text:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
+const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({text:((one as HTMLElement).innerText??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
 const row=(page:Page,number:number)=>panel(page).locator('.qrow').nth(number-1);
 
 test('a right-click on a queued message opens its ⋯ menu at the pointer with the ⋯ items, Steer with this only while the Agent works, and its acts are the ⋯ items\'',async({page})=>{
