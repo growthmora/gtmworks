@@ -311,9 +311,8 @@ async function remove(rule) {
 /** A rule's state: on, off, or stopped and why. */
 const stateSaid = rule => rule.stopped ? t(rule.stopped === 'leftBoard' ? 'ruleStoppedBoard' : 'ruleStoppedCompany', rule.maker.name ?? '…')
   : t(rule.enabled ? 'ruleIsOn' : 'ruleIsOff');
-const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 /** When a run was, as the log writes it (rule-log.js tells each run of a rule's popover with it). */
-export const ranWhen = when;
 /** One run of the log as a sentence. */
 export function runSaid(run) {
   return run.pressedBy ? t('rulePressedBy', ranSaid(run), run.pressedBy) : ranSaid(run);

@@ -162,6 +162,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await expect(panel.locator('.rule')).toHaveCount(3);
    expect((await rulesOf(api,board)).map(rule=>rule.name)).toContain(`${first.name} (3)`);
    await admin.page.screenshot({path:test.info().outputPath(`more-copy-${language}-${scheme}.png`)});
+   // A rule that is off is copied off; the copy is then deleted and the rule turned on again, as the rest of the journey finds them.
+   await panel.locator(`#rule-on-${firstCopy.id}`).click();
+   await expect(panel.locator(`#rule-on-${firstCopy.id}`)).toHaveAttribute('aria-checked','false');
+   await panel.locator(`#rule-copy-${firstCopy.id}`).click();
+   await expect(panel.locator('.rule')).toHaveCount(4);
+   const offCopy=(await rulesOf(api,board)).find(rule=>rule.name===`${firstCopy.name} (2)`)!;
+   expect(offCopy).toBeTruthy();
+   expect((await call(api,'GET',`boards/${board}/rules`)).body.rules.find((rule:{id:string})=>rule.id===offCopy.id).enabled).toBe(false);
+   await panel.locator(`#rule-delete-${offCopy.id}`).click();
+   await panel.locator(`#rule-delete-${offCopy.id}`).click();
+   await expect(panel.locator('.rule')).toHaveCount(3);
+   await panel.locator(`#rule-on-${firstCopy.id}`).click();
+   await expect(panel.locator(`#rule-on-${firstCopy.id}`)).toHaveAttribute('aria-checked','true');
 
    // A rule's Log: its last runs in a popover under its button, not a jump to the Activity view.
    await panel.locator(`#rule-log-${first.id}`).click();

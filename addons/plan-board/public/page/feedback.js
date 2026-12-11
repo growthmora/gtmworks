@@ -9,11 +9,14 @@ import { icon } from '../auto-icons.mjs';
 /** The most characters one piece of feedback has (store/feedback.mjs). */
 const longest = 2000;
 let opener = null;
+/** Whether a piece of feedback is on its way: the dialog then stays, so the person sees it sent or why it was not. */
+let sending = false;
 
 /** The dialog's blanket, if open. */
 const blanket = () => document.getElementById('automation-feedback-blanket');
 /** The dialog closed, the keyboard back on "Send feedback". */
 export function closeFeedback() {
+  if (sending) return;
   blanket()?.remove();
   const again = document.getElementById('automation-feedback-item') ?? opener;
   opener = null;
@@ -49,8 +52,10 @@ export function openFeedback() {
     if (send.disabled) return;
     send.disabled = true;
     send.textContent = t('feedbackSending');
-    try { await api('POST', `boards/${boardId}/automation-feedback`, { text: text.value.trim() }); thanks(dialog); }
+    sending = true;
+    try { await api('POST', `boards/${boardId}/automation-feedback`, { text: text.value.trim() }); sending = false; thanks(dialog); }
     catch (error) {
+      sending = false;
       problem.textContent = error.reason === 'feedbackTooLong' ? t('feedbackTooLong', String(longest)) : t('feedbackFailed');
       send.textContent = t('feedbackSend');
       send.disabled = !text.value.trim();

@@ -3,7 +3,7 @@ import { boardId } from './board.js';
 import { held } from './state.js';
 import { icon } from '../auto-icons.mjs';
 import { placePopover } from './popover-place.js';
-import { ranWhen, runSaid } from './automation.js';
+import { runSaid, when } from './automation.js';
 
 // A rule's Log (#2595, spec #2350): a popover under the rule's Log button with the rule's last runs, newest first, read from
 // the runs the store already keeps (store/automation.mjs ruleLog), in place of a jump to the Activity view. Each run is told as
@@ -36,7 +36,7 @@ function body(runs, failed) {
   if (!runs.length) return el('p', { class: 'note', 'data-empty': 'rule-log', text: t('ruleLogNeverRan') });
   return el('div', {}, el('p', { class: 'note' }, t('ruleLogLast', String(Math.min(runs.length, shown)))),
     el('ul', { class: 'rule-log' }, runs.slice(0, shown).map(run => el('li', { 'data-outcome': run.outcome, 'data-severity': run.severity },
-      el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: ranWhen(run.at) })))));
+      el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) })))));
 }
 /** The popover drawn (again) under its button: its head, and the body of `runs`. */
 function draw(rule, runs, failed) {
