@@ -30,6 +30,8 @@ function sessions(fake,{refuse=null,agents=rows,target=true}={}) {
   return {data:null,error:{message:'unexpected'}};
  }};
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
+ // The Engine's plugin answers the prompt refresh a save asks for (#2538); a test of one that does not turns it off.
+ fake.settings.bundledPlugin=true;
  return {db,logged};
 }
 const driverAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress}); return {read:(target,name)=>readDriver(at(target),name),instructions:(target,change)=>writeDriver(at(target),change)}; };

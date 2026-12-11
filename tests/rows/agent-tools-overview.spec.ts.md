@@ -1,0 +1,21 @@
+file: `agent-tools-overview.spec.ts`
+promise: An Agent's page in Settings, Tools and skills, says everything the Agent can use in one place (#2514): its Apps each with the state Connect apps gives it and a link to the App's own page, the Engine's tools for its profile On first and then Off, and its Skills, with no Soon line and no button or switch in the Apps or the Tools, and nothing written to the Engine by drawing it.
+promise, a Viewer reads the same rows and an App is no link to a page they cannot open; a toolsets read the Engine fails says so in the Tools group alone, an Apps read that fails says so in the Apps group alone, and the other groups and the Skills still draw.
+promise, in English and Egyptian Arabic, light and dark, at 390 and 1440, the groups read in the reader's direction, take the theme the device asks for and fit the screen.
+runtime: 60 s
+also guarded by: standing-permissions.spec.ts (the permissions section sits after Tools)
+also guarded by, connected-tools.spec.ts (the same Apps and states in the Agent's details)
+decision: new (#2514)
+
+## Cases
+| `agent-tools-overview.spec.ts` "Writer's page lists its Apps with their states, the Engine's tools On then Off, and its Skills, with no Soon and nothing to switch" | stays | The whole page read from two Engine reads and the database's Agents (#2514): only the app shows the Apps' states, the Engine's list and the Skills together, and that drawing them writes nothing. |
+| `agent-tools-overview.spec.ts` "a Viewer reads the same rows, and an App is no link to a page they cannot open" | stays | A Role's page through the server (#2514): which Apps section a Role may open is the database's answer for that person. |
+| `agent-tools-overview.spec.ts` "a toolsets read the Engine fails says so in its own group, and the Apps and the Skills still draw; so does an Apps read that fails" | stays | Each group reads on its own through its own route (#2514): the page keeps drawing when one answer fails, which only the whole page proves. |
+| `agent-tools-overview.spec.ts` "en, light, 390: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "en, light, 1440: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "en, dark, 390: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "en, dark, 1440: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "ar, light, 390: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "ar, light, 1440: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "ar, dark, 390: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |
+| `agent-tools-overview.spec.ts` "ar, dark, 1440: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen" | stays | The person's own language, the device's theme and the screen's width, read from the database and the browser (#2514). |

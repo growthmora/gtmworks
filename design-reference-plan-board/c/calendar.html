@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar view · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/views-more.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board and its views.</noscript>
+<script>
+/* C3 · Calendar view (p-view-calendar), December 2026 with the real cards on their due dates and the checklist item on its day.
+   Drag a card to another day; hover a day for Add; "N more" lists a full day.
+   States: #week, #more (Dec 10 in full), #add (Add on a day), #sync, #month-picker, #mode, #views. */
+(function () {
+  GW.Views.boot({
+    view: 'calendar',
+    routes: {
+      week: function (GW, V) { V.CAL.mode = 'week'; V.CAL.week = V.h.sow(GW.NOW); V.render(); },
+      more: function () { var b = document.querySelector('[data-more="2026-11-10"]'); b && b.click(); },
+      add: function () { var b = document.querySelector('[data-add="2026-11-16"]'); b && b.click(); },
+      sync: function () { document.querySelector('[data-x="sync"]').click(); },
+      'month-picker': function () { document.querySelector('[data-x="mpick"]').click(); },
+      mode: function () { document.querySelector('[data-x="mode"]').click(); },
+      views: function (GW) { GW.openAct('views'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

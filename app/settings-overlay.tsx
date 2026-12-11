@@ -24,6 +24,7 @@ import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
 import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
+import { AgentAppsPart, AgentToolsetsPart } from './settings-agent-tools';
 import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
@@ -175,9 +176,6 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{page}</DrawnParts></OverlayChrome>;
 }
 
-// A part of the reference whose feature is not built yet: drawn in its place, empty, and saying "Soon".
-const Soon=({t}:{t:T})=><div className="panel-card sov-soon" aria-disabled="true" title={t('soon')}><p className="panel-empty">{t('soon')}</p></div>;
-const SoonSec=({t,id,label}:{t:T,id:string,label:string})=><section className="dp-sec" aria-labelledby={id}><SubLabel id={id}>{label}</SubLabel><Soon t={t}/></section>;
 const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
 
 function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number}) {
@@ -318,7 +316,10 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
      <ArchivePart company={company} agent={agent.id} asked={readAt}/>
     </Group>}
     <Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
-     <SoonSec t={t} id="set-h-settingsTools" label={t('settingsTools')}/>
+     {/* Everything the Agent can use, in one place (#2514): its Apps, then the Engine's own tools it runs with, then below
+         its standing permissions and its Skills. A view only: nothing here switches an App or a tool (ADR 0020). */}
+     <AgentAppsPart company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
+     <AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
      {/* The Agent's own Skills and their switches (#180); the Company's shared skills stay on the team's Skills page. */}

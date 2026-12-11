@@ -37,6 +37,9 @@ export const failedRunText='Something else went wrong while the model was answer
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
+// How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
+const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
+if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles)$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
@@ -691,7 +694,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -729,6 +732,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   keptDelay:0,
   // The Engine's chat on its JSON-RPC socket (#1462): fake-hermes-socket.mjs's state, set once the listeners are made.
   chat:/** @type {ReturnType<typeof chatSocket>['state']} */(/** @type {any} */(null)),
+  keepAlways:/** @type {(run:any,asking:any)=>void} */(()=>{}),
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -839,6 +843,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   configWriteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose config writes are answered and not kept, as a stale Hermes does for that profile alone (#1496).
   staleConfigOf:/** @type {Set<string>} */(new Set()),
+  // A profile whose toolsets list (GET /api/tools/toolsets, #2514) the Engine fails to answer.
+  toolsetsFail:/** @type {Set<string>} */(new Set()),
   // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
   // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
@@ -934,9 +940,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // place of the sentence is answered as it is, for a 400 that carries no sentence.
   skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
-  // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
+  // the shared folder's are always external. The Skills a profile's background review wrote, whose learning graph node says
   // `createdBy:"agent"` (#180).
   skillProvenance:/** @type {Map<string,string>} */(new Map()),learnedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
+  // The Skills a profile wrote while it worked, whose node says `createdBy:"learn"` (#2537).
+  workedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
   // The skills hub (#1259, docs/engine-probes/skills-hub.md): what the hub's sources serve, by identifier (each with its
   // SKILL.md, its other files, its scan and a version, which a test raises to stand for an update); what each profile
   // installed from it, by name, as its hub lock file records it (the version taken, and whether its copy was changed
@@ -1169,6 +1177,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const skillFolders=name=>[name,...(profileOf(name)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(owner=>settings.profiles.has(owner))];
  const imageProviderOfRow=(home,row)=>home?.config?.image_gen?.provider===row.id;
  const allowlistOf=name=>{ const list=profileOf(name)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
+ // `always` keeps the request's keys in the profile's `command_allowlist`, as a Run's answer and a viewer's both do (#2079), so
+ // the next turn with the same key does not ask again; `keptDelay` spaces the writes.
+ settings.keepAlways=(run,asking)=>{
+  const keep=key=>{ const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),key])]}; if(run.profile==='default') settings.defaultConfig=home.config; } };
+  if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)).unref());
+  else asking.kept.forEach(keep);
+ };
  // A request in the pinned release's words, with the keys it is reported under and the ones an always answer keeps.
  // The message a run paused in (#647), kept in its session once: the person's message, then the assistant message with
  // its words and the call that waits.
@@ -1463,6 +1478,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
   // (`display_metadata.submission_id`, the probe's stored shape).
   found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
+  // A Bot Chat turn is watched from its start (#2079): a viewer attached to the chat is sent each frame of it, one that
+  // attaches while it is held joins it (tests/fake-hermes-socket/watch.mjs).
+  const watched=run.botChat?settings.chat.watch.turn(run):null;
   if(settings.liveHold&&!run.released) await new Promise(resolve=>{ run.release=resolve; });
   if(!run.botChat) push(run.id,{event:'run.started'});
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
@@ -1476,6 +1494,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   for(const asked of run.asked) {
    if(run.stopped) break;
    asked.live=true;
+   watched?.prompt('clarify',asked);
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    found.messages.push({role:'assistant',content:asked.said??'',tool_calls:[{id:call,type:'function',function:{name:'clarify',arguments:JSON.stringify({questions:[{question:asked.question,choices:asked.choices,...(asked.multi_select?{multi_select:true}:{})}]})}}],finish_reason:'tool_calls',timestamp:at()});
    while(!asked.settled&&!run.stopped) await wait(20);
@@ -1489,18 +1508,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(run.stopped) break;
    if(asking.kept.some(key=>allowlistOf(run.profile).includes(key))) { Object.assign(asking,{settled:'answered',choice:'standing'}); continue; }
    asking.live=true;
+   watched?.prompt('approval',asking);
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  for(const step of run.stopped||run.botChat?[]:settings.liveSteps(inputText(run.input))) {
+  // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
+  for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
    if(run.stopped) break;
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
-   push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
+   if(!run.botChat) push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
+   watched?.step(step,call);
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
-   push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
+   if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
+   watched?.stepDone(step,call);
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
@@ -1516,23 +1539,30 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
-  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
+  // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
+  if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
-  for(const piece of run.stopped||run.botChat?[]:reply.match(/\S+\s*/g)??[]) {
+  watched?.writing();
+  for(const piece of run.stopped?[]:reply.match(/\S+\s*/g)??[]) {
    if(run.stopped) break;
    await wait(settings.livePace);
    if(run.stopped) break;
-   push(run.id,{event:'message.delta',delta:piece});
+   if(!run.botChat) push(run.id,{event:'message.delta',delta:piece});
+   watched?.delta(piece);
    written+=piece;
    if(settings.writingHold&&!run.writingReleased) await new Promise(resolve=>{ run.resumeWriting=resolve; });
   }
-  if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
+  // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
+  // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
+  if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   found.messages.push({role:'assistant',content:reply,finish_reason:'stop',timestamp:at()});
+  watched?.done(reply);
   run.liveEnded=true;
   run.liveDone=true;
-  endEvents(run.id,'run.completed');
+  endEvents(run.id,run.cancelled?'run.cancelled':'run.completed');
   if(asked) setTimeout(()=>deliverToAgent(run,asked),settings.livePace);
  };
  // #1031: a Bot Chat turn's `message_agent` call (`messageAsks`), kept in the asking turn as the Engine keeps it: the
@@ -1826,17 +1856,18 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // As measured on the pinned release (#141, the install check): a Run's record has when it was made and nothing of when
     // it ended; its end is in its events.
     const times={created_at:run.created};
-    if(run.sessionId&&!run.stopped) {
+    if(run.sessionId&&!run.stopped&&!run.cancelled) {
      // What a Run on a chosen session waits on now (#878), in the record's own shape, as below.
-     const question=run.asked.find(asked=>asked.live&&!asked.settled);
-     const approval=run.approvals.find(asking=>asking.live&&!asking.settled);
+     // A Bot Chat turn's prompts wait on the session, so its Run reads running with no pending controls (bot-mode.md, 7b and 7d).
+     const question=run.botChat?null:run.asked.find(asked=>asked.live&&!asked.settled);
+     const approval=run.botChat?null:run.approvals.find(asking=>asking.live&&!asking.settled);
      return send(response,200,{object:'hermes.run',run_id:run.id,status:run.liveFailed?'failed':run.liveDone?'completed':approval?'waiting_for_approval':run.turnStarted?'running':'queued',session_id:run.session,...times,...(run.deliveryId?{delivery_id:run.deliveryId}:{}),
       pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:approval?[approvalControl(approval)]:[],
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
       ...(run.liveDone&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),
       ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{})});
     }
-    if(run.stopped) { endEvents(run.id,'run.cancelled'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'cancelled',session_id:run.session,pending_controls:[],...times}); }
+    if(run.stopped||run.cancelled) { endEvents(run.id,'run.cancelled'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'cancelled',session_id:run.session,pending_controls:[],...times}); }
     // As measured on the pinned release: the skip hint is appended to the question, and the first of two or more
     // choices is marked recommended.
     const waiting=run.asked?.find(asked=>!asked.settled);
@@ -1865,7 +1896,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(runAction[2]==='stop') {
      if(!run) return send(response,404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
      // A Run held before it began stops there too: the session's next Run goes on, as the Engine's does.
-     run.stopped=true; run.release?.(); return send(response,200,{run_id:run.id,status:'stopping'});
+     // A Bot Chat's turn is the session's, not the Run's: the Run reads cancelled while the turn finishes with its reply, and
+     // only a viewer's `session.interrupt` cuts it (bot-mode.md, question 2; #2079).
+     if(run.botChat) run.cancelled=true; else run.stopped=true;
+     run.release?.(); return send(response,200,{run_id:run.id,status:'stopping'});
     }
     let body=null; try { body=JSON.parse(raw); } catch { body=null; }
     if(runAction[2]==='approval') {
@@ -1889,11 +1923,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(!asking.choices.includes(body.choice)) return invalid();
      const choice=body.choice;
      Object.assign(asking,{settled:'answered',choice});
-     if(choice==='always') {
-      const keep=key=>{ const home=profileOf(run.profile); if(home) { home.config={...home.config,command_allowlist:[...new Set([...allowlistOf(run.profile),key])]}; if(run.profile==='default') settings.defaultConfig=home.config; } };
-      if(settings.keptDelay>0) asking.kept.forEach((key,index)=>setTimeout(()=>keep(key),settings.keptDelay*(index+1)).unref());
-      else asking.kept.forEach(keep);
-     }
+     if(choice==='always') settings.keepAlways(run,asking);
      return permitted(200,{run_id:run.id,status:'resolved',prompt_id:asking.request_id});
     }
     const answered=(status,result)=>{ settings.answers.push({run:runAction[1],status,body}); return send(response,status,result); };
@@ -2045,10 +2075,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'}});
+      // Each route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
+      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:AbortSignal.timeout(pluginRouteSeconds*1000)});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
-     } catch { return {path,status:502,body:null}; }
+     } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     }));
     return send(response,200,{ok:true,answers});
    }
@@ -2632,6 +2663,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
    }
+   // The Engine's toolsets of a profile (#2514; hermes_cli/web_routers/tools.py get_toolsets): every configurable toolset
+   // with its label, its description, whether the profile has it on and its tools, as a plain list; a toolset the profile's
+   // Apps add reads as `mcp-<server>` (appToolsets), which gtmworks leaves to its Apps group.
+   if(url.pathname==='/api/tools/toolsets'&&request.method==='GET') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    if(settings.toolsetsFail.has(scoped)) return send(response,500,{detail:'Internal Server Error'});
+    const on=enabledToolsets(home.config);
+    return send(response,200,[...configurable.map(name=>({name,label:`${name[0].toUpperCase()}${name.slice(1).replaceAll('_',' ')}`,description:`The ${name.replaceAll('_',' ')} toolset.`,
+     enabled:on.includes(name),available:on.includes(name),configured:true,tools:[`${name}_tool`]})),...appToolsets(home.config).map(entry=>({...entry,label:entry.name,description:'',available:true,configured:true,tools:[]}))]);
+   }
    // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
    // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
    // but never offered by gtmworks.
@@ -2704,11 +2745,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  if(url.pathname==='/api/learning/graph'&&request.method==='GET') {
   const named=url.searchParams.get('profile')||'default';
   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  // A skill node says `createdBy:"agent"` only for what the profile learned on its own (#180: settings.learnedSkills).
-  const learned=settings.learnedSkills.get(named)||new Set();
-  const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned])];
+  // A skill node says `createdBy:"agent"` for what the profile's background review wrote (#180: settings.learnedSkills),
+  // `"learn"` for what it wrote while it worked (#2537: settings.workedSkills), and `"user"` for the rest.
+  const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
+  const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
   return send(response,200,{
-   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':'user',pinned:false})),
+   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':worked.has(name)?'learn':'user',pinned:false})),
     ...cards.map(card=>({id:card.id,label:memoryTitle(card.text),kind:'memory',memorySource:card.source,timestamp:null,category:'memory',useCount:0,state:'active',createdBy:'memory',pinned:false}))],
    edges:[],clusters:[],
    memory:cards.map(card=>({source:card.source,title:memoryTitle(card.text),body:card.text,fingerprint:card.id.split(':')[3]})),
@@ -3378,6 +3420,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    noteRoute(routes,request.method||'GET',request.url||'');
    const failed=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
    if(failed) return send(response,failed,{detail:'Internal Server Error'});
+   // `batchedStall` names a route that never answers, as a stalled one: the batch route gives up on it (below).
+   if(settings.batchedStall?.(request.url||'')) return;
    return manage(request,response);
   }
   settings.managed.push({method:request.method,path:request.url});

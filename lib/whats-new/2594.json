@@ -1,0 +1,6 @@
+{
+ "issue": 2594,
+ "date": "2026-12-11",
+ "en": { "title": "Plan board rules hear more and do more", "body": "A rule can now start from a card marked complete, given a label, a member, an attachment, a comment, a checklist or a Custom Field value, or from a list made, renamed or archived, and can create a card, add a checklist, set a Custom Field or change a checklist item. A card button can close its card once it has run." },
+ "ar": { "title": "قواعد بورد الخطة بقت تسمع وتعمل أكتر", "body": "القاعدة بقت تبدأ من كارت اتعلّم إنه خلص، أو اتضاف له ليبل أو عضو أو مرفق أو كومنت أو تشيك ليست أو قيمة حقل خاص، أو من قايمة اتعملت أو اتغير اسمها أو اتأرشفت، وتقدر تعمل كارت وتضيف تشيك ليست وتحدد حقل خاص وتغيّر بند في تشيك ليست. وزرار الكارت يقدر يقفل الكارت بعد ما يشتغل." }
+}

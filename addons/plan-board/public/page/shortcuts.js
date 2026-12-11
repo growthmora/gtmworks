@@ -211,7 +211,8 @@ function copied(event) {
   say(t(cut ? 'cardCut' : 'cardCopied'));
 }
 function pasted(event) {
-  if (!held.board || !canChange || typing(event.target)) return;
+  // A Table cell's popover (table-cells.js) has no card open behind it to paste a link to.
+  if (!held.board || !canChange || held.cell || typing(event.target)) return;
   const text = event.clipboardData?.getData('text/plain')?.trim();
   if (!text) return;
   // On the open card, a link is attached to it (its files are attachments.js's own).

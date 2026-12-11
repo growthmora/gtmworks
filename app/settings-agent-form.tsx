@@ -193,7 +193,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
     }
    }
    commitDraft(patch,sent,stamp);
-   toast(t('settingsSaved',typeof kept.name==='string'?kept.name:name));
+   toast(t(answer.openKept===true?'settingsSavedOpenKept':'settingsSaved',typeof kept.name==='string'?kept.name:name));
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title.

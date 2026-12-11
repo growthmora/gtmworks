@@ -1,14 +1,15 @@
 import { api, between, colourOf, colourWords, el, failedWith, say, t } from './shared.js';
 import { datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
+import { nameOf, sourcesRing, startMore } from './inbox.js';
 
 // The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
 // that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
 // adding it and keeping the composer open for the next; the cards are filtered by a word of their name or of a label's and
 // by whether they have a due date, from the filter popover; and a card is moved to a board and a list the person may
 // change, at the top or the bottom of the list. A card's name opens it at its own address, as any Plan card opens. Its
-// owner alone sees it (store/drawer.mjs). Trello's Inbox's parts with no feature behind them here — email-to-Inbox,
-// sources, archived cards, dragging a card to a board — are #2446, not drawn.
+// owner alone sees it (store/drawer.mjs). Its "More" menu (email to the Drawer, archived cards, a web page) and the empty
+// Drawer's sources are inbox.js's (#2596); dragging a card to a board is #2446's, not drawn.
 
 /** The Drawer as last read: its list, its cards and its labels. */
 let held = null;
@@ -29,8 +30,6 @@ let reading = null, reads = 0;
 
 // A label as the board draws it: its colour, and its name or, unnamed, its colour's words for a screen reader.
 const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
-/** A card's name as the board shows it: a mirror's is its card's, or that its card is hidden (lists.js). */
-const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
 const matches = card => {
   const words = filter.keyword.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const said = [nameOf(card) ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
@@ -79,9 +78,9 @@ function draw() {
       : el('ul', { class: 'drawer-list', 'aria-label': t('drawerTitle') }, shown.map(drawCard)));
 }
 
-/** The empty Drawer: its title and purpose (Trello's source pictures are a feature gtmworks lacks, #2446). */
+/** The empty Drawer: its title and purpose, and the ways to put a card in it (inbox.js sourcesRing, #2596). */
 function emptyState() {
-  return el('div', { class: 'drawer-empty' }, el('h3', { text: t('drawerEmpty') }), el('p', { text: t('drawerSaid') }));
+  return el('div', { class: 'drawer-empty' }, el('h3', { text: t('drawerEmpty') }), el('p', { text: t('drawerSaid') }), sourcesRing());
 }
 
 /** A label as a card front's bar: its colour, named for a screen reader when it has a name. */
@@ -252,13 +251,16 @@ export function startDrawer(into) {
   filterButton = el('button', { type: 'button', class: 'pane-icon', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('filterTitle'), title: t('filterTitle') }, icon('filter'));
   filterBox = el('div', { class: 'inbox-filter', role: 'dialog', 'aria-label': t('filterTitle'), hidden: true });
   const cards = el('div', { class: 'drawer-cards' }, el('p', { class: 'empty', text: '…' }));
+  const head = el('div', { class: 'pane-head' }, el('h2', { id: 'drawer-title' }, icon('inbox'), el('span', { text: t('drawerTitle') })), filterButton);
   panel.append(
-    el('div', { class: 'pane-head' }, el('h2', { id: 'drawer-title' }, icon('inbox'), el('span', { text: t('drawerTitle') })), filterButton),
+    head,
     filterBox,
     el('div', { class: 'drawer-add' }),
     el('p', { class: 'drawer-shown', 'aria-live': 'polite' }),
     cards,
     el('p', { class: 'drawer-foot' }, icon('lock'), el('span', { text: t('inboxPrivate') })));
   startFilter();
+  // Its list as the "Add a web page" panel adds to it: waits for the first read.
+  startMore(panel, head, { read: readDrawer, list: async () => { if (!held) await reading; if (!held) throw new Error('loadFailed'); return held.list; } });
   drawComposer();
 }

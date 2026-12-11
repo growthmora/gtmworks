@@ -86,6 +86,8 @@
 .rule-day { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 .rule-field { display: grid; gap: 4px; }
 .rule-field > span { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--pb-list-fg-subtle); }
+.rule-field.button-close { display: inline-flex; align-items: center; gap: 8px; margin-block: 12px; }
+.rule-field.button-close > span { font-size: 14px; line-height: 20px; font-weight: 400; color: var(--pb-list-fg); }
 .rule-activity .rule-field { max-width: 360px; margin-block: 8px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

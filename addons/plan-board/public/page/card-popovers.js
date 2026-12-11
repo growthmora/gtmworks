@@ -9,6 +9,7 @@ import { labelForm } from './labels.js';
 import { drawAttachmentPopover, drawAttachPopover, drawCoverPopover, drawStickersPopover } from './attachments.js';
 import { drawChecklistPopover } from './checklists.js';
 import { drawDatesPopover } from './card-dates.js';
+import { drawRowListPopover } from './table-cells.js';
 import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { popoverHead } from './popover-parts.js';
@@ -71,6 +72,8 @@ export function drawPopover(card, list) {
       made: label => { card.labels.push(label.id); saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
   }
   if (held.popover === 'dates') return drawDatesPopover(card, close);
+  // The Table's List cell (#2453): the board's lists, to put the card at the end of one.
+  if (held.popover === 'rowList') return drawRowListPopover(card, list, shell);
   // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
   if (held.popover === 'fields') {
     const fields = fieldsShown().filter(field => matches(field.name));
