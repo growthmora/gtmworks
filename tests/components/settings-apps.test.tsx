@@ -970,11 +970,11 @@ test('the Connected heading names no number while an app is checked, and a card 
   // Nor does a click on the sheet's line under its title, which holds no focus of its own, send it back to a card.
   await screen.unmount();
   const sheet: AppsPlace = { kind: 'sheet', open: vi.fn(), back: vi.fn(), close: vi.fn() };
-  const again = await render(<AppsList place={sheet} owner items={settle('attention')} text={text}/>);
+  const again = await render(<AppsList company={company} place={sheet} owner items={settle('attention')} text={text}/>);
   document.getElementById('app-btn-klaviyo')?.focus();
   expect(document.activeElement?.id).toBe('app-btn-klaviyo');
   await userEvent.click(document.querySelector('.apps-sub') as HTMLElement);
   expect(document.activeElement).toBe(document.body);
-  await again.rerender(<AppsList place={sheet} owner items={settle('connected')} text={text}/>);
+  await again.rerender(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
   expect(document.activeElement?.id).not.toBe('app-btn-klaviyo');
 });
