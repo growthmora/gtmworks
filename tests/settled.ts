@@ -6,12 +6,12 @@
 //
 // A test that moves a fake clock gives `advance`, which is asked for again each time the region is still busy, so the clock
 // goes on only as far as the region needs; the limit is real time, not a number of steps.
-import type { Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 
 type Region =
   | Element
   | { element(): Element }
-  | { evaluate<R, A>(run: (element: Element, argument: A) => R | Promise<R>, argument: A, options?: { timeout?: number }): Promise<R> };
+  | Locator;
 type Options = { timeout?: number, advance?: () => Promise<unknown> };
 
 // The clocks this file reads are the real ones, taken before a test fakes any.
@@ -53,7 +53,3 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
     await nextTask();
   }
 }
-
-// A page has drawn what it was going to: every animation it started has finished, so what a test then finds is where the
-// page came to rest, and a change that was going to follow one has followed it (#2753).
-export const animationsFinished = (page: Page) => page.evaluate(async () => { await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))); });

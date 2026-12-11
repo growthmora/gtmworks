@@ -8,7 +8,7 @@ import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
 import { hydrated } from './hydrated';
-import { animationsFinished } from './settled';
+import { animationsFinished } from './clock';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 

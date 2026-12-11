@@ -6,3 +6,7 @@ import type { Page } from '@playwright/test';
 export async function moveClockOn(page: Page, ms: number) {
  await page.evaluate(by => { const real = Date.now; Date.now = () => real() + by; }, ms);
 }
+
+// A page has drawn what it was going to: every animation it started has finished, so what a test then finds is where the
+// page came to rest, and a change that was going to follow one has followed it (#2753).
+export const animationsFinished = (page: Page) => page.evaluate(async () => { await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))); });

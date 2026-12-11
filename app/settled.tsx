@@ -1,6 +1,6 @@
 'use client';
 // A region that reads says when it settled (#2752, spec #2749): its element holds `aria-busy="true"` while a read it owns
-// is open and `false` once the answer is drawn, so a test (tests/components/settled.ts, tests/settled.ts) and a screen
+// is open and `false` once the answer is drawn, so a test (tests/settled.ts) and a screen
 // reader wait on that one signal, never on a timer or a count of requests.
 // A region whose reads live in one hook or store sets the attribute itself, from that owner's own count of open reads
 // (the Conversation's page, the sidebar's poll, the apps' store). A region drawn from many parts that each read, such as
