@@ -428,7 +428,8 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(jobs.install.if, "${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
   // The browser suite takes the image the image job built, and does not start when that build failed (#403).
   assert.deepEqual(jobs.integration.needs, ['changes', 'image']);
-  assert.equal(jobs.integration.if, "${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
+  // A manual run whose `repeat` the planner rejected starts no shard (#2680); any other failed `changes` still runs them all.
+  assert.equal(jobs.integration.if, "${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result == 'success' || inputs.repeat == '') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
   // The images job only warms a cache: it cannot fail a run, and check, database and integration do not wait for it (#259).
   assert.equal(jobs['supabase-images']['continue-on-error'], true);
   assert.deepEqual(jobs['supabase-images'].needs, ['changes']);

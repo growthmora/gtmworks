@@ -87,6 +87,7 @@ test('the workflow takes the inputs and gives each entry a shard of the browser 
   assert.equal(shard.env.CI_REPEAT, "${{ needs.changes.outputs.repeat == 'true' && inputs.repeat || '' }}");
   // A repeat leg is diagnostic: its name is no queue shard's, and its timings never refresh the split.
   assert.equal(integration.name, "${{ needs.changes.outputs.repeat == 'true' && 'repeat' || 'integration' }} (${{ matrix.shard }})");
+  assert.match(integration.if, /\(needs\.changes\.result == 'success' \|\| inputs\.repeat == ''\)/);
   assert.equal(integration.steps.find(step => step.name === "upload the shard's test times").if, "${{ always() && needs.changes.outputs.repeat != 'true' }}");
   assert.equal(shard.env.CI_REPEAT_EACH, '${{ inputs.repeat_each }}');
   assert.equal(changes.steps.find(step => step.id === 'repeat').run, 'node scripts/ci-repeat.mjs plan');

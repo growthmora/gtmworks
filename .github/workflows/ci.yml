@@ -526,10 +526,12 @@ jobs:
   # merge queue's, main's and a manual run with `full=true`.
   integration:
     needs: [changes, image]
+    # A manual run whose `repeat` the planner rejected (the `changes` job failed) starts no shard: with no answer from it the
+    # ordinary suite would run on a diagnostic request. A run with no `repeat` still runs every shard when `changes` fails.
     # A manual run that repeats (#2566) is diagnostic: its legs carry another name, so an edit's code result
     # (scripts/pr-edit-code-result.mjs) never takes one for the queue's shard of that number, and its timings are not kept.
     name: ${{ needs.changes.outputs.repeat == 'true' && 'repeat' || 'integration' }} (${{ matrix.shard }})
-    if: ${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ always() && !cancelled() && needs.image.result == 'success' && (needs.changes.result == 'success' || inputs.repeat == '') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
     # A shard runs its files in about ten minutes; the hour is a ceiling for a hang, well clear of its slowest green run.
     timeout-minutes: 60
