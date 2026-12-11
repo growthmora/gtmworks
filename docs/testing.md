@@ -50,7 +50,7 @@ running full run holds such an edit.
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
-| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
@@ -587,7 +587,7 @@ image run beside them; the database, the chat's open time, the cloud walk, the i
 no `repeat` is what it was. A proof hack that edits `ci.sh` or `ci.yml` and marks its line `TEMPORARY` is no longer needed,
 and `./ci.sh static` fails on one, so it can never reach `main`.
 
-The retry stays, and nothing is set aside by itself, but the merge queue's own quarantine below (#2747). Hermes reads every open `flaky` issue at its triage round (the
+The retry stays, and nothing is set aside by itself, except by the merge queue's quarantine below (#2747). Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
 repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
 fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.

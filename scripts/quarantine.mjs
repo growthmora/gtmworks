@@ -23,6 +23,8 @@ import { issueTitle, recordingIssue } from './flaky-record.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, parseList, parseTest } from './quarantine-list.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
+/** Pull request numbers as references: `#11, #12`. */
+const refs = prs => prs.map(n => `#${n}`).join(', ');
 
 /** The list as the file keeps it: one entry a line, so two entries added by two pull requests are two lines. */
 export function formatList(entries) {
@@ -138,7 +140,7 @@ export function quarantinePullRequest(added, today) {
     ? `ci(quarantine): ${added[0].test.split(SEPARATOR)[0]} is skipped in the merge queue until #${added[0].issue} is fixed`
     : `ci(quarantine): ${added.length} flaky tests are skipped in the merge queue until their fixes merge`;
   const body = [
-    ...added.map(item => `- Quarantines #${item.issue}: \`${item.test}\` failed the merge-queue groups of pull requests ${item.prs.map(n => `#${n}`).join(', ')} within ${WINDOW_HOURS} hours.`),
+    ...added.map(item => `- Quarantines #${item.issue}: \`${item.test}\` failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours.`),
     '',
     `It is skipped in the merge queue's run only; it still runs, and still gates, on every pull request's own run and on \`main\`. Its issue (${issues}) stays \`priority:p0\` and \`ready-for-agent\`, so the fix is built first, and the fix removes the entry in the same change (docs/testing.md, "The quarantine", #2747).`,
     '',
@@ -194,7 +196,7 @@ function watch(env) {
   const entries = readList();
   const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body}']);
   const { due, unfiled } = dueTests({ runs: failedGroups(repo, now), entries, issues, now });
-  for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${prs.map(n => `#${n}`).join(', ')} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
+  for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
   // A test an open quarantine pull request already adds waits for that one.
   const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/'));
@@ -205,7 +207,7 @@ function watch(env) {
     if (waiting.has(item.issue)) { console.log(`#${item.issue}: an open quarantine pull request already adds ${item.test}.`); continue; }
     if (added.length >= room) {
       console.log(`::warning::${item.test}: the list holds ${LIMIT} tests, so it stays in the queue's run.`);
-      gh(['api', `repos/${repo}/issues/${item.issue}/comments`, '-f', `body=This test failed the merge-queue groups of pull requests ${item.prs.map(n => `#${n}`).join(', ')} within ${WINDOW_HOURS} hours, and ${FILE} already holds ${LIMIT} tests, so it stays in the queue's run (#2747). Fixing the quarantined ones first makes room.`]);
+      gh(['api', `repos/${repo}/issues/${item.issue}/comments`, '-f', `body=This test failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours, and ${FILE} already holds ${LIMIT} tests, so it stays in the queue's run (#2747). Fixing the quarantined ones first makes room.`]);
       continue;
     }
     added.push(item);
