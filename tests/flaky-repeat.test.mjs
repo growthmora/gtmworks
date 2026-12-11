@@ -266,3 +266,12 @@ test('a cut title that moved to a list with its merge marker is still matched by
   // An issue's own title keeps a "(#n)" it ends in, so the same text as an issue title is no cut one.
   assert.equal(testOf('Flaky browser test: a.spec.ts › holds… (#5)').cut, false);
 });
+
+test('an exact title and a merged cut title with the same text are two selectors, and both are repeated', () => {
+  const body = ['## Also records', '', '- a.spec.ts › holds… (#5)'].join('\n');
+  const { tests } = testsToRepeat('Closes #7', [flaky(7, 'Flaky browser test: a.spec.ts › holds', body)]);
+  assert.equal(tests.length, 2);
+  assert.deepEqual(tests.map(test => test.cut), [false, true]);
+  // The ellipsis a merged line ends in is read as a cut, whose leading part also matches a test that ends in `…`.
+  assert.ok(new RegExp(tests[1].grep, 'i').test('functional a.spec.ts holds…'));
+});
