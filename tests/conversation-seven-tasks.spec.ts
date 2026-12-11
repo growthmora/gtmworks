@@ -295,7 +295,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  await page.addInitScript(()=>{
   type F={tag:number,flags:number,subtreeFlags:number,child:F|null,sibling:F|null,alternate:F|null,type:unknown,memoizedState:unknown};
   const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
-  w.__renders=new Map(); w.__commits=0; w.__collect=false;
+  w.__renders=new Map(); w.__commits=0; w.__collect=false; const seen=new Map<unknown,unknown>(); const priorities=new Map<number,number>(); (w as unknown as {__prio:Map<number,number>}).__prio=priorities;
   const src=(fn:unknown,n:number)=>typeof fn==='function'?String(fn).replace(/\s+/g,' ').slice(0,n):typeof fn;
   const walk=(fiber:F|null)=>{
    for(let at=fiber;at;at=at.sibling) {
@@ -310,13 +310,17 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
       else if(value&&typeof value==='object'&&'current' in (value as object)) changed.push(`${index}:ref`);
       else changed.push(`${index}:state ${typeof value==='object'?JSON.stringify(value)?.slice(0,40):String(value).slice(0,40)}`);
      }
+     for(let dep=(at as unknown as {dependencies?:{firstContext:{context:{_currentValue:unknown},memoizedValue:unknown,next:unknown}|null}}).dependencies?.firstContext??null as {context:{_currentValue:unknown},memoizedValue:unknown,next:unknown}|null;dep;dep=dep.next as typeof dep) {
+      const last=seen.get(dep.context); if(last!==undefined&&!Object.is(last,dep.memoizedValue)) { const value=dep.memoizedValue as Record<string,unknown>|null; changed.push(`ctx:${value&&typeof value==='object'?Object.keys(value).slice(0,6).join(','):String(value).slice(0,30)}`); }
+      seen.set(dep.context,dep.memoizedValue);
+     }
      const key=`${src(at.type,90)} => ${changed.slice(0,10).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
     }
     walk(at.child);
    }
   };
   (window as unknown as Record<string,unknown>).__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,renderers:new Map(),inject:()=>1,checkDCE:()=>{},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{},
-   onCommitFiberRoot:(_id:number,root:{current:F})=>{ w.__commits++; if(w.__collect) { try { walk(root.current); } catch {} } }};
+   onCommitFiberRoot:(_id:number,root:{current:F},priority:number)=>{ w.__commits++; if(w.__collect) { priorities.set(priority,(priorities.get(priority)??0)+1); try { walk(root.current); } catch {} } }};
  });
  test.setTimeout(240000);
  const conversation=fresh();
@@ -383,7 +387,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
   const renders=await page.evaluate(()=>new Promise<string>(done=>{
    const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
    w.__renders.clear(); const start=w.__commits; w.__collect=true;
-   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,30).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
+   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms priorities ${JSON.stringify([...(w as unknown as {__prio:Map<number,number>}).__prio])}: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,30).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
   })).catch(e=>'render probe failed '+e);
   console.log(`DIAG RENDERS ${renders}`);
   const mutations=await page.evaluate(()=>new Promise<string>(done=>{
