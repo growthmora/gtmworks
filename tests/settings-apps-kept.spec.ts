@@ -117,10 +117,10 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  const context=await browser.newContext(); const manager=await context.newPage();
  try {
   await manager.setViewportSize({width:1440,height:900});
-  await signIn(manager,'manager@example.com','/c/rs-learning/home');
+  // The Manager's first page is this one: nothing they were shown has been read yet, so anything kept would be the Administrator's.
   const engine=holdEngine();
   const answer=keptAnswer(manager);
-  await manager.goto('/c/rs-learning/settings?section=apps');
+  await signIn(manager,'manager@example.com','/c/rs-learning/settings?section=apps');
   expect((await answer).kept,'the web process kept nothing for this reader').toBe(false);
   await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
   await expect(cards(manager)).toHaveCount(0);
