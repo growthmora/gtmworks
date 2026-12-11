@@ -11,4 +11,6 @@ export const homeRoutes=[
   const before=Number(new URL(request.url??'/','http://plan-board').searchParams.get('before'));
   return [200,await store.myActivity(by,{before:Number.isSafeInteger(before)&&before>0?before:undefined})];
  }],
+ // The person's own name and username, for the header's account menu (#2451).
+ ['GET',/^\/api\/me\/profile$/,async(store,by)=>[200,await store.myProfile(by)]],
 ];

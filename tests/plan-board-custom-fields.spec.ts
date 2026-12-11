@@ -46,7 +46,7 @@ test('through the gate, a board\'s Admin turns its features on and off, and one 
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Reel'})).body.id as string;
   // A board keeps what it had: Voting and Calendar sync on, the rest off.
-  expect((await call(admin.request,'GET',`boards/${board}`)).body.features).toEqual({customFields:false,voting:true,cardAging:false,calendarSync:true,map:false});
+  expect((await call(admin.request,'GET',`boards/${board}`)).body.features).toEqual({customFields:false,voting:true,cardAging:false,calendarSync:true,map:false,listLimits:false});
 
   // Only its Admins turn them, and only these five: nothing else is installed on a board.
   expect(await call(member.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).toEqual({status:403,body:{error:'adminOnly'}});
@@ -71,7 +71,7 @@ test('through the gate, a board\'s Admin turns its features on and off, and one 
   // The same state again writes nothing.
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'map',on:false})).status).toBe(200);
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
-  expect((await call(admin.request,'GET',`boards/${board}`)).body.features).toEqual({customFields:true,voting:false,cardAging:true,calendarSync:false,map:false});
+  expect((await call(admin.request,'GET',`boards/${board}`)).body.features).toEqual({customFields:true,voting:false,cardAging:true,calendarSync:false,map:false,listLimits:false});
   const entries=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).filter(entry=>entry.kind==='board.feature');
   expect(entries.map(entry=>[entry.after?.feature,entry.after?.on,entry.person.id])).toEqual([['customFields',true,people.reviewer],['cardAging',true,people.reviewer],['calendarSync',false,people.reviewer],['voting',false,people.reviewer]]);
 

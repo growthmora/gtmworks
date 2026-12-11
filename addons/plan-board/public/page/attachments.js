@@ -231,24 +231,35 @@ export function drawCoverPopover(card, shell) {
     drawPopoverAct(card, 'cover', () => { held.popover = null; held.popoverFor = null; drawCard(); }));
 }
 
-/** The person's own uploaded stickers, read once, then kept as they upload and delete. */
-export function readMyStickers() {
+/**
+ * The person's own uploaded stickers, read once, then kept as they upload and delete; `drawn` draws whatever else shows
+ * them once they are read (the board menu's Stickers panel, #2448).
+ */
+export function readMyStickers(drawn = () => {}) {
   if (held.myStickers !== null || !canChange) return;
   held.myStickers = [];
+  held.myStickersRead = false;
   // An upload that finished while the list was on its way is kept: the list may have been read before it.
   api('GET', 'me/stickers').then(read => {
     const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
     held.myStickers = [...uploaded, ...read];
+    held.myStickersRead = true;
     if (held.popover === 'stickers') drawCard();
-  }, () => { held.myStickers = null; });
+    drawn();
+  }, () => { held.myStickers = null; drawn(); });
 }
-function placeSticker(card, chosen) {
+/**
+ * A sticker placed on a card front: from the open card's Stickers popover, near the middle of the front, or from the board
+ * menu's Stickers panel (#2448) where it was dropped (`at`, in hundredths across and down). One record either way.
+ */
+export function placeSticker(card, chosen, at = null) {
   // Placed near the middle of the front, a little to one side and turned a little, as a hand would stick it.
-  const sticker = { id: `pending-${++held.pending}`, ...chosen, x: Math.round(30 + Math.random() * 40), y: Math.round(30 + Math.random() * 40), rotate: Math.round(Math.random() * 30 - 15) };
-  if (card.stickers.length >= 30) { say(t('tooManyStickers')); return; }
+  const sticker = { id: `pending-${++held.pending}`, ...chosen, x: at ? at.x : Math.round(30 + Math.random() * 40), y: at ? at.y : Math.round(30 + Math.random() * 40), rotate: Math.round(Math.random() * 30 - 15) };
+  if (card.stickers.length >= 30) { say(t('tooManyStickers')); return false; }
   card.stickers.push(sticker);
   redrawFront(card);
   saveCard(card, '/stickers', 'POST', { ...(chosen.sticker ? { sticker: chosen.sticker } : { upload: chosen.upload }), x: sticker.x, y: sticker.y, rotate: sticker.rotate });
+  return true;
 }
 function turnSticker(card, sticker, by) {
   if (sticker.id.startsWith('pending-')) return;

@@ -1,7 +1,7 @@
 import { el, rtl, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { draw } from './lists.js';
-import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from './board-menu.js';
+import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, menuGraphic, morePanels, showPanel } from './board-menu.js';
 import { isAdmin } from './who.js';
 import { held } from './state.js';
 import { featureWord, featureWords } from './activity-words.js';
@@ -11,11 +11,13 @@ import { icon } from '../auto-icons.mjs';
 export const starts = { when: 'menu-panels' };
 
 // The board's Power-Ups (#1386, spec #1365 story 20; the Trello look #2361), from the board's head (its plug) and its
-// menu: Custom Fields, Voting, Card aging, Calendar sync and the Map, each built into the board and turned on or off for
-// it by its Admins; everyone else reads which are on. A feature that is off is offered nowhere on the board (each area
-// asks `featureOn`). Nothing else can be added to a board: the directory lists these five and no catalogue.
-// The same five, in the same order, as `boardFeatures` in ../../contract.mjs, which the page cannot import: change both.
-export const features = ['customFields', 'voting', 'cardAging', 'calendarSync', 'map'];
+// menu: Custom Fields, Voting, Card aging, Calendar sync, the Map and List Limits (#2449), each built into the board and
+// turned on or off for it by its Admins; everyone else reads which are on. A feature that is off is offered nowhere on
+// the board (each area asks `featureOn`). Voting has its settings (who may vote, whether the count shows before a person
+// votes), saved as the board's own. The outside services of the reference's catalogue are links to gtmworks's Connect
+// apps (Omar, 2026-12-11): none is installed, stored or run by the Plan board, and none is added or removed here.
+// The same six, in the same order, as `boardFeatures` in ../../contract.mjs, which the page cannot import: change both.
+export const features = ['customFields', 'voting', 'cardAging', 'calendarSync', 'map', 'listLimits'];
 /** Whether the board has a feature on. */
 export const featureOn = feature => Boolean(held.board?.features?.[feature]);
 
@@ -26,9 +28,26 @@ const looks = {
   cardAging: { icon: 'clock', category: 'powerUpsCategoryBoard', colour: 'orange' },
   calendarSync: { icon: 'calendar', category: 'powerUpsCategoryBoard', colour: 'blue' },
   map: { icon: 'pin', category: 'powerUpsCategoryBoard', colour: 'sky' },
+  listLimits: { icon: 'sort', category: 'powerUpsCategoryBoard', colour: 'red' },
 };
 /** A Power-Up as the directory reads it: its feature, name and what it does. */
 const catalogue = () => features.map(feature => ({ feature, ...looks[feature] }));
+/**
+ * The outside services of the reference's directory (#2449): each a tile with its maker's initials and a link to
+ * gtmworks's Connect apps, where the Company's apps are connected through Hermes (ADR 0033, ADR 0039). Their names are
+ * the services' own, said alike in both languages; what each is for is in the catalogues.
+ */
+const outside = [
+  ['googleDrive', 'Google Drive', 'Google', 'GD', 'yellow', 'powerUpsCategoryFiles'], ['slack', 'Slack', 'Slack', 'S', 'purple', 'powerUpsCategoryComm'],
+  ['dropbox', 'Dropbox', 'Dropbox', 'DB', 'blue', 'powerUpsCategoryFiles'], ['miro', 'Miro', 'Miro', 'M', 'yellow', 'powerUpsCategoryProduct'],
+  ['figma', 'Figma', 'Figma', 'F', 'pink', 'powerUpsCategoryProduct'], ['github', 'GitHub', 'GitHub', 'GH', 'black', 'powerUpsCategoryDev'],
+  ['zapier', 'Zapier', 'Zapier', 'Z', 'orange', 'powerUpsCategoryAutomation'], ['hubspot', 'HubSpot', 'HubSpot', 'H', 'orange', 'powerUpsCategorySales'],
+  ['googleCalendar', 'Google Calendar', 'Google', 'GC', 'blue', 'powerUpsCategoryIt'], ['canva', 'Canva', 'Canva', 'C', 'sky', 'powerUpsCategoryMarketing'],
+  ['buffer', 'Buffer', 'Buffer', 'B', 'black', 'powerUpsCategoryMarketing'], ['bambooHr', 'BambooHR', 'BambooHR', 'BH', 'lime', 'powerUpsCategoryHr'],
+  ['googleSheets', 'Google Sheets', 'Google', 'GS', 'green', 'powerUpsCategoryAnalytics'],
+].map(([id, name, maker, initials, colour, category]) => ({ id, name, maker, initials, colour, category, said: `powerUpsOutside${id[0].toUpperCase()}${id.slice(1)}` }));
+/** gtmworks's Connect apps, in Settings, outside the Plan board's frame. */
+const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
 const nameOf = feature => featureWord(feature);
 const saidOf = feature => t(featureWords[feature][1]);
 Object.assign(held, { puOpen: false, puDirectory: false, puView: 'featured', puQuery: '', puDetail: null, puSettings: null, puSaid: '', puAnchor: null });
@@ -67,6 +86,19 @@ async function saveAging(style) {
   document.getElementById(`pu-aging-${style}`)?.focus();
 }
 const mayChange = () => isAdmin && !closed;
+/** One of Voting's settings chosen in its Power-Up's settings (#2449): saved as the board's, drawn on its cards at once. */
+async function saveSetting(name, value, focus) {
+  const before = held.board.settings[name];
+  held.board.settings[name] = value;
+  held.puSaid = '';
+  draw();
+  const made = await write('PATCH', `boards/${boardId}`, { [name]: value });
+  if (!made) { held.board.settings[name] = before; held.puSaid = t('saveFailed'); }
+  else held.puSaid = t('powerUpsSaved');
+  draw();
+  drawPowerUps();
+  document.getElementById(focus)?.focus();
+}
 
 /** The empty popover's illustration: the reference's own drawing, its rings and four small tiles (#2361). */
 function popArt() {
@@ -104,6 +136,17 @@ const card = power => el('article', { class: 'pu-card', 'data-power-up': power.f
   el('p', { text: saidOf(power.feature) }),
   el('div', { class: 'ft' }, el('span', { class: 'stat' }, icon('tag', 12), el('span', { text: t(power.category) })), el('span', { class: 'grow' }), toggleButton(power)));
 
+/** An outside service's tile: its maker's initials on its hue, as the reference draws a third party's. */
+const outsideTile = (service, size) => el('span', { class: `pu-ico pu-mono${size ? ` s${size}` : ''}`, style: `--pu-bg: var(--pb-acc-${service.colour}-3); color: var(--pb-acc-on-bold)`, 'aria-hidden': 'true', text: service.initials });
+/** An outside service's card: what it is for, and the way to it, which is Connect apps; nothing is added to the board. */
+const outsideCard = service => el('article', { class: 'pu-card pu-outside', 'data-outside': service.id }, el('div', { class: 'hd' }, outsideTile(service),
+    el('span', { class: 'pu-name-btn' }, el('strong', { dir: 'ltr', text: service.name }), el('span', { text: t('powerUpsBy', service.maker) }))),
+  el('p', { text: t(service.said) }),
+  el('div', { class: 'ft' }, el('span', { class: 'stat' }, icon('tag', 12), el('span', { text: t(service.category) })), el('span', { class: 'grow' }),
+    el('a', { class: 'btn', href: connectApps(), target: '_top', id: `outside-${service.id}`, 'aria-label': t('powerUpsConnectNamed', service.name) }, icon('external', 12), el('span', { text: t('powerUpsConnect') }))));
+/** The categories, in the reference's order, of the board's own and the outside ones. */
+const categories = () => [...new Set([...catalogue().map(power => power.category), ...outside.map(service => service.category)])];
+
 /** The directory's side menu: Featured, Made by gtmworks, Enabled and Custom, then the categories. */
 function drawNav() {
   const enabled = catalogue().filter(power => featureOn(power.feature)).length;
@@ -114,7 +157,7 @@ function drawNav() {
     el('span', { text: t(said) }), view === 'enabled' ? el('span', { class: 'count-pill', text: String(enabled) }) : null));
   }
   nav.append(el('h3', { text: t('powerUpsCategories') }));
-  for (const category of [...new Set(catalogue().map(power => power.category))]) nav.append(el('button', { type: 'button', 'data-pv': category,
+  for (const category of categories()) nav.append(el('button', { type: 'button', 'data-pv': category,
     'aria-current': !held.puQuery && held.puView === category ? 'true' : undefined, text: t(category), onclick: () => {
       held.puView = category; held.puQuery = ''; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pv="${category}"]`)?.focus(); } }));
   return nav;
@@ -136,17 +179,19 @@ function drawDirectoryBody() {
       el('ul', {}, el('li', { text: t(power.category) }), el('li', { text: t('powerUpsBy', 'gtmworks') }))));
   } else {
     const query = held.puQuery.trim().toLocaleLowerCase();
-    let shown = all, title = t('powerUpsFeatured'), lede = t('featuresBuiltIn');
-    if (held.puView === 'made') { shown = all; title = t('powerUpsMade'); lede = ''; }
-    else if (held.puView === 'enabled') { shown = all.filter(power => featureOn(power.feature)); title = t('powerUpsEnabledNav'); lede = shown.length ? '' : t('powerUpsNone'); }
-    else if (held.puView === 'custom') { shown = []; title = t('powerUpsCustom'); lede = t('powerUpsCustomNone'); }
-    else if (held.puView !== 'featured') { shown = all.filter(power => power.category === held.puView); title = t(held.puView); lede = ''; }
+    let shown = all, services = outside, title = t('powerUpsFeatured'), lede = t('featuresBuiltIn');
+    if (held.puView === 'made') { shown = all; services = []; title = t('powerUpsMade'); lede = ''; }
+    else if (held.puView === 'enabled') { shown = all.filter(power => featureOn(power.feature)); services = []; title = t('powerUpsEnabledNav'); lede = shown.length ? '' : t('powerUpsNone'); }
+    else if (held.puView === 'custom') { shown = []; services = []; title = t('powerUpsCustom'); lede = t('powerUpsCustomNone'); }
+    else if (held.puView !== 'featured') { shown = all.filter(power => power.category === held.puView); services = outside.filter(service => service.category === held.puView); title = t(held.puView); lede = ''; }
     if (query) {
-      const found = shown.filter(power => `${nameOf(power.feature)} ${saidOf(power.feature)}`.toLocaleLowerCase().includes(query));
-      shown = found; title = t('powerUpsSearch'); lede = found.length ? '' : t('powerUpsNoMatch', held.puQuery);
+      shown = shown.filter(power => `${nameOf(power.feature)} ${saidOf(power.feature)}`.toLocaleLowerCase().includes(query));
+      services = services.filter(service => `${service.name} ${service.maker} ${t(service.said)}`.toLocaleLowerCase().includes(query));
+      title = t('powerUpsSearch'); lede = shown.length || services.length ? '' : t('powerUpsNoMatch', held.puQuery);
     }
     body.append(el('h2', { text: title }), lede ? el('p', { class: 'lede', text: lede }) : el('div', { class: 'lede-gap' }),
-      el('div', { class: 'pu-grid' }, shown.map(card)));
+      el('div', { class: 'pu-grid' }, shown.map(card), services.map(outsideCard)));
+    if (services.length) body.append(el('p', { class: 'lede pu-outside-note', text: t('powerUpsOutsideNote') }));
   }
   if (held.puSaid) body.append(el('p', { class: 'pu-said', role: 'status', text: held.puSaid }));
   return body;
@@ -176,7 +221,16 @@ function settingsPanel(power) {
       el('input', { type: 'radio', id: `pu-aging-${style}`, name: 'pu-aging', value: style, checked: held.board.settings.cardAging === style, disabled: !mayChange(), onchange: () => saveAging(style) }),
       el('span', { text: t(said) })));
     box.append(el('div', { class: 'sec-h', text: t('powerUpsAgingMode') }), el('div', { role: 'radiogroup', class: 'pu-radios', 'aria-label': t('powerUpsAgingMode') }, radios));
-  } else if (power.feature === 'customFields') box.append(el('p', { class: 'pop-note', text: t('powerUpsManageFields') }),
+  } else if (power.feature === 'voting') {
+    const from = held.board.settings.votingFrom ?? 'members';
+    const radios = [['members', 'powerUpsVotesMembers'], ['company', 'powerUpsVotesCompany']].map(([value, said]) => el('label', { class: 'check' },
+      el('input', { type: 'radio', id: `pu-votes-${value}`, name: 'pu-votes', value, checked: from === value, disabled: !mayChange(), onchange: () => saveSetting('votingFrom', value, `pu-votes-${value}`) }),
+      el('span', { text: t(said) })));
+    box.append(el('div', { class: 'sec-h', text: t('powerUpsVotesFrom') }), el('div', { role: 'radiogroup', class: 'pu-radios', 'aria-label': t('powerUpsVotesFrom') }, radios),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'pu-votes-hidden', checked: Boolean(held.board.settings.votesHidden), disabled: !mayChange(),
+        onchange: event => saveSetting('votesHidden', event.target.checked, 'pu-votes-hidden') }), el('span', { text: t('powerUpsHideVotes') })));
+  } else if (power.feature === 'listLimits') box.append(el('p', { class: 'pop-note', text: t('powerUpsListLimitManage') }));
+  else if (power.feature === 'customFields') box.append(el('p', { class: 'pop-note', text: t('powerUpsManageFields') }),
     el('button', { type: 'button', class: 'btn', id: 'power-ups-open-fields', text: t('powerUpsOpen'), onclick: () => { closePowerUps(); showPanel('fields'); } }));
   else if (power.feature === 'calendarSync') box.append(el('p', { class: 'pop-note', text: t('powerUpsCalendarManage') }),
     el('button', { type: 'button', class: 'btn', id: 'power-ups-open-calendar', text: t('powerUpsCalendarLink'), onclick: () => { closePowerUps(); showPanel('calendar'); } }));
@@ -269,8 +323,14 @@ heads.push(() => {
   if (automation && plugButton.nextElementSibling !== automation) automation.before(plugButton);
 });
 
-/** The board menu's item: the directory (#2361). */
+/** The board menu's item: the directory (#2361), with how many Power-Ups the board has on, as the reference draws it (#2449). */
 export const start = () => morePanels.push({
   name: 'powerUps', title: 'powerUps', draw: body => body.append(),
-  item: () => el('button', { type: 'button', id: 'menu-features', text: t('powerUps'), onclick: openDirectory }),
+  item: () => {
+    const on = catalogue().filter(power => featureOn(power.feature)).length;
+    const row = el('button', { type: 'button', id: 'menu-features', 'aria-label': `${t('powerUps')} (${t('powerUpsOnCount', String(on))})`, onclick: openDirectory },
+      menuGraphic('grid'), el('span', { class: 'menu-label', text: t('powerUps') }));
+    if (on) row.append(el('span', { class: 'menu-end' }, el('span', { class: 'count-pill', id: 'menu-features-count', text: String(on) })));
+    return row;
+  },
 });

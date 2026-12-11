@@ -57,6 +57,7 @@ const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" met
  */
 const topbarIcons={
  apps:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/></svg>',
+ news:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8v4h2.5l6 3.5v-11L6 8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.5 7.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  info:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2v.1" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
  person:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3.25" fill="currentColor"/><path d="M3.8 17c.5-3.1 2.9-5 6.2-5s5.7 1.9 6.2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  mark:'<svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="M5 13.5h3.25v-3.5h3.5V6.5H15" fill="none" stroke="var(--pb-topbar-bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -75,10 +76,10 @@ const homeIcons={
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
 const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
- +`<a class="tb-icon" href="./" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</a>`
+ +`<button type="button" class="tb-icon" id="tb-apps" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</button>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
  +`<div class="tb-mid">${searchBoxOf(t)}<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button></div>`
- +`<div class="tb-end"><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
+ +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
  +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
  +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
  +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
@@ -182,8 +183,9 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const navLink=(/** @type {string} */ href,/** @type {string} */ word,/** @type {boolean} */ current,/** @type {string} */ iconName,/** @type {boolean} */ external=false)=>
   `<li><a href="${escape(href)}"${current?' aria-current="page"':''}${external?' target="_top"':''}>${icon(/** @type {any} */(iconName))}<span>${escape(t(word))}</span></a></li>`;
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell">${boardTile(t,board)}</li>`;
- // A Company Administrator sees and removes the Company's Guests (#1371) and brings a board in (#1398).
- const guests=at.role==='owner'?`<p class="hm-links"><a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a></p>`:'';
+ // A Company Administrator sees and removes the Company's Guests (#1371), brings a board in (#1398) and reads the reports
+ // people sent from a board's menu (#2450).
+ const guests=at.role==='owner'?`<p class="hm-links"><a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a><a class="reports-link" href="abuse-reports">${escape(t('reportsTitle'))}</a></p>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);

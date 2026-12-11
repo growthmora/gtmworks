@@ -7,11 +7,13 @@ promise, none is recorded, and a board made under the new turn-on, waiting behin
 promise: A search the Administrator saved goes with the rest (#1865).
 promise: A mention of an Agent made before the request is erased even when its board was deleted before, and one dated after the request stays (#1384).
 promise: After each, the Plan board installed again starts empty: no board, colour-blind mode off and keyboard shortcuts on.
+promise: An abuse report sent from a board's menu and a card a person opened go with the rest (#2450, #2451).
 runtime: 30 s
 also guarded by: supabase/migrations/20270617016280_plan_board_on.verify.sql (only the Add-on's role asks whether the Plan board is still on, only a signed-in person when it was turned on)
 also guarded by, plan-board-addon.test.mjs (the gate's turn-on read from its header)
 also guarded by, addons.spec.ts (the erasure's cutoff and the reinstall from the Add-ons page)
 decision: new (#1628)
+decision, extended (#2450, #2451)
 
 ## Cases
 | `plan-board-erase.spec.ts` "writes the gate let through before the Plan board was turned off, reaching the database after its data was erased, are refused and leave nothing, even once it is installed again; a reinstall starts empty" | stays | The race is between the Add-on's transactions and its erase loop on the real database, each as its own role and under the Company's lock: only the database and the running Add-on show who waits for whom. |

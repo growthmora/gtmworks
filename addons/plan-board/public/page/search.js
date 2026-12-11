@@ -74,12 +74,14 @@ async function suggest() {
   const q = box.value.trim(), turn = ++boxTurn;
   if (!q) {
     // Trello shows the boards opened lately before anything is typed (#2353).
-    let recent;
-    try { recent = await api('GET', 'boards?recent=1'); } catch { recent = []; }
+    // Then the cards they opened lately, as Trello's Recent cards (#2451): only those they still read.
+    const [recent, cards] = await Promise.all([api('GET', 'boards?recent=1').catch(() => []), api('GET', 'me/recent-cards').catch(() => [])]);
     if (turn !== boxTurn) return;
     offeredFor = '';
-    suggestions.replaceChildren(...recent.slice(0, 6).length
-      ? [el('h2', { text: t('searchRecentBoards') }), el('ul', { class: 'search-boards' }, recent.slice(0, 6).map(suggestBoard))]
+    const boards = recent.slice(0, 6);
+    suggestions.replaceChildren(...boards.length || cards.length
+      ? [boards.length ? el('h2', { text: t('searchRecentBoards') }) : null, boards.length ? el('ul', { class: 'search-boards' }, boards.map(suggestBoard)) : null,
+        cards.length ? el('h2', { text: t('searchRecentCards') }) : null, cards.length ? el('ul', { class: 'search-cards', id: 'search-recent-cards' }, cards.map(card => suggestCard(card, ''))) : null].filter(Boolean)
       : [el('p', { class: 'note', text: t('searchHint') })],
     el('a', { href: searchHref(''), class: 'search-all' }, searchIcon('search'), el('span', { text: t('advancedSearch') })));
     suggestions.hidden = false;

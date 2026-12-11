@@ -25,6 +25,21 @@ import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored }
  */
 
 
+/**
+ * A new board of the Company written, its maker its first Admin, with the six unnamed labels every board starts with
+ * (#1372), in the board's activity: one made by hand, or proposed by the main Agent and made by the person (#2451).
+ * @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} name @param {string} visibility
+ * @returns {Promise<{id:string,name:string,made_at:string,visibility:string}>}
+ */
+export async function boardMade(db,by,name,visibility) {
+ const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
+ await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
+ await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
+  select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
+ await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
+ return row;
+}
+
 /** @param {StoreFrame} frame */
 export const boardsStore=({inCompany,watchers})=>({
   /**
@@ -75,12 +90,7 @@ export const boardsStore=({inCompany,watchers})=>({
    // A Guest makes no board of the Company (#1371); the page offers them none.
    if(by.role===guest) throw new Refused(403,'readOnly');
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
-   const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
-   await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
-   // A board starts with six unnamed labels, as recorded (#1372), in the picker's order.
-   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
-    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
-   await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
+   const row=await boardMade(db,by,name,visibility);
    // Its maker was just put on it as Admin; a Company Viewer acts on it as the Observer they are at most.
    return boardOf(row,roleOn(by,'admin'));
   }),

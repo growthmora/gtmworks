@@ -19,11 +19,14 @@ export const settingWords = {
   covers: ['settingCovers'],
   cardCounts: ['settingCardCounts'],
   cardAging: ['settingCardAging', { off: 'agingOff', fade: 'agingFade', wear: 'agingWear' }],
+  votingFrom: ['powerUpsVotesFrom', { members: 'powerUpsVotesMembers', company: 'powerUpsVotesCompany' }],
+  votesHidden: ['powerUpsHideVotes'],
 };
 /** A board feature's name and what it does (#1386), in the person's words, by its name. */
 export const featureWords = {
   customFields: ['featureCustomFields', 'featureCustomFieldsSaid'], voting: ['featureVoting', 'featureVotingSaid'],
   cardAging: ['featureCardAging', 'featureCardAgingSaid'], calendarSync: ['featureCalendarSync', 'featureCalendarSyncSaid'], map: ['featureMap', 'featureMapSaid'],
+  listLimits: ['featureListLimits', 'featureListLimitsSaid'],
 };
 /** The name of a feature in the person's language. */
 export const featureWord = feature => t(featureWords[feature]?.[0] ?? 'boardFeatures');

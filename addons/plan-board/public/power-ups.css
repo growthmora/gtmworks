@@ -86,3 +86,9 @@
   .pu-nav { max-height: 180px; }
   .pu-body { padding: 16px; }
 }
+/* The outside services' tiles (#2449): a maker's initials on its hue; each links to Connect apps. */
+.pu-ico.pu-mono { font-size: 13px; font-weight: var(--pb-fw-653); letter-spacing: 0; }
+.pu-outside .pu-name-btn { cursor: default; }
+.pu-outside .ft .btn { display: inline-flex; align-items: center; gap: var(--pb-space-xs); text-decoration: none; }
+.pu-outside-note { margin-block-start: var(--pb-space-md); }
+.board-menu .menu-end .count-pill { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--pb-r-full); background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); font-size: 12px; line-height: 20px; text-align: center; }

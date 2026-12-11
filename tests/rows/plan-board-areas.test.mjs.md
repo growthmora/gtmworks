@@ -6,8 +6,10 @@ promise: A board's page areas (#1829): every page module with a `start` says whe
 promise, so `page/areas.js`, which the Add-on writes, imports it and `page/start.js`, which names no area and reads them by static imports alone, starts it; they start in the order the page needs (the board-menu panels added at start before the menu, templates, collections, the calendar link and Email-to-board (#1396) adding theirs as they are read in that order, the filter's banner below the templates', the live socket last)
 promise; a moment that is none, an `after` naming no area or a later one, and a circle are refused.
 promise: A visitor is passed every file of `public/` by the rule it is served by, and of the API's routes a public board's read and its Dashboard (#1388) alone.
+promise: The Stickers and Report abuse panels are menu-panels areas, started in their order with the rest (#2448, #2450).
 runtime: 0.3 s
 also guarded by: addons/plan-board/README.md (Adding an area)
 decision: new (#1821)
 decision, extended (#1829)
 decision, extended (#1396)
+decision, extended (#2448, #2450)

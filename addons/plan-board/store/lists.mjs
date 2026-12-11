@@ -3,6 +3,7 @@ import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedList, memberReads, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { refuseOff } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
 import { cardRow, listColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
@@ -197,6 +198,8 @@ export const listsStore=({inCompany})=>({
    } else if(field==='cardLimit') {
     const limit=body.cardLimit;
     if(limit!==null&&!(Number.isInteger(limit)&&/** @type {number} */(limit)>=1&&/** @type {number} */(limit)<=largestLimit)) throw new Refused(400,'limitInvalid');
+    // A board with List Limits off sets no limit (#2449): each list keeps the one it had, for when it is turned on again.
+    await refuseOff(db,list.board,'listLimits');
     if(limit!==list.cardLimit) await set('card_limit',limit,'list.limitChanged');
    } else {
     if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');

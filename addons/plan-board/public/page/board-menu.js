@@ -41,6 +41,8 @@ const menuIcons = {
   check: 'M4 12.5 9.5 18 20 6',
   back: 'M15 18l-6-6 6-6',
   close: 'M6 6l12 12M18 6 6 18',
+  sticker: 'M4 4h16v10l-6 6H4zM14 20v-6h6M9 10h.01M15 10h.01M9 14c1 1 3 1 4 0',
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
 };
 /** An icon drawn as an SVG element, hidden from screen readers: the row's words say what it does. @param {string} name */
 const svgIcon = (name, className = 'menu-icon') => {
@@ -53,6 +55,8 @@ const svgIcon = (name, className = 'menu-icon') => {
   svg.append(path);
   return svg;
 };
+/** A board menu row's icon, by its name, for a panel of another area that draws its own row (features.js's count, #2449). */
+export const menuGraphic = name => svgIcon(name);
 const visibilityIcon = () => ({ private: 'private', company: 'people', public: 'public' })[held.visibility] ?? 'people';
 /** One row of the board menu, its icon, its words and what sits at its end. */
 const menuRow = (id, graphic, label, { sub = null, end = null, attrs = {}, onclick } = {}) => {
@@ -222,8 +226,8 @@ export function drawBoardMenu() {
 // The menu's items in Trello's order (#2354): Share; about, visibility, print and export, star; settings, background,
 // custom fields; automation, power-ups, labels and a template; activity and archived items; watch, copy,
 // email-to-board and close. A panel another area adds (`morePanels`) is dressed as a row here, so each keeps its own
-// behaviour and only the look is the menu's. Power-Ups and Stickers are not drawn: no code stands behind them yet.
-const panelIcons = { export: 'print', fields: 'field', powerUps: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
+// behaviour and only the look is the menu's. Stickers (#2448) follows Labels, and Report abuse (#2450) ends the menu.
+const panelIcons = { export: 'print', fields: 'field', powerUps: 'grid', automation: 'bolt', stickers: 'sticker', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows', report: 'flag' };
 const menuPanels = ['background', ...Object.keys(panelIcons)];
 function drawMenuItems(body) {
   body.classList.add('menu-list');
@@ -265,7 +269,7 @@ function drawMenuItems(body) {
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
       ...items('background'), ...items('fields')],
     [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { onclick: () => showPanel('labels') }),
-      ...items('fromTemplate'), ...items('calendar'), ...items('collections'), ...unlisted],
+      ...items('stickers'), ...items('fromTemplate'), ...items('calendar'), ...items('collections'), ...unlisted],
     [menuRow('menu-activity', svgIcon('clock'), t('activityTitle'), { onclick: () => showPanel('activity') }),
       menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { onclick: () => showPanel('archived') })],
     [menuRow('menu-watch', svgIcon('eye'), t('watchBoard'), { attrs: { role: 'switch', 'aria-checked': String(watching) }, end: watching ? svgIcon('check', 'menu-check') : null, onclick: () => toggleWatch() }),
@@ -273,6 +277,7 @@ function drawMenuItems(body) {
       ...items('email'),
       isAdmin && !closed ? menuRow('menu-close', svgIcon('close'), t('closeBoard'), { onclick: () => showPanel('close') }) : null,
       isAdmin && closed ? menuRow('menu-reopen', svgIcon('archive'), t('reopenBoard'), { onclick: () => reopen() }) : null],
+    [...items('report')],
   ];
   groups.map(group => group.filter(Boolean)).filter(group => group.length).forEach((group, index) => {
     if (index) body.append(el('div', { class: 'menu-sep', role: 'separator' }));

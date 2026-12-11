@@ -1,0 +1,10 @@
+{
+  "boardStickersNote": "اسحب استيكر وحطّه على أي كارت، أو دوس عليه وبعدين دوس على الكارت.",
+  "boardStickersViewer": "أعضاء البورد بس هما اللي يقدروا يحطوا استيكرز على كروته.",
+  "boardStickersStandard": "الاستيكرز الأساسية",
+  "boardStickersTeam": "باكدج الفريق",
+  "boardStickersNoUploads": "الاستيكرز اللي بترفعها على كارت بتظهر هنا.",
+  "boardStickerHold": "امسك استيكر {0} عشان تحطه على كارت",
+  "boardStickerHeld": "{0}: دوس دلوقتي على الكارت عشان تحطه عليه. Esc بيسيبه.",
+  "boardStickerPlaced": "الاستيكر اتحط على {0}"
+}

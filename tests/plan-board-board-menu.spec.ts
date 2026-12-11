@@ -61,7 +61,7 @@ test('through the gate, each board setting changes what every role may do, and a
   }
   // As it was made: what a board did before this ticket.
   expect((await call(admin.request,'GET',`boards/${board}`)).body.settings)
-   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'});
+   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off',votingFrom:'members',votesHidden:false});
 
   // Every refusal first: none of them writes anything.
   const before=activityCount(board);

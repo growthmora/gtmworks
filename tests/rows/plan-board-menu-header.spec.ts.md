@@ -1,0 +1,15 @@
+file: `plan-board-menu-header.spec.ts`
+promise: Through gtmworks's gate (#2450): a Member and a Viewer report a board, a bad report is refused and writes nothing, and only the Company's Administrators read the reports and mark one handled, kept under their name; nothing is mailed.
+promise: (#2449) With List Limits off no card limit is set and each list keeps its own for when it is on again; only a board's Admin turns it on or off; Voting's settings let the board's members, or any Member who reads the board, vote, never a Viewer, and say whether votes are hidden.
+promise: (#2451) Recent cards are the person's own opened cards, newest first, and leave a card once they no longer read it; Create board with AI is refused to a Viewer, waits one at a time, offers the main Agent's proposal to the person alone, and makes the board under their name with its lists and cards; a failed Run and one with nothing to propose say so and make nothing.
+promise: In the browser, in English and in Arabic: the board menu's Stickers panel places a sticker dragged onto a card's front and one held and placed with the keyboard, the same record the card reads, and a Viewer places none (#2448); Report abuse sends a report the Company's Administrator reads and marks handled inside gtmworks (#2450); Power-Ups' outside services link to Connect apps and List Limits draws a limit only while on (#2449).
+promise: (#2451) The apps switcher, What's new in the person's language, the information menu's tips and pages, the account menu's name and pages, Recent cards in Search, Create board with AI made by the person and not offered to a Viewer, and Log out to gtmworks's sign-in; each menu stays inside the window in light and dark, at 1440 and 390 wide.
+runtime: 90 s
+also guarded by: plan-board-erase.spec.ts (the reports and card views erased with the Company's data)
+decision: new (#2448, #2449, #2450, #2451)
+
+## Cases
+| `plan-board-menu-header.spec.ts` "through the gate: reports reach the Administrators alone, List Limits and Voting follow their Power-Up settings, Recent cards are the person's own, and a board the main Agent proposes is made by the person" | stays | Who reads a report, who votes and which cards are recent are decided by the gate's Role and the database's rows, and the board act runs through the worker and the Engine's tools: only the running stack shows them. |
+| `plan-board-menu-header.spec.ts` "a person uses the board menu's Stickers, Report abuse and Power-Ups and the top bar's menus, in English" | stays | Dragging onto a card, the keyboard's hold-and-place, the menus' links and Log out's sign-in are a browser's: only the running page shows them. |
+| `plan-board-menu-header.spec.ts` "a person uses the board menu's Stickers, Report abuse and Power-Ups and the top bar's menus, in Arabic" | stays | The same in Arabic, right to left: only the running page shows its words and its order. |
+| `plan-board-menu-header.spec.ts` "the new menus and panels in light and dark, wide and narrow, in English and in Arabic" | stays | Where a menu stands in the window at each width and theme is the browser's layout: only the running page shows it. |

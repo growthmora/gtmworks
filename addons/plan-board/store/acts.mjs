@@ -5,10 +5,12 @@ import { idOf, lockedCard, lockedList, notFound, readBoard } from './access.mjs'
 import { recordActivity } from './activity.mjs';
 import { cardForAgent } from './agent.mjs';
 import { coverSet } from './attachments.mjs';
+import { boardMade } from './boards.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { roomFor } from './checklists.mjs';
 import { commentBody, commentRead } from './comments.mjs';
 import { listDropped, takeFile } from './copies.mjs';
+import { drawerOf } from './drawer.mjs';
 import { origin, step } from './positions.mjs';
 import { aboutCard, cardRead, nameOf } from './rows.mjs';
 
@@ -25,7 +27,7 @@ import { aboutCard, cardRead, nameOf } from './rows.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {import('./copies.mjs').Stored} Stored */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** @typedef {'summary'|'checklist'|'cover'|'card'} Act */
+/** @typedef {'summary'|'checklist'|'cover'|'card'|'board'} Act */
 
 /** The acts on a card; a card made from an image is asked in a list. */
 export const cardActs=Object.freeze(['summary','checklist','cover']);
@@ -38,6 +40,10 @@ export const largestCardImage=2*1024*1024;
 const longestPrompt=1000;
 /** The longest summary, card description or checklist item, as a comment's, a description's and an item's are. */
 const longest=16384;
+/** The most lists a proposed board holds, the most cards one of its lists holds, and the most cards in all (#2451). */
+export const mostLists=12;
+export const mostListCards=20;
+export const mostBoardCards=100;
 
 /** How an act stands, as gtmworks's worker wrote it: waiting for its Run, working, or how its Run ended. */
 const stateSql=`case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end`;
@@ -159,6 +165,26 @@ export function suggestionOf(act,body) {
   const description=asked.description===undefined||asked.description===null||asked.description===''?'':textOf(asked.description,'cardMissing');
   return {name:nameOf(asked.name,longest),description};
  }
+ if(act==='board') {
+  // Named `plan`, not `board`: the Engine's tool sends the board its grant reaches as `board` (plan.py).
+  const asked=/** @type {any} */(body.plan);
+  if(!asked||typeof asked!=='object'||!Array.isArray(asked.lists)||!asked.lists.length) throw new Refused(400,'planMissing');
+  if(asked.lists.length>mostLists) throw new Refused(400,'tooManyLists');
+  const lists=asked.lists.map((/** @type {any} */ list)=>{
+   if(!list||typeof list!=='object') throw new Refused(400,'planMissing');
+   const cards=list.cards===undefined||list.cards===null?[]:list.cards;
+   if(!Array.isArray(cards)) throw new Refused(400,'planMissing');
+   if(cards.length>mostListCards) throw new Refused(400,'tooManyCards');
+   return {name:nameOf(list.name,512),cards:cards.map((/** @type {any} */ card)=>{
+    if(typeof card==='string') return {name:nameOf(card,longest),description:''};
+    if(!card||typeof card!=='object') throw new Refused(400,'planMissing');
+    const description=card.description===undefined||card.description===null||card.description===''?'':textOf(card.description,'planMissing');
+    return {name:nameOf(card.name,longest),description};
+   })};
+  });
+  if(lists.reduce((all,list)=>all+list.cards.length,0)>mostBoardCards) throw new Refused(400,'tooManyCards');
+  return {name:nameOf(asked.name,512),lists};
+ }
  throw new Refused(400,'imageOnly');
 }
 
@@ -184,6 +210,33 @@ export const actsStore=({inCompany})=>({
    if(waiting) return actOf(waiting);
    return written(db,by,{board:card.board,card:card.id,act:body.act,prompt});
   }),
+
+  /**
+   * A board the person describes, proposed by the main Agent (#2451): asked on their own Drawer, with their words. One
+   * waits at a time: asked again while one waits, the one waiting is the answer. A Viewer, a Guest and a visitor have
+   * none (asksAgent): a Viewer makes no board. @param {Asker} by @param {{prompt?:unknown}} body
+   */
+  askBoardAct:(by,body)=>inCompany(by,async db=>{
+   asksAgent(by);
+   const prompt=promptOf('board',body.prompt);
+   if(!prompt) throw new Refused(400,'promptMissing');
+   const {board}=await drawerOf(db,by);
+   const [waiting]=await db.query(`select ${actColumns} from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
+    where x.person_id=$1 and x.act='board' and x.company_id=$2 and x.decided_at is null and n.ended_at is null and n.withdrawn_at is null`,[by.person,by.company]);
+   if(waiting) return actOf(waiting);
+   return written(db,by,{board,act:'board',prompt});
+  }),
+
+  /**
+   * The person's newest board act they have not decided yet (#2451), with where its Run stands and the board the Agent
+   * proposed once it did; null when there is none. @param {Asker} by
+   */
+  boardAct:by=>inCompany(by,async db=>{
+   if(!by.person||by.role===guest||by.role===visitor) return {act:null,administrator:false};
+   const [row]=await db.query(`select ${actColumns},n.prompt from plan_board.agent_acts x left join public.plan_board_acts n on n.id=x.id
+    where x.person_id=$1 and x.company_id=$2 and x.act='board' and x.decided_at is null order by x.asked_at desc,x.id limit 1`,[by.person,by.company]);
+   return {act:row?actOf(row):null,administrator:by.role==='owner'};
+  },{snapshot:true}),
 
   /**
    * A Plan card made from an image the person sent in an open list they may add cards to (#1385): the image is kept
@@ -245,6 +298,22 @@ export const actsStore=({inCompany})=>({
    if(!act.offered||(!act.suggestion&&!act.suggestion_file)) throw new Refused(409,'nothingSuggested');
    const asked=act.suggestion??{};
    let card;
+   if(act.act==='board') {
+    // The board made as the person makes one by hand, the Company's, with its lists and cards in the order proposed.
+    asksAgent(by);
+    const made=await boardMade(db,by,asked.name,'company');
+    for(const [n,list] of asked.lists.entries()) {
+     const [row]=await db.query('insert into plan_board.lists(company_id,board_id,name,position,created_by) values ($1,$2,$3,$4,$5) returning id,position',
+      [by.company,made.id,list.name,origin+n*step,by.person]);
+     await recordActivity(db,by,{board:made.id,list:row.id,kind:'list.created',after:{name:list.name,position:row.position}});
+     for(const each of list.cards) {
+      const card=await addOne(db,by,row.id,{name:each.name});
+      if(each.description) await changeOne(db,by,card.id,{description:each.description});
+     }
+    }
+    await decided(db,act,'added');
+    return {board:{id:made.id,name:made.name}};
+   }
    if(act.act==='summary') {
     const locked=await lockedCard(db,by,act.card,{may:'comment'});
     // Written as the person's comment, mentioning no Agent: adding a summary asks no one anything.
@@ -300,6 +369,8 @@ export const actsStore=({inCompany})=>({
    const act=await agentAct(db,by);
    sameBoard(act,board);
    if(act.card) return {act:act.act,...await cardForAgent(db,by,act.board,act.card)};
+   // A board to propose (#2451) reads nothing: there is no board yet, and the Drawer it is asked on is not the Agent's.
+   if(act.act==='board') return {act:'board'};
    const access=await readBoard(db,by,act.board);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1 and board_id=$2',[act.list,act.board]);
    if(!list) throw notFound();
@@ -307,7 +378,12 @@ export const actsStore=({inCompany})=>({
   },{snapshot:true}),
 
   /** The act, for the route that reads its board through the board's own read. @param {Asker} by @param {{board?:unknown}} [asked] */
-  agentActBoard:(by,{board}={})=>inCompany(by,async db=>{ const act=await agentAct(db,by); sameBoard(act,board); return act; },{snapshot:true}),
+  agentActBoard:(by,{board}={})=>inCompany(by,async db=>{
+   const act=await agentAct(db,by);
+   sameBoard(act,board);
+   if(act.act==='board') throw new Refused(400,'boardAct');
+   return act;
+  },{snapshot:true}),
 
   /** The image the person sent for a card, for the Agent to look at. @param {Asker} by */
   agentActImage:by=>inCompany(by,async db=>{
