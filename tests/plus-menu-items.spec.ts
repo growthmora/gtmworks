@@ -12,11 +12,7 @@ import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 // Engine whose Turns answer as the pinned release's do (#1511); Lead, its main Agent, keeps that profile, signed in to Anthropic with
 // an OpenRouter key, and one app (Klaviyo) connected. No Role has New channel since Channels were switched off (#922);
 // Connect apps counts the connected apps and opens the apps sheet over the page (#202).
-// TEMPORARY DIAGNOSTICS (#1907): how long this worker's event loop (which also serves the fake Engine) is blocked, and by what.
-const diag={lag:0,blocks:[] as string[],requests:[] as string[]};
-let last=Date.now();
-setInterval(()=>{ const now=Date.now(); const gap=now-last-50; last=now; if(gap>diag.lag) diag.lag=gap; },50).unref();
-const query=(sql:string)=>{ const began=Date.now(); try { return execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'}); } finally { diag.blocks.push(`${Date.now()-began}ms@${began%1e6}`); } };
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -35,7 +31,6 @@ test.beforeAll(async({browser},testInfo)=>{
  // A retry starts from the seed again: Lead and its Connection below are inserted once per run of this file.
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.managedDelay=(method:string,path:string)=>{ if(/mcp|config/.test(path)) diag.requests.push(`${Date.now()%1e6} ${method} ${path.slice(0,70)}`); return null; };
  const klaviyo={url:'https://mcp.klaviyo.example/mcp',auth:'oauth',...appConfig(appByKey('klaviyo')!,`${appOrigin}/api/apps/callback/klaviyo`).mcp_servers.klaviyo};
  fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{mcp_servers:{klaviyo}},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds the OpenRouter key in its shared space too, as a key set writes it, so it is one of the Company's
@@ -65,8 +60,6 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-test.beforeEach(()=>{ diag.lag=0; diag.blocks=[]; diag.requests=[]; });
-test.afterEach(async({},info)=>{ console.log(`DIAG ${info.status} ${info.title.slice(0,40)} lag=${diag.lag}ms blocks=[${diag.blocks.join(' ')}] ${info.status!=='passed'?`requests:\n${diag.requests.join('\n')}`:''}`); });
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
 const menu=(page:Page)=>page.getByRole('menu');
 const field=(page:Page)=>page.locator('.composer__input');
@@ -214,11 +207,9 @@ test('an App waiting for its first sign-in is told beside the count, never insid
  const config=(fake.settings.profiles.get(profile) as unknown as {config:{mcp_servers:Record<string,unknown>}}).config;
  const before=config.mcp_servers;
  config.mcp_servers={...before,notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
- const answers:string[]=[]; const began=Date.now();
- page.on('response',async response=>{ if(response.url().includes('/api/company-apps')) answers.push(`${Date.now()-began}ms ${response.status()} ${response.url().replace(/^.*company-apps/,'').slice(0,60)} ${(await response.text().catch(()=>'')).slice(0,160)}`); });
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
-  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting').catch(error=>{ console.log(`DIAG answers:\n${answers.join('\n')}`); throw error; });
+  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting');
   await plus(page).click();
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected · 1 waiting for a sign-in');
  } finally { config.mcp_servers=before; }
