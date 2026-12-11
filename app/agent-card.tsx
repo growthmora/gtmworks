@@ -1,7 +1,5 @@
 // Lead's agent cards (design-reference: agentCardHTML).
-import enText from '@/lib/messages/agent-card.en.json';
-import arText from '@/lib/messages/agent-card.ar.json';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -15,20 +13,16 @@ import { counted } from '@/lib/i18n.mjs';
 import { seenBy, type AgentSeers } from '@/lib/agent-seers.mjs';
 import type { MadeAgent } from '@/lib/conversations';
 import { useAgentAbout } from '@/app/agent-abouts';
-
-function useCardText() {
- const {language}=useI18n(); const own:Record<string,string>=language==='ar'?arText:enText;
- const c=(key:string,...values:unknown[])=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
- return {c};
-}
+import { useCardText } from '@/app/agent-card-text';
+import { MadeApps } from '@/app/agent-card-apps';
 
 // The three things no Agent does without a person (ADR 0006, 0008).
 const never=['madeAgentPublish','madeAgentSpend','madeAgentMessage'];
-function AgentRows({job,apps,children}:{job:string,apps:string[],children?:ReactNode}) {
+function AgentRows({job,agent,children}:{job:string,agent:MadeAgent,children?:ReactNode}) {
  const {c}=useCardText();
  return <dl className="kv ac-kv">
   <div className="kv__row"><dt>{c('madeAgentJob')}</dt><dd dir="auto">{job}</dd></div>
-  <div className="kv__row"><dt>{c('madeAgentApps')}</dt><dd>{apps.length?apps.map((app,index)=><Fragment key={index}>{index>0&&c('madeAgentAppsJoin')}<bdi>{app}</bdi></Fragment>):c('madeAgentNoApps')}</dd></div>
+  <MadeApps agent={agent}/>
   <div className="kv__row"><dt>{c('madeAgentNever')}</dt><dd><ul className="ac-never">{never.map(key=><li key={key}><ShellIcon name="hand"/><span>{c(key)}</span></li>)}</ul></dd></div>
   {children}
  </dl>;
@@ -81,7 +75,7 @@ export function MadeCard({slug,agent,fresh=false}:{slug:string,agent:MadeAgent,f
   <div className="hcard__top"><span className="badge badge--made" data-utc={agent.fresh?undefined:zone}><ShellIcon name="check"/>{c('madeAgentMade')} · {agent.fresh?t('agentNew'):madeDay(agent.created_at,language,zone)}</span></div>
   <div className="card__head"><span aria-hidden="true" data-birth><AgentFace agent={agent.id} size={48}/></span><div className="card__titles"><span className="card__title"><bdi>{agent.name}</bdi></span></div></div>
   {agent.fresh&&<Birth agent={agent.id}/>}
-  <AgentRows job={about} apps={agent.apps}><SeenRow agent={agent}/></AgentRows>
+  <AgentRows job={about} agent={agent}><SeenRow agent={agent}/></AgentRows>
   <div className="ac-actions"><Link className="btn btn--primary" href={`/c/${slug}/chat/${agent.id}`}>{c('madeAgentOpen',agent.name)}</Link><ChangeLookLink agent={agent}/></div>
   <p className="ac-tip"><ShellIcon name="chat"/><span>{c('madeAgentTip')}</span></p>
  </div>;

@@ -5,6 +5,8 @@ import { laneHermes } from './lane-hermes';
 import { signIn, openNavigation } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
+import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
+import { appOrigin } from './lane.mjs';
 
 // #885 (spec #865): an Owner asks the main Agent for a new Agent in a Conversation and gets it. gtmworks marks the
 // Conversation's session as an Owner's for the main Agent's plugin before its Turn starts; the main Agent calls the
@@ -227,4 +229,54 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
  await send(page,make('Make me an agent for the ads',ads));
  await expect(lastReply(page)).toContainText('Only an Administrator of this Company can make an Agent.',{timeout:30000});
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
+});
+
+// #2517: the person who asked is told which Apps the new Agent starts with (#1135 gives it the main Agent's, ADR 0020) and can
+// take any one from that Agent alone, through the removal the App's page makes; the Activity log row names who pressed.
+const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth',...appConfig(appByKey(key)!,`${appOrigin}/api/apps/callback/${key}`).mcp_servers[key]});
+const appLines=()=>rows(`select row(actor_id,action,details->>'app')::text as line from public.company_log where company_id='${company}' and details->>'agent_name'='Reach' and action in ('app_connected','app_disconnected') order by id`).map(row=>row.line);
+const reach={name:'Reach',speciality:'Runs the ads.',instructions:'You run the ads.'};
+test('the card names the Apps the new Agent starts with and Undo takes one from that Agent alone, in English and Arabic',async({page})=>{
+ test.setTimeout(240000);
+ fake.settings.profiles.get(profile)!.config.mcp_servers={canva:installed('canva'),notion:installed('notion')};
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await send(page,make('Make me an agent for the ads',reach));
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page.getByRole('group',{name:'Agent made: Reach'})).toBeVisible({timeout:30000});
+ const reached=fake.settings.agentsMade.at(-1)!;
+ expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{}).sort(),'it starts with the main Agent\'s Apps').toEqual(['canva','notion']);
+ const card=page.getByRole('group',{name:'Agent made: Reach'});
+ const listed=card.locator('.ac-apps__list li');
+ await expect(card.getByText('Apps it starts with')).toBeVisible({timeout:30000});
+ await expect(listed.locator('.ac-apps__name')).toHaveText(['Canva','Notion']);
+ await expect(listed.locator('.ac-apps__state')).toHaveText(['Waits for a sign-in','Waits for a sign-in']);
+ // Each App of the Agent's own shows the Agent on the App's page, and the log names the Owner for the give.
+ await expect.poll(()=>appLines()).toEqual([`(${omar},app_connected,canva)`,`(${omar},app_connected,notion)`]);
+
+ // Arabic, after a reload: the same card in the reference's words.
+ query(`update public.people set language='ar' where id='${omar}'`);
+ await page.reload();
+ const arCard=page.getByRole('group',{name:'وكيل اتعمل: Reach'});
+ await expect(arCard.getByText('التطبيقات اللي بيبدأ بيها')).toBeVisible({timeout:30000});
+ await expect(arCard.locator('.ac-apps__state')).toHaveText(['مستني الدخول','مستني الدخول']);
+ await expect(arCard.getByRole('button',{name:'شيل Canva من Reach'})).toHaveText('تراجع');
+ query(`update public.people set language='en' where id='${omar}'`);
+ await page.reload();
+
+ // Undo takes Notion from Reach alone.
+ const undo=card.getByRole('button',{name:'Take Notion away from Reach'});
+ await hydrated(undo);
+ await undo.click();
+ await expect(listed.nth(1)).toContainText('Taken away');
+ await expect(card.getByRole('button',{name:'Take Notion away from Reach'})).toHaveCount(0);
+ expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual(['canva']);
+ expect(Object.keys(fake.settings.profiles.get(profile)?.config?.mcp_servers??{}).sort(),'the main Agent keeps both').toEqual(['canva','notion']);
+ expect(appLines()).toEqual([`(${omar},app_connected,canva)`,`(${omar},app_connected,notion)`,`(${omar},app_disconnected,notion)`]);
+ // Drawn again, the card still reads it taken away, and Canva still offers its Undo.
+ await page.reload();
+ await expect(page.getByRole('group',{name:'Agent made: Reach'}).locator('.ac-apps__list li').nth(1)).toContainText('Taken away',{timeout:30000});
+ await expect(page.getByRole('group',{name:'Agent made: Reach'}).getByRole('button',{name:'Take Canva away from Reach'})).toBeVisible();
+ // The App's page: Reach is off under Notion's "Who uses it", the Agent's own row there.
+ await page.goto('/c/rs-learning/settings?section=apps&app=notion');
+ await expect(page.locator(`#app-ag-${idOf(reached)}`),'Reach is no longer one who uses Notion').toHaveAttribute('aria-checked','false',{timeout:30000});
 });

@@ -9,7 +9,10 @@ export type { PermissionChoice };
 // (`kind` fromAgent, toAgent and the profile lines). The rule record is gone (#929). The request queues are gone (#930).
 // gtmworks's own cards are gone (#1059): a Conversation draws only the Engine's own question and permission request,
 // from the Run's live turn.
-export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:string[],fresh:boolean,created_at:string};
+// An App the make tool gave the new Agent and the state it answered (#2517): it works, waits for the Administrator's own
+// sign-in for that Agent, or the Agent had it already.
+export type MadeApp={app:string,state:'working'|'sign_in'|'had'};
+export type MadeAgent={id:string,connection_id:string,name:string,job:string,apps:MadeApp[],fresh:boolean,created_at:string};
 // A question and a permission request are the Engine's own: open until its person answers it, then answered with that
 // answer (a claimed answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits.
 type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[]};

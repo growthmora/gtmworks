@@ -11,6 +11,7 @@ import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
+import { removeAgentApp } from '@/app/agent-app-remove';
 import { appsChanged, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
@@ -74,8 +75,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  };
  const disconnect=async(tool:AgentToolItem)=>{
   setError('');
-  const done=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app:tool.key,action:'disconnect'})})
-   .then(response=>response.ok).catch(()=>false);
+  const done=await removeAgentApp({company,agent,app:tool.key});
   if(!done) { setError('agentToolsFailed'); return; }
   set(tool.key,'missing'); toast(t('agentToolDisconnected',tool.name),{icon:'x'}); void appsChanged(reader);
   manage.current?.focus();
