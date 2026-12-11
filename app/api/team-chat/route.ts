@@ -72,6 +72,8 @@ export async function POST(request:NextRequest) {
   if(sent.state==='notFound') return refuse('teamChatNotFound',404);
   if(sent.state==='notAllowed') return refuse('teamChatNotAllowed',403);
   if(sent.state==='filesRefused') return refuse('teamChatFilesRefused',502);
+  // A try that cannot tell whether an earlier one sent it (#2842): the page takes its copy back and says so.
+  if(sent.state==='unresolved') return refuse('teamChatMaybeSent',409);
   if(sent.state!=='started') return refuse('teamChatFailed',502);
   // The writer's row waits for the Engine's delivery id, which a Run queued behind another turn answers only when its
   // turn starts; it is written after this answer, so the send is not held for the model. A row never written shows the
@@ -81,10 +83,7 @@ export async function POST(request:NextRequest) {
   const {data:{session}}=await db.auth.getSession();
   const token=session?.access_token;
   const writer=token?createClient(supabaseConfig.url,supabaseConfig.anonKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:`Bearer ${token}`}}}):db;
-  const run=sent.run;
-  // A try whose message an earlier try already sent has no Run of its own: that try's Run, and its writer's row, carry it.
-  if(!run) return reply({state:'started'},202);
-  if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run}).catch(()=>{}));
-  return reply({state:'started',run},202);
+  if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run:sent.run}).catch(()=>{}));
+  return reply({state:'started',run:sent.run},202);
  } catch { return refuse('teamChatFailed',500); }
 }
