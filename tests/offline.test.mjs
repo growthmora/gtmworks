@@ -170,7 +170,7 @@ test('every test runner loads the guard, and every browser spec uses the guarded
   assert.match(read('scripts/ci-fast.mjs'), /node --import \.\/tests\/offline\.mjs --test /);
   for (const config of ['playwright.config.ts', 'playwright.proxy.config.ts', 'vitest.config.mts']) assert.match(read(config), /from '\.\/tests\/offline\.mjs'|import '\.\/tests\/offline\.mjs'/, config);
   // The guard is the first setup file, so it watches before the storage reset (#1001), the pointer's (#2713) or the test file loads.
-  assert.match(read('vitest.config.mts'), /setupFiles: \['tests\/components\/offline-setup\.ts', /);
+  assert.match(read('vitest.config.mts'), /setupFiles: \['tests\/components\/offline-setup\.ts', 'tests\/components\/fresh-storage\.ts', 'tests\/components\/fresh-pointer\.ts'\]/);
   assert.match(read('vitest.config.mts'), /proxy: nowhere/);
   for (const config of ['playwright.config.ts', 'playwright.proxy.config.ts']) assert.match(read(config), /globalTeardown: join\(__dirname, 'tests\/offline-teardown\.ts'\)/, config);
   assert.match(read('tests/fresh-seed.ts'), /from '\.\/offline-browser'/);
