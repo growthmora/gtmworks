@@ -87,6 +87,28 @@ test('the wait is bounded, and a suite still running when it runs out fails the 
   assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
 });
 
+// #2567: an edit that lands before the code run has registered any judged job reads an empty commit; that is not yet a
+// result, so it waits like a running suite, and only a bound that runs out with nothing there fails with the no-result line.
+test('an edit that arrives before the code run registers any job waits for it, and passes on its green', async () => {
+  const empty = [own(1, 'changes', 'completed', 'success')];
+  assert.equal(decide(empty).state, 'none');
+  const running = [...empty, job(7, 'fast', 'in_progress', null)];
+  const { fetch, calls } = snapshots(empty, running, green);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 120, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'green');
+  assert.equal(calls(), 3, 'empty, then running, then green');
+});
+
+test('a commit that still has no judged result when the bound runs out fails with the no-result line', async () => {
+  const { fetch, calls } = snapshots([own(1, 'changes', 'completed', 'success')]);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 30, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(verdict.waitedOut, true);
+  assert.deepEqual(errors(verdict, 30).length, 1);
+  assert.match(errors(verdict, 30)[0], /no finished code result/);
+  assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
+});
+
 test('a failed suite fails at once, even while another is still running', async () => {
   const { fetch, calls } = snapshots([job(2, 'fast', 'completed', 'failure'), job(3, 'database', 'in_progress', null)]);
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, ...clock() });

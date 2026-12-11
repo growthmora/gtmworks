@@ -18,7 +18,8 @@ const judged = name => /^(changes|fast|database|image|chat-open|cloud-verify|spe
 /**
  * The check runs' answer for one snapshot of the commit: the newest result of every judged job, this run's own and a
  * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way or the commit
- * has no result at all, and `open` while one is still queued or running, so the code run has not decided yet.
+ * has no result at all, and `open` while one is still queued or running, so the code run has not decided yet. A
+ * snapshot with no judged result is `none`: the code run may not have registered a job yet (`waitFor` waits on it).
  */
 export function judge(checks, runId) {
   const latest = new Map();
@@ -37,9 +38,9 @@ export function judge(checks, runId) {
 /** What a verdict prints, as [stream, line] pairs: the job's log reads as the edit's reason. */
 export function report(verdict, waitSeconds = 0) {
   if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys()].sort().join(', ')}.`]];
-  if (verdict.state === 'none') return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
+  if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
-  if (verdict.waitedOut) {
+  if (verdict.waitedOut && verdict.open.length) {
     const minutes = Math.round(waitSeconds / 60);
     lines.push(['error', `The edit waited its whole ${minutes} minute${minutes === 1 ? '' : 's'} for the commit's code run, which is still running.`]);
   }
@@ -49,9 +50,10 @@ export function report(verdict, waitSeconds = 0) {
 }
 
 /**
- * The commit's verdict, holding while a suite is still running: the check runs are read again every `everySeconds`, for
- * at most `waitSeconds`, and a wait that runs out judges the result still running as red. A read that answers green at
- * the bound passes on it; the bound stops waiting on a suite that is still running, never a verdict that arrived. `now`
+ * The commit's verdict, holding while a suite is still running or has no judged result yet (#2567): the check runs are
+ * read again every `everySeconds`, for at most `waitSeconds`, and a wait that runs out judges the result still running,
+ * or the missing one, as red. A read that answers green at the bound passes on it; the bound stops waiting on a suite
+ * that is still running or not yet there, never a verdict that arrived. `now`
  * and `sleep` are given so a test drives the clock instead of waiting.
  */
 export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
@@ -60,11 +62,11 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
   const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
   const deadline = now() + wait * 1000;
   let verdict = judge(fetchChecks(), runId);
-  let shown = '';
-  while (verdict.state === 'open') {
+  let shown = null;
+  while (verdict.state === 'open' || verdict.state === 'none') {
     const running = verdict.open.map(check => check.name).sort().join(', ');
     if (running !== shown) {
-      console.log(`Waiting for the commit's code run: ${running} still running.`);
+      console.log(running ? `Waiting for the commit's code run: ${running} still running.` : "Waiting for the commit's code run: no suite has registered yet.");
       shown = running;
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
