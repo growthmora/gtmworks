@@ -840,6 +840,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   configWriteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose config writes are answered and not kept, as a stale Hermes does for that profile alone (#1496).
   staleConfigOf:/** @type {Set<string>} */(new Set()),
+  // A profile whose toolsets list (GET /api/tools/toolsets, #2514) the Engine fails to answer.
+  toolsetsFail:/** @type {Set<string>} */(new Set()),
   // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
   // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
@@ -2656,6 +2658,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
+   }
+   // The Engine's toolsets of a profile (#2514; hermes_cli/web_routers/tools.py get_toolsets): every configurable toolset
+   // with its label, its description, whether the profile has it on and its tools, as a plain list; a toolset the profile's
+   // Apps add reads as `mcp-<server>` (appToolsets), which gtmworks leaves to its Apps group.
+   if(url.pathname==='/api/tools/toolsets'&&request.method==='GET') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    if(settings.toolsetsFail.has(scoped)) return send(response,500,{detail:'Internal Server Error'});
+    const on=enabledToolsets(home.config);
+    return send(response,200,[...configurable.map(name=>({name,label:`${name[0].toUpperCase()}${name.slice(1).replaceAll('_',' ')}`,description:`The ${name.replaceAll('_',' ')} toolset.`,
+     enabled:on.includes(name),available:on.includes(name),configured:true,tools:[`${name}_tool`]})),...appToolsets(home.config).map(entry=>({...entry,label:entry.name,description:'',available:true,configured:true,tools:[]}))]);
    }
    // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
    // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
