@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { agentEngine } from '@/lib/engine/handle.mjs';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routeAllowed, routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
 import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
@@ -43,11 +43,12 @@ export async function GET(request:NextRequest) {
    // The reader's access is read again while the stream stays open, with the checks that admitted it: a Member removed from
    // the Company, or an Agent no longer shown to them, is let go with their reader on the watch (#2691).
    const may=async()=>{
-    if(!await routeAllowed(db,'app/api/team-chat-live/route.ts','GET',company,user.id)) return false;
+    // Only a refusal ends the reader: a read that failed (the database did not answer) keeps it until the next check.
+    if(await routePermission(db,'app/api/team-chat-live/route.ts','GET',company,user.id)==='refused') return false;
     const again=await agentEngine(db,{company,agent});
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may)[Symbol.asyncIterator]();
+   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may,{refused:finish})[Symbol.asyncIterator]();
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {

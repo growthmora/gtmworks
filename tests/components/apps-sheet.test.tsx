@@ -385,12 +385,13 @@ test('the next page shows the count read a moment ago, with no read of its own',
 const tested = (state: AppItem['state']) => ({ state, agents: [{ id: '3a000000-0000-0000-0000-000000000011', state }] });
 function testedEngine(test: (app: string) => Promise<Response>) {
  const listed = items.map(entry => ['klaviyo', 'notion'].includes(entry.key) ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
- const seen = { lists: 0, tests: [] as string[], test };
+ // `asked` is each test with the Company it was for: a retry an earlier test's page left on the real clock lands on this stub too.
+ const seen = { lists: 0, tests: [] as string[], asked: [] as { company: string | null, app: string }[], test };
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (init?.body) return Promise.resolve(new Response(JSON.stringify({ status: 'waiting' }), { status: 200 }));
   if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
-  const app = new URL(url, 'http://gtm.test').searchParams.get('test');
-  if (app) { seen.tests.push(app); return seen.test(app); }
+  const query = new URL(url, 'http://gtm.test').searchParams, app = query.get('test');
+  if (app) { seen.tests.push(app); seen.asked.push({ company: query.get('company'), app }); return seen.test(app); }
   seen.lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: listed }), { status: 200 }));
  });
@@ -474,19 +475,28 @@ test('a test that never answers leaves its app checking, not the state the last 
  const seen = testedEngine(answer);
  const screen = await render(shell(true, 'c-unanswered'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ // Only this Company's tests are counted: an earlier test's page keeps its refused tests' retries on the real clock, and one
+ // of them can land on this test's `fetch` at any moment. Two such strays are sent here, so the count never rests on luck.
+ const askedHere = () => seen.asked.filter(ask => ask.company === 'c-unanswered').map(ask => ask.app);
  seen.test = () => Promise.resolve(new Response('{}', { status: 503 }));
- // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock
- // is moved on to each of them, and the list says when the last is given up (#2752, #2736).
+ void fetch('/api/company-apps?company=c-earlier&test=klaviyo'); void fetch('/api/company-apps?company=c-earlier&test=notion');
+ // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock is
+ // moved on to each of them, and the list says when the last is given up (#2752, #2736).
  vi.useFakeTimers({ toFake: ['setTimeout'] });
  try {
   await screen.getByRole('button', { name: /^Connect apps/ }).click();
-  await expect.poll(() => seen.tests.length).toBe(4);
+  // Known end: the two apps that are on are each asked once at the first read, once as the sheet opens and five times more.
+  await expect.poll(() => askedHere().length).toBe(4);
+  expect(askedHere().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
   expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
   await settled(dialog().querySelector('#apps-body')!, 'the Connect apps list', { advance: () => vi.advanceTimersToNextTimerAsync() });
+  // Longer than the whole pause of the five asks again: nothing more is asked once each app is given up.
+  await vi.advanceTimersByTimeAsync(300000);
  } finally { vi.useRealTimers(); }
- // The first read asked each of the two apps once; the sheet's read asked each six times, five of them after a pause.
- expect(seen.tests).toHaveLength(14);
- await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
+ expect(askedHere().filter(app => app === 'klaviyo')).toHaveLength(7);
+ expect(askedHere().filter(app => app === 'notion')).toHaveLength(7);
+ expect(askedHere()).toHaveLength(14);
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent, busyBrowser).toBe(text.stateChecking);
  expect(appsButton().textContent).toBe('Connect apps');
 });
 
