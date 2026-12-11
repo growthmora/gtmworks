@@ -61,17 +61,26 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
  // Counted per document: a request the page left behind when it navigated away is no read of the next one.
  const pending=new Set<unknown>(); let asked=0;
  // A read that ended in an error also takes "Reading…" away, fast: done is a read that succeeded (#2521). A part's answer
- // is a read when its status is 200, it is not `partial` (an Engine call inside it did not answer), and its own shape is not
- // the unread one (`state` failed, unreachable, timedOut or refused); the other two routes answer 200 without an `error`.
+ // is a read when its status is 200, it is not `partial` (an Engine call inside it did not answer), and no `state` in its
+ // data, the part's own or an Agent's row (Routines' "unread Agent rows"), is an unread one; the other two routes answer 200
+ // without an `error`. The page's first ask (`kept=1`) reads no Engine and answers `{kept:false}`: it is no read.
  let failed:string[]=[]; let succeeded=0;
  const unread=['failed','unreachable','timedOut','refused'];
+ const unreadIn=(value:unknown,depth=0):string|null=>{
+  if(!value||typeof value!=='object'||depth>6) return null;
+  const state=(value as {state?:unknown}).state;
+  if(typeof state==='string'&&unread.includes(state)) return state;
+  for(const inner of Object.values(value)) { const found=unreadIn(inner,depth+1); if(found) return found; }
+  return null;
+ };
  const judge=async(request:Request)=>{
   const where=request.url().replace(/^[a-z]+:\/\/[^/]+/,'');
   try {
    const response=await request.response();
    const body=response?await response.json().catch(()=>null):null;
-   const state=body?.data&&typeof body.data==='object'?body.data.state:undefined;
-   if(response?.status()!==200||body?.error||body?.partial===true||unread.includes(state)) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'')}`);
+   if(body?.kept===false) { pending.delete(request); return; }
+   const state=unreadIn(body?.data??(body?.error?null:body));
+   if(response?.status()!==200||body?.error||body?.partial===true||state) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'')}`);
    else succeeded++;
   } catch { failed.push(`${where}: no answer`); }
   pending.delete(request);

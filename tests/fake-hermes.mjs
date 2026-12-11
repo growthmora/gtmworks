@@ -39,6 +39,7 @@ const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
 const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
+if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles)$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);

@@ -78,19 +78,13 @@ out['mixed'] = [(one['status'], one['body']) for one in answers]
 print(json.dumps(out))
 `;
 
-test('the plugin gives each route at most half of the web side\'s deadline for the whole call, so a stalled route is a 504 beside the healthy answers',()=>{
- const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
- assert.equal(ran.status,0,ran.stderr);
- const {seconds}=JSON.parse(ran.stdout);
- assert.ok(seconds*1000<=deadline/2,`a route may take ${seconds} s, the call ${deadline/1000} s`);
-});
-
 test('the plugin answers only the Engine\'s read routes it lists, each once and in order, a few at a time, and one that fails fails alone',()=>{
  const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);
  const out=JSON.parse(ran.stdout);
  assert.equal(out.good,true,'every read route of the list is accepted');
  assert.deepEqual(out.bad,[],'anything else is refused: another query, another route, a route that writes or reveals, a path of the plugin\'s own');
+ assert.ok(out.seconds*1000<=deadline/2,`a route may take ${out.seconds} s of the call's ${deadline/1000} s: at most half, so a stalled route is a 504 beside the healthy answers (#2521)`);
  assert.deepEqual(out.dedupe,['/api/profiles','/api/config/defaults'],'a path named twice is asked once');
  assert.equal(out.order,true,'the answers are in the order asked');
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);

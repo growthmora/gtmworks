@@ -27,9 +27,10 @@ LIMIT = 8
 # How long one route may take, from the moment it holds one of the LIMIT places, before its answer is a 504; the others are
 # still answered. The web side gives the whole call 20 s (lib/engine/read-batch.mjs `deadline`), and a stalled route holds
 # its place for all of SECONDS while the other places answer the rest, so SECONDS must be well under that: at most half
-# (tests/plugin-profile-reads.test.mjs says so). With 8 s a stalled route's 504 arrives beside the healthy answers with 12 s
-# to spare, even when a second stalled route queues behind the first; with the 20 it had, the web side gave up first, dropped
-# the 19 healthy answers and marked the listener slow.
+# (tests/plugin-profile-reads.test.mjs says so). Up to LIMIT stalled routes end together after SECONDS; beyond LIMIT the
+# next ones wait a wave (2 x SECONDS), so only more than 2 x LIMIT stalled routes at once could outlast the web side, whose
+# part then reads as it did before the batch. With the 20 s a route had before (#2521), the web side gave up first on one
+# stalled route, dropped the healthy answers and marked the listener slow.
 SECONDS = 8.0
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
