@@ -162,8 +162,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    // Account (#2583): the person's face and name, their email from gtmworks, Change password into gtmworks's own settings, and
    // Delete account, which asks first. Switch accounts: who is signed in, the Companies to switch to, Add another account and
    // Log out of all accounts. Drawn as the reference draws them, in this language and theme.
-   await personal.getByRole('link',{name:t.accountTab}).click();
-   await expect(personal.getByRole('link',{name:t.accountTab})).toHaveAttribute('aria-current','page');
+   await personal.getByRole('link',{name:t.accountTab,exact:true}).click();
+   await expect(personal.getByRole('link',{name:t.accountTab,exact:true})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.accountTab})).toBeVisible();
    await expect(inner.locator('#account-email')).toHaveText('manager@example.com');
    await expect(inner.locator('.prof-banner .who strong')).not.toBeEmpty();
@@ -179,8 +179,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await page.screenshot({path:test.info().outputPath(`account-delete-${language}-${theme}.png`)});
    await inner.getByRole('button',{name:t.cancel}).click();
    await expect(inner.getByRole('dialog')).toBeHidden();
-   await personal.getByRole('link',{name:t.switchTab}).click();
-   await expect(personal.getByRole('link',{name:t.switchTab})).toHaveAttribute('aria-current','page');
+   await personal.getByRole('link',{name:t.switchTab,exact:true}).click();
+   await expect(personal.getByRole('link',{name:t.switchTab,exact:true})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.switchTab})).toBeVisible();
    await expect(inner.locator('#switch-email')).toHaveText('manager@example.com');
    await expect(inner.locator('#switch-companies .sw-company')).toHaveText(['RS Learning']);
