@@ -7,7 +7,6 @@
   "inboxEmailRenew": "اعمل عنوان جديد",
   "inboxEmailRenewed": "العنوان الجديد جاهز. القديم مبقاش شغال.",
   "inboxEmailFailed": "معرفناش نجيب عنوان إيميل الدرج بتاعك. جرّب تاني بعد شوية.",
-  "inboxEmailLoading": "بيحمّل…",
   "inboxEmailOff": "التثبيت ده لسه مبيستقبلش إيميلات، فمفيش عنوان للدرج بتاعك.",
   "inboxArchivedMenu": "الكروت المؤرشفة",
   "inboxArchivedEmpty": "مفيش كروت مؤرشفة في الدرج بتاعك.",
@@ -29,5 +28,8 @@
   "inboxWebName": "الاسم (اختياري)",
   "inboxWebAdd": "ضيف للدرج",
   "inboxWebInvalid": "اكتب عنوان يبدأ بـhttp:// أو https://.",
-  "inboxWebAdded": "ضفنا «{0}» للدرج بتاعك."
+  "inboxWebAdded": "ضفنا «{0}» للدرج بتاعك.",
+  "inboxLoading": "بيحمّل…",
+  "inboxEmailCopy": "انسخ العنوان",
+  "inboxEmailCopied": "العنوان اتنسخ."
 }

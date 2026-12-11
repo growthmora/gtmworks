@@ -30,4 +30,4 @@
 .inbox-source-icon { width: 44px; height: 44px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-raised); }
 .inbox-source:hover .inbox-source-icon { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .inbox-source-name { font: 400 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
-.inbox-new { position: absolute; inset-block-start: -4px; inset-inline-end: 4px; padding: 0 4px; border-radius: var(--pb-r-4); background: var(--pb-brand-bg); color: var(--pb-brand-fg); font: 700 10px/16px var(--pb-font); text-transform: uppercase; }
+.inbox-new { position: absolute; inset-block-start: -4px; inset-inline-end: 4px; padding: 0 4px; border-radius: var(--pb-r-4); background: var(--pb-brand-bg); color: var(--pb-brand-fg); font: 700 var(--pb-fs-12)/16px var(--pb-font); text-transform: uppercase; }

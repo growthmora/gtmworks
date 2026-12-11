@@ -10,8 +10,8 @@ import { icon } from './plan-icons.js';
 
 /** gtmworks's Connect apps, outside the frame: the Company's apps in Settings. */
 const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
-/** A card's name as the Drawer shows it: a mirror's is its card's, or that its card is hidden (lists.js). */
-const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
+/** A card's name as the Drawer shows it: a mirror's is its card's, or that its card is hidden (lists.js); the Drawer's own list uses it too. */
+export const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
 const panelTitles = { menu: 'inboxMoreTitle', email: 'inboxEmailMenu', archived: 'inboxArchivedMenu', web: 'inboxWebMenu' };
 
 /** What the Drawer's panel gives: `read` draws it again, `list` is its one list's id once read. */
@@ -31,7 +31,7 @@ function close(focus = true) {
   if (focus) button.focus();
 }
 /** Opens the popover at a panel. @param {'menu'|'email'|'archived'|'web'} which */
-export function openMore(which = 'menu') {
+function openMore(which = 'menu') {
   mode = which;
   said = '';
   if (which === 'email') readAddress();
@@ -58,14 +58,14 @@ async function readArchive() {
 /** Email to your Drawer: the address, copied or made again. */
 function drawEmail(body) {
   if (addressFailed) { body.append(el('p', { class: 'note', role: 'status', text: addressFailed })); return; }
-  if (!address) { body.append(el('p', { class: 'empty', text: t('inboxEmailLoading') })); return; }
+  if (!address) { body.append(el('p', { class: 'empty', text: t('inboxLoading') })); return; }
   const field = el('input', { type: 'text', id: 'inbox-email-address', readonly: true, dir: 'ltr', value: address, 'aria-describedby': 'inbox-email-said' });
   field.addEventListener('focus', () => field.select());
   body.append(el('label', { for: 'inbox-email-address', text: t('inboxEmailAddress') }), field,
     el('p', { class: 'note', id: 'inbox-email-said', text: t('inboxEmailSaid') }),
     el('div', { class: 'row' },
-      el('button', { type: 'button', id: 'copy-inbox-email', text: t('copyLink'), onclick: async () => {
-        try { await navigator.clipboard.writeText(address); said = t('linkCopied'); } catch { field.select(); }
+      el('button', { type: 'button', id: 'copy-inbox-email', text: t('inboxEmailCopy'), onclick: async () => {
+        try { await navigator.clipboard.writeText(address); said = t('inboxEmailCopied'); } catch { field.select(); }
         draw();
       } }),
       el('button', { type: 'button', id: 'renew-inbox-email', text: t('inboxEmailRenew'), onclick: async () => {
@@ -78,7 +78,7 @@ function drawEmail(body) {
 /** The Drawer's archived cards, each with the button that sends it back. */
 function drawArchived(body) {
   if (archiveFailed) { body.append(el('p', { class: 'note', role: 'status', text: t('inboxArchivedFailed') })); return; }
-  if (!archive) { body.append(el('p', { class: 'empty', text: t('inboxEmailLoading') })); return; }
+  if (!archive) { body.append(el('p', { class: 'empty', text: t('inboxLoading') })); return; }
   if (!archive.length) { body.append(el('p', { class: 'empty', id: 'inbox-archived-empty', text: t('inboxArchivedEmpty') })); return; }
   body.append(el('ul', { class: 'inbox-archived', id: 'inbox-archived', 'aria-label': t('inboxArchivedMenu') }, archive.map(card => {
     const name = nameOf(card);
@@ -118,9 +118,11 @@ function drawWeb(body) {
     try {
       const list = await drawer.list();
       const made = await api('POST', `lists/${list}/cards`, { name: called || url.href, at: 'top' });
-      // A name of the person's own keeps the address with the card, in its description.
-      if (called) await api('PATCH', `cards/${made.id}`, { description: url.href });
-      said = t('inboxWebAdded', called || url.href);
+      // A name of the person's own keeps the address with the card, in its description. The card is made by now: when the
+      // description fails the person is told, and the form is not left to add the card a second time.
+      let described = true;
+      if (called) await api('PATCH', `cards/${made.id}`, { description: url.href }).catch(error => { described = false; said = failedWith(error); });
+      if (described) said = t('inboxWebAdded', called || url.href);
       say(said);
       await drawer.read();
       draw();
@@ -161,7 +163,7 @@ function draw() {
     body);
   if (kept && !kept.isConnected) {
     // The same control again by its id, or else the next card's button, or the popover's back button.
-    const again = (keptId && box.querySelector(`#${keptId}`)) || box.querySelector('.inbox-archived button') || box.querySelector('button');
+    const again = (keptId && box.querySelector(`#${CSS.escape(keptId)}`)) || box.querySelector('.inbox-archived button') || box.querySelector('button');
     again?.focus();
   }
 }

@@ -106,13 +106,13 @@ async function settingsOf(db,by) {
 
 /**
  * A person's own address for emailing Plan cards into a board (or into their Drawer, #2596), made the first time it is asked
- * for, with the place they land in (`first` for a new one), and changed as `change` says: a new token, which the old one
+ * for, with the place a new one lands in (`startsAt`), and changed as `change` says: a new token, which the old one
  * no longer reaches, a list and a place. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board
- * @param {{renew?:boolean,list?:unknown,position?:unknown}} change @param {'top'|'bottom'} first
+ * @param {{renew?:boolean,list?:unknown,position?:unknown}} change @param {'top'|'bottom'} startsAt
  */
-export async function addressOn(db,by,board,change,first) {
+export async function addressOn(db,by,board,change,startsAt) {
  await db.query(`insert into plan_board.board_emails(company_id,board_id,person_id,token,position) values ($1,$2,$3,$4,$5) on conflict (board_id,person_id) do nothing`,
-  [by.company,board,by.person,newToken(),first]);
+  [by.company,board,by.person,newToken(),startsAt]);
  const [row]=await db.query(`update plan_board.board_emails set token=case when $3 then $4 else token end,
   list_id=case when $5 then $6::uuid else list_id end,position=coalesce($7,position)
   where board_id=$1 and person_id=$2 returning token,list_id as list,position`,

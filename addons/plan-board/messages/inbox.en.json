@@ -7,7 +7,6 @@
   "inboxEmailRenew": "Create a new address",
   "inboxEmailRenewed": "The new address is ready. The old one no longer works.",
   "inboxEmailFailed": "We couldn't read your Drawer's email address. Try again in a moment.",
-  "inboxEmailLoading": "Loading…",
   "inboxEmailOff": "This install does not receive email yet, so your Drawer has no address.",
   "inboxArchivedMenu": "Archived cards",
   "inboxArchivedEmpty": "No archived cards in your Drawer.",
@@ -29,5 +28,8 @@
   "inboxWebName": "Name (optional)",
   "inboxWebAdd": "Add to Drawer",
   "inboxWebInvalid": "Write an address that starts with http:// or https://.",
-  "inboxWebAdded": "Added {0} to your Drawer."
+  "inboxWebAdded": "Added {0} to your Drawer.",
+  "inboxLoading": "Loading…",
+  "inboxEmailCopy": "Copy address",
+  "inboxEmailCopied": "Address copied."
 }

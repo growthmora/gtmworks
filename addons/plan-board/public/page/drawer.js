@@ -1,7 +1,7 @@
 import { api, between, colourOf, colourWords, el, failedWith, say, t } from './shared.js';
 import { datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
-import { sourcesRing, startMore } from './inbox.js';
+import { nameOf, sourcesRing, startMore } from './inbox.js';
 
 // The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
 // that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
@@ -30,8 +30,6 @@ let reading = null, reads = 0;
 
 // A label as the board draws it: its colour, and its name or, unnamed, its colour's words for a screen reader.
 const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
-/** A card's name as the board shows it: a mirror's is its card's, or that its card is hidden (lists.js). */
-const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
 const matches = card => {
   const words = filter.keyword.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const said = [nameOf(card) ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
