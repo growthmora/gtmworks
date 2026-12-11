@@ -8,6 +8,7 @@ also guarded by: outside-assistant-mcp.spec.ts (the Conversation tools)
 also guarded by, kanban-card-review.spec.ts and kanban-card-talk.spec.ts (the browser's own acts)
 also guarded by, supabase/tests/outside_assistant.sql
 decision: new (#2138)
+decision, extended (#2510)
 
 ## Cases
 

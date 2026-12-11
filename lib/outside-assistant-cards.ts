@@ -25,9 +25,11 @@ import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/
 // Every act that writes also writes one Activity log row (a make's is the browser's own, which gets the assistant's name), naming the person, the Card, its Agent and the assistant
 // (`via`), never the Card's words; a row that could not be written never undoes the act, and its cause is a server line.
 //
-// Every tool takes an optional `board` (#2510, several boards #2162): the id list_boards gives, the default board when it is
-// left out, as the browser's own calls do. The modules take it as they do for the browser and no tool checks a Task of its
-// own: a board the Engine does not list is missing, and a Task on another board is missing on this one.
+// Every Task tool takes an optional `board` (#2510, several boards #2162): the id list_boards gives, the default board when
+// it is left out, as the browser's own calls do. The modules take it as they do for the browser and no tool checks a Task
+// of its own: a Task on another board is missing on this one. The one thing a tool adds is that the Engine's list must
+// name the board: the Engine answers an unknown board as unreachable, which the assistant would repeat as "try again", so
+// a board it does not list is told as missing instead (no board has a grant of its own: Role is the only check, ADR 0033).
 //
 // What an answer names is what the browser's answer names: no profile, no Engine address, no key.
 
@@ -51,6 +53,7 @@ const companySlug = z.string().min(1).describe('The Company slug from list_compa
 const boardId = z.string().max(64).optional().describe('The board\'s id from list_boards; leave it out for the default board. A Task is on one board, so name the board it is on.');
 
 const notFound = 'That Task was not found on that board, or is not one this person may see. If it is on another board, name it in `board` (list_boards lists them).';
+const boardsFailure = (state: string) => failure(state === 'noEngine' ? reasons.noEngine : unreachable);
 const boardMissing = 'That board was not found, or is not one this person may see. list_boards lists the boards.';
 const unreachable = 'The agent engine could not be reached. Try again.';
 // What a refusal of the browser's modules says to the assistant, in plain words it repeats to its person.
@@ -96,7 +99,7 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
   const slug = boardSlugOf(named);
   if (!slug) return { refusal: failure(boardMissing) };
   const listed = await readCompanyBoards(db, { company });
-  if (listed.state !== 'found' || !listed.boards) return { refusal: failure(listed.state === 'noEngine' ? reasons.noEngine : unreachable) };
+  if (listed.state !== 'found' || !listed.boards) return { refusal: boardsFailure(listed.state) };
   if (!listed.boards.some((one: { slug: string }) => one.slug === slug)) return { refusal: failure(boardMissing) };
   return { board: slug };
  }
@@ -124,7 +127,7 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
   const gated = await gate(company, listsBoards, 'see the boards');
   if (gated.refusal) return gated.refusal;
   const listed = await readCompanyBoards(db, { company: gated.place.id });
-  if (listed.state !== 'found' || !listed.boards) return failure(listed.state === 'noEngine' ? reasons.noEngine : unreachable);
+  if (listed.state !== 'found' || !listed.boards) return boardsFailure(listed.state);
   return text({ boards: listed.boards.map(({ slug, name }: { slug: string; name: string }) => ({ id: slug, name })) });
  });
 
@@ -146,7 +149,7 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  });
 
  server.registerTool('read_card', {
-  description: 'Read one Task whole: its description, comments, review, runs, activity and files, and the columns the Engine lets it move to.',
+  description: 'Read one Task whole: its description, comments, review, runs, activity and files, and the columns the Engine lets it move to. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId },
  }, async ({ company, card, board }) => {
   const gated = await gate(company, readsOne, 'read a Task');
@@ -185,7 +188,7 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  });
 
  server.registerTool('move_card', {
-  description: 'Move a Task to another column of the Kanban board, by the column key read_board lists. The agent engine decides which moves a person may make; a move it refuses says so.',
+  description: 'Move a Task to another column of the Kanban board, by the column key read_board lists. The agent engine decides which moves a person may make; a move it refuses says so. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId, column: z.string().min(1).describe('The column key from read_board.') },
  }, async ({ company, card, board, column }) => {
   const gated = await gate(company, edit, 'move a Task');
@@ -202,7 +205,7 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  });
 
  server.registerTool('change_card', {
-  description: 'Change a Task\'s title, description or Business line, whichever are sent. A Task has no publishing date.',
+  description: 'Change a Task\'s title, description or Business line, whichever are sent. A Task has no publishing date. A Task on another board is reached by naming that board.',
   inputSchema: {
    company: companySlug,
    card: taskId,
@@ -262,28 +265,28 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  }
 
  server.registerTool('comment_card', {
-  description: 'Comment on a Task under this person\'s name, so its Agent reads the note on its next run.',
+  description: 'Comment on a Task under this person\'s name, so its Agent reads the note on its next run. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId, comment: z.string().min(1).describe('The comment.') },
  }, ({ company, card, board, comment: body }) => onCard(company, card, board, comment, 'comment on a Task', 'commented', 'commented',
-  (id, on) => commentOnCard(db, { company: id, person, card, body, board: on })));
+  (id, slug) => commentOnCard(db, { company: id, person, card, body, board: slug })));
 
  server.registerTool('stop_card', {
-  description: 'Stop the Agent working a Task now. The Task stays held until continue_card lets it go on.',
+  description: 'Stop the Agent working a Task now. The Task stays held until continue_card lets it go on. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId },
- }, ({ company, card, board }) => onCard(company, card, board, run, 'stop a Task', 'stopped', 'stopped', (id, on) => stopCard(db, { company: id, person, card, board: on })));
+ }, ({ company, card, board }) => onCard(company, card, board, run, 'stop a Task', 'stopped', 'stopped', (id, slug) => stopCard(db, { company: id, person, card, board: slug })));
 
  server.registerTool('continue_card', {
-  description: 'Let a Task that stopped (after two failures, or stopped by a person) go on: the Agent tries it again now.',
+  description: 'Let a Task that stopped (after two failures, or stopped by a person) go on: the Agent tries it again now. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId },
- }, ({ company, card, board }) => onCard(company, card, board, run, 'continue a Task', 'continued', 'continued', (id, on) => continueCard(db, { company: id, person, card, board: on })));
+ }, ({ company, card, board }) => onCard(company, card, board, run, 'continue a Task', 'continued', 'continued', (id, slug) => continueCard(db, { company: id, person, card, board: slug })));
 
  server.registerTool('pass_card', {
-  description: 'Pass a Task that waits on a review: it is done, with its Agent\'s summary and a line naming this person. For an Administrator or a Manager.',
+  description: 'Pass a Task that waits on a review: it is done, with its Agent\'s summary and a line naming this person. For an Administrator or a Manager. A Task on another board is reached by naming that board.',
   inputSchema: { company: companySlug, card: taskId, board: boardId },
- }, ({ company, card, board }) => onCard(company, card, board, review, 'pass a Task in review', 'passed', 'passed', (id, on) => passCard(db, { company: id, person, card, board: on })));
+ }, ({ company, card, board }) => onCard(company, card, board, review, 'pass a Task in review', 'passed', 'passed', (id, slug) => passCard(db, { company: id, person, card, board: slug })));
 
  server.registerTool('send_back_card', {
   description: 'Send a Task that waits on a review back to its Agent with the reason, which is a comment under this person\'s name the Agent reads at once. For an Administrator or a Manager.',
   inputSchema: { company: companySlug, card: taskId, board: boardId, reason: z.string().min(1).describe('What should change.') },
- }, ({ company, card, board, reason }) => onCard(company, card, board, review, 'send a Task back from review', 'sent_back', 'sentBack', (id, on) => sendBackCard(db, { company: id, person, card, reason, board: on })));
+ }, ({ company, card, board, reason }) => onCard(company, card, board, review, 'send a Task back from review', 'sent_back', 'sentBack', (id, slug) => sendBackCard(db, { company: id, person, card, reason, board: slug })));
 }
