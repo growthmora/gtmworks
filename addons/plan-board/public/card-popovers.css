@@ -155,7 +155,7 @@
 .card-back .popover .card-foot { margin: 0 calc(-1 * var(--pb-pop-pad)); padding: 4px var(--pb-pop-pad); font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
 
 @media (max-width: 749px) {
-  .card-back .popover { inset-inline: 12px; width: auto; max-width: none; }
+  .card-back .popover:not(.card-menu-popover, .action-panel) { inset-inline: 12px; width: auto; max-width: none; }
   .dates-popover .popover-body > * { width: auto; }
 }
 

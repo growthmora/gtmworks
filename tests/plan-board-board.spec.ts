@@ -362,6 +362,26 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    expect(Math.abs(listBox.y-position.y),'List and Position stand side by side').toBeLessThanOrEqual(2);
    await page.locator('.card-back .popover .popover-head .back').click();
    await expect(page.locator('.card-menu-popover')).toBeVisible();
+   // Narrow (Trello's one-column layout, measured at 500): the menu and its panels keep 232 and 304, clamped 4 px inside the window.
+   await page.setViewportSize({width:500,height:800});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   const narrowButton=await box('.card-tools [data-focus="actions"]'), narrowMenu=await box('.card-menu-popover');
+   near(narrowMenu.width,232,`the menu stays 232 wide at 500 in ${language}`);
+   near(narrowMenu.x,rtl?Math.max(4,narrowButton.x+narrowButton.width-232):Math.min(narrowButton.x,500-4-232),`the menu stands under the ⋯ at 500 in ${language}`);
+   await page.locator('.card-menu-popover [data-focus="copy-action"]').click();
+   const narrowPanel=await box('.card-back .popover');
+   near(narrowPanel.width,304,`Copy stays 304 wide at 500 in ${language}`);
+   expect(narrowPanel.x,'clamped inside the window').toBeGreaterThanOrEqual(3);
+   expect(narrowPanel.x+narrowPanel.width,'clamped inside the window').toBeLessThanOrEqual(497+1);
+   await page.locator('.card-back .popover .popover-head .back').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   await page.setViewportSize({width:1440,height:741});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
    // Archived: the banner says so and holds Send to board and Delete as 32 px buttons.
    const saved=()=>page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes(`/cards/${card.id}`));
    const archiving=saved();

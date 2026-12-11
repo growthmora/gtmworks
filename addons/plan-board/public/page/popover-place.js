@@ -7,7 +7,8 @@ import { held } from './state.js';
 /** Puts `shown`, a fixed popover, under `trigger`. */
 export function placePopover(shown, trigger, narrow = false) {
   const at = trigger.getBoundingClientRect(), height = shown.offsetHeight;
-  if (!narrow) {
+  // A narrow screen stretches a popover across the card, except the actions menu and its panels, which keep their 232 and 304 width, clamped (#2357).
+  if (!narrow || shown.matches('.card-menu-popover, .action-panel')) {
     const width = shown.offsetWidth, left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
     shown.style.left = `${Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4)}px`;
   }
