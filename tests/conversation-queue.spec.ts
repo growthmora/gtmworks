@@ -443,7 +443,8 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
  await page.keyboard.press('Escape');
  await expect(opens).toHaveCount(0);
  await row(page,2).click({button:'right',position:{x:90,y:10}});
- await row(page,3).click({button:'right',position:{x:90,y:10}});
+ // The menu opened below the pointer covers the row under it: the next row is pressed at its left edge, outside the menu.
+ await row(page,3).click({button:'right',position:{x:12,y:10}});
  await expect(page.getByRole('menu')).toHaveCount(1);
  await expect(page.getByRole('menu')).toHaveAttribute('aria-label','Queued message 3');
  await page.keyboard.press('Escape');
