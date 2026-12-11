@@ -782,3 +782,20 @@ test('a Task made from the board reads as created, with its title and column', (
  // A row something left a column out of reads without the change, never as an empty line.
  assert.deepEqual(describeEntry({ subject: 'company', action: 'kanban_card_made', details: { title: 'A task' } }), { act: ['logActCardCreated'], obj: 'A task', from: undefined, to: undefined, note: undefined });
 });
+
+test('an Agent\'s name a row left out because it matches the secret check reads as Withheld, in both languages (#2297)', () => {
+ const names = { agentName: () => 'Desk password: hunter2hunter2', withheld: 'Withheld' };
+ // The Agent's name now is stored and exempt, but it is never read back into a row that marks its name withheld.
+ const setting = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { field: 'about', withheld_agent_name: true } }, names);
+ assert.deepEqual(setting.act, ['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Withheld' }]);
+ // A rename's name before it, left out of the row, reads as Withheld beside the new name.
+ const renamed = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Docs Desk', field: 'name', withheld_old: true, new: 'Docs Desk' } }, names);
+ assert.deepEqual([renamed.from, renamed.to], [{ key: 'logWithheld' }, { text: 'Docs Desk' }]);
+ // A row that names its Agent by its name only for some acts reads as that act with the word, never as unnamed.
+ const app = describeEntry({ subject: 'company', action: 'app_connected', agent_id: lead, details: { withheld_agent_name: true } }, names);
+ assert.deepEqual(app.act, ['logActAppConnectedFor', { text: 'Withheld' }]);
+ // A row that does not mark it is named as before.
+ const plain = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'about' } }, names);
+ assert.deepEqual(plain.act, ['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Ads' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
+});

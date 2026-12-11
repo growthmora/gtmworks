@@ -203,7 +203,8 @@ begin
   agent:=substring(entry->>'profile' from 4)::uuid;
   agent_name:=left(btrim(coalesce(entry->>'name','')),100);
   job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
-  continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
+  -- The Engine's list is the one way a name reaches gtmworks unchecked: a name that matches is not stored.
+  continue when agent_name='' or public.secret_like(agent_name) or exists(select 1 from public.hermes_agents a where a.id=agent)
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
   insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
    values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
@@ -10476,10 +10477,13 @@ begin
  select a.name into old from public.hermes_agents a where a.id=agent and a.company_id=c for update;
  if old=kept then return kept; end if;
  update public.hermes_agents set name=kept where id=agent and company_id=c;
+ -- A name the Agent had before the list grew is stored already and is not copied: the row says it was withheld.
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
    'agent',agent,'agent_setting_changed',
-   jsonb_build_object('agent_name',kept,'field','name','old',old,'new',kept),
+   jsonb_strip_nulls(jsonb_build_object('agent_name',kept,'field','name',
+    'old',case when public.secret_like(old) then null else old end,
+    'withheld_old',case when public.secret_like(old) then true end,'new',kept)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return kept;
 end $$;
@@ -12624,6 +12628,23 @@ CREATE FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double 
 $$;
 
 ALTER FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double precision) OWNER TO postgres;
+
+--
+-- Name: withhold_agent_name(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.withhold_agent_name() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if jsonb_typeof(new.details->'agent_name')='string' and public.secret_like(new.details->>'agent_name') then
+  new.details:=(new.details-'agent_name')||jsonb_build_object('withheld_agent_name',true);
+ end if;
+ return new;
+end $$;
+
+ALTER FUNCTION public.withhold_agent_name() OWNER TO postgres;
 
 --
 -- Name: words_of(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16375,6 +16396,12 @@ CREATE TRIGGER company_audit_company_log AFTER INSERT ON public.company_audit FO
 --
 
 CREATE TRIGGER company_log_append_only BEFORE DELETE OR UPDATE ON public.company_log FOR EACH ROW EXECUTE FUNCTION public.refuse_log_change();
+
+--
+-- Name: company_log company_log_withhold_agent_name; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER company_log_withhold_agent_name BEFORE INSERT ON public.company_log FOR EACH ROW WHEN ((new.details ? 'agent_name'::text)) EXECUTE FUNCTION public.withhold_agent_name();
 
 --
 -- Name: companies company_needs_engine; Type: TRIGGER; Schema: public; Owner: postgres
@@ -22889,6 +22916,12 @@ GRANT ALL ON FUNCTION public.wake_agent(c uuid, agent uuid) TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.was_company_owner_at(c uuid, actor uuid, acted_at double precision) FROM PUBLIC;
+
+--
+-- Name: FUNCTION withhold_agent_name(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.withhold_agent_name() FROM PUBLIC;
 
 --
 -- Name: FUNCTION words_of(asking jsonb); Type: ACL; Schema: public; Owner: postgres

@@ -31,6 +31,7 @@ promise: A message an Outside assistant wrote in an Agent's Team chat names that
 promise: A Task taken back from its Agent, handed to another Agent (or to none) or a running Run ended from the Task window reads as its act with the Task's title, in both languages (#2159).
 promise: A move, change, comment, stop, continue, pass or send back an Outside assistant made on a Card of the Kanban board reads as its own words in both languages, naming the Card's Agent when it has one (#2138).
 promise: A Task deleted for good says so with its title as it was, in both languages (#2161).
+promise: An Agent's name a row left out because it matches public.secret_like reads as Withheld, never as the name stored now, in both languages (#2297).
 runtime: 1.6 s
 also guarded by: activity-log.spec.ts
 decision: keep
