@@ -70,7 +70,6 @@ test('Writer\'s page lists its Apps with their states, the Engine\'s tools On th
  await expect(appRows(page,'Settings').getByRole('link',{name:'Notion'})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=notion$/);
  // The Engine's own tools, On first and then Off.
  await expect(toolRows(page,'Settings')).toHaveCount(on.length+off.length);
- await expect(toolRows(page,'Settings')).toHaveAttribute('data-toolset',/.*/);
  expect(await toolRows(page,'Settings').evaluateAll(rows=>rows.map(row=>[row.getAttribute('data-toolset'),row.getAttribute('data-on'),row.querySelector('.panel-row__meta')!.textContent]))).toEqual([
   ...on.map(name=>[name,'true','On']),...off.map(name=>[name,'false','Off'])]);
  // Its Skills stay, in the same group, after the tools.
