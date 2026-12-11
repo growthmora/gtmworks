@@ -5,10 +5,12 @@ import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { reportClientError } from '@/lib/client-errors';
 import { signInMessage, signInFailure } from '@/lib/sign-in-message.mjs';
+import { sessionReachesServer } from '@/lib/session-reaches-server.mjs';
 // The Supabase browser client is large: it loads only when someone signs in.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
 // The password goes from this browser straight to the auth service, through the install's gateway, never through gtmworks'
 // server: the gateway then counts the auth service's rate limit per visitor's connection, not for the app as a whole.
+// The next page opens once the server has seen the new session (lib/session-reaches-server.mjs, #2438).
 // The links keep the language chosen on this page.
 export default function Form({next}:{next:string}) {
  const {t,language}=useI18n();
@@ -20,7 +22,7 @@ export default function Form({next}:{next:string}) {
   setPending(true);
   try {
    const {error}=await (await browserSupabase()).auth.signInWithPassword({email:String(data.get('email')||'').trim(),password:String(data.get('password')||'')});
-   if(!error) {window.location.assign(next);return;}
+   if(!error) {await sessionReachesServer();window.location.assign(next);return;}
    if(error.code!=='invalid_credentials' && error.status!==429) reportClientError('sign-in',signInFailure(error),{stage:'password'});
    setMessage(signInMessage(error));
   } catch(error) { reportClientError('sign-in',signInFailure(error),{stage:'password'}); setMessage('couldNotSignIn'); }

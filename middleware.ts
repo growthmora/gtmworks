@@ -31,6 +31,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453).
-  matcher: ['/((?!api/health|api/config|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453). /api/session reads the
+  // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well.
+  matcher: ['/((?!api/health|api/config|api/session|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

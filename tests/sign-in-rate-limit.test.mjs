@@ -63,7 +63,7 @@ test('the browser signs in straight to the auth service, not through a server ac
  assert.equal(existsSync('app/sign-in/actions.ts'),false);
  // After signing in the browser opens only the page the server already passed through safeNext, never one from the URL.
  assert.match(readFileSync('app/sign-in/page.tsx','utf8'),/next=\{safeNext\(next \|\| null\)\}/);
- assert.match(form,/if\(!error\) \{window\.location\.assign\(next\);return;\}/);
+ assert.match(form,/if\(!error\) \{await sessionReachesServer\(\);window\.location\.assign\(next\);return;\}/);
  assert.doesNotMatch(form,/searchParams|location\.search|location\.hash/);
  // The browser's auth client takes its address from /api/config.
  assert.match(readFileSync('lib/browser-supabase.ts','utf8'),/fetch\('\/api\/config'[\s\S]*createBrowserClient\(url, anonKey/);
