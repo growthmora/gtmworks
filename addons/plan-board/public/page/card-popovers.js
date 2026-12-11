@@ -9,12 +9,13 @@ import { labelForm } from './labels.js';
 import { drawAttachmentPopover, drawAttachPopover, drawCoverPopover, drawStickersPopover } from './attachments.js';
 import { drawChecklistPopover } from './checklists.js';
 import { drawDatesPopover } from './card-dates.js';
+import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { popoverHead } from './popover-parts.js';
 import { icon } from '../card-icons.js';
 
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
-// The open card's popovers (#1372, #1379, #1701): its members, labels, dates, moving, copying, mirroring and making a
+// The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
 // card from a template, merging another into it, deleting it, and sharing it.
 export function drawPopover(card, list) {
   const close = () => {
@@ -66,7 +67,7 @@ export function drawPopover(card, list) {
   if (held.popover === 'dates') return drawDatesPopover(card, close);
   // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
   if (held.popover === 'fields') {
-    const fields = (held.board.fields ?? []).filter(field => matches(field.name));
+    const fields = fieldsShown().filter(field => matches(field.name));
     return shell(t('customFields'), el('p', { class: 'hint', text: t('fieldsPopoverSaid') }),
       fields.length ? el('ul', { class: 'picks' }, fields.map(field => el('li', {}, el('button', { type: 'button', 'data-focus': `field-${field.id}`,
         onclick: () => { held.popover = null; drawCard(); const control = cardWindow.querySelector(`#card-field-${field.id}`); control?.scrollIntoView({ block: 'center' }); control?.focus(); } },

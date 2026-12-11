@@ -40,6 +40,7 @@
   "copyEmbed": "Copy embed code",
   "embedCopied": "Embed code copied.",
   "fieldsPopoverSaid": "Pick a field to go to its place on this card.",
+  "dateFormat": "YYYY-MM-DD",
   "dateInvalid": "Write the date as year-month-day, like 2027-01-04.",
   "calendar": "Calendar"
 }

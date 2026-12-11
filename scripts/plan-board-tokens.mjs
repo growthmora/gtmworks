@@ -120,9 +120,9 @@ export function planBoardTokens() {
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
-  ['pop-btn',space('pb-pop-btn')],['pop-gap',space('pb-pop-gap')],['pop-pad',space('pb-pop-pad')],['pop-content-w',space('pb-pop-content-w')],['pop-dates-w',space('pb-pop-dates-w')],
+  ['pop-btn',space('pb-pop-btn')],['pop-gap',space('pb-pop-gap')],['pop-pad',space('pb-pop-pad')],['pop-dates-w',space('pb-pop-dates-w')],
   ['pop-cal-h',space('pb-pop-cal-h')],['pop-field-w',space('pb-pop-field-w')],['pop-field-h',space('pb-pop-field-h')],['pop-row-h',space('pb-pop-row-h')],
-  ['pop-cell-w',space('pb-pop-cell-w')],['pop-cell-h',space('pb-pop-cell-h')],['pop-tile-w',space('pb-pop-tile-w')],['pop-tile-h',space('pb-pop-tile-h')],
+  ['pop-cell-w',space('pb-pop-cell-w')],['pop-tile-w',space('pb-pop-tile-w')],['pop-tile-h',space('pb-pop-tile-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),

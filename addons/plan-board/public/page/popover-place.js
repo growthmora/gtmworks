@@ -26,7 +26,7 @@ export function popoverTrigger(box) {
   return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? focus('add-action');
 }
 /** The quick editor's popovers (fronts.css) stand on the side of their window their button is on, the one that lets the button close them again. */
-export function sideOf(shown, trigger, window) {
-  const card = window.getBoundingClientRect(), at = trigger.getBoundingClientRect();
+export function sideOf(shown, trigger, within) {
+  const card = within.getBoundingClientRect(), at = trigger.getBoundingClientRect();
   shown.dataset.side = at.left + at.width / 2 < card.left + card.width / 2 === (document.documentElement.dir === 'rtl') ? 'start' : 'end';
 }

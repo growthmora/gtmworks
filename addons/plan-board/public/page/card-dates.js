@@ -21,7 +21,7 @@ export function drawDatesPopover(card, close) {
   const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
   const start = card.start ? new Date(card.start) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startOn = el('input', { type: 'checkbox', checked: Boolean(card.start), 'aria-label': t('startDate') });
-  const dateBox = (label, value, on) => el('input', { type: 'text', inputmode: 'numeric', dir: 'ltr', maxlength: '10', autocomplete: 'off', placeholder: 'YYYY-MM-DD', 'aria-label': label, value, disabled: !on });
+  const dateBox = (label, value, on) => el('input', { type: 'text', inputmode: 'numeric', dir: 'ltr', maxlength: '10', autocomplete: 'off', placeholder: t('dateFormat'), 'aria-label': label, value, disabled: !on });
   const startDay = dateBox(t('startDateDay'), localDate(start), Boolean(card.start));
   const dueOn = el('input', { type: 'checkbox', checked: Boolean(card.due), 'aria-label': t('dueDate') });
   const dueDay = dateBox(t('dueDateDay'), localDate(due), Boolean(card.due));

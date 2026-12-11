@@ -464,14 +464,12 @@ spacing:
   pb-pop-btn: 32px
   pb-pop-gap: 8px
   pb-pop-pad: 12px
-  pb-pop-content-w: 280px
   pb-pop-dates-w: 270px
   pb-pop-cal-h: 292px
   pb-pop-field-w: 90px
   pb-pop-field-h: 36px
   pb-pop-row-h: 40px
   pb-pop-cell-w: 54px
-  pb-pop-cell-h: 36px
   pb-pop-tile-w: 50px
   pb-pop-tile-h: 32px
 shadows:

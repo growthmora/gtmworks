@@ -13,8 +13,7 @@ import { startDrag } from './drag.js';
 import { visiting } from './who.js';
 import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
-import { drawCardFields } from './custom-fields.js';
-import { featureOn } from './features.js';
+import { drawCardFields, fieldsShown } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
 import { day, when } from './activity-words.js';
@@ -343,7 +342,7 @@ export function drawCard() {
     addRow('members-add', t('members'), 'userPlus', () => openPopover('members', null, 'members'), { name: 'members' }),
     addRow('attach-add', t('attachmentAction'), 'clip', () => openPopover('attach', null, 'attach'), { name: 'attach' }),
     addRow('cover-add', t('cover'), 'image', () => openPopover('cover', null, 'cover'), { name: 'cover' }),
-    (held.board.fields ?? []).length && featureOn('customFields') ? addRow('fields-add', t('customFields'), 'textField', () => openPopover('fields', null, 'fields'), { name: 'fields' }) : null,
+    fieldsShown().length ? addRow('fields-add', t('customFields'), 'textField', () => openPopover('fields', null, 'fields'), { name: 'fields' }) : null,
     addRow('stickers-action', t('stickers'), 'plug', () => { readMyStickers(); openPopover('stickers', null, 'stickers'); }, { name: 'stickers' }),
     addRow('join', card.members.includes(myself) ? t('leave') : t('join'), 'userPlus', () => toggleMember(card, myself)),
     !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)), 'aria-haspopup': undefined } })));
