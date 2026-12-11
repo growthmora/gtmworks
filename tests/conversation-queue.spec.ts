@@ -479,8 +479,9 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
  const editing=await itemsOf(page.getByRole('menu',{name:'Queued message 3'}));
  expect(editing.map(one=>one.off)).toEqual([true,true,true,false]);
  await page.keyboard.press('Escape');
+ // The Turn goes on and answers; the message being edited waits for its person, as it does from ⋯.
  release(stored);
- await expect(replies(page)).toHaveCount(2,{timeout:40000});
+ await expect(replies(page).first()).toContainText('first answer',{timeout:40000});
 });
 
 test('a right-click on a queued message offers Steer with this only while the Agent works, and Steer from it sends it into the Turn',async({page})=>{
