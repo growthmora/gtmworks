@@ -42,6 +42,8 @@ export function drawDatesPopover(card, close) {
   const step = by => { month = new Date(month.getFullYear(), month.getMonth() + by, 1); drawGrid(); };
   const pick = (which, day) => {
     const [on, box] = which === 'start' ? [startOn, startDay] : [dueOn, dueDay];
+    // A day of a neighbouring month shown greyed turns the grid to its month first, so the redraws keep it and its focus.
+    month = new Date(day.getFullYear(), day.getMonth(), 1);
     if (!on.checked) { on.checked = true; on.dispatchEvent(new Event('change')); }
     box.value = localDate(day);
     error.textContent = '';
@@ -53,12 +55,14 @@ export function drawDatesPopover(card, close) {
     const kept = grid.contains(document.activeElement) ? document.activeElement.dataset.day : null;
     title.textContent = new Intl.DateTimeFormat(lang(), { month: 'long', year: 'numeric' }).format(month);
     const first = (month.getDay() - weekStart() + 7) % 7;
+    // The grid has one tab stop: the day the boxes name, or else the month's first when they name none of this month.
+    const named = [to, from, now].map(one => one && localDate(one)).find(one => one && one.slice(0, 7) === localDate(month).slice(0, 7)) ?? localDate(month);
     const days = [...Array(7)].map((_, index) => el('span', { class: 'dp-week', 'aria-hidden': 'true', text: new Intl.DateTimeFormat(lang(), { weekday: lang().startsWith('ar') ? 'narrow' : 'short' }).format(new Date(2023, 0, 1 + ((weekStart() + index) % 7))) }));
     const cells = [...Array(42)].map((_, index) => {
       const day = new Date(month.getFullYear(), month.getMonth(), index - first + 1), said = localDate(day);
       const edge = (from && localDate(from) === said) || (to && localDate(to) === said);
       return el('button', { type: 'button', class: `dp-day${day.getMonth() === month.getMonth() ? '' : ' outside'}${said === localDate(now) ? ' today' : ''}${edge ? ' on' : ''}${from && to && day > from && day < to ? ' between' : ''}`,
-        'aria-label': new Intl.DateTimeFormat(lang(), { dateStyle: 'full' }).format(day), 'aria-pressed': String(Boolean(edge)), 'data-day': said, tabindex: said === localDate(to ?? from ?? now) ? '0' : '-1',
+        'aria-label': new Intl.DateTimeFormat(lang(), { dateStyle: 'full' }).format(day), 'aria-pressed': String(Boolean(edge)), 'data-day': said, tabindex: said === named ? '0' : '-1',
         text: new Intl.NumberFormat(lang(), { useGrouping: false }).format(day.getDate()), onclick: () => pick(target, day) });
     });
     grid.replaceChildren(...days, ...cells);

@@ -12,7 +12,7 @@ export function placePopover(shown, trigger, narrow = false) {
     shown.style.left = `${Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4)}px`;
   }
   const top = at.bottom + 8;
-  shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : top}px`;
+  shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
 /** The button a popover of the open card stands under: the part it is about, the button that opened it, or else Add. */
@@ -22,8 +22,10 @@ export function popoverTrigger(box) {
   // An attachment's edit or delete popover stands under the button on its row that opened it.
   if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
-  if (held.popoverFrom === held.popover) return focus('add-action');
-  return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? focus('add-action');
+  // Add's own button, or the sticky one the card's band keeps in view when the first has scrolled out above the window.
+  const add = () => { const first = focus('add-action'); return first && first.getBoundingClientRect().bottom < 0 ? focus('add-s') ?? first : first; };
+  if (held.popoverFrom === held.popover) return add();
+  return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? add();
 }
 /** The quick editor's popovers (fronts.css) stand on the side of their window their button is on, the one that lets the button close them again. */
 export function sideOf(shown, trigger, within) {

@@ -275,6 +275,11 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    await page.locator('.dates-popover .dp-day:not(.outside)').nth(14).click();
    await expect(page.getByRole('checkbox',{name:catalogues[language].dueDate,exact:true})).toBeChecked();
    await expect(page.getByLabel(catalogues[language].dueDateDay)).toHaveValue(/^\d{4}-\d{2}-15$/);
+   // Another month has its one tab stop too, and a greyed day of its neighbour, pressed, takes its month and keeps the focus (so Escape still closes).
+   await page.getByRole('button',{name:catalogues[language].nextMonth}).click();
+   await expect(page.locator('.dates-popover .dp-day[tabindex="0"]')).toHaveCount(1);
+   await page.locator('.dates-popover .dp-day.outside').first().click();
+   await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
    await closePopover();
    // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
    await page.locator('.card-actrow [data-focus="checklist-action"]').click();
