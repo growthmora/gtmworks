@@ -58,13 +58,18 @@ export function chatSocket(settings,engine) {
  const watch=watchOf(ctx);
  const viewerCalls=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
  state.watch={...watch.state,turn:watch.turn};
+ // A Bot Chat Run's words read as a gateway turn reads them (#2084): its `@file:` lines expanded from the files staged.
+ state.expand=ctx.expanded;
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
  // and the Bots editor's methods beside it.
  async function call(ws,method,params,ok,fail) {
   const chatOf=()=>{ const chat=state.live.get(String(params.session_id??'')); if(!chat) fail(4001,'session not found'); return chat; };
   // A call about a Bot Chat's stored id is the viewer's: the same method names as a private Conversation's, another wire.
-  const viewer=watch.isBotChat(params.session_id)?viewerCalls.get(method):undefined;
+  // A resume that names the profile is the management socket's (#2084): the Bot Chat resumed there answers a socket session
+  // of its own, which `file.attach` takes (docs/engine-probes/team-chat-file.md, question 2); the viewer's names none.
+  const managed=method==='session.resume'&&typeof params.profile==='string'&&params.profile!=='';
+  const viewer=watch.isBotChat(params.session_id)&&!managed?viewerCalls.get(method):undefined;
   if(viewer) return viewer({ws,method,params,ok,fail});
   const answer=methods.get(method);
   return answer?answer({ws,method,params,ok,fail,chatOf}):false;

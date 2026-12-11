@@ -384,7 +384,8 @@ export function turnsOf(ctx) {
    ?{surface:{code:'rate_limit',retryable:true,provider,...(resets?{resets_at:Math.ceil(at()+resets)}:{})},end:{text:words,error:'HTTP 429: The usage limit has been reached',recoverable:true}}
    :{surface:{code:'unknown',retryable:false,provider},end:{text:words,error:words,recoverable:false}};
  }
- return {play};
+ // `expanded` is also a Bot Chat Run's (#2084): a gateway turn expands the same references (docs/engine-probes/team-chat-file.md).
+ return {play,expanded};
 }
 
 /**

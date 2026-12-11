@@ -1,0 +1,6 @@
+{
+ "issue": 2084,
+ "date": "2026-12-11",
+ "en": { "title": "Send a file in a team chat", "body": "A Member can attach, paste or drop a file with a team chat message, and the agent reads it. Every Member sees the file in the message. gtmworks keeps no copy of it." },
+ "ar": { "title": "ابعت ملف في شات الفريق", "body": "العضو يقدر يرفق ملف أو يلزقه أو يسحبه مع رسالته في شات الفريق، والوكيل بيقراه. وكل الأعضاء بيشوفوا الملف في الرسالة. وgtmworks مابيحتفظش بنسخة منه." }
+}
