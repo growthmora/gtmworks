@@ -299,15 +299,23 @@ test('in Arabic the right-click menus of a row and of the selection are the ⋯ 
   await expect(menu).toHaveCount(0);
   await page.getByRole('button',{name:'اختار كذا محادثة'}).click();
   await page.getByRole('checkbox',{name:'اختار Alpha plan'}).click();
-  await row.click({button:'right'});
+  await page.getByRole('checkbox',{name:'اختار Bravo plan'}).click();
+  // A row outside the selection: its own menu, and the selection as it was.
+  await listedRow(page,'Charlie plan').click({button:'right'});
+  await expect(menu).toBeVisible();
+  expect(await itemsOf(menu)).toEqual(own);
+  await expect(page.getByRole('checkbox',{name:'اختار Alpha plan'})).toHaveAttribute('aria-checked','true');
+  await expect(page.getByRole('checkbox',{name:'اختار Bravo plan'})).toHaveAttribute('aria-checked','true');
+  await expect(page.getByRole('checkbox',{name:'اختار Charlie plan'})).toHaveAttribute('aria-checked','false');
+  await page.keyboard.press('Escape');
+  // A selected row: the bar's act over both chosen, by Shift+F10 on its link.
+  await row.getByRole('link').focus();
+  await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
   expect(await itemsOf(menu)).toEqual(['أرشفهم']);
-  await listedRow(page,'Bravo plan').click({button:'right'});
-  expect(await itemsOf(menu)).toEqual(own);
-  await row.click({button:'right'});
   await menu.getByRole('menuitem',{name:/^أرشفهم/}).click();
-  await expect(rows).toHaveCount(2);
-  await expect(row).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  await expect(listedRow(page,'Charlie plan')).toHaveCount(1);
  } finally { query(`update public.people set language='en' where id='${owner}'`); }
 });
 

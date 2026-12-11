@@ -7,12 +7,13 @@ promise: A right-click, a long press and Shift+F10 on a row of All conversations
 runtime: —
 also guarded by: supabase/tests/all_conversations.sql (who reads what, the order, the pages and the search, in the database)
 also guarded by; sidebar.test.mjs (the day groups by the newest message)
-decision: added (#673), extended (#2533)
+decision: added (#673)
+decision, extended (#2533)
 
 ## Cases
 
 | `all-conversations.spec.ts` "A person reaches every Conversation of theirs from the sidebar, newest message first, a page at a time, and finds one by its title in Arabic" | stays | The whole path a person takes, which only the running app shows: the sidebar's order and its link, the page's first fifty and the next, the search through the server action and the database's fold, and the row that opens its Conversation. Who may read what is guarded again in `supabase/tests/all_conversations.sql`. Its sixty Conversations are Engine sessions on the lane's fake Hermes since #883. |
 | `all-conversations.spec.ts` "A person filters their Conversations by status and archived, and orders them by tokens used, kept in their browser" | stays | Only the running app joins the Turns the server holds open on the Engine's socket (one running, one waiting on an approval, #1511) and the Engine's own token counts on its session list: the page draws them without waiting on the Engine and the waiting state arrives on a later draw, polled with `toPass`, never a fixed wait. The panel's own behaviour is proved in `components/conversation-filter-sort.test.tsx`. |
 | `all-conversations.spec.ts` "a right-click on a Conversation opens its menu at the pointer, and on a selected one the acts on the selection, which keep their Undo" | stays | New (#2533): the row's menu equals its ⋯ menu and opens at the pointer; with two selected, a row outside keeps its own menu and the selection, a selected row's menu is the bar's Archive over both with its Undo, and Shift+F10 gives each the same menus. |
-| `all-conversations.spec.ts` "in Arabic the right-click menus of a row and of the selection are the ⋯ menu's and the bar's, right to left" | stays | New (#2533): in Arabic the row's menu is right to left with the ⋯ menu's items, a selected row's menu is أرشفهم, an unselected row's is its own, and choosing أرشفهم archives the selected one. |
+| `all-conversations.spec.ts` "in Arabic the right-click menus of a row and of the selection are the ⋯ menu's and the bar's, right to left" | stays | New (#2533): in Arabic the row's menu is right to left with the ⋯ menu's items; with two selected, a row outside the selection opens its own menu and both stay selected, and Shift+F10 on a selected row opens أرشفهم, which archives both. |
 | `all-conversations.spec.ts` "on a phone › a finger that rests for half a second on a row opens its menu, or the selection's on a selected row" | stays | New (#2533): at a phone's size, on the page's own clock, nothing is open at 0.4 s and at 0.6 s a selected row opens the selection's act and an unselected one its own menu, without following the link or changing the selection. |
