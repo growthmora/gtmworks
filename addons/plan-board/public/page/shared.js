@@ -108,17 +108,27 @@ export const between = (before, after) => before !== undefined && after !== unde
 /** The newest move of each item on the page, so a refused one does not put the item back over a newer one (#1908). */
 const newestMove = new WeakMap();
 /**
- * The position of the one at `index` of `among`, worked out when its write's turn comes: the nearest neighbour saved on
- * each side of it by then. Its neighbours are the ones it was moved between, so a later move does not change where this
- * one goes; the nearest is the greatest saved position before it and the least after it, so a neighbour whose own move
- * was refused and put back does not anchor it on that old place. A neighbour whose add was refused anchors nothing, and
- * with none saved on a side it keeps its start or end (#1903, #1908).
+ * The nearest saved neighbour on each side of the place `index` of `among`, found when a write's turn comes: the greatest
+ * saved position before it and the least after it. Its neighbours are the ones it was put between, so a later move does
+ * not change where this one goes. One still being added, or whose add was refused, has no saved position and anchors
+ * nothing; one whose own move was refused and put back out of `live` (the array the page keeps the place's items in,
+ * `among` itself unless a stand-in is in it) has the saved position of another place and anchors nothing either. With none
+ * saved on a side the place keeps its start or end (#1903, #1908, #2279). The one at `index` is not a neighbour: where
+ * nothing stands there yet (a copy still to be made), a stand-in does, or `index` is `among.length`.
  */
-export const placedAmong = (among, index) => {
+export const neighboursAmong = (among, index, live = among) => {
   const before = among.slice(0, index), after = among.slice(index + 1);
-  const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined ? at
-    : at === undefined || (greatest ? one.position > at : one.position < at) ? one.position : at, undefined);
-  return () => between(nearest(before, true), nearest(after, false));
+  return () => {
+    const standing = new Set(live);
+    const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined || !standing.has(one) ? at
+      : at === undefined || (greatest ? one.position > at : one.position < at) ? one.position : at, undefined);
+    return { before: nearest(before, true), after: nearest(after, false) };
+  };
+};
+/** The position of the one at `index` of `among`, worked out when its write's turn comes, between its saved neighbours (#1908). */
+export const placedAmong = (among, index) => {
+  const near = neighboursAmong(among, index);
+  return () => { const { before, after } = near(); return between(before, after); };
 };
 /**
  * Marks `item` as moving now: the returned test says whether a refused write is still the item's newest move, so one

@@ -37,8 +37,11 @@ function clear() {
 
 /** The cards selected that are still on the board, in their order. */
 const chosen = () => held.selected.map(cardOf).filter(Boolean);
-/** One act on every card selected, then the board read again with them as they are now. */
-async function act(body, done) {
+/**
+ * One act on every card selected, then the board read again with them as they are now. `late` gives the fields of the
+ * write that depend on the page's saved cards, worked out when the write's turn comes (#2279).
+ */
+async function act(body, done, late) {
   const selected = chosen().map(found => found.card).filter(card => !card.id.startsWith('pending-'));
   const cards = selected.map(card => card.id);
   // Marked complete naming each card's due date as shown, as a card marked alone does: sent again, it marks none twice.
@@ -52,7 +55,7 @@ async function act(body, done) {
   held.bulkBusy = true;
   drawBar();
   let made;
-  try { made = await write('POST', `boards/${boardId}/cards/bulk`, { cards, ...body }); } finally { held.bulkBusy = false; drawBar(); }
+  try { made = await write('POST', `boards/${boardId}/cards/bulk`, () => ({ cards, ...body, ...late?.() })); } finally { held.bulkBusy = false; drawBar(); }
   if (!made) return;
   held.bulkPanel = null;
   held.selected = [];
@@ -122,8 +125,12 @@ function drawPanel() {
   const go = () => {
     const where = place.chosen();
     if (!where) return;
-    act({ act: mode, board: where.board, list: where.list.id, positions: positions(where.before?.position, where.after?.position, chosen().length), ...(request ? { request } : {}) },
-      where.board === held.board.id ? (mode === 'move' ? 'bulkMoved' : 'bulkCopied') : (mode === 'move' ? 'bulkMovedAway' : 'bulkCopiedAway'));
+    const count = chosen().length;
+    // Between the nearest neighbours saved when the write's turn comes: a card still being added, or put back after a
+    // refused move, anchors nothing (#2279).
+    act({ act: mode, board: where.board, list: where.list.id, ...(request ? { request } : {}) },
+      where.board === held.board.id ? (mode === 'move' ? 'bulkMoved' : 'bulkCopied') : (mode === 'move' ? 'bulkMovedAway' : 'bulkCopiedAway'),
+      () => { const { before, after } = where.neighbours(); return { positions: positions(before, after, count) }; });
   };
   return shell(t(mode === 'move' ? 'bulkMoveTitle' : 'bulkCopyTitle'), ...place.fields,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-focus': `bulk-${mode}-go`, text: t(mode === 'move' ? 'move' : 'copyAction'), onclick: go })));
