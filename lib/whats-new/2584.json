@@ -1,0 +1,6 @@
+{
+ "issue": 2584,
+ "date": "2026-12-11",
+ "en": { "title": "Applications, AI Settings and Labs in your Plan board settings", "body": "Your Personal Settings now list Applications, where you see the Outside assistants you authorized and their tokens and can revoke any of them, AI Settings, where you choose whether a card offers you the AI acts and which Agent your @ list offers first, and Labs for early features." },
+ "ar": { "title": "التطبيقات وإعدادات الـ AI والتجارب في إعدادات بورد الخطة", "body": "إعداداتك الشخصية فيها دلوقتي «التطبيقات» وفيها المساعدين من بره اللي سمحتلهم والتوكنز بتاعتهم وتقدر تلغي أي واحد، و«إعدادات الـ AI» وفيها تختار الكارت يعرض عليك أعمال الـ AI ولا لأ وأنهي Agent تطلع الأول في قايمة @، و«التجارب» للمميزات الجديدة." }
+}

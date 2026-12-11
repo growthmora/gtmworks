@@ -39,22 +39,24 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-declare global { interface Window { __twice?: Record<string,number>; __changes?: number } }
+declare global { interface Window { __twice?: Record<string,number>; __changes?: number; __where?: Record<string,string[]> } }
 // Runs before any script of each document (a reload and a client navigation included). Every batch of changes is read for
 // an id on two elements, in the document and in each shadow-free subtree; the largest count seen is kept per id.
 const watchEveryChange=()=>{
- window.__twice={}; window.__changes=0;
+ window.__twice={}; window.__changes=0; window.__where={};
+ // Where each holder of a twice-held id sits: its chain of parents, `hidden` marked, so a failure names the second copy.
+ const chain=(element:Element)=>{ const parts:string[]=[]; for(let at:Element|null=element;at&&parts.length<7;at=at.parentElement) parts.push(`${at.tagName.toLowerCase()}${at.id?'#'+at.id:''}${at.hasAttribute('hidden')?'[hidden]':''}`); return parts.join(' < '); };
  const read=()=>{
-  const counts=new Map<string,number>();
-  for(const element of document.querySelectorAll('[id]')) if(element.id) counts.set(element.id,(counts.get(element.id)??0)+1);
-  for(const [id,count] of counts) if(count>1) window.__twice![id]=Math.max(window.__twice![id]??0,count);
+  const holders=new Map<string,Element[]>();
+  for(const element of document.querySelectorAll('[id]')) if(element.id) holders.set(element.id,[...(holders.get(element.id)??[]),element]);
+  for(const [id,found] of holders) if(found.length>1) { window.__twice![id]=Math.max(window.__twice![id]??0,found.length); window.__where![id]??=found.map(chain); }
  };
  new MutationObserver(()=>{ window.__changes!++; read(); }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['id']});
  document.addEventListener('readystatechange',read); document.addEventListener('DOMContentLoaded',read); window.addEventListener('load',read);
 };
-const watched=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
+const watched=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes,where:window.__where}));
 // What was watched since the last take, which then starts again: a change is counted once, and a duplicate names its step.
-const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,changes:window.__changes}; window.__twice={}; window.__changes=0; return read; });
+const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,changes:window.__changes,where:window.__where}; window.__twice={}; window.__changes=0; window.__where={}; return read; });
 // The page has stopped changing: its count of changes is the same on two reads made a poll apart.
 const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await watched(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
 
@@ -67,12 +69,12 @@ test('Settings → Models holds each id once at every change of its load, a relo
  await dropKept(page,company,lead);
  await context.addInitScript(watchEveryChange);
  const cdp=await context.newCDPSession(page);
- const seen:Record<string,number>={}; let changes=0;
- const record=async(how:string)=>{ const read=await take(page); changes+=read.changes??0; for(const [id,count] of Object.entries(read.twice??{})) seen[`${how}: ${id}`]=count; };
+ const seen:Record<string,string>={}; let changes=0;
+ const record=async(how:string)=>{ const read=await take(page); changes+=read.changes??0; for(const [id,count] of Object.entries(read.twice??{})) seen[`${how}: ${id}`]=`${count} holders: ${(read.where?.[id]??[]).join('  ||  ')}`; };
  try {
  for(let n=0;n<rounds;n++) {
   // A slowed page (four times) is what a loaded lane is; the second round of loads is on the page's own speed.
-  await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?4:1});
+  await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?6:1});
   await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
   await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
@@ -89,7 +91,7 @@ test('Settings → Models holds each id once at every change of its load, a relo
  }
  } finally { await cdp.send('Emulation.setCPUThrottlingRate',{rate:1}); }
  // The watcher sees a duplicate that goes away a task later: a second element with the page's own id, added and removed.
- await take(page);
+ await record('before controls');
  await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); setTimeout(()=>copy.remove(),0); });
  await expect.poll(async()=>(await watched(page)).twice?.['md-jobs'],{message:'the watcher names a duplicate that was gone a task later'}).toBe(2);
  // What it cannot see is a duplicate gone within the task that made it, which no person or locator can see either.

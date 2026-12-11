@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, watchingTeamChat, teamChatKey, forgetWatches, turnEvents, openTurnsOf } from '../lib/engine/turns.mjs';
+import { watchTeamChat, watchingTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents, openTurnsOf } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -35,7 +35,7 @@ test.beforeEach(async()=>{
  forgetWatches();
  watchGrace.ms=30; watchRetry.most=40;
  Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,chatRefused:false,watchFailure:undefined,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
- fake.settings.botChats.clear(); fake.settings.teamWatches.length=0;
+ fake.settings.botChats.clear(); fake.settings.teamWatches.length=0; fake.settings.teamCalls.length=0; fake.settings.teamCallDelay=0; fake.settings.interruptIdle=false;
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  chat=(await made.json()).session.id;
  fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
@@ -359,5 +359,109 @@ test('a watched Turn that ends on a provider rate limit is told failed with its 
  assert.ok(end.resetsAt>Date.now(),'its reset is told');
  assert.equal('retry' in end,false,'no retry is scheduled on the watch\'s link');
  assert.equal('armable' in end,false,'none is held for a press either');
+ reader.leave();
+});
+
+// A check that is asked again until it is true, awaited each time: a Run that never reads cancelled fails the test.
+const settled=async check=>{ for(const ends=Date.now()+5000;Date.now()<ends;) { if(await check()) return true; await new Promise(resolve=>setTimeout(resolve,20)); } return false; };
+
+// #2082, ADR 0041 item 5: a Stop is the watch's `interrupt` on the plugin's route with the generation of the Turn it follows;
+// the Run's own stop is not used, so the Run is told it was cancelled only because the Engine's turn ended.
+test('a Stop on a Turn whose model is slow goes through the watch with the Turn\'s generation: the Turn ends stopped and the reply never comes',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: a slow one.\nREPLY this reply never comes');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'stopped',generation});
+ assert.deepEqual(fake.settings.teamCalls.map(({method,params})=>[method,params]),[['interrupt',{execution_generation:generation}]],'one call, naming the Turn\'s generation and no session');
+ await until(ended,'the Turn to end');
+ assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['stopped']);
+ assert.ok(await settled(()=>runState(run).then(state=>state==='cancelled')),'the Run to read cancelled');
+ assert.ok(!stored().some(message=>message.role==='assistant'&&String(message.content).includes('this reply never comes')),'the reply the model would have given never arrives');
+ reader.leave();
+});
+
+test('a Stop with no Turn open or after the Turn ended asks the Engine nothing, and with no watch attached it is told unreachable',async()=>{
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'unreachable'},'no watch is held, so nothing says the chat is idle');
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'},'the chat is idle');
+ await start('Message from Mona: a quick one.\nREPLY quick');
+ await until(ended,'the Turn to end');
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'},'the Turn is over');
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the route');
+ reader.leave();
+});
+
+test('a Stop that the Engine refuses as stale, the Turn having moved on while it was on its way, is told as over',async()=>{
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: a held one.\nREPLY held');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ fake.settings.chat.watch.moveOn(chat);
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'over'});
+ assert.equal(fake.settings.teamCalls.length,1,'the Engine was asked once and said it was stale');
+ fake.settings.release(run);
+ await until(ended,'the Turn to end');
+ reader.leave();
+});
+
+// #2725: the Engine answers a Stop for the last Turn's generation, once that Turn ended on its way, with the session idle and
+// nothing stopped: nobody stopped it, so no one is named.
+test('a Stop that reaches the Engine after the Turn ended, which answers the session idle, is told as over',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.teamCallDelay=200; fake.settings.interruptIdle=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: a held one.\nREPLY held');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ const stopping=stopTeamChatTurn(agent);
+ fake.settings.release(run);
+ await until(ended,'the Turn to end');
+ assert.deepEqual(await stopping,{state:'over'});
+ assert.equal(fake.settings.teamCalls.length,1);
+ reader.leave();
+});
+
+// #2725: a Stop waits on the watch for the Engine's answer, though the last reader leaves while it does.
+test('a Stop still waiting for the Engine keeps the watch past the last reader, which lets it go once it is answered',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.teamCallDelay=300;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: a held one.\nREPLY held');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
+ const stopping=stopTeamChatTurn(agent);
+ reader.leave();
+ assert.deepEqual(await stopping,{state:'stopped',generation},'the answer came after the grace, to a watch still held');
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the watch to be let go once the Stop was answered');
+});
+
+// #2745: a Turn that replaced the one followed, whose start the stream no longer holds, is one a Stop reaches.
+test('a Stop reaches a Turn that replaced the one followed and was followed from the attach without its start',async()=>{
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const first=await start('Message from Mona: first.\nREPLY one');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the first Turn to begin');
+ fake.settings.chatRefused=true;
+ fake.settings.teamWatches[0].socket.close();
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the connection to be gone');
+ fake.settings.release(first);
+ await until(async()=>(await runState(first))==='completed','the first Run to end');
+ await start('Message from Mona: second.\nREPLY two');
+ await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='message.start'&&frame.execution_generation===2),'the second Turn to run');
+ fake.settings.chat.watch.trim(chat);
+ const attached=fake.settings.teamWatches.length;
+ fake.settings.chatRefused=false;
+ await until(()=>fake.settings.teamWatches.length>attached,'the watch to attach again');
+ await until(()=>outcomes().length>=3,'the second Turn to be followed');
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'stopped',generation:2},'the replacement Turn is the one stopped');
+ await until(ended,'the Turn to end');
  reader.leave();
 });

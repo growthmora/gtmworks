@@ -1,0 +1,6 @@
+{
+ "issue": 2518,
+ "date": "2026-12-11",
+ "en": { "title": "Tools' keys is grouped by what your Agents can do", "body": "Settings › Tools' keys now lists its keys under web search, browser, images and video, voice and memory, each group saying how many of its keys are set." },
+ "ar": { "title": "مفاتيح الأدوات بقت متقسّمة على حسب اللي وكلاءك يقدروا يعملوه", "body": "الإعدادات › مفاتيح الأدوات بقت بتعرض مفاتيحها تحت البحث في النت والمتصفح والصور والفيديو والصوت والذاكرة، وكل مجموعة بتقول كام مفتاح منها متحطوط." }
+}

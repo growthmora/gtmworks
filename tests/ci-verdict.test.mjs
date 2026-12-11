@@ -44,9 +44,9 @@ test('a light pull request passes with every queue stage skipped, and a stage it
   }
 });
 
-// #2800 (decision 0175): the merge queue runs the fast gate. The smoke set and the boot proof are asked for and must be
-// green; the browser shards, the image, the chat's open time, the cloud walk and the install proof are not, and pass
-// skipped, as they run after the merge, on the push to main.
+// #2800 (decision 0175): the merge queue and a push to main run the fast gate. The smoke set and the boot proof are asked
+// for and must be green; the browser shards, the image, the chat's open time, the cloud walk and the install proof are
+// not, and pass skipped, as they run after the merge in `Full suite after merge` and block nothing.
 test('the fast gate passes with the whole suite skipped, and is red when the smoke set or the boot proof is not green', () => {
   const gate = Object.fromEntries(['IMAGE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
   assert.equal(verdict(gate), 0);
