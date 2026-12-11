@@ -28,6 +28,8 @@ export function popoverTrigger(box) {
   // The actions menu stands under the band's ⋯, and so does each panel it opens, Move too (which stands under the list chip when the chip opened it).
   if (!held.popover && held.actionsOpen) return focus('actions');
   if (fromMenu()) return focus('actions');
+  // Delete asked from the archived card's banner stands under that button; from the menu it stands under the ⋯ (#2357).
+  if (held.popover === 'delete' && !held.fromMenu) return focus('delete-banner') ?? focus('actions');
   // An attachment's edit or delete popover stands under the button on its row that opened it.
   if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);

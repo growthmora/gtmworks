@@ -389,9 +389,20 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    await expect(page.locator('.archived-note')).toBeVisible();
    const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
    near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
-   // The measured widths are the English words'; Arabic words are as wide as they are.
-   if(!rtl) { near(send.width,140,'Send to board is 140 wide'); near(remove.width,89,'Delete is 89 wide'); }
+   // The measured widths are 140 and 89 with the drawing's font and English words; the font and the language decide the
+   // words' own width, so the test holds what the page decides: 46 px of icon, gap and padding around each button's words.
+   for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
+    const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
+    near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
+   }
    await archiving;
+   // The banner's Delete asks under its own button, and Escape gives the focus back to it.
+   await page.locator('.archived-note [data-focus="delete-banner"]').click();
+   const sure=await box('.card-back .popover');
+   near(sure.y,remove.y+remove.height+8,`Delete's question stands 8 under the banner's button in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
    const restoring=saved();
    await page.locator('.archived-note [data-focus="restore"]').click();
    await expect(page.locator('.archived-note')).toHaveCount(0);

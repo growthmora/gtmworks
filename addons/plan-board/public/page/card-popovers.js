@@ -22,7 +22,9 @@ export function drawPopover(card, list) {
   const close = () => {
     const was = held.popover, about = held.popoverFor;
     held.popover = null; held.popoverFor = null; held.editing = null; drawCard();
-    cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `[data-focus="${was}"], [data-focus="${was}-action"]`)?.focus();
+    // Delete asked from the archived card's banner gives its focus back to that button (#2357).
+    const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
+    cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`)?.focus();
   };
   const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
   // A popover: its head (with a back button when it is a step of another's) and its body, which scrolls when the window is short.
