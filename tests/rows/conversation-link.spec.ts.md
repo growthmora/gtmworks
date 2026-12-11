@@ -4,6 +4,7 @@ runtime: 40 s
 also guarded by: conversation-links.test.mjs (the server's check)
 also guarded by, conversation-turns-attachments.test.mjs (the line at the head of the Turn)
 decision: new (#1505)
+decision, extended (#2466)
 
 ## Cases
 

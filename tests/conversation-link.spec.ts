@@ -108,6 +108,10 @@ test('a row\'s menu links it in the message, and is off on the open Conversation
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toBeVisible({timeout:20000});
+ // The row is drawn titled by its Agent's name ("Juno") until the list's read of the Engine session's words lands and the
+ // sidebar's poll renames it (ADR 0030, #2410): a title read before that names a row, a menu and a linked tile that change
+ // under the test (#2466). It is read once the row carries the first message's words.
+ await expect(row(page,launch)).toHaveAttribute('title',/^Our launch subject line is Cold & Bold\./,{timeout:40000});
  const title=(await row(page,launch).getAttribute('title'))??'';
  await row(page,launch).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
  await page.getByRole('menuitem',{name:/Link in the message/}).click();

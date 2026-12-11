@@ -7,10 +7,15 @@ export async function signIn(page:Page,email:string,path:string,password=seededP
  await page.request.delete(inbox); await page.goto(path); await expect(page).toHaveURL(/sign-in/);
  // A wrong password fails at once. Only the auth service's rate limit is waited out: every test signs in from this one
  // address, and the allowance refills within seconds. The install job goes past the limit on purpose (issue #41).
+ const button=page.getByRole('button',{name:'Sign in',exact:true});
  for(let attempt=1;;attempt++) {
+  // The form is drawn on the server, and React gives it its submit handler as it hydrates: a press before that sends the
+  // browser's own form submission, which reloads the sign-in page with both fields empty, and no outcome ever comes
+  // (#2438: three people signing in at once on a loaded shard). The press waits for the form's handler.
+  await hydrated(page.locator('form').filter({has:button}));
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(password);
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await button.click();
   const outcome=async()=>!new URL(page.url()).pathname.startsWith('/sign-in')?'signed in':await page.getByText('Wrong email or password.').isVisible()?'wrong':await page.getByText('Too many sign-in attempts. Try again later.').isVisible()?'limited':'waiting';
   await expect.poll(outcome,{timeout:15000}).not.toBe('waiting');
   const result=await outcome();
