@@ -314,9 +314,9 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
 
 test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at the ⋯\'s start edge, 304 wide panels with a back arrow, the archived banner\'s 32 px buttons, in English and Arabic (#2357)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/b/card-actions.html, MEASURE.md 16-card-actions): each row of the menu
- // is 232 x 32 at the Actions button's start edge (Move y 144, Copy 176, Watch 304, Share 353 and Archive 385 on a
- // 1440 x 741 page), the two groups 17 px apart; Trello's Jira row is not drawn, Merge takes its place in the first
- // group. Each panel it opens is the shared 304 px popover with a back arrow to the menu.
+ // is 232 x 32 at the Actions button's start edge, in a headless popover 8 px under it (Join y 112, Move 144, Copy 176,
+ // Watch 272, Share 321 and Archive 353 on a 1440 x 741 page), the two groups 17 px apart; Trello's Jira row is not drawn,
+ // and Merge, which Trello lacks, stands last. Each panel it opens is the shared 304 px popover with a back arrow to the menu.
  test.setTimeout(120000);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
  const request=page.request;
@@ -340,17 +340,18 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    near(menu.width,232,`the menu is 232 wide in ${language}`);
    near(menu.x,rtl?button.x+button.width-232:button.x,`the menu's start edge is the button's in ${language}`);
    near(menu.y,button.y+button.height+8,`the menu is 8 under the button in ${language}`);
-   near((await box('.card-menu-popover .popover-head')).height,44,'its head is 44 high');
+   await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
    const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
-   const rows:Record<string,number>={'move-action':144,'copy-action':176,'watch-action':304,'share-action':353,archive:385};
+   const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
    for(const [focus,top] of Object.entries(rows)) {
     const at=await row(focus);
     near(at.width,232,`${focus} is 232 wide in ${language}`); near(at.height,32,`${focus} is 32 high in ${language}`);
     near(at.y,top,`${focus} is at y ${top} in ${language}`);
     near(at.x,menu.x,`${focus} is on the menu's start edge in ${language}`);
    }
-   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(8);
+   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
    near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
+   near(menu.height,325,'the menu is 325 high');
    // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
    await page.locator('.card-menu-popover [data-focus="move-action"]').click();
    const panel=await box('.card-back .popover');
@@ -366,7 +367,8 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    const archiving=saved();
    await page.locator('.card-menu-popover [data-focus="archive"]').click();
    await expect(page.locator('.archived-note')).toBeVisible();
-   near((await box('.archived-note button')).height,32,'a banner button is 32 high');
+   const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
+   near(send.height,32,'Send to board is 32 high'); near(send.width,140,'Send to board is 140 wide'); near(remove.height,32,'Delete is 32 high'); near(remove.width,89,'Delete is 89 wide');
    await archiving;
    const restoring=saved();
    await page.locator('.archived-note [data-focus="restore"]').click();

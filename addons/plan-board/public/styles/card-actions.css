@@ -33,11 +33,17 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  .card-window button { border: none; background: none; padding: 0; color: inherit; }
 }
 
-/* The archived card's banner (#2357): the archive icon and its words, then Send to board and Delete as 32 px buttons. */
+/* The archived card's banner (#2357): its 20 px archive icon and its words, then Send to board (a ring, no fill) and Delete (red)
+   as 32 px buttons with a 16 px icon each; a template card's banner has its Create card from template, a blue 32 px button. */
 .card-back .archived-note > .card-icon { flex: none; }
-.card-back .archived-note .row { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
-.card-back .archived-note button { box-sizing: border-box; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-3); background: var(--pb-card-tool-bg); color: var(--pb-card-tool-fg);
+.card-back .archived-note p { flex: 1 1 160px; min-width: 160px; }
+.card-back .archived-note .row { display: flex; flex-wrap: wrap; gap: 12px; margin-inline-start: auto; }
+.card-back .card-banner button { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6);
   font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.card-back .archived-note button:hover { background: var(--pb-card-tool-hover); }
-.card-back .archived-note button.danger { background: var(--pb-danger-bg); color: var(--pb-danger-fg); font-weight: var(--pb-fw-500); }
+.card-back .archived-note button { background: none; color: var(--pb-page-text-subtle); box-shadow: inset 0 0 0 1px var(--pb-card-btn-ring); }
+.card-back .archived-note button:hover { background: var(--pb-hover); }
+.card-back .archived-note button.danger { background: var(--pb-danger-bg); color: var(--pb-danger-fg); box-shadow: none; }
 .card-back .archived-note button.danger:hover { background: var(--pb-danger-hover); }
+.card-back .card-banner.is-template p { flex: 1 1 160px; min-width: 160px; }
+.card-back .card-banner.is-template button.primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.card-back .card-banner.is-template button.primary:hover { background: var(--pb-primary-bg-hover); }

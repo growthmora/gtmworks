@@ -23,7 +23,7 @@
   "shareAction": "Share",
   "cardArchived": "This card is archived.",
   "sendToBoard": "Send to board",
-  "templateSaid": "This card is a template. Make cards from it with Create card from template.",
+  "templateSaid": "This is a template card.",
   "mirrorHiddenSaid": "This mirror shows a card on a board you can’t see.",
   "openMirrored": "Open the card",
   "votes": "Votes",

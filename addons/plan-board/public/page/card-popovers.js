@@ -174,7 +174,7 @@ export function drawPopover(card, list) {
           say(t('mirroredTo', chosen.boardName));
         });
     };
-    return shell(t('mirrorCard'), el('p', { class: 'hint', text: t('mirrorSaid') }), el('h4', { text: t('selectDestination') }), ...place.fields,
+    return shell(t('mirrorCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('p', { class: 'pop-note', text: t('mirrorSaid') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('mirrorButton'), onclick: go })));
   }
   if (held.popover === 'merge') {
@@ -225,7 +225,7 @@ const frameAt = boardPage.dataset.frame;
 function drawCardShare(card, shell) {
   const link = new URL(`${frameAt}/c/${card.id}`, location.origin).href;
   if (shared?.id !== card.id) {
-    shared = { id: card.id, read: null };
+    shared = { id: card.id, read: null, qr: false };
     api('GET', `cards/${card.id}`).then(read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, () => {});
   }
   const number = card.number ?? shared.read?.number;
@@ -235,22 +235,27 @@ function drawCardShare(card, shell) {
   // other, at a fixed size, which a person pastes into another page.
   const embedLink = new URL(`${frameAt}/addon/c/${card.id}?embed`, location.origin).href;
   const embedCode = `<iframe src="${embedLink}" width="400" height="300" title="${String(card.name ?? '').replace(/[&<>"]/g, mark => `&#${mark.charCodeAt(0)};`)}"></iframe>`;
-  const embedBox = el('textarea', { rows: '3', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
+  const embedBox = el('input', { type: 'text', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
   embedBox.value = embedCode;
-  const qr = qrCode(link);
+  const copyField = (input, label, text, done) => el('div', { class: 'copy-field' }, input,
+    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done.value, done.said) }, icon('copy', 14)));
   const email = shared.read?.email;
+  // Trello's Share and more…: Print and Export JSON as rows, the link with Show QR Code, the embed and the card's email, and
+  // the card's number at its foot (#2357).
   return shell(t('shareCard'),
-    el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
-      el('a', { class: 'button secondary', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') })),
-    el('label', { class: 'field' }, t('cardLink'), linkInput),
-    el('button', { type: 'button', 'data-focus': 'copy-link', text: t('copyLink'), onclick: () => copy(link, 'linkCopied') }),
-    el('label', { class: 'field' }, t('embedCode'), embedBox),
-    el('button', { type: 'button', 'data-focus': 'copy-embed', text: t('copyEmbed'), onclick: () => copy(embedCode, 'embedCopied') }),
-    qr,
-    number != null && el('p', { class: 'card-number', text: t('cardNumber', String(number)) }),
+    el('button', { type: 'button', class: 'card-share-row', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
+    el('a', { class: 'card-share-row', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') }),
+    el('hr', { class: 'pop-sep' }),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { value: link, said: 'linkCopied' })),
+    el('button', { type: 'button', class: 'link-button', 'data-focus': 'qr-toggle', 'aria-expanded': String(Boolean(shared.qr)), text: t(shared.qr ? 'hideQr' : 'showQr'),
+      onclick: () => { shared.qr = !shared.qr; drawCard(); cardWindow.querySelector('[data-focus="qr-toggle"]')?.focus(); } }),
+    shared.qr && qrCode(link),
+    shared.qr && el('p', { class: 'pop-note', text: t('scanQr') }),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('embedCode') }), copyField(embedBox, t('copyEmbed'), 'copy-embed', { value: embedCode, said: 'embedCopied' })),
     email && el('label', { class: 'field' }, t('cardEmail'), el('input', { type: 'text', readonly: true, value: email, dir: 'ltr', 'data-focus': 'share-email', onfocus: event => event.target.select() })),
-    email && el('p', { class: 'hint', text: t('cardEmailSaid') }));
+    email && el('p', { class: 'pop-note', text: t('cardEmailSaid') }),
+    el('hr', { class: 'pop-sep' }),
+    number != null && el('p', { class: 'card-foot', text: t('cardNumber', String(number)) }));
 }
 
 // ---------- a Plan card's attachments, cover and stickers (#1375) ----------

@@ -21,6 +21,7 @@ const paths = {
   clock: '<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>',
   userPlus: '<circle cx="6.5" cy="5.5" r="2.5"/><path d="M2 13a4.5 4.5 0 0 1 8.5-2"/><path d="M12.5 9v4M10.5 11h4"/>',
   people: '<circle cx="5.5" cy="6" r="2"/><path d="M2 12.5a3.5 3.5 0 0 1 7 0"/><circle cx="11" cy="6.5" r="1.6"/><path d="M10 9.6a3 3 0 0 1 4 2.9"/>',
+  trash: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4"/>',
   move: '<path d="M2.5 8h10M9 4.5 12.5 8 9 11.5"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
   mirror: '<path d="M8 2.5v11"/><path d="M6 4.5 2.5 8 6 11.5zM10 4.5 13.5 8 10 11.5z"/>',
