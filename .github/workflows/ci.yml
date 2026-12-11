@@ -1439,7 +1439,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
       # a body ticked later is read again by the next push or edit.
       - name: every box in the pull request body ticked
