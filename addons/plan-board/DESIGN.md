@@ -280,20 +280,6 @@ components:
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
     shadow: '{shadows.pb-shadow-overlay}'
-  # The open card's popovers (#2356): the shared 304 px surface and its 48 px head, measured from
-  # design-reference-plan-board/b/card-popovers.html and MEASURE.md sections 11 to 18.
-  plan-board-card-popover:
-    backgroundColor: '{colors.pb-pop-bg}'
-    textColor: '{colors.pb-card-fg}'
-    rounded: '{rounded.pb-r-8}'
-    shadow: '{shadows.pb-shadow-overlay}'
-    typography: '{typography.pb-body}'
-  plan-board-card-popover-head:
-    backgroundColor: transparent
-    textColor: '{colors.pb-pop-title}'
-    padding: 8px
-    height: 48px
-    typography: '{typography.pb-body}'
   plan-board-menu-item:
     backgroundColor: transparent
     textColor: '{colors.pb-card-fg}'
