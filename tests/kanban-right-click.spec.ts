@@ -111,14 +111,16 @@ test('an act chosen from the menu does what it does from the Task window, with t
  test.setTimeout(120000);
  await open(page);
  const kanban=fake.settings.kanban; const name=person('reviewer@example.com');
- // Block: the Engine's own move, the person's name on the Task, and told with Undo.
+ // Block: the Engine's own move, the person's name on the Task, and told with no Undo, as the window has none.
  await rightClick(page,cards.email);
  await menuOf(page).getByRole('menuitem',{name:'Block',exact:true}).click();
  await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
  expect(task(cards.email).status).toBe('blocked');
  await expect.poll(()=>commentsOn(cards.email)).toContain(`Status changed to blocked by ${name}`);
  await expect(toast(page)).toContainText('Moved to “Blocked”');
- await toast(page).getByRole('button',{name:'Undo'}).click();
+ await expect(toast(page).getByRole('button',{name:'Undo'})).toHaveCount(0);
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  expect(task(cards.email).status).toBe('ready');
  // An act the window leaves off is off here too: nothing happens.
@@ -148,6 +150,21 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await page.getByRole('dialog',{name:'Complete'}).getByRole('button',{name:'Cancel'}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
  expect(task(cards.email).status).toBe('ready');
+ // A completion the Engine refuses keeps the dialog and what was typed, as the window does, so it can be sent again.
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'Complete',exact:true}).click();
+ const again=page.getByRole('dialog',{name:'Complete'});
+ await again.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 800 people.');
+ kanban.status(cards.email,'todo');
+ await again.getByRole('button',{name:'Complete the task'}).click();
+ await expect(toast(page)).toContainText('The Engine didn’t take that move');
+ await expect(again).toBeVisible();
+ await expect(again.getByRole('textbox',{name:'Completion summary'})).toHaveValue('Sent to 800 people.');
+ kanban.status(cards.email,'ready');
+ await again.getByRole('button',{name:'Complete the task'}).click();
+ await expect(inColumn(page,'done',cards.email)).toBeVisible();
+ expect(task(cards.email).result).toBe('Sent to 800 people.');
+ kanban.status(cards.email,'ready'); await page.reload(); await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  // Archive is the Engine's own archive, told with Undo.
  await rightClick(page,cards.ramadan);
  await menuOf(page).getByRole('menuitem',{name:'Archive',exact:true}).click();

@@ -281,7 +281,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {/* A right-click on a Task (#2535, app/board-menu.tsx): the Task window's acts, or the bulk bar's on a chosen Task; a Viewer's stays the browser's. */}
   <TaskMenu company={company} writer={writer} cards={cards??[]} selected={selected} columnName={columnName} workflow={read.board} onBoard={accept} reread={()=>rereadBoard(company)}
    one={{archive:id=>void archiving.archive([id]),remove:reviewer?id=>deleting.ask([id],removed):undefined}}
-   bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:summary=>void act(bulk.move([...selected],'done',{summary})),
+   bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:async(ids,summary)=>{ const done=await bulk.move(ids,'done',{summary}); if(done) letGo(done.changed); return !!done; },
     archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:reviewer?()=>deleting.ask([...selected],removed):undefined}}/>
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
