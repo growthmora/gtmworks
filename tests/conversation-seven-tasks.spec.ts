@@ -344,6 +344,26 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  try { await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000}); console.log(`DIAG navigated after ${stamp()}ms; requests: ${log.length}`); }
  catch(error) {
   const inPage=await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; return JSON.stringify({now:Math.round(performance.now()),raf:w.__raf,longtasks:w.__lt.slice(-25),visible:document.visibilityState,url:location.href,history:history.length,dialogs:document.querySelectorAll('dialog[open]').length,nav:(window as unknown as {__nav:string[]}).__nav,current:[...document.querySelectorAll('aside [aria-current]')].map(each=>`${each.getAttribute('href')} ${each.getAttribute('aria-current')}`),h1:document.querySelector('main h1')?.textContent?.slice(0,60),convo:(()=>{ const box=document.querySelector('.convo') as HTMLElement|null; return box?`display=${getComputedStyle(box).display} hiddenAncestor=${!!box.closest('[hidden],[style*="display: none"]')}`:'none'; })(),navEntry:(window as unknown as {navigation?:{currentEntry?:{url:string}}}).navigation?.currentEntry?.url,main:document.querySelector('main')?.className,toast:document.querySelector('.toast')?.textContent}); }).catch(e=>'evaluate failed '+e);
+  const react=await page.evaluate(()=>{
+   try {
+    const holder=document as unknown as Record<string,unknown>; const key=Object.keys(holder).find(each=>each.startsWith('__reactContainer$'));
+    const fiber=key?holder[key] as {stateNode?:Record<string,unknown>}:null; const root=fiber?.stateNode as Record<string,unknown>|undefined;
+    if(!root) return 'no react root';
+    const lanes=Object.fromEntries(['pendingLanes','suspendedLanes','pingedLanes','warmLanes','expiredLanes','entangledLanes','callbackPriority','finishedLanes'].map(name=>[name,typeof root[name]==='number'?(root[name] as number).toString(2):String(root[name])]));
+    return JSON.stringify({...lanes,callback:root.callbackNode?'yes':'none',timeoutHandle:String(root.timeoutHandle),pendingChildren:root.pendingChildren?'set':'none'});
+   } catch(e) { return 'react probe failed '+e; }
+  }).catch(e=>'evaluate failed '+e);
+  const profile=await (async()=>{
+   try {
+    const cdp=await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{interval:500}); await cdp.send('Profiler.start');
+    await page.waitForTimeout(2000);
+    const {profile}=await cdp.send('Profiler.stop') as {profile:{nodes:{id:number,callFrame:{functionName:string,url:string,lineNumber:number}}[],samples:number[],timeDeltas:number[]}};
+    const byId=new Map(profile.nodes.map(node=>[node.id,node])); const own=new Map<string,number>(); let total=0;
+    profile.samples.forEach((id,at)=>{ const node=byId.get(id)!; const name=`${node.callFrame.functionName||'(anon)'} ${node.callFrame.url.split('/').pop()}:${node.callFrame.lineNumber}`; own.set(name,(own.get(name)??0)+(profile.timeDeltas[at]??0)); total+=profile.timeDeltas[at]??0; });
+    return `total ${Math.round(total/1000)}ms; top self: `+[...own].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([name,time])=>`${Math.round(time/1000)}ms ${name}`).join(' ; ');
+   } catch(e) { return 'profile failed '+e; }
+  })();
+  console.log(`DIAG REACT ${react}\nDIAG PROFILE ${profile}`);
   const server=(()=>{ try { return readFileSync(serverLogOf(),'utf8').split('\n').slice(-40).join('\n'); } catch(e) { return 'no log '+e; } })();
   console.log(`DIAG STALL after ${stamp()}ms\nin page: ${inPage}\nfinished/failed requests:\n${log.join('\n')}\nstill pending:\n${[...alive.values()].join('\n')}\nserver log tail:\n${server}`);
   throw error;
