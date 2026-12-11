@@ -6,3 +6,4 @@ runtime: —
 also guarded by: offline.spec.ts
 decision: helper
 decision, kept
+decision, extended (#2554)
