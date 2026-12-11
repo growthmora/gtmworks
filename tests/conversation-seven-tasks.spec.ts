@@ -353,13 +353,21 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
     return JSON.stringify({...lanes,callback:root.callbackNode?'yes':'none',timeoutHandle:String(root.timeoutHandle),pendingChildren:root.pendingChildren?'set':'none'});
    } catch(e) { return 'react probe failed '+e; }
   }).catch(e=>'evaluate failed '+e);
+  const mutations=await page.evaluate(()=>new Promise<string>(done=>{
+   const counts=new Map<string,number>(); let total=0;
+   const describe=(node:Node)=>{ const element=node.nodeType===1?node as Element:node.parentElement; if(!element) return 'null'; const trail:string[]=[]; for(let at:Element|null=element,depth=0;at&&depth<4;at=at.parentElement,depth++) trail.push(`${at.tagName.toLowerCase()}${at.id?'#'+at.id:''}${typeof at.className==='string'&&at.className?'.'+at.className.split(' ').slice(0,2).join('.'):''}`); return trail.join('<'); };
+   const watch=new MutationObserver(records=>{ for(const record of records) { total++; const key=`${record.type}${record.attributeName?':'+record.attributeName:''} ${describe(record.target)}`; counts.set(key,(counts.get(key)??0)+1); } });
+   watch.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
+   setTimeout(()=>{ watch.disconnect(); done(`total ${total} in 1500ms: `+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([key,count])=>`${count}x ${key}`).join(' ; ')); },1500);
+  })).catch(e=>'mutation probe failed '+e);
+  console.log(`DIAG MUTATIONS ${mutations}`);
   const profile=await (async()=>{
    try {
     const cdp=await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{interval:500}); await cdp.send('Profiler.start');
     await page.waitForTimeout(2000);
     const {profile}=await cdp.send('Profiler.stop') as {profile:{nodes:{id:number,callFrame:{functionName:string,url:string,lineNumber:number}}[],samples:number[],timeDeltas:number[]}};
     const byId=new Map(profile.nodes.map(node=>[node.id,node])); const own=new Map<string,number>(); let total=0;
-    profile.samples.forEach((id,at)=>{ const node=byId.get(id)!; const name=`${node.callFrame.functionName||'(anon)'} ${node.callFrame.url.split('/').pop()}:${node.callFrame.lineNumber}`; own.set(name,(own.get(name)??0)+(profile.timeDeltas[at]??0)); total+=profile.timeDeltas[at]??0; });
+    profile.samples.forEach((id,at)=>{ const node=byId.get(id)!; const name=`${node.callFrame.functionName||'(anon)'} ${node.callFrame.url.split('/').pop()}:${(node.callFrame as {columnNumber?:number}).columnNumber}`; own.set(name,(own.get(name)??0)+(profile.timeDeltas[at]??0)); total+=profile.timeDeltas[at]??0; });
     return `total ${Math.round(total/1000)}ms; top self: `+[...own].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([name,time])=>`${Math.round(time/1000)}ms ${name}`).join(' ; ');
    } catch(e) { return 'profile failed '+e; }
   })();
