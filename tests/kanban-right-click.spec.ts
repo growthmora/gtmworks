@@ -343,8 +343,9 @@ test('Shift+F10 and the menu key open the menu on a focused Task, with the arrow
  await link.focus(); await page.keyboard.press('Shift+F10');
  await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).focus();
  await page.keyboard.press('Enter');
- await expect(inColumn(page,'ready',cards.numbers)).toBeVisible();
- expect(task(cards.numbers).status).toBe('ready');
+ // The Task has an Agent, so the Engine's dispatcher takes it on as it is unblocked: it leaves Blocked, wherever it lands.
+ await expect(inColumn(page,'blocked',cards.numbers)).toHaveCount(0);
+ expect(task(cards.numbers).status).not.toBe('blocked');
  fake.settings.kanban.status(cards.numbers,'blocked'); await page.reload(); await expect(inColumn(page,'blocked',cards.numbers)).toBeVisible();
 });
 
