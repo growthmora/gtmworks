@@ -10,10 +10,12 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React
 // replays a click made before their code arrives; the note form stays read-only until it is hydrated (member-note.tsx).
 const LazyProviders=lazy(()=>import('./settings-providers').then(module=>({default:module.CompanyProviders})));
-// Settings → Models is one lazy unit (#2564): its parts read in the browser and fill in as each read lands, so their state sits
-// in the chunk, below this one boundary, and the parts inside it are drawn directly. A boundary of its own for each part
-// let a read land above one the server had not finished: React then drew that part itself, the server's own copy still on
-// its way, and a page held its section twice for a moment.
+// Settings → Models is one lazy unit with no boundary of its own (#2564). A boundary around a lazy part makes the server send
+// the part late: the shell goes out with a pending boundary and the part follows in a hidden segment that a script moves
+// into place. Until it does, any change of context above the boundary makes React draw the part itself, and the server's
+// copy arriving after holds every id of the section twice for a moment (`section#md-jobs` on #2504's run). With none, the
+// server holds the shell back the few milliseconds the part's code takes, and sends it in the page. The parts inside it are
+// drawn directly, so each read lands in state below this one lazy.
 const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
 const LazyNote=lazy(()=>import('./member-note'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
@@ -39,7 +41,7 @@ const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({defa
 const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
 const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
 const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultEffort})));
-export function ModelsParts(props:ComponentProps<typeof Parts>) { return <Suspense fallback={null}><LazyModelsParts {...props}/></Suspense>; }
+export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyModelsParts {...props}/>; }
 export function MemberNote(props:{company:string,note:string}) { return <Suspense fallback={null}><LazyNote {...props}/></Suspense>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Suspense fallback={null}><LazyKnowledge {...props}/></Suspense>; }
 export function KnowledgeEditedAt(props:{at:string}) { return <Suspense fallback={null}><LazyEditedAt {...props}/></Suspense>; }
