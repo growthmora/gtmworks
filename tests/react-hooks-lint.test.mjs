@@ -7,7 +7,7 @@ import next from 'eslint-config-next/core-web-vitals';
 // #2750: every rule of the installed eslint-plugin-react-hooks fails `npm run lint` (eslint.config.mjs), so a hook with a
 // missing dependency, a render that sets state or a callback that changes every render is refused in seconds, not found a
 // week later as a flaky test (#2225). A violation whose fix is not mechanical keeps an inline disable comment, and the
-// baseline (tests/react-hooks-baseline.json: file → rule → number of comments) lists them all: a comment the baseline does
+// baseline (lib/react-hooks-baseline.json: file → rule → number of comments) lists them all: a comment the baseline does
 // not hold fails here, and so does a baseline entry the code no longer has, so the baseline only shrinks (the pattern of
 // tests/test-ports.test.mjs). Fix a violation, delete its comment, and lower or remove its line in the baseline.
 const roots = ['app', 'components', 'lib', 'scripts', 'tests'];
@@ -76,11 +76,11 @@ test('a comment the baseline lacks and a baseline entry the code lost are both n
 });
 
 test('no react-hooks rule is switched off beyond the baseline, and the baseline holds nothing the code lost', () => {
- const baseline = JSON.parse(readFileSync('tests/react-hooks-baseline.json', 'utf8'));
+ const baseline = JSON.parse(readFileSync('lib/react-hooks-baseline.json', 'utf8'));
  const found = present(file => readFileSync(file, 'utf8'), [...roots.flatMap(files), ...rootFiles].filter(file => file !== own));
  const { grown, stale } = drift(found, baseline);
- assert.deepEqual(grown, [], 'fix the violation, or (when the fix is not mechanical) add the comment to tests/react-hooks-baseline.json with the reason beside it in the code');
- assert.deepEqual(stale, [], 'lower or remove these lines in tests/react-hooks-baseline.json');
+ assert.deepEqual(grown, [], 'fix the violation, or (when the fix is not mechanical) add the comment to lib/react-hooks-baseline.json with the reason beside it in the code');
+ assert.deepEqual(stale, [], 'lower or remove these lines in lib/react-hooks-baseline.json');
 });
 
 // The rules the lint leaves out: the compiler reporting a piece of syntax it does not handle yet is no fault of the code.

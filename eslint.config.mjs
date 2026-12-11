@@ -8,7 +8,7 @@ import ts from 'eslint-config-next/typescript';
 // a newer plugin's new rule is on at once. Two are left out: `todo` and `invariant` are the compiler saying a piece of syntax
 // (a try with a finally, `??=`, a dynamic import) is one it does not handle yet, which is no fault of the code written.
 // A violation whose fix is not mechanical keeps an inline `eslint-disable` that tests/react-hooks-lint.test.mjs counts against
-// tests/react-hooks-baseline.json: the baseline may only shrink.
+// lib/react-hooks-baseline.json: the baseline may only shrink.
 const hooks = next.find(config => config.plugins?.['react-hooks'])?.plugins['react-hooks'];
 const compilerLimits = ['todo', 'invariant'];
 const rules = Object.fromEntries(Object.keys(hooks.rules).filter(rule => !compilerLimits.includes(rule)).map(rule => [`react-hooks/${rule}`, 'error']));
