@@ -20,15 +20,17 @@ const noChange=()=>()=>{};
 // twice: that row's card and the stopped row's, which carry the one id (lib/conversation-messages.ts). The stopped row
 // keeps it, where the stop closes it; the row that asked it keeps the words the Agent wrote beside it, and goes when it
 // has none.
-const questionId=(card:NonNullable<ConversationRecord['messages'][number]['cards']>[number])=>card.kind==='reply'?card.card.id:null;
+type Card=NonNullable<ConversationRecord['messages'][number]['cards']>[number];
+const questionId=(card:Card)=>card.kind==='reply'?card.card.id:null;
 function oneQuestionEach(messages:ConversationRecord['messages']):ConversationRecord['messages'] {
  const stopped=new Set(messages.flatMap(message=>message.stopped?(message.cards??[]).flatMap(card=>questionId(card)??[]):[]));
- if(!stopped.size||!messages.some(message=>isAsked(message)&&message.cards?.some(card=>stopped.has(questionId(card)??-1)))) return messages;
+ const closedBelow=(card:Card)=>{ const id=questionId(card); return id!==null&&stopped.has(id); };
+ if(!messages.some(message=>isAsked(message)&&message.cards?.some(closedBelow))) return messages;
  return messages.flatMap(message=>{
-  if(!isAsked(message)||!message.cards?.some(card=>stopped.has(questionId(card)??-1))) return [message];
+  if(!isAsked(message)||!message.cards?.some(closedBelow)) return [message];
   const {cards,...rest}=message;
-  const left=cards.filter(card=>!stopped.has(questionId(card)??-1));
-  return left.length?[{...rest,cards:left}]:message.body||message.files?.length?[rest]:[];
+  const open=cards.filter(card=>!closedBelow(card));
+  return open.length?[{...rest,cards:open}]:message.body||message.files?.length?[rest]:[];
  });
 }
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
