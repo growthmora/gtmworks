@@ -166,7 +166,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   not asked for (`scripts/ci-verdict.mjs`).
 - `flaky-repeat` repeats the tests of every issue labelled `flaky` that a pull request closes, 50 times each with no retry
   (#2545; why, under "Recording an unstable test"). The `changes` job reads the body from the event (`Closes`, `Fixes` or
-  `Resolves #n`, as GitHub reads them) and each closed issue once, for its title, labels and body, and
+  `Resolves #n`, as GitHub reads them, so "#2225 closed #2178" in prose closes it too and repeats its test; #2578's own body did, and
+  its run found a 1 in 50 fault in #2178's test) and each closed issue once, for its title, labels and body, and
   `scripts/flaky-repeat.mjs plan` writes the tests of each issue labelled `flaky` as the job's input. A pull request that
   closes no `flaky` issue skips the job in seconds. A test is the issue's title without `Flaky browser test: ` and every
   line of its body's `## Also records` list (#2544), each `<file> › <describe …> › <name>`, which `./ci.sh flaky-repeat
