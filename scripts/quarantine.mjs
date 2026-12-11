@@ -218,12 +218,15 @@ function watch(env) {
   // A test an open quarantine pull request already adds waits for that one, whose setup is finished if a step failed.
   // Only the workflow's own: a `quarantine/` branch of this repository into main, never a fork's or another base's (#2763).
   const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
-  const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+)/g)].map(match => [Number(match[1]), pull])));
+  // By the test the pull request names, not by its issue: one issue can record several tests, and a pull request for one does
+  // not add the others (#2767).
+  const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+): `([^`]+)`/g)].map(match => [`${match[1]} ${match[2]}`, pull])));
   const room = LIMIT - entries.length;
   const added = [];
   for (const item of due) {
-    if (waiting.has(item.issue)) {
-      const pull = waiting.get(item.issue);
+    const key = `${item.issue} ${item.test}`;
+    if (waiting.has(key)) {
+      const pull = waiting.get(key);
       console.log(`#${item.issue}: an open quarantine pull request (#${pull.number}) already adds ${item.test}.`);
       resume(repo, pull);
       continue;
@@ -248,6 +251,9 @@ function watch(env) {
   git('add', FILE);
   git('commit', '-m', title);
   git('push', 'origin', `HEAD:refs/heads/${branch}`);
+  // The issue is built first while its test is skipped (docs/testing.md): the recorder opens it as `flaky` and `needs-triage`
+  // only, so it is set here, before the pull request says so (#2767).
+  for (const { issue } of added) holdIssue(repo, issue);
   const number = ghJson(['api', `repos/${repo}/pulls`, '-f', `title=${title}`, '-f', `head=${branch}`, '-f', 'base=main', '-f', `body=${body}`, '--jq', '{number}']).number;
   console.log(`Opened #${number}: ${title}`);
   requestCheck(repo, branch);
@@ -275,17 +281,22 @@ function resume(repo, pull) {
   try { armAutoMerge(repo, pull.number); } catch (error) { console.log(`::notice::#${pull.number}: auto-merge is not armed again (${error.message.split('\n')[0]}).`); }
 }
 
+/** The labels the issue of a quarantined test holds: open, `priority:p0` and `ready-for-agent`, without the ones that say it
+ * waits or is lower. Returns whether it changed them. */
+function holdIssue(repo, issue) {
+  const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, labels: [.labels[].name]}']);
+  if (found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent')) return false;
+  const labels = [...new Set([...found.labels.filter(name => name !== 'needs-info' && name !== 'needs-triage' && !name.startsWith('priority:')), 'priority:p0', 'ready-for-agent'])];
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
+  return true;
+}
+
 function expire(env) {
   const repo = env.REPO;
   const stale = staleEntries(readList(), Date.now());
   if (stale.length === 0) { console.log(`No entry of ${FILE} is older than ${MAX_DAYS} days.`); return; }
   for (const { test, issue, since } of stale) {
-    const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, labels: [.labels[].name]}']);
-    const held = found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent');
-    if (!held) {
-      // The labels it had, without the ones that say it waits or is lower, and the two that say it is built first.
-      const labels = [...new Set([...found.labels.filter(name => name !== 'needs-info' && name !== 'needs-triage' && !name.startsWith('priority:')), 'priority:p0', 'ready-for-agent'])];
-      gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
+    if (holdIssue(repo, issue)) {
       gh(['api', `repos/${repo}/issues/${issue}/comments`, '-f', `body=${test} has been quarantined from the merge queue since ${since}, more than ${MAX_DAYS} days (#2747). This issue is open at \`priority:p0\` and \`ready-for-agent\` again: its fix removes the entry in the same change, and the list may not become a second, weaker suite.`]);
     }
     console.log(`::error::${test} (#${issue}) has been quarantined since ${since}, more than ${MAX_DAYS} days.`);

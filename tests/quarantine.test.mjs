@@ -234,6 +234,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
@@ -249,7 +250,8 @@ esac`;
   assert.ok(made.some(call => /^api repos\/o\/r\/pulls .*head=quarantine\/.* base=main/.test(call)), made.join('\n'));
   assert.ok(made.some(call => call.startsWith('workflow run ci.yml --ref quarantine/')), 'asks for `check` on the branch');
   assert.ok(made.some(call => call === 'pr merge 900 --auto --squash -R o/r'), 'arms auto-merge');
-  assert.equal(made.filter(call => /--method PATCH|\/issues\/500/.test(call)).length, 0, 'the issue is left as it is');
+  assert.equal(made.filter(call => /--method PATCH.*issues\/500/.test(call)).length, 1, 'the issue is set to priority:p0 and ready-for-agent, never closed (#2767)');
+  assert.ok(!made.some(call => /issues\/500.*state=closed/.test(call)));
 });
 
 test('watch: one failed group, or a test with no flaky issue, or a full list opens nothing', t => {
@@ -260,6 +262,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
 esac`;
   const one = machine(t, { gh: gh([[1, 11]]) });
@@ -287,7 +290,7 @@ esac`;
 
 // An open quarantine pull request that already adds the test (#2760): one that is set up is left alone, one that a failed
 // step left without its check or auto-merge is finished.
-const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main' }) => {
+const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names = 'board.spec.ts › card 1' }) => {
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
@@ -296,7 +299,8 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: x"}]' ;;
+  *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: \`${names}\` failed."}]' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
@@ -310,6 +314,22 @@ test('watch: a test an open quarantine pull request already adds is left to it, 
   assert.match(result.stdout, /already adds/);
   assert.equal(calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0);
   assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n');
+});
+
+test('watch: an open pull request for another test of the same issue is not taken for the one that is due (#2767)', t => {
+  const { calls, result } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}', names: 'board.spec.ts › card 9' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /already adds/);
+  assert.ok(calls().some(call => call.join(' ').startsWith('pr merge 900 ')), 'its own pull request is opened');
+});
+
+test('watch: the issue of a test it quarantines is set to priority:p0 and ready-for-agent before the pull request opens (#2767)', t => {
+  const { calls, result } = waitingMachine(t, { run: 1, autoMerge: 'null', names: 'board.spec.ts › card 9' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const patch = calls().map(call => call.join(' ')).find(call => call.includes('--method PATCH') && call.includes('issues/500'));
+  assert.ok(patch, 'the issue is patched');
+  for (const label of ['priority:p0', 'ready-for-agent']) assert.ok(patch.includes(`labels[]=${label}`), patch);
+  assert.ok(!patch.includes('needs-triage'), patch);
 });
 
 test('watch: an open quarantine pull request that has no check run and no auto-merge is finished, not skipped (#2760)', t => {
