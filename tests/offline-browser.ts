@@ -23,12 +23,8 @@ const message = 'outside requests the browser made (tests/offline-browser.ts)';
 export type ClientError = { source: string; message: string; path: string };
 /** An error a test provokes on purpose: its message, or its source, or both. */
 export type ExpectedClientError = string | RegExp | { source?: string | RegExp; message?: string | RegExp };
-// One known fault every test allows while its issue is open (#2392): a Next.js hydration race the app reports as React
-// #418, which can meet any page under a loaded CI and is not something a test's flow provokes (the four specs that met it
-// pass locally with no page error). It is named here once, with the bug open; every other undeclared error still fails.
-const knownErrors: ExpectedClientError[] = [{ source: 'page', message: /Minified React error #418/ }];
 const same = (seen: string, wanted: string | RegExp) => (typeof wanted === 'string' ? seen === wanted : wanted.test(seen));
-const undeclared = (errors: ClientError[], expected: ExpectedClientError[]) => errors.filter(error => ![...knownErrors, ...expected].some(wanted =>
+const undeclared = (errors: ClientError[], expected: ExpectedClientError[]) => errors.filter(error => !expected.some(wanted =>
   wanted instanceof RegExp || typeof wanted === 'string'
     ? same(error.message, wanted)
     : (!wanted.source || same(error.source, wanted.source)) && (!wanted.message || same(error.message, wanted.message))));

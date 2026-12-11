@@ -296,9 +296,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   failure. A retry does not hide it: an error that repeats fails every attempt; one only the first attempt met fails it,
   and the retry that passes is reported as flaky with the error named. A test that provokes an error on purpose (a thrown
   page error, an aborted request, an offline step) declares it: `clientErrors.expect('Failed to fetch')` for a message, a
-  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. One error is allowed in every
-  test while its issue is open: `Minified React error #418`, a Next.js hydration race the app reports (#2392), named once
-  in the fixture's `knownErrors`; a run that meets it fails no test, and every other undeclared error still does. An error
+  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. No error is allowed in every
+  test: React's hydration error #418 was one until #2392 fixed it at its source (`tests/hydration-lag.spec.ts` holds the
+  page's HTML back at each row of its flight data and fails on it). An error
   a hook's page raised is kept for the worker, with the test before it, and fails the worker when it ends.
 - A browser test fails when a page holds two elements with the same `id` (#2554). A duplicate makes a locator by id or by
   label match twice (a strict-mode violation that fails one run in many: `section#md-jobs` twice on Settings → Models,
