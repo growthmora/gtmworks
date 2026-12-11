@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { teamChatSender } from '../lib/team-chat-sends.mjs';
+
+// #2084: a Team chat send with files, tried again under its send key, is one Run. The files are put on the Engine once per
+// process, a try made while the first is still staging waits for it, and a try that lost what the first staged (a restart, or
+// more than the sender keeps) is told its message was sent already when the Engine refuses the key for other words.
+const file=(name,text)=>({name,type:'text/plain',body:new TextEncoder().encode(text)});
+const brief=[file('brief.txt','Launch on Sunday')];
+
+/** An Engine that numbers each staged file and keeps each key's first words, as the pinned Engine does. */
+function engine({attachWait}={}) {
+ const attached=[]; const runs=new Map();
+ return {attached,runs,
+  attach:async files=>{ await attachWait; return {state:'attached',refs:files.map(one=>`@file:/a/${one.name}#${attached.push(one.name)}`)}; },
+  start:key=>async refs=>{
+   const words=`${refs.join('\n')}\n\nMessage from Omar: hi`;
+   const first=runs.get(key);
+   if(first&&first.words!==words) return {state:'keyConflict'};
+   if(!first) runs.set(key,{run:`run-${runs.size+1}`,words});
+   return runs.get(key).run;
+  }};
+}
+
+test('a send tried again with its key names the files the first try staged, and is the same Run', async () => {
+ const hermes=engine(); const send=teamChatSender();
+ const first=await send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
+ const again=await send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
+ assert.deepEqual([first,again],[{state:'started',run:'run-1'},{state:'started',run:'run-1'}]);
+ assert.equal(hermes.attached.length,1);
+});
+
+test('two tries of one send at once stage the files once and start one Run', async () => {
+ let open; const hermes=engine({attachWait:new Promise(resolve=>{ open=resolve; })}); const send=teamChatSender();
+ const both=Promise.all([1,2].map(()=>send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')})));
+ open();
+ assert.deepEqual(await both,[{state:'started',run:'run-1'},{state:'started',run:'run-1'}]);
+ assert.deepEqual([hermes.attached.length,hermes.runs.size],[1,1]);
+});
+
+test('a try that lost what the first staged is told its message was sent, and starts no second Run', async () => {
+ const hermes=engine();
+ await teamChatSender()({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
+ // A restart: a new sender keeps nothing of the first.
+ assert.deepEqual(await teamChatSender()({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')}),{state:'sentBefore'});
+ // More sends than the sender keeps: the first is let go.
+ const send=teamChatSender({most:1});
+ await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')});
+ await send({key:'a:3',files:brief,attach:hermes.attach,start:hermes.start('3')});
+ assert.deepEqual(await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')}),{state:'sentBefore'});
+ assert.equal(hermes.runs.size,3);
+});
+
+test('other files under a kept key are staged again; a refused or failed staging is not kept; no files stage nothing', async () => {
+ const hermes=engine(); const send=teamChatSender();
+ await send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
+ // Other files under the same key are other words: the Engine refuses the key, and nothing claims it was sent.
+ assert.deepEqual(await send({key:'a:1',files:[file('other.txt','x')],attach:hermes.attach,start:hermes.start('1')}),{state:'failed'});
+ let tries=0;
+ const refused=async()=>{ tries++; return {state:'refused'}; };
+ assert.deepEqual(await send({key:'a:4',files:brief,attach:refused,start:hermes.start('4')}),{state:'filesRefused'});
+ assert.deepEqual(await send({key:'a:4',files:brief,attach:async()=>({state:'unreachable'}),start:hermes.start('4')}),{state:'failed'});
+ assert.deepEqual(await send({key:'a:4',files:brief,attach:hermes.attach,start:hermes.start('4')}),{state:'started',run:'run-2'});
+ assert.equal(tries,1);
+ const words=await send({key:'a:5',files:[],attach:()=>assert.fail('no files, no staging'),start:hermes.start('5')});
+ assert.deepEqual(words,{state:'started',run:'run-3'});
+ assert.deepEqual(await send({key:'a:6',files:[],attach:hermes.attach,start:async()=>({state:'keyConflict'})}),{state:'failed'});
+});

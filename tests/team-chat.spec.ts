@@ -342,6 +342,11 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  const once={runs:runsIn().length,staged:fake.settings.chat.staged.size};
  expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
  expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual(once);
+ // Two tries of one send at once are one Run too, its file staged once.
+ const together={...again,message:'Together',sendKey:randomUUID()};
+ const answers=await Promise.all([1,2].map(()=>page.request.post('/api/team-chat',{multipart:together})));
+ expect(answers.map(answer=>answer.ok())).toEqual([true,true]);
+ expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual({runs:once.runs+1,staged:once.staged+1});
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Again 2084',{timeout:30000});
  // A Viewer has no box to attach with, and the route refuses a message with a file from a Viewer.
  const viewer=await browser.newPage();

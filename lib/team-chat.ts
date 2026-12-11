@@ -15,6 +15,7 @@ import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
+import { teamChatSender } from './team-chat-sends.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
@@ -271,10 +272,11 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * `files` (#2084) are put on the Engine first, each answering the `@file:` line the Run's words open with; one the Engine
  * did not take stops the send (`filesRefused`), and nothing of them is kept here.
  * The Engine's Run is what carries it, under the sender's name and the send key, so the
- * same send replays the same Run. Nothing of the words is kept here.
+ * same send replays the same Run. Nothing of the words is kept here. A try that lost what an earlier one staged, whose Run the
+ * Engine already holds, answers `started` with no Run (`run` null): the earlier try's Run carries the message.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
- * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}> {
+ * @returns {Promise<{state:'started',run:string|null,engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}>} */
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string|null,engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -285,20 +287,14 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
  const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
- // A send tried again with its key sends the same Run: the files the first try put on the Engine are named again, never put
- // there twice, as the Engine would number a second copy and the Run's words would differ under the same key.
- const kept=stagedSends.get(`${agent}:${sendKey}`);
- const sameFiles=kept?.files===filesOf(files);
- const staged=!files.length?{state:'attached' as const,refs:[]}:sameFiles?{state:'attached' as const,refs:kept!.refs}:await target.engine.teamChat.attach({session:opened.session,files});
- if(staged.state!=='attached') return {state:staged.state==='refused'?'filesRefused':'failed'};
- if(files.length&&!sameFiles) {
-  stagedSends.set(`${agent}:${sendKey}`,{files:filesOf(files),refs:staged.refs});
-  if(stagedSends.size>stagedSendsMost) stagedSends.delete(stagedSends.keys().next().value!);
- }
- const named=staged.refs.length?`${staged.refs.join('\n')}\n\n`:'';
- const run=await target.engine.botChat.send({session:opened.session,input:`${named}${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
- return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
+ // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
+ const sent=await sendOnce({key:`${agent}:${sendKey}`,files,
+  attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
+  start:refs=>target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`})});
+ if(sent.state==='started') return {state:'started',run:sent.run,engine:target.engine};
+ return sent.state==='sentBefore'?{state:'started',run:null,engine:target.engine}:{state:sent.state};
 }
+const sendOnce=teamChatSender();
 
 // Who stopped a Turn (#2082) or answered its prompt (#2083), written by the server alone (the service role, as the browser's
 // routes hold it) once the route checked the Member: the one record of it, so the write is tried again a few times.
@@ -311,11 +307,6 @@ async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer
  }
 }
 
-// The files each recent send put on the Engine, by its Agent and send key, with what they were (names, types and sizes), so a
-// send tried again names the same ones (sendTeamChat). In this process alone: a send tried after a restart puts them again.
-const stagedSends=new Map<string,{files:string,refs:string[]}>();
-const stagedSendsMost=200;
-const filesOf=(files:{name:string,type:string,body:Uint8Array}[])=>JSON.stringify(files.map(file=>[file.name,file.type,file.body.byteLength]));
 
 /** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
  * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
