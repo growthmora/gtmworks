@@ -60,6 +60,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
 | The Engine's messages as the page reads and keeps them; a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `engine-page.ts` | |
 | The open Turn as it happens on the page | `engine-run.ts` | |
+| The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
