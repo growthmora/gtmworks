@@ -524,7 +524,8 @@ test('with no Turn running a queued message\'s right-click menu shows Steer with
  const steer=menu.getByRole('menuitem',{name:/Steer with this/});
  await expect(steer).toHaveAttribute('aria-disabled','true');
  await expect(steer).toContainText('Only while Ads works');
- await steer.click();
+ // Pressed, it is shown and not chosen: the menu stays and nothing is sent.
+ await steer.click({force:true});
  await expect(menu).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(queued(page)).toHaveText(['REPLY only queued']);

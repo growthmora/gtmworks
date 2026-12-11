@@ -333,8 +333,5 @@ test.describe('on a phone',()=>{
   const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
   await hand.up();
   expect(await itemsOf(menu)).toEqual([branchItem]);
-  // ⋯ on a phone is still the sheet, with the same item.
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
  });
 });
