@@ -288,7 +288,7 @@ CREATE FUNCTION public.agent_ask_to_open(conversation uuid, run text, call text,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare talk public.conversations; target public.hermes_agents; kept public.agent_access_requests; named uuid;
+declare talk public.conversations; kept public.agent_access_requests;
 begin
  select * into kept from public.agent_access_requests r where r.conversation_id=conversation and r.run_id=run and r.call_id=call;
  if found then return jsonb_build_object('state','shown','card',kept.id); end if;
@@ -297,18 +297,8 @@ begin
   or not exists(select 1 from public.conversation_messages m where m.conversation_id=conversation and m.author='person' and m.run_id=run)
   or not public.may_ask_to_open_agents(talk.company_id,talk.agent_id,talk.person_id) then return jsonb_build_object('state','refused'); end if;
  if nullif(btrim(coalesce(job,'')),'') is null or length(job)>200 then return jsonb_build_object('state','invalid'); end if;
- select * into target from public.agents_hidden_from(talk.company_id,talk.person_id) a
-  where lower(btrim(a.name))=lower(btrim(job)) order by a.id limit 1;
- if not found then return jsonb_build_object('state','ignored'); end if;
- named:=public.agent_access_named(talk.company_id,talk.person_id,target.id);
- if named is null then return jsonb_build_object('state','ignored'); end if;
- insert into public.agent_access_requests(company_id,conversation_id,run_id,call_id,agent_id,asked_by,named_to)
-  values(talk.company_id,conversation,run,call,target.id,talk.person_id,named)
-  on conflict (conversation_id,run_id,call_id) do nothing returning * into kept;
- if kept.id is null then
-  select * into kept from public.agent_access_requests r where r.conversation_id=conversation and r.run_id=run and r.call_id=call;
- end if;
- return jsonb_build_object('state','shown','card',kept.id);
+ -- No hidden Agent is matched any more (#2317): the stored job it was matched by is gone.
+ return jsonb_build_object('state','ignored');
 end $$;
 
 ALTER FUNCTION public.agent_ask_to_open(conversation uuid, run text, call text, job text) OWNER TO postgres;
@@ -1057,9 +1047,8 @@ CREATE FUNCTION public.agents_hidden_from(c uuid, person uuid) RETURNS SETOF pub
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select a.* from public.hermes_agents a where a.company_id=c and not a.is_default and not public.agent_visible_to(c,person,a.id)
-  and not exists(select 1 from public.hermes_agents v where v.company_id=c and v.id<>a.id and public.agent_visible_to(c,person,v.id)
-   and lower(btrim(v.name))=lower(btrim(a.name)));
+ -- Names no Agent (#2317): an Agent was hidden by the job it was stored with, and the gone column leaves nothing to match, so none is told to a person who may not see it.
+ select a.* from public.hermes_agents a where false;
 $$;
 
 ALTER FUNCTION public.agents_hidden_from(c uuid, person uuid) OWNER TO postgres;
@@ -8569,13 +8558,7 @@ begin
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
    'opening',(select m.body from public.conversation_messages m where m.conversation_id=conversation and m.author='agent' and m.run_id='lead-opening'
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))),
-   'hidden',case when public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
-     select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a
-        order by lower(btrim(a.name)),a.id) h
-      join public.people p on p.id=h.named
-      join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
+   'hidden','[]'::jsonb)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;
  end if;
  return kept.lead_brief;
@@ -8635,13 +8618,7 @@ begin
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
    'opening',case when main then (select m.body from public.conversation_messages m where m.conversation_id=conversation and m.author='agent' and m.run_id='lead-opening'
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))) end,
-   'hidden',case when main and public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
-     select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a
-        order by lower(btrim(a.name)),a.id) h
-      join public.people p on p.id=h.named
-      join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
+   'hidden','[]'::jsonb)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;
  end if;
  return kept.lead_brief;

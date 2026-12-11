@@ -2,19 +2,21 @@
 --
 -- #2104 made every Agent's About come from the Engine profile's `description`, and the first release that no longer reads
 -- the column is v0.4.0. A cutover (ADR 0023): the release an update replaces still reads and writes the column (its MCP
--- `list_agents` selects it) while it serves, so it goes only once this release's app and worker answer.
+-- `list_agents` selects it) while it serves, so it goes only once this release's app and worker answer. No first step is needed:
+-- #2104 stopped the app reading the column, this release's app never writes it, and until the cutover every function that
+-- writes it is still the one that passes it, so the column and its check change nothing before they go.
 --
 -- Every function that read or wrote the column is made again here without it, so the column can go. What each keeps and
 -- what it loses:
 --  * adopt_engine_agents, lead_create_agent, attach_company_profile: the Agent's row no longer takes the About. The Engine
 --    holds it (the profile's description, which the plugin's tool and the Engine's own JSON still call `speciality`). The
 --    Activity log's `job` of an Agent found or requested is the act's own record of what was asked, and stays.
---  * The hidden-Agent request (agents_hidden_from, may_ask_to_open_agents, agent_ask_to_open, and the `hidden` list of
---    pin_lead_brief and pin_run_brief) keyed an Agent by its stored job. It is keyed by the Agent's name now: the brief's
---    `hidden` entries say `job` with the Agent's name, a call names the Agent by name (case and outer spaces ignored), and an
---    Agent hidden from a person is not offered when an Agent they see has the same name, as one with the same job was not.
---    Two hidden Agents of one name are one offer, as two of one job were. The old Conversation record these belong to is
---    removed by ADR 0033 item 6; this keeps them working until it goes.
+--  * The hidden-Agent request (agents_hidden_from, agent_ask_to_open, and the `hidden` list of pin_lead_brief and pin_run_brief)
+--    no longer matches: it found an Agent by its stored job, and nothing else may name a hidden Agent to a person who cannot see
+--    it (ADR 0033 item 5). agents_hidden_from answers no Agent, `hidden` is always empty, and agent_ask_to_open, which
+--    already answered `refused` for a person who may not ask, answers `ignored` for any job. may_ask_to_open_agents is false
+--    for the same reason. The old Conversation record that used them is switched off (#883) and its functions go with ADR 0033
+--    item 6.
 --  * The brief's `agents` (pin_lead_brief, pin_run_brief) and begin_handover's `targets` name each Agent without its job:
 --    the Lead reads each profile's description from the Engine with the plugin's team tool (read_team), the one copy.
 --  * channel_agent_list, channel_handover_targets, conversation_handover_agents and good_morning_switch_work no longer
@@ -61,7 +63,7 @@ create or replace function public.agent_ask_to_open(conversation uuid, run text,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare talk public.conversations; target public.hermes_agents; kept public.agent_access_requests; named uuid;
+declare talk public.conversations; kept public.agent_access_requests;
 begin
  select * into kept from public.agent_access_requests r where r.conversation_id=conversation and r.run_id=run and r.call_id=call;
  if found then return jsonb_build_object('state','shown','card',kept.id); end if;
@@ -70,27 +72,16 @@ begin
   or not exists(select 1 from public.conversation_messages m where m.conversation_id=conversation and m.author='person' and m.run_id=run)
   or not public.may_ask_to_open_agents(talk.company_id,talk.agent_id,talk.person_id) then return jsonb_build_object('state','refused'); end if;
  if nullif(btrim(coalesce(job,'')),'') is null or length(job)>200 then return jsonb_build_object('state','invalid'); end if;
- select * into target from public.agents_hidden_from(talk.company_id,talk.person_id) a
-  where lower(btrim(a.name))=lower(btrim(job)) order by a.id limit 1;
- if not found then return jsonb_build_object('state','ignored'); end if;
- named:=public.agent_access_named(talk.company_id,talk.person_id,target.id);
- if named is null then return jsonb_build_object('state','ignored'); end if;
- insert into public.agent_access_requests(company_id,conversation_id,run_id,call_id,agent_id,asked_by,named_to)
-  values(talk.company_id,conversation,run,call,target.id,talk.person_id,named)
-  on conflict (conversation_id,run_id,call_id) do nothing returning * into kept;
- if kept.id is null then
-  select * into kept from public.agent_access_requests r where r.conversation_id=conversation and r.run_id=run and r.call_id=call;
- end if;
- return jsonb_build_object('state','shown','card',kept.id);
+ -- No hidden Agent is matched any more (#2317): the stored job it was matched by is gone.
+ return jsonb_build_object('state','ignored');
 end $$;
 
 create or replace function public.agents_hidden_from(c uuid, person uuid) RETURNS SETOF public.hermes_agents
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select a.* from public.hermes_agents a where a.company_id=c and not a.is_default and not public.agent_visible_to(c,person,a.id)
-  and not exists(select 1 from public.hermes_agents v where v.company_id=c and v.id<>a.id and public.agent_visible_to(c,person,v.id)
-   and lower(btrim(v.name))=lower(btrim(a.name)));
+ -- Names no Agent (#2317): an Agent was hidden by the job it was stored with, and the gone column leaves nothing to match, so none is told to a person who may not see it.
+ select a.* from public.hermes_agents a where false;
 $$;
 
 create or replace function public.attach_company_profile(c uuid) RETURNS boolean
@@ -421,13 +412,7 @@ begin
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
    'opening',(select m.body from public.conversation_messages m where m.conversation_id=conversation and m.author='agent' and m.run_id='lead-opening'
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))),
-   'hidden',case when public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
-     select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a
-        order by lower(btrim(a.name)),a.id) h
-      join public.people p on p.id=h.named
-      join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
+   'hidden','[]'::jsonb)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;
  end if;
  return kept.lead_brief;
@@ -456,13 +441,7 @@ begin
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
    'opening',case when main then (select m.body from public.conversation_messages m where m.conversation_id=conversation and m.author='agent' and m.run_id='lead-opening'
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))) end,
-   'hidden',case when main and public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
-     select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a
-        order by lower(btrim(a.name)),a.id) h
-      join public.people p on p.id=h.named
-      join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
+   'hidden','[]'::jsonb)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;
  end if;
  return kept.lead_brief;
