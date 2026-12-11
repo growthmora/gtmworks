@@ -81,7 +81,9 @@ test('two Members on one chat read the same Steps from one watch, and it ends a 
  const both=Promise.all([told(),told()]);
  fake.settings.release(run);
  const [one,two]=await both;
- assert.deepEqual(one,two,'the same lines for both');
+ // `ran` is the time since the Turn began, read when each page asks, so it differs by the moments between them.
+ const timeless=lines=>lines.map(line=>({...line,ran:undefined}));
+ assert.deepEqual(timeless(one),timeless(two),'the same lines for both');
  assert.ok(one.some(line=>'steps' in line&&line.steps.some(step=>step.tool==='skills_list'&&step.state==='done')),'the Steps are in the view');
  assert.equal(one.at(-1).end,'ended');
  first.leave();
