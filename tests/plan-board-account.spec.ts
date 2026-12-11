@@ -171,6 +171,9 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await page.keyboard.press('Escape');
    const support=inner.getByRole('link',{name:t.helpSupport});
    await expect(support).toHaveAttribute('href','/support');
+   // A body past the route's own limit is refused before it is held whole.
+   const huge=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:'x',bio:'a'.repeat(20000)})});
+   expect(huge.status()).toBe(413);
    const sent=await page.request.get('/support',{maxRedirects:0});
    expect(sent.status()).toBe(307);
    expect(sent.headers().location).toMatch(/\/issues\/new$/);

@@ -12,6 +12,24 @@ const reply = (body: object, status = 200) => NextResponse.json(body, { status, 
 /** Postgres's unique violation, which PostgREST passes on as the error's code. */
 const uniqueViolation = '23505';
 
+/** The most a profile request may carry, in bytes: far more than a username and a bio of the longest size ever need. */
+const longestBody = 8000;
+/** The request's body as text, or null once it passes `longestBody`, read chunk by chunk so a larger one is never held whole. */
+async function boundedText(request: NextRequest) {
+ if (Number(request.headers.get('content-length') ?? 0) > longestBody || !request.body) return request.body ? null : '';
+ const reader = request.body.getReader();
+ const parts: Uint8Array[] = [];
+ let size = 0;
+ for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  size += value.byteLength;
+  if (size > longestBody) { await reader.cancel(); return null; }
+  parts.push(value);
+ }
+ return new TextDecoder().decode(Buffer.concat(parts));
+}
+
 export async function PUT(request: NextRequest) {
  try {
   const db = await supabase();
@@ -20,8 +38,8 @@ export async function PUT(request: NextRequest) {
   const allowed = await routePermission(db, 'app/api/profile/route.ts', 'PUT', null, user.id);
   if (allowed !== 'allowed') return reply({ error: 'notAllowed' }, allowed === 'failed' ? 503 : 403);
   if (!request.headers.get('content-type')?.startsWith('application/json') || crossSiteWrite(request.headers)) return reply({ error: 'notAllowed' }, 403);
-  const raw = await request.text();
-  if (raw.length > 8000) return reply({ error: 'profileSaveFailed' }, 400);
+  const raw = await boundedText(request);
+  if (raw === null) return reply({ error: 'profileSaveFailed' }, 413);
   const sent = JSON.parse(raw);
   // The form says whose profile it showed: another tab may have signed someone else in since, and its draft is not theirs.
   if (sent?.person !== user.id) return reply({ error: 'profileOtherPerson' }, 409);
