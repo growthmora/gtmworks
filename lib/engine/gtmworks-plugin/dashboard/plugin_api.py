@@ -14,17 +14,22 @@ Agent's profile given a new name to show, its id kept (#1569, names.py), which t
 write for a named profile; and a refresh of the stored system prompt of every Agent profile's open sessions, so a Company
 knowledge edit reaches them on their next turn (#1923, prompts.py); and many of the Engine's own read routes answered in
 one call, so a Settings part reads every Agent's profile with one request instead of one per profile and route (#2478,
-profile_reads.py), with the key and address of a provider that lists its own models among them (#2499). Only the hub check
+profile_reads.py), with the key and address of a provider that lists its own models among them (#2499); and an Agent's Team
+chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
+import asyncio
+import hmac
 import importlib.util
 import json
+import os
 import pathlib
+from contextlib import asynccontextmanager
 from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -47,6 +52,8 @@ plan = _beside("plan")
 prompts = _beside("prompts")
 names = _beside("names")
 profile_reads = _beside("profile_reads")
+teamchat = _beside("teamchat")
+team_watch = _beside("team_watch")
 
 router = APIRouter()
 
@@ -340,3 +347,46 @@ def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = 
     dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
     Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
     return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
+
+
+# An Agent's Team chat watched (#2081, ADR 0041 items 4 and 8, team_watch.py): a socket that attaches to the profile's own
+# Bot Chat with the Engine's gateway client and carries the chat's frames out. It is a WebSocket, which the dashboard's
+# plugin gate admits without a credential check of its own (hermes_cli/web_server_dashboard.py PluginApiWebSocketGate:
+# "the route's own credential check"), so the route checks the Engine's key itself, as /api/ws does, before it accepts. The
+# caller names a profile; the session is the profile's canonical Bot Chat, never a name from the caller.
+@asynccontextmanager
+async def _gateway(profile: str):
+    """The Engine's own viewer connection for the profile's gateway, as hermes_cli's dashboard dials it for a session edit
+    (web_server_sessions.py _mutate_via_gateway_owner): discovered, never started."""
+    from pathlib import Path
+    from hermes_cli.gateway_client import GatewayClientError, connect_gateway
+    from hermes_cli.gateway_runtime import attachable, discover_gateway_endpoint
+    from hermes_cli.web_server_cron import _cron_profile_home
+    home = Path(_cron_profile_home(profile)[1])
+    discovery = await asyncio.to_thread(discover_gateway_endpoint, home, timeout=5)
+    if not attachable(discovery) or discovery.endpoint is None:
+        raise GatewayClientError("Gateway not attachable")
+    async with connect_gateway(endpoint=discovery.endpoint) as client:
+        yield client
+
+
+@router.websocket("/team-chat-watch")
+async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="", max_length=64), token: str = Query(default="", max_length=512)):
+    key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
+    if not key or not hmac.compare_digest(token.encode(), key.encode()):
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
+
+    async def chat_of(name: str):
+        return await asyncio.to_thread(teamchat._canonical, name)
+
+    try:
+        await team_watch.watch(websocket, profile, chat_of=chat_of, connect=_gateway)
+    except team_watch.Refused as refused:
+        await websocket.close(code=4004, reason=refused.reason)
+        return
+    except Exception:  # noqa: BLE001 - a gateway that cannot be reached or drops ends the watch; gtmworks attaches again
+        await websocket.close(code=1011, reason="gateway")
+        return
+    await websocket.close()

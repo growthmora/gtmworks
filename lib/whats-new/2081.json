@@ -1,0 +1,6 @@
+{
+ "issue": 2081,
+ "date": "2026-12-11",
+ "en": { "title": "A team chat shows what the agent is doing as it happens", "body": "Everyone with a team chat open now sees each step of the agent's turn live, with the step's own label, and a Viewer sees them too. A page you closed mid-turn shows the reply when you come back." },
+ "ar": { "title": "شات الفريق بيوريك الوكيل بيعمل إيه وهو شغال", "body": "كل واحد فاتح شات الفريق بقى بيشوف كل خطوة في دور الوكيل لحظة بلحظة بعنوانها، والمشاهد كمان بيشوفها. وأي صفحة قفلتها في نص الدور بتلاقي الرد لما ترجع." }
+}

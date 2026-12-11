@@ -27,6 +27,11 @@ To add a token to the shared system: write it in `app/tokens.css` (on `:root` wh
 
 Every Engine command has a written Role (#1490, `lib/engine-commands.mjs`), so the commands check runs at every bump of the Engine image `scripts/engine-template.yml` pins, in the pull request that bumps it. Run the probe on the new image (`bash docs/engine-probes/conversation-socket/run.sh`): its line 5.6 writes the new catalogue to `docs/engine-probes/conversation-socket/commands.json` and names every command with no Role. Then `node --test tests/engine-commands.test.mjs` (in `./ci.sh fast`) fails on a command without an entry, and on a snapshot that names another image than the pin, until each new command is given its Role in `lib/engine-commands.mjs` with its reason, and the pull request lists them. A command the Engine adds is hidden until then: gtmworks never lists or runs a command it has no Role for.
 
+
+## Every Engine pin bump: the Team chat probe
+
+A Team chat's Steps reach gtmworks through one route of its plugin that attaches to the Agent's Bot Chat as the Engine's own viewer (#2081, ADR 0041), and that route leans on Engine internals (`hermes_cli.gateway_client`, the dashboard's plugin routes, the gateway's `session.resume`). The pull request that bumps the Engine image `scripts/engine-template.yml` pins runs `sh docs/engine-probes/team-chat-viewer/run.sh` on the new image (about five minutes, Docker needed; it mounts the plugin where the template does) and records its run in `docs/engine-probes/team-chat-viewer.md`, section 4. The probe exits non-zero when an Engine answer differs from the record, and `node --test tests/team-chat-probe-pin.test.mjs` (in `./ci.sh fast`) fails when the recorded run names another image than the pin or a question is not answered yes. A changed answer fails the bump: the route is changed in `lib/engine/gtmworks-plugin/` until the probe answers as recorded, never the probe loosened.
+
 ## Deploying
 
 CI deploys nothing. An install picks up a merge when its owner runs `sh scripts/install.sh update` (README), which applies new migrations before the new app version starts; a failed migration rolls back and the previous app keeps serving. A later version does not undo an applied migration; recovery needs a new forward migration. A forward migration cannot bring back deleted data; restore it from a backup.

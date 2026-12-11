@@ -35,9 +35,12 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  // rows read with the reader's session name only theirs, so a teammate's Turn says only that it is a teammate's.
  const turns=openTurnsOf(company).filter(turn=>turn.agent===agent);
  const open=turns.map(turn=>turn.conversation);
+ // A Team chat's Turn (#2081) is held under a key that is no Conversation's id, and no Member's own: it is only looked up
+ // among the rows a Member started, which would fail on it as a uuid.
+ const privateOpen=turns.filter(turn=>!turn.team).map(turn=>turn.conversation);
  const [{t,language},name,role,{data:logRows,count},{data:mine}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
-  open.length?db.from('conversations').select('id').eq('company_id',company).in('id',open):Promise.resolve({data:[]}),
+  privateOpen.length?db.from('conversations').select('id').eq('company_id',company).in('id',privateOpen):Promise.resolve({data:[]}),
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];

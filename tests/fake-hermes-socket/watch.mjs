@@ -1,4 +1,5 @@
 import { hex } from './words.mjs';
+import { labelsOf } from './model.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs), a file per concern since #1753: the watch of a
 // Bot Chat (#2079, spec #2076), as docs/engine-probes/team-chat-viewer.md recorded it on the pinned Engine.
@@ -57,12 +58,18 @@ export function watchOf(ctx) {
   state:{
    watchers:(/** @type {string} */ id)=>chatFor(id).watchers.size,
    frames:(/** @type {string} */ id)=>chatFor(id).ring.map((/** @type {any} */ event)=>structuredClone(event)),
+   // A test says the stream no longer holds the turn's earlier frames.
+   trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
+  keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
+   trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
   },
   // The turn a Run of the Bot Chat is, played by the fake's Run fake (tests/fake-hermes.mjs playTurn): each step of it
   // sends the frame the Engine does, to the viewers attached then. The turn's own generation and admission are new.
   turn(/** @type {any} */ run) {
    const chat=chatFor(run.sessionId);
-   chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run; chat.ring=[]; chat.seq=0;
+   chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run;
+   // The Engine numbers a session's stream on across its turns; the fake starts each turn's afresh unless asked (`keep`).
+   if(!chat.keep) { chat.ring=[]; chat.seq=0; }
    let tools=0;
    publish(chat,'session.info',{running:true});
    publish(chat,'message.start',{});
@@ -75,7 +82,9 @@ export function watchOf(ctx) {
      tools++;
      publish(chat,'tool.generating',{name:step.tool});
      if(step.said) publish(chat,'message.delta',{text:step.said});
-     publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:{}});
+     // Hermes's own label of a call to a connected app (#1329), sent beside the call as the session stream's `tool.start` does.
+     const labels=labelsOf(new Map(),step.tool,{});
+     publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:{},...(labels.length?{labels}:{})});
     },
     stepDone:(/** @type {{tool:string,failed?:boolean}} */ step,/** @type {string} */ call)=>
      publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:'{"success": true}',is_error:step.failed===true}),
@@ -102,8 +111,19 @@ export function watchOf(ctx) {
     chat.watchers.add(ws);
     ws.once('close',()=>chat.watchers.delete(ws));
     const messages=params.omit_messages===true?undefined:(settings.sessions.get(params.session_id)?.messages??[]).map((/** @type {any} */ row)=>({role:row.role,content:row.content}));
-    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,
+    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,replay_epoch:'fake',
      subscription_id:hex(12),prompts:openPrompts(chat),pending:[],...(messages?{messages,message_count:messages.length}:{messages_omitted:true})}),true;
+   }],
+   // The stream read again from a sequence number (`session.events.since`, gateway/session_controls.py `events_since`): the
+   // turn's frames after `last_sequence`, as the plugin's route reads a running turn's earlier ones for a viewer that joins
+   // mid-turn. A test's `trimmed` says the stream no longer holds them, as the Engine's ring does after a long turn.
+   [['session.events.since'],({params,ok})=>{
+    const chat=chatFor(params.session_id);
+    const after=Number.isInteger(params.last_sequence)?params.last_sequence:0;
+    // As the Engine's stream does (gateway/session_events.py `since`): a read that does not name the stream's epoch, which
+    // the resume reply carries, is answered `snapshot_required` and no frame.
+    if(chat.trimmed||params.replay_epoch!=='fake') return ok({events:[],snapshot_required:true,replay_epoch:'fake',open_requests:[]}),true;
+    return ok({events:chat.ring.filter((/** @type {any} */ event)=>event.seq>after).map((/** @type {any} */ event)=>structuredClone(event)),snapshot_required:false,replay_epoch:'fake',open_requests:openPrompts(chat)}),true;
    }],
    [['session.interrupt'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
