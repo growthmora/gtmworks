@@ -146,22 +146,6 @@ case "${1:-check}" in
       echo "browser light check: ${files[*]}"
     fi
   fi
-  # TEMPORARY (#2546): shard n repeats one of the ticket's tests (no retry, a trace kept on failure); reverted before the pull request.
-  repeats=${GTMWORKS_TEMP_REPEATS:-50}
-  case "${shard%%/*}" in
-    1) files=(tests/plan-board-checklists.spec.ts); set -- -g 'adds checklists to an open card.*in English' ;;
-    2) files=(tests/plan-board-checklists.spec.ts); set -- -g 'adds checklists to an open card.*in Arabic' ;;
-    3) files=(tests/plan-board-card-actions.spec.ts); set -- -g 'moves, copies, mirrors.*in English' ;;
-    4) files=(tests/plan-board-card-actions.spec.ts); set -- -g 'moves, copies, mirrors.*in Arabic' ;;
-    5) files=(tests/plan-board-phones.spec.ts); set -- -g 'on a phone a Member installs.*in English' ;;
-    6) files=(tests/plan-board-phones.spec.ts); set -- -g 'on a phone a Member installs.*in Arabic' ;;
-    7) files=(tests/plan-board-attachments.spec.ts); set -- -g 'attaches by choosing.*in English' ;;
-    8) files=(tests/plan-board-attachments.spec.ts); set -- -g 'attaches by choosing.*in Arabic' ;;
-    9) files=(tests/plan-board-custom-fields.spec.ts); set -- -g 'turns on Custom Fields.*in English' ;;
-    10) files=(tests/plan-board-custom-fields.spec.ts); set -- -g 'turns on Custom Fields.*in Arabic' ;;
-  esac
-  set -- "$@" --repeat-each="$repeats" --retries=0 --trace retain-on-failure
-  proxy=false
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
   # a miss: the runner image has its system packages and fonts, so nothing here reaches a package mirror (#404). A local
   # run uses the checkout's own node_modules and browser.
