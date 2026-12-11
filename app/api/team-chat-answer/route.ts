@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { answerTeamChat, type TeamChatGiven } from '@/lib/team-chat';
+import { answerTeamChat, teamChatChoices, type TeamChatGiven } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
@@ -15,7 +15,8 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 const refuse=(error:string,status:number,more:object={})=>reply({error,...more},status);
 // The words a person may type into a question's card (app/question-parts-card.tsx).
 const typedMost=20000;
-const choices=new Set<PermissionChoice>(['once','session','always','deny']);
+// The choices a Team chat offers (never Always allow, lib/team-chat.ts); any other is refused before the Engine is asked.
+const choices=new Set<PermissionChoice>(teamChatChoices);
 
 /** A question's part as the card sends it (app/question-parts-card.tsx PartGiven), or null for anything else. */
 function givenOf(part:unknown):TeamChatGiven|null {

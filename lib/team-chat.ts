@@ -289,6 +289,17 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
 }
 
+// Who stopped a Turn (#2082) or answered its prompt (#2083), written by the server alone (the service role, as the browser's
+// routes hold it) once the route checked the Member: the one record of it, so the write is tried again a few times.
+async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer',args:Record<string,unknown>) {
+ const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ for(let attempt=0;attempt<3;attempt++) {
+  const {error}=await server.rpc(write,args);
+  if(!error) return;
+  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
+ }
+}
+
 /** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
  * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
  * through the watch this process holds on the chat, with the Turn's execution generation (never the Run's stop, which cannot
@@ -309,12 +320,7 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
  // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
  // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
- const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- for(let attempt=0;attempt<3;attempt++) {
-  const {error:kept}=await server.rpc('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
-  if(!kept) break;
-  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
- }
+ await keptByServer('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
  return {state:'stopped'};
 }
 
@@ -359,16 +365,12 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }
   if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
  }
- const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ 
  const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async()=>{
   // The answer stood; the name is kept against the prompt's id and read back through that row, the one record of who answered.
   // Only the server writes it (the service role): the Member was checked above, and no signed-in caller can write a name beside
   // a prompt. A name that could not be kept leaves the card with none.
-  for(let attempt=0;attempt<3;attempt++) {
-   const {error:kept}=await server.rpc('write_team_chat_answer',{c:company,agent,person,prompt});
-   if(!kept) break;
-   await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
-  }
+  await keptByServer('write_team_chat_answer',{c:company,agent,person,prompt});
   const {data}=await db.rpc('team_chat_answers_of',{c:company,agent,prompts:[prompt]});
   const row=Array.isArray(data)?(data as {name:unknown}[])[0]:undefined;
   return typeof row?.name==='string'&&row.name?row.name:null;
