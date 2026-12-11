@@ -36,6 +36,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
 | A Team chat's live read for a page: its Turns one after another as the lines a Conversation's live read sends (`lib/team-chat-live.mjs`, `app/api/team-chat-live/route.ts`), and the page's hook that draws them with the Conversation's own parts (`app/c/[slug]/team/[agent]/team-live.ts`) (#2081) | `lib/team-chat-live.mjs` |
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
+| A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
