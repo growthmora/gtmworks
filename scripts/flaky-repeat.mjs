@@ -10,7 +10,7 @@
 //       repeats each test (ci.sh flaky-repeat, with the lanes up): says how many repeats ran and how many failed; exits 1
 //       when one failed
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

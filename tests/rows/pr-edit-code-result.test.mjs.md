@@ -10,4 +10,4 @@ runtime: 0.2 s
 also guarded by: —
 decision: new (#2407)
 decision, extended (#2443)
-decision, extended (#2545)
+decision, extended (#2600)
