@@ -35,7 +35,7 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let got=false;
+    let said=''; let thoughtSaid=''; let got=false; let unreachable=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer.
@@ -59,6 +59,8 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
          let outcome=await endedRef.current();
          for(let tries=0;outcome==='again'&&tries<4&&!stopped.signal.aborted;tries++) { await rest(retryAfter(tries)); outcome=await endedRef.current(); }
         }
+        // The Engine cannot be reached for this Agent: a read that says so is a failed read, asked again slower each time.
+        if(line.end==='unreachable') unreachable=true;
         said=''; thoughtSaid=''; clear();
        }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
@@ -71,10 +73,11 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
     } catch { if(stopped.signal.aborted) return; }
     if(stopped.signal.aborted) return;
     // A read that ended with the page still open begins again: at once after one that carried something, slower after
-    // each that failed to.
+    // each that failed to, a read that only said the Engine is unreachable included.
     clear();
-    failures=got?0:failures+1;
-    await rest(got?500:retryAfter(failures));
+    const answered=got&&!unreachable;
+    failures=answered?0:failures+1;
+    await rest(answered?500:retryAfter(failures));
    }
   };
   void read();
