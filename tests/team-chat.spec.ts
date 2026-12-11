@@ -228,6 +228,8 @@ test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({p
  expect(refused.status()).toBe(403);
  // A body that is no object is a request refused as one, never a fault of the route (#2725).
  expect((await viewer.request.post('/api/team-chat-stop',{headers:{'content-type':'application/json'},data:'null'})).status()).toBe(400);
+ // A page of another site is refused before its body is read (a body that is no object would be a 400): #2745.
+ expect((await viewer.request.post('/api/team-chat-stop',{headers:{'content-type':'application/json',origin:'https://other.example'},data:'null'})).status()).toBe(403);
  expect(fake.settings.teamCalls.length).toBe(before);
  expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(kept);
  await viewer.close();

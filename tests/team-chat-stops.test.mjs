@@ -15,7 +15,8 @@ test('a stopped Turn\'s line is named for the stop nearest in time, and a line w
 test('two stops close together are one each, in order, and a stop is never used twice',()=>{
  const named=namedStops([{id:7,at:at(20)},{id:8,at:at(40)}],[{at:at(21),name:'Omar'},{at:at(39),name:'Nour'}]);
  assert.deepEqual([...named],[[7,'Omar'],[8,'Nour']]);
- assert.deepEqual([...namedStops([{id:7,at:at(20)},{id:8,at:at(22)}],[{at:at(21),name:'Omar'}])],[[7,'Omar']],'one stop names one line: the earlier');
+ assert.deepEqual([...namedStops([{id:7,at:at(20)},{id:8,at:at(22)}],[{at:at(21),name:'Omar'}])],[],'a stop equally near two lines names neither (#2745)');
+ assert.deepEqual([...namedStops([{id:7,at:at(20)},{id:8,at:at(24)}],[{at:at(21),name:'Omar'}])],[[7,'Omar']],'one stop names one line: the nearer');
 });
 
 test('a line no stop was kept for never takes the name of the stop beside it that belongs to the next line',()=>{

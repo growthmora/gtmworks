@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { stopTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
+import { crossSiteWrite } from '@/lib/app-origin.mjs';
 
 // A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The page names a chat and the act,
 // nothing else: the Turn, its generation and the Engine's method are the server's (lib/team-chat.ts stopTeamChat). The Run's
@@ -14,6 +15,8 @@ export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return refuse('teamChatNotFound',401);
+  // A page of another site cannot stop a Member's Turn in their name (as every write route here).
+  if(crossSiteWrite(request.headers)) return refuse('teamChatNotAllowed',403);
   let body: unknown; try { body=await request.json(); } catch { return refuse('teamChatStopFailed',400); }
   if(!body||typeof body!=='object'||Array.isArray(body)) return refuse('teamChatStopFailed',400);
   const {company: asked,agent: of}=body as Record<string,unknown>;

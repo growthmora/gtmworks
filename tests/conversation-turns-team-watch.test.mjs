@@ -384,8 +384,8 @@ test('a Stop on a Turn whose model is slow goes through the watch with the Turn\
  reader.leave();
 });
 
-test('a Stop with no Turn open, with no watch held, or after the Turn ended asks the Engine nothing',async()=>{
- assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'},'no watch is held');
+test('a Stop with no Turn open or after the Turn ended asks the Engine nothing, and with no watch attached it is told unreachable',async()=>{
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'unreachable'},'no watch is held, so nothing says the chat is idle');
  const reader=watchTeamChat(connection,{agent,company});
  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
  assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'},'the chat is idle');
@@ -440,4 +440,28 @@ test('a Stop still waiting for the Engine keeps the watch past the last reader, 
  reader.leave();
  assert.deepEqual(await stopping,{state:'stopped',generation},'the answer came after the grace, to a watch still held');
  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the watch to be let go once the Stop was answered');
+});
+
+// #2745: a Turn that replaced the one followed, whose start the stream no longer holds, is one a Stop reaches.
+test('a Stop reaches a Turn that replaced the one followed and was followed from the attach without its start',async()=>{
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const first=await start('Message from Mona: first.\nREPLY one');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the first Turn to begin');
+ fake.settings.chatRefused=true;
+ fake.settings.teamWatches[0].socket.close();
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the connection to be gone');
+ fake.settings.release(first);
+ await until(async()=>(await runState(first))==='completed','the first Run to end');
+ await start('Message from Mona: second.\nREPLY two');
+ await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='message.start'&&frame.execution_generation===2),'the second Turn to run');
+ fake.settings.chat.watch.trim(chat);
+ const attached=fake.settings.teamWatches.length;
+ fake.settings.chatRefused=false;
+ await until(()=>fake.settings.teamWatches.length>attached,'the watch to attach again');
+ await until(()=>outcomes().length>=3,'the second Turn to be followed');
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'stopped',generation:2},'the replacement Turn is the one stopped');
+ await until(ended,'the Turn to end');
+ reader.leave();
 });
