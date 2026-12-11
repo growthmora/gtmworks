@@ -448,6 +448,36 @@ test('a Turn the sidebar names while a read that finds none is still open is fol
  expect(document.querySelector('[data-outcome="no-reply"]'), 'the message is not drawn as one with no reply').toBeNull();
 });
 
+// #2338: while a Turn works, the Engine tells the live read of a message it queued the moment it takes it, which can be
+// before the page's own request for that message is answered. The page drew the message twice for that while: its own
+// send on its way, and the line as one another page sent (#1589). It is one message, drawn once.
+test('a message this page is still sending is drawn once when the live read already names it as queued', async () => {
+ let live: ReadableStreamDefaultController<Uint8Array> | null = null;
+ const lines = (...each: object[]) => new TextEncoder().encode(each.map(line => `${JSON.stringify(line)}\n`).join(''));
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-references?')) return Promise.resolve(Response.json({ entries: [], tools: [] }));
+  if (String(url).startsWith('/api/conversation-live?')) return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: controller => { live = controller; } })));
+  if (init?.method === 'POST') return never();
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const initial = talk([before, hello]);
+ const screen = await render(<div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView>
+ </LanguageProvider></div>);
+ await expect.poll(() => live).not.toBeNull();
+ await act(async () => { live!.enqueue(lines({ run: 't-1', steps: [], now: null })); });
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await pick([image('brief.png')]);
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
+ await act(async () => { live!.enqueue(lines({ sent: { turn: 't-2', text: 'Plan the December campaign', files: ['brief.png'], row: null } })); });
+ // Give the line the frames it needs to be drawn, were it going to be.
+ for (let frame = 0; frame < 5; frame++) await new Promise(drawn => requestAnimationFrame(drawn));
+ expect(turnOf('Plan the December campaign')).toHaveLength(1);
+});
+
 // #1921: the transcript's first read fails (the Engine slow) while this page follows the Turn its person just started:
 // the message sent and the live Turn are drawn all the same, and the session is read again until a read lands.
 test('a first read that fails while the page follows a Turn draws the message sent and the live Turn, and reads the session again', async () => {
