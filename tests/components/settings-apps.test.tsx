@@ -85,7 +85,8 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   expect(opened.opener).toBeNull();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
   await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
-  expect(reads, 'the sidebar\'s count is read again too').toBe(1);
+  // The read follows the web process's kept list, which is asked for first (#2498).
+  await expect.poll(() => reads, { message: 'the sidebar\'s count is read again too' }).toBe(1);
   expect(sent.map(body => body.action)).toEqual(['connect', 'poll', 'poll']);
   expect(sent.every(body => body.company === 'c-1' && body.app === 'canva' && body.agent === lead)).toBe(true);
   expect(toast.mock.calls).toEqual([['Canva connected · Lead']]);
