@@ -439,7 +439,12 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const deliverAndAwaitShown=async(endpoint=row.endpoint)=>{
    const before=(await watching()).count;
    await deliver(endpoint);
-   await expect.poll(async()=>{ const {count,error}=await watching(); if(error) throw new Error(`The service worker could not show the notification: ${error}`); return count; },{timeout:10000}).toBeGreaterThan(before);
+   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
+   // call succeeded.
+   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(before); } catch(wait) {
+    const {error}=await watching();
+    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
+   }
   };
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{
