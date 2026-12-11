@@ -125,5 +125,6 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Projects and a side model's one answer | `fake-hermes-socket/projects.mjs` |
 | Foreign sessions imported | `foreign.mjs` |
 | The shelf: background processes, the goal and the to-do list; process.list, process.kill, session.control | `fake-hermes-socket/shelf.mjs` |
+| A Bot Chat's watch: a viewer's `session.resume`, the turn's frames, `session.interrupt`, and the answers to its prompts (#2079) | `fake-hermes-socket/watch.mjs` |
 | The fake model, labels and a diff | `fake-hermes-socket/model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |
