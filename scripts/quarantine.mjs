@@ -12,6 +12,8 @@
 //   node scripts/quarantine.mjs check-pr   (`check`, on a pull request) reads PR_BODY, REPO and BASE_REF; fails a pull request
 //                                          that closes a quarantined test's issue and keeps its entry, and one that removes
 //                                          an entry and does not close its issue
+//   node scripts/quarantine.mjs empties <project>   (`./ci.sh chat-open`, in the queue) exits 0 when the list removes every test of the
+//                                          project, so the stage passes instead of failing with No tests found
 //   node scripts/quarantine.mjs summary    (`check`, in the queue) lists the skipped tests with their issues in the run's summary
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -311,6 +313,25 @@ function holdIssue(repo, issue) {
   return true;
 }
 
+/** Whether the queue's list leaves a Playwright project with no test at all (`node scripts/quarantine.mjs empties <project>`,
+ * exit 0): the project has tests, and with the list on Playwright finds none. `ci.sh chat-open` passes with a notice then; an
+ * empty project of any other cause, a list that does not read, or one test left is not this (#2795). */
+function empties(env) {
+  const project = process.argv[3];
+  if (!project) { console.error('usage: node scripts/quarantine.mjs empties <project>'); process.exit(2); }
+  const list = quarantine => spawnSync('npx', ['playwright', 'test', `--project=${project}`, '--no-deps', '--list', '--reporter=json'], {
+    encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...env, GTMWORKS_QUARANTINE: quarantine },
+  });
+  const count = suite => (suite.specs ?? []).length + (suite.suites ?? []).reduce((total, child) => total + count(child), 0);
+  const without = list('false');
+  let tests = 0;
+  try { tests = count(JSON.parse(without.stdout)); } catch { /* no report, no tests */ }
+  const withList = list('true');
+  const emptied = tests > 0 && withList.status !== 0 && /No tests found/.test(`${withList.stdout}${withList.stderr}`);
+  console.log(emptied ? `The list removes all ${tests} tests of the ${project} project.` : `The ${project} project keeps its tests.`);
+  process.exitCode = emptied ? 0 : 1;
+}
+
 function expire(env) {
   const repo = env.REPO;
   const stale = staleEntries(readList(), Date.now());
@@ -342,7 +363,7 @@ function checkPullRequest(env) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const commands = { watch, expire, 'check-pr': checkPullRequest };
+  const commands = { watch, expire, empties, 'check-pr': checkPullRequest };
   if (process.argv[2] === 'summary') {
     const text = summary(readList());
     console.log(text);

@@ -254,6 +254,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
   # stack, one build of the app and the one test, whose budget is one second (decision 0042).
+  # A queue run whose list removes every `alone` test has nothing to run, which is no failure (#2795, docs/testing.md,
+  # "The quarantine"); an empty project of any other cause still is.
+  if [[ ${GTMWORKS_QUARANTINE:-} == true ]] && node scripts/quarantine.mjs empties alone; then
+   echo '::notice::The quarantine list removes every chat-open test: its open time is not measured in this run.'
+   exit 0
+  fi
   lanes=1
   # CI restores the dependencies and the browser from the fast job's caches before this, as the shards do (#404).
   load_images

@@ -201,6 +201,32 @@ test('Playwright leaves out a listed test when the queue asks and lists it for e
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
+test('empties: a list that removes every test of a project says so, and nothing else does (#2795)', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gtmworks-quarantine-empties-'));
+  try {
+    const cli = ['node_modules/@playwright/test/cli.js', 'test', '--project=alone', '--no-deps', '--list', '--reporter=json'];
+    const alone = listedSpecs(JSON.parse(execFileSync(process.execPath, cli, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })));
+    assert.ok(alone.length > 0, 'the alone project has tests');
+    const empties = (names, env = {}) => {
+      writeFileSync(join(folder, 'list.json'), formatList(names.map((name, index) => ({ test: name, issue: index + 1, since: '2026-12-11' }))));
+      return spawnSync(process.execPath, [script, 'empties', 'alone'], { encoding: 'utf8', env: { ...process.env, GTMWORKS_QUARANTINE_FILE: join(folder, 'list.json'), ...env } });
+    };
+    const all = empties(alone.map(({ name }) => name));
+    assert.equal(all.status, 0, all.stdout + all.stderr);
+    assert.match(all.stdout, /removes all/);
+    assert.equal(empties(alone.slice(1).map(({ name }) => name)).status, 1, 'one test left: the stage runs it');
+    assert.equal(empties([]).status, 1, 'an empty list removes nothing');
+    writeFileSync(join(folder, 'bad.json'), 'not json');
+    assert.equal(empties([], { GTMWORKS_QUARANTINE_FILE: join(folder, 'bad.json') }).status, 1, 'a list that does not read is no reason to skip the stage');
+    assert.equal(spawnSync(process.execPath, [script, 'empties', 'no-such-project'], { encoding: 'utf8' }).status, 1, 'a project with no tests is not emptied by the list');
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+test('ci.sh chat-open asks it first, and only in a queue run', () => {
+  const ci = readFileSync('ci.sh', 'utf8');
+  assert.match(ci, /GTMWORKS_QUARANTINE:-\} == true \]\] && node scripts\/quarantine\.mjs empties alone/);
+});
+
 // The commands, with a stand-in `gh` that answers from files and records every call, and a local git remote.
 function machine(t, { gh }) {
   const folder = mkdtempSync(join(tmpdir(), 'gtmworks-quarantine-'));

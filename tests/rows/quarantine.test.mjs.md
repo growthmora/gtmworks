@@ -12,6 +12,7 @@ promise; the issue of a test it quarantines is set to `priority:p0` and `ready-f
 promise; two tests of one issue get two branches, and a branch left with no pull request by a failed step is written again by the next run (#2772).
 promise; the pattern keeps a separator inside a title, and the open-pull-request lookup reads every page (#2774, #2777).
 promise; an open proposal that lacks its check or auto-merge is finished even when nothing is due, and a new proposal is built from `main` as it is, not from the list read before another one merged (#2781).
+promise; a queue run whose list removes every test of the chat's open project passes that stage with a notice, instead of failing with No tests found, and any other list runs it (#2795).
 promise; the run summary lists each skipped test with its issue; the workflows set the queue's variable on the browser shards and the chat's open time only on a `merge_group`, and hold only the permissions they need (#2747).
 runtime: 10 s
 also guarded by: `ci-verdict.test.mjs` for `check`
@@ -23,3 +24,4 @@ decision, extended (#2772)
 decision, extended (#2774)
 decision, extended (#2777)
 decision, extended (#2781)
+decision, extended (#2795)
