@@ -106,7 +106,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
 const phone='(max-width: 767px)';
 export function ReplyMore({label,item,note,run}:{label:string,item:string,note:string,run:()=>void}) {
  const id=useId(); const [sheeted,setSheeted]=useState(false);
- const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.turn--agent',keep:'.bubble--agent a[href], .bubble--agent img'});
+ const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.turn--agent',keep:'.bubble--agent a[href], .pv-fig img'});
  const sheet=useRef<HTMLDialogElement>(null);
  useLayoutEffect(()=>{
   if(!sheeted) return;
