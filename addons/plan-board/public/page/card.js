@@ -49,7 +49,7 @@ export const faceColour = person => `var(--pb-acc-${faceColours[[...String(perso
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
-Object.assign(held, { pane: true, actionsOpen: false, drawnCard: null });
+Object.assign(held, { pane: true, actionsOpen: false, drawnCard: null, titleTyping: null });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -221,6 +221,10 @@ export function drawCard() {
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
+  // A title being typed goes on in the title drawn in its place: it is the person's, and a title drawn from the card would
+  // be saved over it at the next key that leaves the box (#2546).
+  const titleBox = hadFocus && document.activeElement.id === 'card-title' && document.activeElement.dataset.drawn !== undefined ? document.activeElement : null;
+  held.titleTyping = titleBox && titleBox.value !== titleBox.dataset.drawn ? titleBox.value : null;
   // The photo search keeps its caret only when it had the focus: a redraw must not take it from the chosen control.
   const kept = cardWindow.querySelector('.popover input[type="search"]');
   const keptAt = kept === document.activeElement ? [kept.selectionStart, kept.selectionEnd] : null;

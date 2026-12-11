@@ -525,5 +525,12 @@ test('a card title being typed when the page reads the board again is saved on t
   await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
   await expect.poll(async()=>(await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
+  // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board read that
+  // was held shows the store's title once it comes.
+  await theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  release();
+  await expect.poll(()=>reads).toBeGreaterThan(1);
+  await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
+  expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
  } finally { release(); await Promise.all([one.context.close(),other.context.close()]); }
 });

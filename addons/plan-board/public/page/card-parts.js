@@ -55,7 +55,10 @@ export function colourBlindSwitch() {
 /** The open card's title, written in place (#1372). */
 export function drawTitle(card) {
   const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
-  text.value = card.name;
+  // What was being typed when the card was drawn again (card.js drawCard), else the card's name; `drawn` is the name it was drawn with.
+  text.value = held.titleTyping ?? card.name;
+  text.dataset.drawn = card.name;
+  held.titleTyping = null;
   const fit = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
   queueMicrotask(fit);
   text.addEventListener('input', fit);
