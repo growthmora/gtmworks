@@ -312,7 +312,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
- },[company,conversation,settle,setRetry]);
+ },[company,conversation,settle,setRetry,setSteers]);
  // The browser's own connection (#1588): a lost one says so in place of "Thinking", and a returning one asks the read
  // again at once, whether it was between tries or still waiting on the old connection, rather than wait it out.
  useEffect(()=>{

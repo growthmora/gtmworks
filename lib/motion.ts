@@ -6,6 +6,13 @@ export function prefersReducedMotion(): boolean {
  return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// Makes the browser lay the element out now, so a class, a style or a mark taken off and put back in the same task starts
+// its animation again. It is a call, not a bare `void el.offsetWidth`: the React Compiler (#2751) drops a read whose value
+// nothing uses, and the animation then never restarts.
+export function reflow(element:HTMLElement):number {
+ return element.offsetWidth;
+}
+
 // A wait before the page moves on: at most 120ms for a person who wants less motion. Returns the timer, for clearTimeout.
 export function later(ms:number,run:()=>void): number {
  return window.setTimeout(run,prefersReducedMotion()?Math.min(ms,120):ms);
