@@ -568,7 +568,8 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
 }
 /** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add. */
 export function openPopover(name, about = null, from = null) {
-  held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.popoverFrom = held.popover ? from : null; // the name of a popover Add's menu opened held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
+  held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.popoverFrom = held.popover ? from : null;
+  held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();
   drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
