@@ -523,7 +523,8 @@ test('a list the web process kept is shown at once while the Engine\'s read is h
  const seen = engine('hang', undefined, items);
  await render(shell(true, 'c-kept-web'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- expect([seen.keptAsked, seen.reads], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([1, 1]);
+ // Each part of the page that shows the apps asks on its own (#2634).
+ expect([seen.keptAsked > 0, seen.reads > 0], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([true, true]);
  // The Engine answers: the new read replaces what was kept.
  seen.read = read;
  await appsChanged({ company: 'c-kept-web', person: 'p-owner', language: 'en' });
@@ -541,5 +542,6 @@ test('a list the web process kept, with the read behind it failing, is tested as
  });
  await render(shell(true, 'c-kept-failed'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- expect(tests.sort(), 'each app that is on is tested, so none stays checking').toEqual(['klaviyo', 'notion']);
+ // Each part of the page that shows the apps reads on its own (#2634), so an app may be tested once for each of them.
+ await expect.poll(() => [...new Set(tests)].sort(), { message: 'each app that is on is tested, so none stays checking' }).toEqual(['klaviyo', 'notion']);
 });
