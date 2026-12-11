@@ -3,6 +3,12 @@
   overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; padding: calc(var(--gw-head-h) + 24px) 16px 24px;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--gw-head-h)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--gw-head-h));
 }
+/* While the prompt is kept in view (app/conversation-moves.tsx, `.kept` at the head's end plus 4px, 36px high) the fade under the
+   head reaches below that chip too, so no message is drawn behind it or shows through it; the messages fade back in just under it (#2742). */
+.gw .transcript-pane.has-kept > .transcript {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
+  mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
+}
 .gw .transcript__col { max-width: var(--gw-chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: 24px; min-height: 100%; justify-content: flex-end; }
 .gw .transcript__col > * { max-width: 100%; }
 /* The placeholder of a Conversation or Numbers still loading (#172; design-reference: .sk, .sk-line, .sk-msg). It shows
