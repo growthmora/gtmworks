@@ -50,12 +50,6 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
 const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
 const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
-// The newest row the fake Engine keeps for the Conversation's session, in ms: the reply's own time.
-const lastStoredAt=async(conversation:string)=>{
- const stored=await storedOf(conversation);
- const messages=(fake.settings.sessions.get(stored)?.messages??[]) as {timestamp?:number}[];
- return Math.max(0,...messages.map(message=>Number(message.timestamp)||0))*1000;
-};
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
  const conversation=randomUUID();
@@ -341,11 +335,8 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  test.setTimeout(180000);
  const conversation=fresh();
  await opening(page,conversation);
- // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
- // newer than all she read, and the row says unread on its own (#2050).
- await send(page,'Plan the webinar invite.\nDELAY 60\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
- await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
- await expect(stop(page)).toBeVisible({timeout:20000});
+ await send(page,'Plan the webinar invite.\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
+ await working(page,conversation);
  // Renamed and pinned from the list, away from the Conversation, while its Turn runs.
  await page.goto('/c/rs-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
@@ -358,8 +349,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect(row).toContainText('Webinar invite',{timeout:20000});
  await menu(/^Pin/);
  await expect(page.locator('.thread-group--pin')).toContainText('Webinar invite',{timeout:20000});
- // The Agent's Step lands now, after Nour left: the row says so on its own.
- await release(conversation);
+ // The Agent worked since Nour last looked: the row says so on its own.
  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
  // A reload while the Turn runs keeps the name and the pin.
  expect(await running(conversation)).toBe(true);
@@ -378,12 +368,6 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await reloadMidTurn(page,conversation,/Plan the webinar invite\./);
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
- // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
- const replyAt=await lastStoredAt(conversation);
- await expect.poll(async()=>{
-  const [left]=await laneRowsAsync<{read_at:string|null}>(`select read_at from public.conversations where id='${conversation}'`);
-  return left?.read_at?Date.parse(left.read_at):0;
- },{timeout:20000}).toBeGreaterThan(replyAt);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});

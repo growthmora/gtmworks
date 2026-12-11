@@ -384,9 +384,6 @@ for(const language of ['en','ar'] as const) {
 
 test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, a card held while a sticker moves is not picked up, a second finger on a sticker or a Table row moves nothing',async({browser})=>{
  query(`update public.people set language='en' where id='${people.manager}'`);
- // The phone journey before this one leaves the split screen in the panel it tapped last; on a phone that panel can cover
- // the board's cards (#2115).
- query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
  try {

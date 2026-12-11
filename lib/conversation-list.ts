@@ -1,9 +1,9 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
-import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnWaits } from './engine/handle.mjs';
+import { companyEngine, listedBotChat, openTurn, seenAgents, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
-import { conversationAt, conversationUnread } from './sidebar.mjs';
+import { conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
@@ -202,7 +202,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   const named=session?session.title||(session.preview&&referenceWords(session.preview)):'';
   const title=session?.title||named||conversationTitle({agent:row.agent_name});
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
-  const at=conversationAt({session:session?.at??null,heardAt:turnActivity(row.id),last});
+  const at=new Date(session?.at??last).toISOString();
   const archived=session?.archived??false;
   // A Turn on the Engine's socket (#1485) is read from the holder in this process: running while open, waiting while
   // the Engine asks its person a question or an approval.
