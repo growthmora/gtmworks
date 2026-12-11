@@ -49,6 +49,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # The one read of each issue a pull request body closes (#2545).
+      issues: read
     outputs:
       components: ${{ steps.classify.outputs.components }}
       database: ${{ steps.classify.outputs.database }}
@@ -57,6 +59,8 @@ jobs:
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
+      flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
+      flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +68,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # #2545: a pull request that closes an issue labelled `flaky` repeats that issue's tests (the `flaky-repeat` job). The
+      # body is read from the event, each closed issue once, for its title, labels and body, on every event of the pull
+      # request, an edit included. A read that fails fails this job, so `check` is red.
+      - name: the flaky issues this pull request closes
+        id: flaky
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/flaky-repeat.mjs plan
       - name: decide which suites run (unknown history runs everything)
         id: classify
         env:
@@ -720,6 +735,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545), why and
+  # how in docs/testing.md. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
+  # no flaky issue skips this job. It runs on every event of the pull request, an edit included, so a closing line added
+  # later gets its verdict from the edit's own run. It is a job of its own because `specs` already runs into its limit (#2530).
+  flaky-repeat:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
+    runs-on: ubuntu-latest
+    # The bound `edit-code-result` waits for a code run (5400 s) is this job's own ceiling: a repeat it still waits for is
+    # never one it already gave up on. The ceiling is for a hang, as the full check's are (#1558).
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      # The tests come from the issues' titles and bodies, so they reach the script as a file, never inside a command.
+      - name: flaky-repeat
+        env:
+          FLAKY_TESTS: ${{ needs.changes.outputs.flaky-tests }}
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: |
+          printf '%s' "$FLAKY_TESTS" > "$RUNNER_TEMP/flaky-tests.json"
+          ./ci.sh flaky-repeat "$RUNNER_TEMP/flaky-tests.json"
+      - name: upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-flaky-repeat
+          path: playwright-report/html*/
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-flaky-repeat
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A browser test that failed and then passed on its one retry is recorded in an issue labelled flaky and needs-triage
   # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
   # the open one that already names it, and so does a run for a group of the merge queue (`merge_group`, #1219). A pull request's own run records nothing, so a fault
@@ -1119,7 +1226,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install, edit-code-result]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1162,6 +1269,8 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
           SPECS_RESULT: ${{ needs.specs.result }}
+          FLAKY_REPEAT_RUN: ${{ needs.changes.outputs.flaky-repeat }}
+          FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
           CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}

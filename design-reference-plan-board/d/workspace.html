@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/d.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/d.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw this page.</noscript>
+<script>
+/* D2 · Workspace pages in the settings frame (20-workspace, workspace-members, workspace-settings, p-workspace-settings,
+   p-workspace-table, p-workspace-calendar), switched by the left navigation.
+   Views: #boards (default), #members, #settings, #table, #calendar, #export.
+   States: #guests, #multi, #requests (members tabs), #invite, #role, #remove, #edit,
+   #visibility, #table-selected, #table-filter, #calendar-selected, #calendar-month, #create (Create Workspace), #switcher. */
+(function () {
+  const D = GW.D, WS = () => D.wsState, click = s => { const b = document.querySelector(s); if (b) b.click(); };
+  const go = v => D.stGo('workspace', v);
+  D.bootSettings('workspace', 'boards', {
+    views: ['boards', 'members', 'settings', 'table', 'calendar', 'export'],
+    map: {
+      guests: () => { WS().tab = 'single'; go('members'); },
+      multi: () => { WS().tab = 'multi'; go('members'); },
+      requests: () => { WS().tab = 'requests'; go('members'); },
+      invite: () => { go('members'); click('[data-x="invite"]'); },
+      role: () => { go('members'); click('[data-mrole="st"]'); },
+      remove: () => { go('members'); click('[data-mremove="oa"]'); },
+      edit: () => { go('settings'); click('[data-x="we-edit"]'); },
+      visibility: () => { go('settings'); click('[data-x="vis"]'); },
+      'table-selected': () => { WS().sel.add('rs-pipe'); go('table'); },
+      'table-filter': () => { go('table'); click('[data-x="wv-filter"]'); },
+      'calendar-selected': () => { WS().sel.add('rs-pipe'); go('calendar'); },
+      'calendar-month': () => { WS().sel.add('rs-pipe'); WS().mode = 'month'; go('calendar'); },
+      create: () => D.openCreateWs(document.querySelector('[data-x="switcher"]')),
+      switcher: () => click('[data-x="switcher"]')
+    }
+  });
+})();
+</script>
+</body>
+</html>
