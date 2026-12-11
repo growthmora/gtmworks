@@ -250,6 +250,8 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  fake.settings.questions=(input:string)=>input.includes('Pick a plan')?[{question:'Which plan?',choices:['Starter','Team']}]:[];
  fake.settings.approvals=(input:string)=>input.includes('Pick a plan')?[{description:'Publish the post',command:'post to the page'}]:[];
  fake.settings.reply=(_input:string,answers:unknown[],choices:unknown[])=>`Plan ${answers[0]}, publish ${choices[0]}.`;
+ // The Turn is held after its answers, before its reply ends, so the cards are read while it is open.
+ fake.settings.writingHold=true;
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
@@ -285,6 +287,8 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  expect(fake.settings.teamCalls.slice(asked).map(call=>[call.method,call.params.choice])).toEqual([['approve','once']]);
  for(const each of [page,second]) await expect(each.locator('.note[data-outcome=answered-by]').last()).toHaveText('Answered by Nour',{timeout:20000});
  // The Turn went on with both answers.
+ const run=runsIn().at(-1)!;
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run.id);
  for(const each of [page,second,viewer]) await expect(each.locator('.msg[data-author=agent] .bubble').last()).toContainText('Plan Team, publish once.',{timeout:20000});
  // Who answered is one row each, by the Engine's id of the prompt, and keeps no words of the chat.
  const rows=await laneRowsAsync(`select person_id from public.team_chat_answers where agent_id='${lead}' order by created_at`);

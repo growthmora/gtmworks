@@ -63,7 +63,7 @@ test('a question the Turn waits on is told to the chat\'s readers as a card, the
  assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Nour')}),{state:'answered',name:'Nour'});
  assert.deepEqual(fake.settings.teamCalls.map(({method,params})=>[method,params]),[['clarify',{prompt_id:ask.id,execution_generation:generation,answer:'Team'}]],'one call, naming the prompt and its Turn, no session');
  await until(ended,'the Turn to go on and end');
- assert.deepEqual(settles(),[{id:ask.id,kind:'question',answers:['Team'],by:'Nour'}],'settled with the answer and who gave it');
+ assert.deepEqual(settles(),[{id:ask.id,kind:'question',answers:['Team']},{id:ask.id,kind:'question',answers:['Team'],by:'Nour'}],'settled with the answer, then told again with who gave it');
  assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['done']);
  assert.ok(stored().some(message=>message.role==='assistant'&&String(message.content).includes('answered ["Team"]')),'the Agent read the answer');
  reader.leave();
@@ -119,8 +119,27 @@ test('a Permission request is told with the choices the reader may send, answere
  assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:named('Nour')}),{state:'answered',name:'Nour'});
  assert.deepEqual(fake.settings.teamCalls.map(({method,params})=>[method,params.prompt_id,params.choice]),[['approve',ask.id,'once']]);
  await until(ended,'the Turn to go on and end');
- assert.deepEqual(settles(),[{id:ask.id,kind:'permission',choice:'once',by:'Nour'}]);
+ assert.deepEqual(settles(),[{id:ask.id,kind:'permission',choice:'once'},{id:ask.id,kind:'permission',choice:'once',by:'Nour'}]);
  assert.ok(stored().some(message=>message.role==='assistant'&&String(message.content).includes('["once"]')),'the Agent was given the choice');
+ reader.leave();
+});
+
+test('an answer the Engine took is settled before who answered is kept: a Turn that ends while the name is written leaves it answered, never closed',async()=>{
+ fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /work/old'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: clean up.');
+ await until(()=>asks().length===1,'the request to be asked');
+ const [ask]=asks();
+ // Keeping the name is slow (a loaded database): the Turn goes on and ends before it is kept.
+ let keep; const kept=new Promise(resolve=>{ keep=resolve; });
+ const answering=answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:()=>kept});
+ await until(ended,'the Turn to end');
+ assert.deepEqual(settles(),[{id:ask.id,kind:'permission',choice:'once'}],'answered as the Engine took it, not closed by the end');
+ keep('Nour');
+ assert.deepEqual(await answering,{state:'answered',name:'Nour'});
+ assert.deepEqual(settles().at(-1),{id:ask.id,kind:'permission',choice:'once',by:'Nour'});
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:'deny',by:named('Omar')}),{state:'taken',name:'Nour'});
  reader.leave();
 });
 
