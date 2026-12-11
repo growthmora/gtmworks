@@ -30,7 +30,14 @@ refused() {
   code=$(sh -c 'sh "$0" "$@" >/dev/null 2>&1; echo $?' "$HERE/stack.sh" "$@") || true
   [ "$code" = "$REFUSED" ] || { echo "'$*' on a held name exited $code, not $REFUSED" >&2; exit 1; }
 }
-trap 'sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1; sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1; if [ -n "${holder:-}" ]; then kill "$holder" 2>/dev/null || true; fi' EXIT
+# The run's holder stops first (and is reaped, so its own cleanup is done), then each stack comes down, none skipped
+# because another failed.
+cleanup() {
+  if [ -n "${holder:-}" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi
+  sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1 || true
+  sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 # A stack left up (up) ...
 sh "$HERE/stack.sh" up stack-held >/dev/null
@@ -54,7 +61,7 @@ sh "$HERE/stack.sh" down stack-held >/dev/null
 
 # ... and a stack of a run still going: its command says when the start is over, and the run is watched while we wait.
 started="$STATE_DIR/stack-held.started"; log="$STATE_DIR/stack-held.run.log"; rm -f "$started"
-sh "$HERE/stack.sh" run stack-held sh -c "touch '$started'; sleep 600" >"$log" 2>&1 &
+sh "$HERE/stack.sh" run stack-held sh -c 'touch "$1"; sleep 600' _ "$started" >"$log" 2>&1 &
 holder=$!
 waited=0
 until [ -f "$started" ]; do
