@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline view · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/views-more.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board and its views.</noscript>
+<script>
+/* C4 · Timeline view (p-view-timeline), grouped by list, week scale. Zoom: Day, Week, Month, Quarter, Year.
+   Drag a bar left or right to move its dates, or into the row of another list to move the card. "(n) Not scheduled" lists the undated cards.
+   States: #day, #month, #quarter, #year, #group-label, #group-member, #zoom (menu open), #not-scheduled, #views. */
+(function () {
+  function zoom(z) { return function (GW, V) { V.TL.zoom = z; V.TL.scrollTo = 'today'; V.render(); }; }
+  GW.Views.boot({
+    view: 'timeline',
+    routes: {
+      day: zoom('day'), month: zoom('month'), quarter: zoom('quarter'), year: zoom('year'),
+      'group-label': function (GW, V) { V.TL.group = 'label'; V.render(); },
+      'group-member': function (GW, V) { V.TL.group = 'member'; V.render(); },
+      zoom: function () { document.querySelector('[data-x="zoom"]').click(); },
+      'not-scheduled': function () { var b = document.querySelector('[data-ns]'); b && b.click(); },
+      views: function (GW) { GW.openAct('views'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>
