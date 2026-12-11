@@ -34,7 +34,8 @@ let reads = 0;
 function answers(...bodies: [number, object][]) {
   const sent: Record<string, string>[] = [];
   reads = 0;
-  vi.stubGlobal('fetch', (_: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!init?.body && url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
     if (!init?.body) { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); }
     sent.push(JSON.parse(String(init.body))); const [status, body] = bodies.shift() ?? [200, { status: 'waiting' }]; return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });

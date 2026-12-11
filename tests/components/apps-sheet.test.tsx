@@ -37,11 +37,13 @@ const items: AppItem[] = apps.map(app => ({ key: app.key, name: app.name, mark: 
 // The browser reads the apps from GET /api/company-apps: `read` is what the next read gets ('hang' never answers, 'fail'
 // is a 500); the Owner's steps (POST) are answered by `step` and kept in `steps`.
 type Read = AppItem[] | null | 'hang' | 'fail';
-function engine(first: Read, step: (body: Record<string, string>) => object = () => ({ status: 'waiting' })) {
- const seen = { read: first, reads: 0, steps: [] as (Record<string, string> & { keepalive?: boolean })[] };
+// `kept` is what the web process last read of the list (#2498), given to the browser's first ask (`&kept=1`, no read of the Engine and so no count in `reads`).
+function engine(first: Read, step: (body: Record<string, string>) => object = () => ({ status: 'waiting' }), kept: AppItem[] | null = null) {
+ const seen = { read: first, reads: 0, keptAsked: 0, steps: [] as (Record<string, string> & { keepalive?: boolean })[] };
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (!init?.body) {
    expect(url).toMatch(/^\/api\/company-apps\?company=/);
+   if (url.endsWith('&kept=1')) { seen.keptAsked++; return Promise.resolve(new Response(JSON.stringify(kept ? { apps: kept, readAt: 1, kept: true } : { kept: false }), { status: 200 })); }
    seen.reads++;
    if (seen.read === 'hang') return new Promise(() => {});
    return Promise.resolve(seen.read === 'fail' ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ apps: seen.read }), { status: 200 }));
@@ -148,7 +150,7 @@ test('when the signed-in person changes, the apps held for the one before are no
 
 test('an answer for the person before, landing after the next one signed in, is dropped, not kept', async () => {
  const answers: ((apps: AppItem[]) => void)[] = [];
- vi.stubGlobal('fetch', () => new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
+ vi.stubGlobal('fetch', (url: string) => url.endsWith('&kept=1') ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
  const screen = await render(shell(true, 'c-late', 'en', 'p-owner'));
  await expect.poll(() => answers.length).toBe(1);
  await screen.rerender(shell(false, 'c-late', 'en', 'p-member'));
@@ -166,7 +168,7 @@ test('an answer for the person before, landing after the next one signed in, is 
 
 test('a read the Owner asked for before someone else signed in is dropped when the Owner is back, as newer reads land', async () => {
  const answers: ((apps: AppItem[]) => void)[] = [];
- vi.stubGlobal('fetch', () => new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
+ vi.stubGlobal('fetch', (url: string) => url.endsWith('&kept=1') ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
  const screen = await render(shell(true, 'c-return', 'en', 'p-owner'));
  await expect.poll(() => answers.length).toBe(1);
  await screen.rerender(shell(false, 'c-return', 'en', 'p-member'));
@@ -327,6 +329,7 @@ test('an app whose test never reached the Engine says it could not be checked, a
    tests.push(new URL(url, 'http://gtm.test').searchParams.get('test')!);
    return Promise.resolve(new Response(JSON.stringify({ state: 'attention', agents: [{ id: '3a000000-0000-0000-0000-000000000011', state: 'attention', reason: 'Invalid key' }] }), { status: 200 }));
   }
+  if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
   lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: unchecked }), { status: 200 }));
  });
@@ -384,6 +387,7 @@ function testedEngine(test: (app: string) => Promise<Response>) {
  const seen = { lists: 0, tests: [] as string[], test };
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (init?.body) return Promise.resolve(new Response(JSON.stringify({ status: 'waiting' }), { status: 200 }));
+  if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
   const app = new URL(url, 'http://gtm.test').searchParams.get('test');
   if (app) { seen.tests.push(app); return seen.test(app); }
   seen.lists++;
@@ -510,4 +514,33 @@ test('the sheet opened for an Agent picks that Agent on the app\'s page, not the
   await screen.getByRole('button', { name: 'Open Airtable' }).click();
   await expect.element(screen.getByRole('checkbox', { name: /Writer/ })).toHaveAttribute('aria-checked', 'true');
   await expect.element(screen.getByRole('checkbox', { name: /Lead/ })).toHaveAttribute('aria-checked', 'false');
+});
+
+// #2498: a page drawn with nothing held shows the list the web process last read, at once, while the read of the Engine is
+// still on its way, and the read replaces it.
+test('a list the web process kept is shown at once while the Engine\'s read is held, and the read replaces it', async () => {
+ const read: AppItem[] = items.map(entry => entry.key === 'canva' ? { ...entry, state: 'connected' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'connected' as const })) } : entry);
+ const seen = engine('hang', undefined, items);
+ const screen = await render(shell(true, 'c-kept-web'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ expect([seen.keptAsked, seen.reads], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([1, 1]);
+ // The Engine answers: the new read replaces what was kept.
+ seen.read = read;
+ await appsChanged({ company: 'c-kept-web', person: 'p-owner', language: 'en' });
+ await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected · 1 to reconnect');
+ expect(screen).toBeTruthy();
+});
+
+test('a list the web process kept, with the read behind it failing, is tested as if it were the read', async () => {
+ const listed = items.map(entry => ['klaviyo', 'notion'].includes(entry.key) ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
+ const tests: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ apps: listed, readAt: 1, kept: true }), { status: 200 }));
+  const app = new URL(url, 'http://gtm.test').searchParams.get('test');
+  if (app) { tests.push(app); return answer(app); }
+  return Promise.resolve(new Response('{}', { status: 500 }));
+ });
+ await render(shell(true, 'c-kept-failed'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ expect(tests.sort(), 'each app that is on is tested, so none stays checking').toEqual(['klaviyo', 'notion']);
 });

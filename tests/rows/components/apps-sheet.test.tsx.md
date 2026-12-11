@@ -5,6 +5,8 @@ promise; a non-Owner reads it with no button; the count on the button and the me
 promise: The apps are read by the browser (`GET /api/company-apps`)
 promise, kept per Company and language: a read under a minute old serves the next page with no read of its own, another language reads again, and a read that fails after a good one keeps the count and the open app's page; Disconnect reads them again without drawing the page behind; back is marked unavailable while a sign-in is followed, and closing the sheet then cancels the sign-in (sent with keepalive)
 promise, closes the vendor's window and says so in a toast.
+promise, a page drawn with nothing held shows the list the web process kept at once while the Engine's read is held, and the read replaces it; when that read fails, the kept list's apps are tested as if it were the read (#2498).
 runtime: 4 s
 also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new
+decision, extended (#2498)
