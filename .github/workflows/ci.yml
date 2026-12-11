@@ -559,7 +559,7 @@ jobs:
           retention-days: 30
       # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open.
       - name: open or update the budget-regression issue
-        if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -575,7 +575,7 @@ jobs:
           fi
       # A green run on main closes the open issue, so it is open only while main's budgets fail (#1223).
       - name: close the budget-regression issue
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1051,7 +1051,7 @@ jobs:
     needs: [integration, smoke]
     # No step of this job, the download included, turns a run red.
     continue-on-error: true
-    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') }}
+    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

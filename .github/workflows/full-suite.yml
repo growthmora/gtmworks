@@ -36,10 +36,11 @@ jobs:
       checks: read
 
   # Each failure is a ticket (#2800): one per failing test, from each shard's own Playwright report, and one per failing
-  # job whose failure names no test. A ticket still open for the same title gets a comment instead.
+  # job whose failure names no test. A ticket still open for the same title gets a comment instead. Only main's runs file
+  # tickets: a run by hand on another branch is that branch's own diagnosis, and its failures are not main's.
   tickets:
     needs: [suite]
-    if: ${{ !cancelled() && needs.suite.result == 'failure' }}
+    if: ${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -65,7 +66,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {name, conclusion, html_url}' > "$RUNNER_TEMP/jobs.jsonl"
           node scripts/full-suite-tickets.mjs "$RUNNER_TEMP/jobs.jsonl" "$RUNNER_TEMP/browser-times" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/tickets.jsonl"
           if [[ ! -s $RUNNER_TEMP/tickets.jsonl ]]; then echo 'No failure to file.'; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/issues?labels=priority:p0&state=open&per_page=100" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/open.jsonl"
+          # Every open p0 issue, page by page, so a ticket on a later page is still found and not opened twice.
+          : > "$RUNNER_TEMP/open.jsonl"
+          for page in $(seq 1 50); do
+            gh api "repos/$GITHUB_REPOSITORY/issues?labels=priority:p0&state=open&per_page=100&page=$page" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/page.jsonl"
+            [[ -s $RUNNER_TEMP/page.jsonl ]] || break
+            cat "$RUNNER_TEMP/page.jsonl" >> "$RUNNER_TEMP/open.jsonl"
+          done
           failed=0
           while IFS= read -r line; do
             title=$(jq -r .title <<< "$line")

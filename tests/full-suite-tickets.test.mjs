@@ -141,11 +141,13 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.deepEqual(workflow.jobs.suite.with, { full: true });
   const tickets = workflow.jobs.tickets;
   assert.deepEqual(tickets.needs, ['suite']);
-  assert.equal(tickets.if, "${{ !cancelled() && needs.suite.result == 'failure' }}");
+  // Only main's runs file tickets: a run by hand on another branch is that branch's diagnosis, not main's fault.
+  assert.equal(tickets.if, "${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}");
   assert.equal(tickets.permissions.issues, 'write');
   const run = tickets.steps.map(step => step.run ?? '').join('\n');
   assert.match(run, /node scripts\/full-suite-tickets\.mjs "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/browser-times"/);
-  assert.match(run, /labels=priority:p0&state=open/);
+  // Every page of the open p0 issues is read, so a ticket on a later page is commented on and not opened twice.
+  assert.match(run, /labels=priority:p0&state=open&per_page=100&page=\$page/);
   assert.match(run, /-f 'labels\[\]=priority:p0' -f 'labels\[\]=ready-for-agent'/);
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));

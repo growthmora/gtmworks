@@ -427,8 +427,10 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   `ready-for-agent` issue per browser test that failed every attempt, and one per failing job whose failure names no
   test (an install area, the cloud walk, a shard that never reached its tests). Past ten failing tests in one run, each
   failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
-  fails: …`) gets a comment with the new run. A test that passed only on its retry goes to its `flaky` issue. The
-  navigation budgets keep their own `budget-regression` issue.
+  fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A test that passed only on its retry
+  goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue. Only main's runs file
+  anything: a push, the nightly run, and a run by hand on `main`; a run by hand on another branch is that branch's own
+  diagnosis and files nothing.
 - **The full gate returns** to the queue when gtmworks has its first outside user: the shards, `chat-open`,
   `cloud-verify` and the install matrix go back into `check` on `merge_group`, and ADR 0055 is superseded.
 
