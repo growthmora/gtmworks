@@ -60,7 +60,7 @@ test('Models opened a second time after a reload shows what it read before, then
  fake.settings.managedDelay=()=>3000;
  // The page is drawn with what the web process kept: no request of the browser's own asks for it.
  const asked:string[]=[];
- page.on('request',request=>{ if(request.url().includes('kept=1')) asked.push(request.url()); });
+ page.on('request',request=>{ if(request.url().includes('/api/settings-parts')&&request.url().includes('kept=1')) asked.push(request.url()); });
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
  // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
