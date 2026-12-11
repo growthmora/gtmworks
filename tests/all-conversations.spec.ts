@@ -202,7 +202,7 @@ async function threeConversations(language:'en'|'ar') {
  const now=Math.floor(Date.now()/1000);
  planNames.forEach((words,index)=>fake.settings.sessions.set(`session-${made}-${chatId(index+1)}`,{profile,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
 }
-const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>(one.getAttribute('aria-label')??one.textContent??'').trim().replace(/\s+/g,' ')));
+const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>(one.getAttribute('aria-label')??one.querySelector('.menu__t > span:first-child')?.textContent??one.textContent??'').trim().replace(/\s+/g,' ')));
 const listedRow=(page:Page,words:string)=>page.locator('.cv-list .cv-row').filter({hasText:words});
 // The ⋯ menu's items of a row, then closed again.
 async function dotsItems(page:Page,row:Locator) {
@@ -249,7 +249,8 @@ test('a right-click on a Conversation opens its menu at the pointer, and on a se
  await listedRow(page,'Alpha plan').click({button:'right'});
  await expect(menu).toBeVisible();
  await expect(menu).toHaveAttribute('aria-label','Selecting conversations');
- expect(await itemsOf(menu)).toEqual(['Archive 2 selected']);
+ expect(await itemsOf(menu)).toEqual(['Archive']);
+ await expect(menu).toContainText('2 selected');
  await expect(menu.getByRole('menuitem')).toBeFocused();
  await menu.getByRole('menuitem').click();
  await expect(rows).toHaveCount(1);
@@ -263,7 +264,8 @@ test('a right-click on a Conversation opens its menu at the pointer, and on a se
  await listedRow(page,'Bravo plan').getByRole('link').focus();
  await page.keyboard.press('Shift+F10');
  await expect(menu).toBeVisible();
- expect(await itemsOf(menu)).toEqual(['Archive 1 selected']);
+ expect(await itemsOf(menu)).toEqual(['Archive']);
+ await expect(menu).toContainText('1 selected');
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  await listedRow(page,'Charlie plan').getByRole('link').focus();
@@ -299,8 +301,7 @@ test('in Arabic the right-click menus of a row and of the selection are the ⋯ 
   await page.getByRole('checkbox',{name:'اختار Alpha plan'}).click();
   await row.click({button:'right'});
   await expect(menu).toBeVisible();
-  const [act]=await itemsOf(menu);
-  expect(act).toMatch(/^أرشفهم/);
+  expect(await itemsOf(menu)).toEqual(['أرشفهم']);
   await listedRow(page,'Bravo plan').click({button:'right'});
   expect(await itemsOf(menu)).toEqual(own);
   await row.click({button:'right'});
@@ -328,7 +329,7 @@ test.describe('on a phone',()=>{
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now()+60000));
   const menu=page.getByRole('menu');
-  for(const [words,items] of [['Alpha plan',['Archive 1 selected']],['Charlie plan',own]] as const) {
+  for(const [words,items] of [['Alpha plan',['Archive']],['Charlie plan',own]] as const) {
    const {x,y}=await centre(listedRow(page,words));
    await touch('touchStart',x,y);
    await page.clock.runFor(400);
@@ -338,7 +339,8 @@ test.describe('on a phone',()=>{
    await touch('touchEnd');
    expect(await itemsOf(menu)).toEqual(items);
    await expect(page).toHaveURL(/\/conversations$/);
-   await page.keyboard.press('Escape');
+   // A press outside closes it, as a finger does.
+   await page.locator('.cv-body').click({position:{x:2,y:2}});
    await expect(menu).toHaveCount(0);
   }
   await expect(page.getByRole('region',{name:'Selecting conversations'})).toContainText('1 selected');
