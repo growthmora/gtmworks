@@ -30,9 +30,10 @@ function deleteLabel(label) {
 /**
  * The form a label is made or edited in: how it will look, its title, its thirty colours, and Create or Save, Back and
  * Delete. `editing` holds what is typed ({id, name, colour}, id null for a new label); `redraw` draws the form again,
- * and `root` is what it is drawn in; `back` leaves it; `made` is told of a label made.
+ * and `root` is what it is drawn in; `back` leaves it (a button of the form's, unless `backInHead`: the popover's head has
+ * one); `made` is told of a label made.
  */
-export function labelForm(editing, { redraw: again, root, back, made = () => {} }) {
+export function labelForm(editing, { redraw: again, root, back, made = () => {}, backInHead = false }) {
   const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle'), 'data-focus': 'label-title' });
   name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
   let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
@@ -59,7 +60,7 @@ export function labelForm(editing, { redraw: again, root, back, made = () => {} 
     el('label', { class: 'field' }, t('labelTitle'), name),
     el('p', { class: 'field-name', text: t('selectColour') }), grid,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
-      el('button', { type: 'button', text: t('back'), onclick: back }),
+      backInHead ? null : el('button', { type: 'button', text: t('back'), onclick: back }),
       editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null)];
 }
 
