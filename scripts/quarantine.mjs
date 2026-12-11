@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
 import { issueTitle, recordingIssue } from './flaky-record.mjs';
-import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, parseList, parseTest } from './quarantine-list.mjs';
+import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Pull request numbers as references: `#11, #12`. */
@@ -42,6 +42,7 @@ export function entryProblems(entries, { today }) {
   for (const entry of entries) {
     const name = entry?.test ?? '(no test)';
     if (!parseTest(entry?.test)) problems.push(`${name}: not written as "<spec file> › <title>"`);
+    else if (isProtected(entry.test)) problems.push(`${name}: a sign-in or Company isolation test is never quarantined`);
     if (!Number.isInteger(entry?.issue) || entry.issue <= 0) problems.push(`${name}: names no issue`);
     const since = Date.parse(`${entry?.since}T00:00:00Z`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry?.since ?? '') || Number.isNaN(since)) problems.push(`${name}: no ISO date it was added`);
@@ -80,7 +81,7 @@ export function pullRequestOf(branch) {
 /** The tests to quarantine, from the failed groups of the last 4 hours (`runs`: id, createdAt, the pull request, the tests that
  * failed in it) and the open `flaky` issues. A test is due when groups of 2 or more different pull requests failed on it
  * and it is not listed yet. One with no open `flaky` issue is `unfiled`: it never passed on a retry, so it is more likely a
- * fault a change made than a flake, and the queue keeps running it. */
+ * fault a change made than a flake, and the queue keeps running it. A sign-in or Company-isolation test is never due. */
 export function dueTests({ runs, entries, issues, now }) {
   const from = now - WINDOW_HOURS * 60 * 60 * 1000;
   const byTest = new Map();
@@ -91,14 +92,16 @@ export function dueTests({ runs, entries, issues, now }) {
   const listed = new Set(entries.map(entry => entry.test));
   const due = [];
   const unfiled = [];
+  const protectedTests = [];
   for (const [test, set] of [...byTest].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))) {
     if (set.size < MIN_PULL_REQUESTS || listed.has(test)) continue;
     const prs = [...set].sort((a, b) => a - b);
+    if (isProtected(test)) { protectedTests.push({ test, prs }); continue; }
     const issue = recordingIssue(issueTitle(test), issues);
     if (issue === undefined) unfiled.push({ test, prs });
     else due.push({ test, issue, prs });
   }
-  return { due, unfiled };
+  return { due, unfiled, protectedTests };
 }
 
 /** What a pull request does wrong by the list, given the list before it (the base's) and after it (its own), and the
@@ -108,10 +111,13 @@ export function closureProblems({ before, after, closed }) {
   const problems = [];
   const closes = new Set(closed);
   const kept = new Set(after.map(entry => entry.test));
+  const keptWithIssue = new Set(after.map(entry => `${entry.test}\n${entry.issue}`));
   for (const entry of after) {
     if (closes.has(entry.issue)) problems.push(`${entry.test}: this pull request closes #${entry.issue} and leaves the test in ${FILE}; the fix removes its entry in the same change`);
   }
   for (const entry of before) {
+    // An entry whose issue is changed is no entry kept: the issue that owns the fix is closed and the test stays skipped.
+    if (kept.has(entry.test) && !keptWithIssue.has(`${entry.test}\n${entry.issue}`) && closes.has(entry.issue)) problems.push(`${entry.test}: this pull request closes #${entry.issue} and leaves the test in ${FILE} under another issue; the fix removes its entry in the same change`);
     if (!kept.has(entry.test) && !closes.has(entry.issue)) problems.push(`${entry.test}: its entry is removed from ${FILE} and this pull request does not close #${entry.issue}; an entry leaves only with the fix that closes its issue`);
   }
   return problems;
@@ -195,16 +201,22 @@ function watch(env) {
   const now = Date.now();
   const entries = readList();
   const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body}']);
-  const { due, unfiled } = dueTests({ runs: failedGroups(repo, now), entries, issues, now });
+  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, now });
+  for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
   for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
-  // A test an open quarantine pull request already adds waits for that one.
+  // A test an open quarantine pull request already adds waits for that one, whose setup is finished if a step failed.
   const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/'));
-  const waiting = new Set(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+)/g)].map(match => Number(match[1]))));
+  const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+)/g)].map(match => [Number(match[1]), pull])));
   const room = LIMIT - entries.length;
   const added = [];
   for (const item of due) {
-    if (waiting.has(item.issue)) { console.log(`#${item.issue}: an open quarantine pull request already adds ${item.test}.`); continue; }
+    if (waiting.has(item.issue)) {
+      const pull = waiting.get(item.issue);
+      console.log(`#${item.issue}: an open quarantine pull request (#${pull.number}) already adds ${item.test}.`);
+      resume(repo, pull);
+      continue;
+    }
     if (added.length >= room) {
       console.log(`::warning::${item.test}: the list holds ${LIMIT} tests, so it stays in the queue's run.`);
       gh(['api', `repos/${repo}/issues/${item.issue}/comments`, '-f', `body=This test failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours, and ${FILE} already holds ${LIMIT} tests, so it stays in the queue's run (#2747). Fixing the quarantined ones first makes room.`]);
@@ -227,11 +239,29 @@ function watch(env) {
   git('push', 'origin', `HEAD:refs/heads/${branch}`);
   const number = ghJson(['api', `repos/${repo}/pulls`, '-f', `title=${title}`, '-f', `head=${branch}`, '-f', 'base=main', '-f', `body=${body}`, '--jq', '{number}']).number;
   console.log(`Opened #${number}: ${title}`);
-  // A pull request opened with the workflow's token starts no `pull_request` run, so its `check` is asked for by a manual run
-  // on the branch (docs/testing.md); auto-merge then waits for it and for the queue.
+  requestCheck(repo, branch);
+  armAutoMerge(repo, number);
+}
+
+// A pull request opened with the workflow's token starts no `pull_request` run, so its `check` is asked for by a manual run
+// on the branch (docs/testing.md); auto-merge then waits for it and for the queue.
+function requestCheck(repo, branch) {
   gh(['workflow', 'run', 'ci.yml', '--ref', branch, '-R', repo]);
+}
+
+function armAutoMerge(repo, number) {
   gh(['pr', 'merge', String(number), '--auto', '--squash', '-R', repo]);
   console.log(`Auto-merge armed on #${number}.`);
+}
+
+/** Finishes what a quarantine pull request opened by an earlier run is missing: a step that failed after it opened leaves it
+ * waiting for ever, since every later run skips it. A pull request whose auto-merge is on is set up; one in the queue has
+ * none and refuses to be armed, which is no failure. */
+function resume(repo, pull) {
+  if (pull.auto_merge) return;
+  const runs = ghJson(['api', '-X', 'GET', `repos/${repo}/actions/workflows/ci.yml/runs`, '-f', `branch=${pull.head.ref}`, '-f', 'per_page=1', '--jq', '.total_count']);
+  if (!runs) requestCheck(repo, pull.head.ref);
+  try { armAutoMerge(repo, pull.number); } catch (error) { console.log(`::notice::#${pull.number}: auto-merge is not armed again (${error.message.split('\n')[0]}).`); }
 }
 
 function expire(env) {
@@ -254,8 +284,13 @@ function expire(env) {
 
 function checkPullRequest(env) {
   const after = readList();
-  git('fetch', '--no-tags', '--depth=1', 'origin', env.BASE_REF);
-  const show = spawnSync('git', ['show', `FETCH_HEAD:${FILE}`], { encoding: 'utf8' });
+  // The base the checkout was tested on: a pull request's checkout is a merge commit whose first parent is that base, so a
+  // main that gained an entry since is not read as one this pull request removed. Without such a parent, the base branch's tip.
+  const parents = spawnSync('git', ['rev-list', '--parents', '-n', '1', 'HEAD'], { encoding: 'utf8' }).stdout.trim().split(' ');
+  let base = 'FETCH_HEAD';
+  if (parents.length === 3) base = parents[1];
+  else git('fetch', '--no-tags', '--depth=1', 'origin', env.BASE_REF);
+  const show = spawnSync('git', ['show', `${base}:${FILE}`], { encoding: 'utf8' });
   // A base with no list yet (the pull request that adds it) has none to keep.
   const before = show.status === 0 ? parseList(show.stdout) : [];
   const problems = closureProblems({ before, after, closed: closedIssues(env.PR_BODY, { repo: env.REPO }) });

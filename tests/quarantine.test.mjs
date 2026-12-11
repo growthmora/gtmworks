@@ -7,7 +7,8 @@ import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { listedSpecs } from './playwright-list.mjs';
 import { closedIssues } from '../scripts/flaky-repeat.mjs';
-import { FILE, LIMIT, grepInvert, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
+import { caseDecisions, readRows } from '../scripts/testing-doc.mjs';
+import { FILE, LIMIT, grepInvert, isProtected, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
 import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, staleEntries, summary } from '../scripts/quarantine.mjs';
 
 // #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
@@ -37,6 +38,16 @@ test('a list is wrong with more than 10 entries, an entry that names no test, is
   assert.deepEqual(entryProblems([entry(1), entry(1)], { today }), ['board.spec.ts › card 1: listed twice']);
 });
 
+test('a sign-in or Company isolation test is never quarantined, by a list or by the watcher (#2760)', () => {
+  assert.equal(isProtected('company-sign-in.spec.ts › any case'), true);
+  assert.equal(isProtected('channels-isolation.spec.ts › a Member sees no channel'), true);
+  assert.equal(isProtected('board.spec.ts › card 1'), false);
+  assert.deepEqual(entryProblems([entry(1, { test: 'company-sign-in.spec.ts › any case' })], { today: '2026-12-11' }), ['company-sign-in.spec.ts › any case: a sign-in or Company isolation test is never quarantined']);
+  const failed = ['company-sign-in.spec.ts › any case'];
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now });
+  assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
+});
+
 test('an entry is stale after 7 whole days, and not before', () => {
   assert.deepEqual(staleEntries([entry(1, { since: '2026-12-04' }), entry(2, { since: '2026-12-03' }), entry(3)], now).map(item => item.issue), [102]);
 });
@@ -52,6 +63,10 @@ test('the queue leaves out a listed test by its file and title, and no other tes
   const [plain] = grepInvert([entry(1)]);
   assert.equal(plain.test(' functional board.spec.ts card 1'), true);
   assert.equal(plain.test(' functional board.spec.ts card 10'), false);
+  assert.equal(plain.test(' functional board.spec.ts archive card 1'), false, 'the same title under a describe is another test (#2760)');
+  const [nested] = grepInvert([entry(1, { test: 'board.spec.ts › archive › card 1' })]);
+  assert.equal(nested.test(' functional board.spec.ts archive card 1'), true);
+  assert.equal(nested.test(' functional board.spec.ts card 1'), false);
 });
 
 test('only a group of the merge queue skips the list: any other run reads none', () => {
@@ -96,7 +111,7 @@ test('2 failed groups of one pull request, a failure older than 4 hours, one fai
 test('a test with no open flaky issue is reported and not quarantined, and a merged-in issue is found through its list', () => {
   const failed = ['board.spec.ts › card 9'];
   const runs = [run(1, 11, failed), run(2, 12, failed)];
-  assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }] });
+  assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
   const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)' }];
   assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12] }]);
 });
@@ -109,6 +124,9 @@ test('a pull request leaves a test on the list only by closing its issue, and cl
   assert.deepEqual(closureProblems({ before, after: [entry(2)], closed: [] }), [`board.spec.ts › card 1: its entry is removed from ${FILE} and this pull request does not close #101; an entry leaves only with the fix that closes its issue`]);
   assert.deepEqual(closureProblems({ before, after: [entry(2)], closed: [102] }).length, 2, 'closing another listed test\'s issue is not the way out');
   assert.deepEqual(closureProblems({ before: [], after: [entry(1)], closed: [101] }).length, 1, 'a pull request that adds an entry and closes its issue');
+  // #2760: an entry moved to another issue is no way out of the one that was closed.
+  assert.deepEqual(closureProblems({ before, after: [entry(1, { issue: 999 }), entry(2)], closed: [101] }), [`board.spec.ts › card 1: this pull request closes #101 and leaves the test in ${FILE} under another issue; the fix removes its entry in the same change`]);
+  assert.deepEqual(closureProblems({ before, after: [entry(1, { issue: 999 }), entry(2)], closed: [] }), [], 'a swap with no issue closed changes nothing here');
 });
 
 test('the summary lists each skipped test with its issue, or says none is skipped', () => {
@@ -139,6 +157,9 @@ test('the committed list is well formed, within its limit, and every entry names
     assert.equal(listed.status, 0, listed.stderr);
     const names = new Set(listedSpecs(JSON.parse(listed.stdout)).map(({ name }) => name));
     for (const item of entries) if (!names.has(item.test)) problems.push(`${item.test}: no browser test has this name`);
+    // A case whose "stays" row names sign-in or Company isolation is never set aside, so it is never quarantined (#2760).
+    const sensitive = new Set(caseDecisions(readRows()).filter(row => row.decision === 'stays' && /sign-in|isolation/i.test(row.why)).map(row => `${row.file} › ${row.title}`));
+    for (const item of entries) if (sensitive.has(item.test)) problems.push(`${item.test}: a sign-in or Company isolation test is never quarantined`);
   }
   assert.deepEqual(problems, []);
 });
@@ -249,23 +270,47 @@ esac`;
   assert.equal(full.calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0);
 });
 
-test('watch: a test an open quarantine pull request already adds is left to it', t => {
+// An open quarantine pull request that already adds the test (#2760): one that is set up is left alone, one that a failed
+// step left without its check or auto-merge is finished.
+const waitingMachine = (t, { run, autoMerge }) => {
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
+  *"-f branch=quarantine/"*) echo ${run} ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[{"head":{"ref":"quarantine/2026-12-11-500"},"body":"- Quarantines #500: x"}]' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500"},"auto_merge":${autoMerge},"body":"- Quarantines #500: x"}]' ;;
 esac`;
-  const { folder, work, exec, calls } = machine(t, { gh });
-  shardZip(folder, 'shard', ['card 1']);
-  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  const made = machine(t, { gh });
+  shardZip(made.folder, 'shard', ['card 1']);
+  return { ...made, result: made.exec('watch', { ZIP: join(made.folder, 'shard.zip') }) };
+};
+
+test('watch: a test an open quarantine pull request already adds is left to it, and nothing is opened again', t => {
+  const { work, calls, result } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /already adds/);
   assert.equal(calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0);
   assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n');
+});
+
+test('watch: an open quarantine pull request that has no check run and no auto-merge is finished, not skipped (#2760)', t => {
+  const { work, calls, result } = waitingMachine(t, { run: 0, autoMerge: 'null' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const made = calls().map(call => call.join(' '));
+  assert.ok(made.includes('workflow run ci.yml --ref quarantine/2026-12-11-500 -R o/r'), made.join('\n'));
+  assert.ok(made.includes('pr merge 901 --auto --squash -R o/r'), made.join('\n'));
+  assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n', 'it opens no second pull request');
+});
+
+test('watch: a quarantine pull request with its check run only arms auto-merge, and one already in the queue refusing it is no failure (#2760)', t => {
+  const { calls, result } = waitingMachine(t, { run: 1, autoMerge: 'null' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const made = calls().map(call => call.join(' '));
+  assert.equal(made.filter(call => call.startsWith('workflow')).length, 0, 'its check was asked for already');
+  assert.ok(made.includes('pr merge 901 --auto --squash -R o/r'));
 });
 
 test('expire: an entry older than 7 days reopens its issue at priority:p0 and fails the run; a younger list passes', t => {
@@ -275,7 +320,9 @@ case "$*" in
   *"repos/o/r/issues/101"*) echo '{"state":"closed","labels":["flaky","needs-info","priority:p2"]}' ;;
 esac`;
   const { work, exec, calls } = machine(t, { gh });
-  writeFileSync(join(work, FILE), formatList([entry(1, { since: '2026-11-01' }), entry(2)]));
+  // Dates from the command's own clock (#2760): a fixed date would turn the young entry stale one day.
+  const daysAgo = days => new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10);
+  writeFileSync(join(work, FILE), formatList([entry(1, { since: daysAgo(40) }), entry(2, { since: daysAgo(1) })]));
   const failed = exec('expire');
   assert.equal(failed.status, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, /::error::board\.spec\.ts › card 1 \(#101\)/);
@@ -287,7 +334,7 @@ esac`;
   assert.equal(made.filter(call => call.includes('/comments')).length, 1);
   assert.equal(made.filter(call => call.includes('issues/102')).length, 0, 'a young entry is left');
 
-  writeFileSync(join(work, FILE), formatList([entry(2)]));
+  writeFileSync(join(work, FILE), formatList([entry(2, { since: daysAgo(1) })]));
   assert.equal(exec('expire').status, 0);
 });
 
@@ -297,7 +344,7 @@ case "$*" in
   *"repos/o/r/issues/101"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
 esac`;
   const { work, exec, calls } = machine(t, { gh });
-  writeFileSync(join(work, FILE), formatList([entry(1, { since: '2026-11-01' })]));
+  writeFileSync(join(work, FILE), formatList([entry(1, { since: new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10) })]));
   assert.equal(exec('expire').status, 1, 'the run is still red until the entry is gone');
   assert.equal(calls().filter(call => call.includes('--method') || call.join(' ').includes('/comments')).length, 0);
 });
@@ -316,6 +363,26 @@ test('check-pr: runs against the base branch\'s list, as `check` runs it', t => 
   assert.equal(run('Closes #101').status, 0, 'the fix: closes the issue and removes the entry');
   assert.equal(run('Closes #77').status, 1, 'removes the entry and closes another issue');
   assert.match(run('Nothing').stdout, /::error::board\.spec\.ts › card 1: its entry is removed/);
+});
+
+test('check-pr: reads the base the checkout was tested on, so an entry main gained since is not blamed on the pull request (#2760)', t => {
+  const { work, git, exec } = machine(t, { gh: '' });
+  // The pull request's checkout: a merge commit of the base it was tested on (the first parent) and the head.
+  git(work, 'switch', '-c', 'head');
+  writeFileSync(join(work, 'other.txt'), 'a change that leaves the list alone\n');
+  git(work, 'add', '.');
+  git(work, 'commit', '-m', 'the change');
+  git(work, 'switch', 'main');
+  git(work, 'switch', '-c', 'merge-ref');
+  git(work, 'merge', '--no-ff', '-m', 'merge', 'head');
+  // Then main gains an entry, which the checkout does not have.
+  git(work, 'switch', 'main');
+  writeFileSync(join(work, FILE), formatList([entry(1)]));
+  git(work, 'commit', '-am', 'quarantine card 1');
+  git(work, 'push', 'origin', 'main');
+  git(work, 'switch', 'merge-ref');
+  const result = exec('check-pr', { BASE_REF: 'main', PR_BODY: 'Nothing closed' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
 test('the workflows: the queue\'s run skips the list, `check` holds the rule and summarises it, and the two new workflows hold the permissions they need', () => {

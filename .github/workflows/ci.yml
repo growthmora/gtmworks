@@ -629,8 +629,8 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
           # Each test's time, from which `node scripts/browser-shards.mjs times` refreshes the split's measured times (#653).
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
-          # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run, main and a pull
-          # request run every test.
+          # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run and main run every
+          # test.
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh integration --shard=${{ matrix.shard }}/10
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
@@ -1275,7 +1275,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
       # a body ticked later is read again by the next push or edit.
       - name: every box in the pull request body ticked
