@@ -432,5 +432,13 @@
  "error.appsKeysOff": "It’s off for this agent and its keys were removed: turn it on with every key’s value.",
  "testFailedFor": "It did not answer for {0}.",
  "connectAttention": "It was added, but the tool did not answer the engine.",
- "addFor": "Add for {0}"
+ "addFor": "Add for {0}",
+ "reachSkills": "These Skills your Agents already have may reach it:",
+ "reachOn": "Agents with it:",
+ "reachReading": "Looking through your Agents’ Skills…",
+ "reachUnread": "Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.",
+ "reachNothing": "Nothing in gtmworks reaches “{0}” today.",
+ "reachOwn": "If it has an MCP server, it can be added as “{0}”.",
+ "reachOwnDo": "Add your own tool",
+ "reachOwnAsk": "An Administrator adds it."
 }

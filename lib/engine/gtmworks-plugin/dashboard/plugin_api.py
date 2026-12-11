@@ -14,8 +14,8 @@ Agent's profile given a new name to show, its id kept (#1569, names.py), which t
 write for a named profile; and a refresh of the stored system prompt of every Agent profile's open sessions, so a Company
 knowledge edit reaches them on their next turn (#1923, prompts.py); and many of the Engine's own read routes answered in
 one call, so a Settings part reads every Agent's profile with one request instead of one per profile and route (#2478,
-profile_reads.py); and an Agent's Team chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live
-(#2081, team_watch.py). Only the hub check
+profile_reads.py), with the key and address of a provider that lists its own models among them (#2499); and an Agent's Team
+chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ import os
 import pathlib
 from contextlib import asynccontextmanager
 from typing import Optional
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
@@ -315,7 +316,13 @@ async def reads(request: Request, body: Reads):
     transport = httpx.ASGITransport(app=request.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
         async def call(path: str):
-            answer = await client.get(path)
+            if path.startswith("/api/env/reveal?"):
+                # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499):
+                # the Engine's own reveal route, which answers a POST.
+                revealed = parse_qs(urlsplit(path).query)
+                answer = await client.post("/api/env/reveal", json={"key": revealed["key"][0], "profile": revealed["profile"][0]})
+            else:
+                answer = await client.get(path)
             try:
                 return answer.status_code, answer.json()
             except ValueError:

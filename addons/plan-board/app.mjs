@@ -4,7 +4,8 @@ import { fileAt, keptHeaders } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
+import { mePage } from './account-pages.mjs';
+import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
@@ -248,14 +249,14 @@ export function planBoardServer({key,store}) {
   };
   if(reading&&path==='/') return home();
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
-  // Profile and Visibility (#2362) reads the name gtmworks's people view keeps, and nothing else of the account.
-  const mine=reading&&/^\/(cards|activity|settings|profile)$/.exec(path);
-  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at),
-   {name:mine[1]==='profile'&&store.myName?await store.myName(by):''}));
+  // Profile and Visibility (#2362) reads the person's name, username and bio, Help and Privacy (#2582) read nothing.
+  const mine=reading&&/^\/(cards|activity|settings|profile|help|privacy)$/.exec(path);
+  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./account-pages.mjs').MePage} */(mine[1]),await settingsOf(at),
+   mine[1]==='profile'&&store.myProfile?await store.myProfile(by):{}));
   // Company views (#1389): page/company-views.js reads the boards picked and their cards from the API.
   if(reading&&path==='/views'&&at.person&&store.companyViews) return send(companyViewsPage(at,await settingsOf(at)));
-  // The search page (#1390): page/search.js reads what it finds from the API.
-  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,[...(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'')].slice(0,500).join(''),await settingsOf(at)));
+  // The search page (#1390), drawn in the account frame (#2582): page/search.js reads what it finds from the API.
+  if(reading&&path==='/search'&&at.person&&store.search) return send(mePage(at,'search',await settingsOf(at),{q:[...(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'')].slice(0,500).join('')}));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);

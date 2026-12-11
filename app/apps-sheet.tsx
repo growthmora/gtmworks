@@ -28,7 +28,7 @@ const leaveMs=190;
 
 // The apps are read by the browser after the page is drawn (app/company-apps-read.ts), again each time the sheet opens,
 // and after an app is connected or disconnected; the last good read stays shown meanwhile.
-export function AppsSheetProvider({company,person,owner,rtl,children}:{company:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
+export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{company:string,slug?:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
  const {language}=useI18n(); const text:Record<string,string>=language==='ar'?ar:en;
  useSignedIn(person);
  const items=useCompanyApps({company,person,language});
@@ -48,7 +48,7 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
   setSheet({phase:'closed'});
   (opener?.isConnected&&opener.offsetParent?opener:document.getElementById('btn-apps'))?.focus();
  };
- const place:AppsPlace={kind:'sheet',close,
+ const place:AppsPlace={kind:'sheet',slug,close,
   open:key=>{ focusNext.current='apps-back'; kept.current=null; setSheet(now=>now.phase==='open'?{...now,view:key,agent:undefined}:now); },
   back:from=>{ focusNext.current=kept.current=`app-btn-${from}`; setSheet(now=>now.phase==='open'?{...now,view:null}:now); }};
  useLayoutEffect(()=>{ if(sheet.phase==='open'&&box.current&&!box.current.open) box.current.showModal(); },[sheet.phase]);
@@ -70,7 +70,7 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
    onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
    <div className="apps-inner">{item
     ?<AppDetail key={item.key} place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={false} agent={sheet.agent}/>
-    :<AppsList place={place} owner={owner} items={items} text={text}/>}</div>
+    :<AppsList place={place} company={company} owner={owner} items={items} text={text}/>}</div>
   </dialog></div>}
  </AppsContext.Provider>;
 }

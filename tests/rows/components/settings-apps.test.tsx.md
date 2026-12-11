@@ -15,7 +15,10 @@ promise: An app the Engine never tested reads unchecked with Try again, never Re
 promise: Each key row has an "as a file" switch that Test sends, and the card marks which keys are files, in both languages; a value input is marked by the picked Agents' own servers, naming them when they differ (#1022).
 promise: Replace values sends only the keys typed, by name, to each Agent that has the server on, says when none is typed and reads whole in Egyptian Arabic (#1023).
 promise: Connected holds only a working App and Waiting for you the App that waits for its sign-in, needs attention or is being checked; the count says Checking… with no number while a test runs (#2513).
+promise: A search no App answers lists the Skills that reach it with their Agents linked to each Agent's tools, offers "Your own tool (MCP)" to an Administrator and says an Administrator adds it to anyone else, says nothing reaches it when no Skill does and that the Skills could not be read when an Agent's cannot, in both languages (#2515).
+promise: A shared Skill links to the Skills page, an App hidden only by the open category offers no Skills, and a read that failed after a good one says the Skills cannot be read (#2515).
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
+decision, extended (#2515)
 decision, extended (#2513)

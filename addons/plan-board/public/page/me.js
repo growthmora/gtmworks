@@ -15,6 +15,8 @@ const which = mine?.dataset.page;
 // ---------- the settings frame ----------
 // Trello's sidebar collapses to a chevron at the page's edge; on a phone the page alone opens, the sidebar behind the
 // chevron. A press says which state it opens or closes, and puts the keyboard back on the chevron.
+// The skip link moves the focus to the page alone, without leaving it: its address would drop the page's query (the Search page's terms and filters).
+document.querySelector('.st-skip')?.addEventListener('click', event => { event.preventDefault(); mine?.focus(); });
 const shell = document.getElementById('st-app');
 const collapse = document.getElementById('st-collapse');
 if (shell && collapse) {
@@ -156,7 +158,57 @@ function startSettings() {
   if (box.checked !== box.defaultChecked) box.dispatchEvent(new Event('change'));
 }
 
-if (which === 'cards') readCards();
+// ---------- their profile ----------
+/**
+ * The About form (#2582): the username and bio go to gtmworks's own account route, never to the Add-on's API, which holds
+ * the rules and answers with the word of what is wrong. A broken username or bio is said under its field; any other
+ * failure (the network, the server, a person signed out) is the profile error above Save, and the form keeps what was typed.
+ */
+function startProfile() {
+  const form = document.getElementById('profile-form');
+  if (!form) return;
+  const fields = { username: form.elements.username, bio: form.elements.bio };
+  const where = { usernameRequired: 'username', usernameInvalid: 'username', usernameTaken: 'username', bioTooLong: 'bio', bioInvalid: 'bio' };
+  const save = document.getElementById('profile-save'), failure = document.getElementById('profile-error');
+  const show = (place, word) => {
+    const note = document.getElementById(`profile-${place}-error`);
+    note.querySelector('span').textContent = word ? t(word) : '';
+    note.hidden = !word;
+    if (word) fields[place].setAttribute('aria-invalid', 'true'); else fields[place].removeAttribute('aria-invalid');
+  };
+  const clear = () => { show('username', ''); show('bio', ''); failure.hidden = true; failure.textContent = ''; };
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    clear();
+    // Held while the save is out, so what the response says is the whole of what the form shows (nothing typed meanwhile is lost).
+    for (const field of Object.values(fields)) field.readOnly = true;
+    save.disabled = true;
+    try {
+      const answer = await fetch('/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ person: form.dataset.person, username: fields.username.value, bio: fields.bio.value }) });
+      const sent = await answer.json().catch(() => ({}));
+      if (answer.ok) {
+        fields.username.value = sent.username ?? fields.username.value;
+        fields.bio.value = sent.bio ?? '';
+        say(t('profileSaved'));
+        return;
+      }
+      const place = where[sent.error];
+      if (place) { show(place, sent.error); fields[place].focus(); return; }
+      throw new Error(String(answer.status));
+    } catch {
+      failure.textContent = t('profileSaveFailed');
+      failure.hidden = false;
+    } finally {
+      for (const field of Object.values(fields)) field.readOnly = false;
+      save.disabled = false;
+    }
+  });
+}
+
+if (which === 'profile') startProfile();
+else if (which === 'search') await import('./saved-searches.js');
+else if (which === 'cards') readCards();
 else if (which === 'activity') readMine();
 else if (which === 'settings') {
   startSettings();
