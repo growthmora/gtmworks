@@ -15,21 +15,17 @@ export const tokensFile='addons/plan-board/public/tokens.css';
 export const labelsFile='addons/plan-board/label-colours.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const design=readDesign(root);
-const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, shadowDark, space }=designValues(/** @type {import('../lib/design-css.mjs').DesignTokens} */(/** @type {unknown} */(design)));
-/** A shadow in light. @param {string} name */
-const shadowOf=name=>shadow(name);
+const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, shadowDark, space }=designValues(design);
 /** The hues and shades a label takes, in the picker's order. */
 const labelHues=['green','yellow','orange','red','purple','blue','sky','lime','pink','black'];
 const shades=['subtle','plain','bold'];
-/** A colour in light and dark. @param {string} name */
-const pair=colour;
 /** The label colours, from the part's Trello accents (#2351): each hue's subtle, plain and bold fill and its ink. */
 export function planBoardLabels() {
  /** @type {Record<string,Record<string,string>>} */
  const values={};
- for(const hue of labelHues) values[hue]=Object.fromEntries(shades.map((shade,index)=>[shade,pair(`pb-acc-${hue}-${index+1}`)]));
+ for(const hue of labelHues) values[hue]=Object.fromEntries(shades.map((shade,index)=>[shade,colour(`pb-acc-${hue}-${index+1}`)]));
  /** @type {Record<string,string>} */
- const inks={ ...Object.fromEntries(labelHues.map(hue=>[hue,pair(`pb-acc-${hue}-t`)])), bold:pair('pb-acc-on-bold') };
+ const inks={ ...Object.fromEntries(labelHues.map(hue=>[hue,colour(`pb-acc-${hue}-t`)])), bold:colour('pb-acc-on-bold') };
  return `// Written by scripts/plan-board-tokens.mjs from DESIGN.md and addons/plan-board/DESIGN.md: do not edit by hand.\nexport const labelValues=${JSON.stringify(values,null,1)};\nexport const labelInks=${JSON.stringify(inks,null,1)};\n`;
 }
 /** The stylesheet, from DESIGN.md. */
@@ -53,11 +49,11 @@ export function planBoardTokens() {
   ['colour-teal',colour('pb-acc-sky-3')],['colour-rose',colour('pb-acc-pink-2')],['colour-indigo',colour('pb-acc-blue-3')],['colour-slate',colour('pb-acc-black-2')],
   // An Agent's face (#1384), in its own colour as gtmworks draws it (#2351 changes the board's look, not the Agents').
   ...['indigo','violet','sky','teal','jade','rose','dusk','slate'].map(hue=>/** @type {[string,string]} */([`agent-${hue}`,colour(`agent-${hue}`)])),
-  ['shadow',shadowOf('gw-shadow-popover')],['shadow-dark',shadowDark('gw-shadow-popover')],
-  ['shadow-card',shadowOf('gw-shadow-card')],['shadow-card-dark',shadowDark('gw-shadow-card')],
-  ['shadow-modal',shadowOf('gw-shadow-modal')],['shadow-modal-dark',shadowDark('gw-shadow-modal')],
-  ['shadow-overlay',shadowOf('pb-shadow-overlay')],['shadow-overlay-dark',shadowDark('pb-shadow-overlay')],
-  ['shadow-raised',shadowOf('pb-shadow-raised')],['shadow-raised-dark',shadowDark('pb-shadow-raised')],
+  ['shadow',shadow('gw-shadow-popover')],['shadow-dark',shadowDark('gw-shadow-popover')],
+  ['shadow-card',shadow('gw-shadow-card')],['shadow-card-dark',shadowDark('gw-shadow-card')],
+  ['shadow-modal',shadow('gw-shadow-modal')],['shadow-modal-dark',shadowDark('gw-shadow-modal')],
+  ['shadow-overlay',shadow('pb-shadow-overlay')],['shadow-overlay-dark',shadowDark('pb-shadow-overlay')],
+  ['shadow-raised',shadow('pb-shadow-raised')],['shadow-raised-dark',shadowDark('pb-shadow-raised')],
   // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
   ['board-bg',colour('pb-board-bg')],['topbar-bg',colour('pb-topbar-bg')],['topbar-fg',colour('pb-topbar-fg')],
   ['topbar-hover',colour('pb-topbar-hover')],['topbar-pressed',colour('pb-topbar-pressed')],

@@ -7,16 +7,14 @@
 // its own file by its own generator, so a change to a screen's tokens never rewrites this one.
 //
 // Usage: node scripts/design-tokens.mjs write
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { load } from 'js-yaml';
+import { readPart } from '../lib/design-parts.mjs';
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 if(process.argv[2]!=='write') { console.error('usage: node scripts/design-tokens.mjs write'); process.exit(2); }
-const matter=readFileSync(join(root,'DESIGN.md'),'utf8').match(/^---\n([\s\S]*?)\n---\n/);
-if(!matter) { console.error('DESIGN.md has no front matter'); process.exit(1); }
-const design=/** @type {Record<string,unknown>} */(load(matter[1]));
+const design=readPart(root,'shared');
 const tokens={colors:design.colors,rounded:design.rounded,spacing:design.spacing,shadows:design.shadows,typography:design.typography};
 const target=join(root,'lib/design-tokens.mjs');
 writeFileSync(target,`// Generated from DESIGN.md's front matter by \`node scripts/design-tokens.mjs write\`: never edit this file (#808).

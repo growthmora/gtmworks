@@ -196,8 +196,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
 - The design system's values are checked as values (#808). `tests/design-values.test.mjs`, a node test in `./ci.sh
   fast`, holds `DESIGN.md`'s front matter and `app/tokens.css` to the same values in light and dark, the Paperclip
   values it names to the stylesheet, Tailwind and `lib/agent-look.ts`, and every stylesheet under `app/` to tokens for
-  its colours, shadows, radii and fonts, past a list of exceptions that only shrinks. `tests/design-components.spec.ts`,
-  in the functional project, reads every component `DESIGN.md` names from the computed styles where a screen draws it,
+  its colours, shadows, radii and fonts, past a list of exceptions that only shrinks; it also holds each part of the
+  design (`DESIGN.md` and a screen's own file, `lib/design-parts.mjs`, ADR 0053) to its own names. `tests/design-components.spec.ts`,
+  in the functional project, reads every component `DESIGN.md` and its parts name from the computed styles where a screen draws it,
   in light and dark, in Arabic and English (`docs/agents/checks.md`, "The design system's values").
 - Design parity is checked once, at delivery, outside CI (Omar, 2026-11-17, #257). The worker that delivers a screen
   compares it with its design in `design/` in T3's preview, motions included, at the widths and in the languages the
