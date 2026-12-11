@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names, each with the
-// promise it covers, which the merge queue runs in the `smoke` job (`./ci.sh smoke`) while the whole browser suite runs
-// on the push to main. The list was chosen from the measured week of the queue's runs (#2800): a spec that failed or was flaky there stays out of it, so the gate does
+// promise it covers, which the merge queue and a push to main run in the `smoke` job (`./ci.sh smoke`) while the whole
+// browser suite runs after the merge in `Full suite after merge`. The list was chosen from the measured week of the
+// queue's runs (docs/testing.md, "The fast gate and the full suite"): a spec that failed or was flaky there stays out of it, so the gate does
 // not inherit a flake. The quarantine (tests/quarantine.json, #2747) still applies to it in the queue.
 // Usage: node scripts/smoke.mjs files   prints each spec file, one per line, after checking the list.
 

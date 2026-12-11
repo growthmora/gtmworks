@@ -144,7 +144,8 @@ test('when the signed-in person changes, the apps held for the one before are no
  // The Owner signing back in reads again rather than finding their old copy.
  seen.read = items;
  await screen.rerender(shell(true, 'c-handover', 'en', 'p-owner'));
- await expect.poll(() => seen.reads).toBe(4);
+ // The sheet opened while the Member's read was still on its way is given that read, not a second one (#2634).
+ await expect.poll(() => seen.reads).toBe(3);
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 
@@ -331,7 +332,7 @@ test('an app whose test never reached the Engine says it could not be checked, a
   }
   if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
   // The page's read of who added the app (#2519) is not the list's.
-  if (url.includes('&history=')) return Promise.resolve(new Response('{"history":{"added":null,"signedIn":null}}', { status: 200 }));
+  if (url.includes('&history=')) return Promise.resolve(new Response('{"history":{"added":null,"connected":null}}', { status: 200 }));
   lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: unchecked }), { status: 200 }));
  });

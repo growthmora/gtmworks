@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { useSending, type Sending } from '@/lib/sending';
+import type { Filing } from '@/lib/turn-filing';
 
 export type ThreadConversation=ConversationRecord['conversation'];
 
@@ -9,8 +10,9 @@ export type ThreadConversation=ConversationRecord['conversation'];
 // send is answered (#756, `sending`), and the Agent shown working from then. Its messages are its Engine session's, which
 // the Conversation's own view reads and lays in (app/c/[slug]/conversations/[id]/conversation.tsx); nothing here asks
 // the server for a record (#883).
-export function useConversationRecord({company,initial}:{company:string,initial:ConversationRecord}) {
- const {list:sendingList,start:sending,reading,release,unbegun,end,claim,handed,settle}=useSending({company,conversation:initial.conversation.id});
+// `filing`: the Conversation store's, which files each send's Turn by the send's key (ADR 0055, #2755).
+export function useConversationRecord({company,initial,filing}:{company:string,initial:ConversationRecord,filing?:Filing}) {
+ const {list:sendingList,start:sending,reading,release,unbegun,end,claim,handed,settle}=useSending({company,conversation:initial.conversation.id},filing);
  const drawn=useMemo(()=>withSending(initial,sendingList),[initial,sendingList]);
  return {record:drawn,sent:sendingList,sending,reading,release,unbegun,end,claim,handed,settle};
 }

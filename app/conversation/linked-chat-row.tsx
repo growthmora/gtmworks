@@ -26,10 +26,9 @@ export const chatLinkStore={
  set:(next:Partial<Shared>)=>{ shared={...shared,...next}; for(const listener of listeners) listener(); },
  asks:new Set<(chat:LinkedChat)=>void>(),
 };
-// What the list and the box share, read as a hook by its own name: the React Compiler (#2751) knows a hook by a `use` name
-// it is called by, and memoised a method's answer (`chatLinkStore.use()`) as a plain value, so a row drawn again kept the
-// first read's drag and was never faded while dragged.
-export const useChatLinkStore=()=>useSyncExternalStore(subscribe,chatLinkStore.read,chatLinkStore.read);
+// What the list and the box share, read on every draw. A hook by its name, so the React Compiler calls it each draw
+// and never keeps its first answer as a value of its own (#2827).
+export const useChatLinkStore=()=>useSyncExternalStore(subscribe,()=>shared,()=>shared);
 
 function useChatLinking(chat:LinkedChat) {
  const {t}=useI18n(); const {dragged,target}=useChatLinkStore();

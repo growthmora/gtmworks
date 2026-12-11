@@ -2,6 +2,7 @@ file: `conversation-link.spec.ts`
 promise: With the test Company's switch on, a person drags one of their own Conversations (with another Agent) from the list onto a private Conversation's box (#1505): the layer says "Drop to link this conversation" and names it, the row is faded while dragged, the box holds it as a "Conversation · linked" tile whose preview says what linking does and opens it; sent, the Engine is given Hermes Desktop's `@session:<profile>/<id>` line at the message's head and the Agent's reply uses what was said there, and after a reload the sent message's chip opens the linked Conversation; a row's ⋯ menu "Link in the message" links it once, says so, and the unsent message keeps it over a reload; another person's Conversation is refused with nothing sent.
 runtime: 40 s
 also guarded by: conversation-links.test.mjs (the server's check)
+also guarded by, components/linked-chat-row.test.tsx (the row follows the link store on every draw, #2827)
 also guarded by, conversation-turns-attachments.test.mjs (the line at the head of the Turn)
 decision: new (#1505)
 decision, extended (#2466)

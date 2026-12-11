@@ -182,9 +182,12 @@ test('a cut turn longer than two pages in the middle of a Conversation is drawn 
   {role:'assistant',content:`Answer ${n}\n\nwith a second paragraph to take some room.`,finish_reason:'stop',timestamp:sentAt+1001+n*2}]).flat();
  await opened(page,[...longCut('Make sixty weekly reports',sentAt),...later]);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Answer 39/,{timeout:20000});
- // Scrolled up until the cut turn is read.
- await expect.poll(async()=>{ await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return cutOf(page).count(); },{timeout:30000,intervals:[500]}).toBe(1);
+ // Scrolled up until the turn's start is read: each scroll reads one older page, so the person's message, the oldest row
+ // of the turn, is the page that ends the climb (the cut turn can be drawn from the page before it, a page short).
+ const asked=page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'});
+ await expect.poll(async()=>{ await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
+ await expect(cutOf(page)).toHaveCount(1);
  await expect(cutOf(page).locator('.steps__toggle')).toHaveText(/^Used 60 tools/);
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
- await expect(page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'})).toHaveCount(1);
+ await expect(asked).toHaveCount(1);
 });
