@@ -263,8 +263,8 @@ test.describe('on a phone',()=>{
   const send=(type:'touchStart'|'touchMove'|'touchEnd',x?:number,y?:number)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y:y!}]});
   return {down:(x:number,y:number)=>send('touchStart',x,y),move:(x:number,y:number)=>send('touchMove',x,y),up:()=>send('touchEnd')};
  };
- test('a long press opens it, and a scroll does not',async({page})=>{
-  test.setTimeout(120000);
+ // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
+ const phone=async(page:Page)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await openNavigation(page);
   const row=chatRow(page,2); await expect(row).toBeVisible({timeout:20000});
@@ -274,13 +274,20 @@ test.describe('on a phone',()=>{
   const hand=await finger(page);
   // The page's timers are the test's to run, so a half second passes at once and by no machine's speed.
   await page.clock.install();
-  // A finger that moves is a scroll: past the half second nothing has opened.
+  return {x,y,hand,expected};
+ };
+ test('a finger that moves is a scroll and opens nothing',async({page})=>{
+  test.setTimeout(120000);
+  const {x,y,hand}=await phone(page);
   await hand.down(x,y);
   await hand.move(x,y+40);
   await page.clock.runFor(900);
   await hand.up();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  // A finger that rests opens the row's menu.
+ });
+ test('a finger that rests for half a second opens the row\'s menu',async({page})=>{
+  test.setTimeout(120000);
+  const {x,y,hand,expected}=await phone(page);
   await hand.down(x,y);
   await page.clock.runFor(400);
   await expect(page.getByRole('menu')).toHaveCount(0);
