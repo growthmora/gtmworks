@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, watchingTeamChat, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, watchingTeamChat, teamChatKey, forgetWatches, turnEvents, openTurnsOf } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -179,5 +179,23 @@ test('a profile with no Bot Chat is refused by the route and nothing is followed
  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach once the chat exists');
  await start('Message from Mona: now.\nREPLY there');
  await until(ended,'the Turn to end');
+ reader.leave();
+});
+
+// The Agent's face reads the Turns open on this server by Company and Agent (`openTurnsOf`): a Team chat's Turn makes the
+// Agent work like any other, and is marked as the chat's, because its key is no Conversation's id and the Agent's details
+// look the rest up among the rows a Member started (they would fail on it as a uuid).
+test('a Turn of the watched Team chat is an open Turn of its Agent and marked as the chat\'s, with a key that is no uuid',async()=>{
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ fake.settings.writingHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: busy.\nREPLY done');
+ await until(()=>openTurnsOf(company).length===1,'the Turn to be open');
+ assert.deepEqual(openTurnsOf(company).map(({conversation,agent:of,team})=>({conversation,agent:of,team})),[{conversation:teamChatKey(agent),agent,team:true}]);
+ assert.deepEqual(openTurnsOf(randomUUID()),[],'another Company reads none');
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run);
+ await until(ended,'the Turn to end');
+ assert.deepEqual(openTurnsOf(company),[],'nothing open once the Turn ended');
  reader.leave();
 });
