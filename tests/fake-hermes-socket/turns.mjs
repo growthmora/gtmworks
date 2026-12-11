@@ -420,7 +420,7 @@ export function turnCalls(ctx) {
    // `@image:` lines after the words (18.18).
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
-   state.submitted.push({live:chat.live,text});
+   state.submitted.push({live:chat.live,text,params});
    // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
    const read=sent;
    if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }

@@ -110,6 +110,7 @@ async function readList(reader:Reader) {
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
+ if(!current(reader)||(reader.person&&asked!==signIns)) return;
  if(read&&!orderOf(listOrders,key).draw(mine)) return;
  // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
  if(read) landed=true; else await shown;
@@ -178,8 +179,8 @@ export function retestApp(reader:Reader,app:string) {
 export function appsChanged(reader:Reader) {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
- going.delete(keyOf(reader));
  const prefix=companyOf(reader);
+ for(const key of going.keys()) if(key.startsWith(prefix)) going.delete(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  return readApps(reader);
 }
