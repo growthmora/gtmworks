@@ -397,17 +397,20 @@ test.describe('on a phone',()=>{
   await open(page);
   const hand=await finger(page);
   const source=onBoard(page,cards.landing); await source.scrollIntoViewIfNeeded();
+  const target=page.locator('#board-cols [data-column="ready"] .col__body');
   const from=(await source.boundingBox())!;
+  // The page's clock stands still and its timers are the test's to run, so the half second passes at once and by no machine's speed.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+60000));
   // The finger rests on the Task past half a second: no menu, and the browser's own does not come over it.
   await hand.down(from.x+from.width/2,from.y+from.height/2);
-  await page.waitForTimeout(800);
+  await page.clock.runFor(800);
   await expect(menuOf(page)).toHaveCount(0);
   // The same finger then carries the Task into Ready, as it did before the menu existed.
-  const target=page.locator('#board-cols [data-column="ready"] .col__body');
   await target.scrollIntoViewIfNeeded();
   const to=(await target.boundingBox())!;
   const steps=10;
-  for(let step=1;step<=steps;step++) { await hand.move(from.x+from.width/2+(to.x+to.width/2-from.x-from.width/2)*step/steps,from.y+from.height/2+(to.y+40-from.y-from.height/2)*step/steps); await page.waitForTimeout(30); }
+  for(let step=1;step<=steps;step++) { await hand.move(from.x+from.width/2+(to.x+to.width/2-from.x-from.width/2)*step/steps,from.y+from.height/2+(to.y+40-from.y-from.height/2)*step/steps); await page.clock.runFor(16); }
   await hand.up();
   await expect.poll(()=>task(cards.landing).status).toBe('ready');
   await expect(menuOf(page)).toHaveCount(0);
