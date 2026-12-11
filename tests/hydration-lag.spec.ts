@@ -9,7 +9,7 @@ import { hydrated } from './hydrated';
 // late a piece comes. The Shell is an async server component, so Next sends its tree as a row of its own after the
 // page's HTML; when the page's scripts ran before that row had arrived, React drew the workspace div again, found the
 // page's own HTML inside it and fell back to drawing the whole page in the browser (#418). A loaded CI met it by
-// chance, so this holds the HTML back at each row of the page's flight data in turn (a proxy of the test's own, in
+// chance, so this holds the rest of the HTML back after each of the page's first 23 flight rows in turn (fewer on a page with fewer; a proxy of the test's own, in
 // front of the app) and fails on any error the page reports: tests/offline-browser.ts fails a test naming it.
 // The most rows held back at, and how long the rest of the page waits after the row it was cut at (a row is a script).
 const mostRows = 24;
