@@ -53,6 +53,7 @@ running full run holds such an edit.
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
+| `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
 
@@ -542,9 +543,10 @@ diagnosis beside them), so no one issue reached three repeats in 7 days.
    `ready-for-agent`, `ready-for-human` and `needs-triage`, adds `needs-info`, and comments who closed it and when. The
    sweep above (#2398) then closes it after 7 days with no repeat. A close as a duplicate or as not planned stays closed,
    and so does the sweep's own close. The workflow reads only the event's payload and makes no read of its own. A `flaky`
-   issue therefore closes only by the 7-day sweep or as a duplicate, never as "most likely fixed".
-2. **A repeat on a watched issue moves it to `ready-for-agent` at once**, because the fix did not hold; it does not wait
-   for three repeats in 7 days.
+   issue therefore closes only by the 7-day sweep or as a duplicate (or as not planned, when triage sets the test aside
+   for good), never as "most likely fixed".
+2. **A repeat on a watched issue moves it to `ready-for-agent` at once**, because the fix did not hold. Hermes's triage
+   round does it (nothing in CI does), and it does not wait for three repeats in 7 days.
 3. **Tests of one problem are merged into the oldest open issue**: a test's English and Arabic runs, and a hand-written
    diagnosis of the same test. Triage writes the other tests' titles in that issue's body, one per line, and closes the
    others as duplicates of it (`gh issue close <n> --duplicate-of <oldest>`):

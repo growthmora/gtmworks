@@ -66,7 +66,7 @@ test('the step reopens the issue with needs-info and without a ready or triage l
   assert.ok(reopen.includes('state=open'));
   assert.deepEqual(reopen.filter(arg => arg.startsWith('labels[]=')).sort(), ['labels[]=flaky', 'labels[]=needs-info', 'labels[]=priority:p1']);
   assert.equal(comment[1], 'repos/o/r/issues/2178/comments');
-  const body = comment.find(arg => arg.startsWith('body=')) ?? comment[comment.indexOf('-f') + 1];
+  const body = comment.find(arg => arg.startsWith('body='));
   assert.match(body, /`omar` closed this as completed at 2026-12-11T10:00:00Z/);
   assert.match(body, /watched for 7 days/);
   assert.match(body, /#2398/);
@@ -79,9 +79,8 @@ test('an issue that already holds needs-info keeps it once', t => {
   assert.deepEqual(made[0].filter(arg => arg.startsWith('labels[]=')), ['labels[]=flaky', 'labels[]=needs-info']);
 });
 
-test('the workflow asks for the issues permission alone and uses no read of its own', () => {
+test('the workflow asks for the issues permission alone, runs one step and checks nothing out', () => {
   assert.deepEqual(workflow.permissions, { issues: 'write' });
   assert.deepEqual(workflow.on, { issues: { types: ['closed'] } });
-  assert.doesNotMatch(step.run, /gh api[^\n]*(--method GET|-X GET)/);
-  assert.equal(job.steps.length, 1, 'no checkout and no other step');
+  assert.equal(job.steps.length, 1, 'no checkout and no other step; the step\'s two calls are asserted above');
 });

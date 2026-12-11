@@ -3,7 +3,7 @@ promise: A browser test that passed only on its retry is recorded in one issue l
 promise: An open flaky issue closes by itself after 7 days without a repeat (#2398): only one labelled needs-info, held by no ready or priority label, and with no update for 7 days is closed, and the command line leaves out one this run recorded.
 promise: One problem, one issue (#2544): a test is recorded on the open issue whose title is its own, or whose `## Also records` list holds its title (with or without the trailing `(#n)`, in CRLF text too); a title in neither opens a new issue; a title that matches one issue's title and another's list goes to the title match, and of several the oldest wins; the command lines print the issue for a title from the one list the job read, and the sweep spares an issue a repeat reached through its list.
 promise: (#1220)
-runtime: 0.1 s
+runtime: 0.2 s
 also guarded by: —
 decision: new (#1220)
 decision, extended (#2398)
