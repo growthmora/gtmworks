@@ -107,3 +107,17 @@ test('a Turn stopped while its question waited draws the words where it stopped,
  assert.equal(shown.at(-1).stopped,true);
  assert.equal(shown.at(-1).body,plan);
 });
+
+// #2373: the stopped row draws the closed question from the whole Turn, and the older page that holds the row which asked
+// it draws it as a card of its own; both carry one id, so the page that joins them (app/conversation/engine-page.ts) draws it once.
+test('a stopped Turn\'s closed question has the id of the card the page that holds its asking row draws', () => {
+ const stop={role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true},...at()};
+ const [ask]=asked('c1','Which tone?','Professional');
+ const session=[person('Write it'),ask,result('c1','clarify',{responses:[{question:'Which tone?',status:'unanswered',user_response:null}]}),stop];
+ const [stopped]=read(session).filter(message=>message.stopped).map(message=>message.cards);
+ // The page before holds the asking row, and not the stop that is a page later.
+ const older=pageMessages(session.slice(0,2),[],[],'Lead',reader,false).filter(message=>message.kind==='asked');
+ assert.equal(stopped.length,1);
+ assert.equal(older.length,1);
+ assert.equal(stopped[0].card.id,older[0].cards[0].card.id);
+});

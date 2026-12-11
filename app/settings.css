@@ -273,7 +273,6 @@
 .gw .sov .vc-select:disabled { cursor: default; }
 .gw .sov .vc-play { flex: none; --od-icon-size: 14px; }
 .gw .sov .vc-quote { color: var(--gw-text-2); }
-.gw .sov .sov-soon .panel-empty { padding-block: 10px; }
 
 /* usage */
 .gw .sov .use-seg { flex: none; }

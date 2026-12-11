@@ -14,6 +14,7 @@ import { adoptMadeAgents, type LiveMade } from '@/lib/made-agents.mjs';
 import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { withBeat } from '@/lib/live-beat.mjs';
 
 // The open Turn of a private Conversation as it happens (#1473, ADR 0046): the Turn runs on the Engine's socket, which
 // gtmworks's server holds in this process (lib/engine/turns.mjs) from the Turn's start to its end, whether or not a page
@@ -26,8 +27,11 @@ import { isUuid } from '@/lib/uuid.mjs';
 // With `subagents=1` (#1488), the Conversation's sub-agents instead, which work on after the Turn that handed them work
 // ended: every one's view each time one changes (`{relay}`, lib/engine/turns.mjs followSubagents), until none works,
 // then `{end:'none'}`.
+// Both streams write `{beat:true}` after every 20 s with nothing else written (#2512): the install's gateway ends a read that
+// stays silent for 60 s, and a Turn can be silent longer; the page skips the line (lib/live-beat.mjs).
+type LiveBeat=import('@/lib/live-beat.mjs').LiveBeat;
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
-type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
+type Line=LiveBeat|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -101,13 +105,13 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
 function subagentStream(request:NextRequest,conversation:string) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
- const views=followSubagents(conversation,ended.signal)[Symbol.asyncIterator]();
+ const views=withBeat(followSubagents(conversation,ended.signal))[Symbol.asyncIterator]();
  return new Response(new ReadableStream({
   async pull(controller) {
    try {
     const next=await views.next();
     if(next.done) { controller.enqueue(line({end:'none'})); controller.close(); return; }
-    controller.enqueue(line({relay:next.value}));
+    controller.enqueue('beat' in next.value?line(next.value):line({relay:next.value}));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
   },
   async cancel() { ended.abort(); await views.return?.(undefined); },
@@ -143,7 +147,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=turnLines(conversation,ended.signal,may,{mine,sends:true})[Symbol.asyncIterator]();
+ const turn=withBeat(turnLines(conversation,ended.signal,may,{mine,sends:true}))[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {
@@ -151,6 +155,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
     const next=await turn.next();
     if(next.done) { controller.close(); return; }
     const value=next.value;
+    if('beat' in value) { controller.enqueue(line(value)); return; }
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller);
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;

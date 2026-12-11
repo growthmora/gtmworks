@@ -241,6 +241,7 @@ test('run repeats each test 50 times with no retry, says how many repeats ran an
   assert.equal(clean.status, 0, clean.log);
   assert.match(clean.log, /50 of 50 repeats ran, 0 failed/);
   assert.ok(clean.calls.some(call => call.includes('--repeat-each=50') && call.includes('--retries=0')), clean.calls.join('\n'));
+  assert.ok(clean.calls.some(call => call.includes('--list') && call.includes('--pass-with-no-tests')), 'a title no test has lists nothing without failing the listing');
   assert.ok(clean.calls.every(call => !/--retries=[1-9]/.test(call)), 'no retry');
   assert.match(clean.log, /\| #1 \| a\.spec\.ts › holds \| passed \| 50 \| 0 \|/);
   const broken = repeat(['a.spec.ts › holds', 'b.spec.ts › breaks']);
@@ -252,4 +253,16 @@ test('run repeats each test 50 times with no retry, says how many repeats ran an
   assert.equal(gone.status, 0, gone.log);
   assert.match(gone.log, /::warning::#1: no test is titled "a\.spec\.ts › gone" any more/);
   assert.ok(gone.calls.every(call => call.includes('--list')), 'it is never run');
+});
+
+test('a cut title that moved to a list with its merge marker is still matched by its leading part', () => {
+  const name = `one of ${'long '.repeat(60)}name`;
+  const cutTitle = `long.spec.ts › group › ${name}`.slice(0, 255);
+  const line = `Flaky browser test: ${cutTitle}… (#1374)`;
+  const found = testOf(line, { merged: true });
+  assert.equal(found.cut, true);
+  assert.ok(!found.grep.endsWith('$'));
+  assert.ok(new RegExp(found.grep, 'i').test(`functional long.spec.ts group ${name}`));
+  // An issue's own title keeps a "(#n)" it ends in, so the same text as an issue title is no cut one.
+  assert.equal(testOf('Flaky browser test: a.spec.ts › holds… (#5)').cut, false);
 });

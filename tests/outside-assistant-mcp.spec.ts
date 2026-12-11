@@ -92,7 +92,7 @@ async function refused(client: Client, name: string, args: Record<string, unknow
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
   expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', speciality: 'General' }, { id: nour, name: 'Nour', speciality: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
