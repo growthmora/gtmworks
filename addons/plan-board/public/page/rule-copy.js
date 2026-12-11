@@ -23,9 +23,9 @@ export async function copyRule(rule) {
   let made = null;
   try {
     const name = copyName(rule.name, new Set(held.rules.map(one => one.name)));
-    made = await api('POST', `boards/${boardId}/rules`, { name, trigger: rule.trigger, actions: rule.actions });
-    // A rule that is off is copied off, so the copy is equal to it in what it does as well as in what it says.
-    if (!rule.enabled) await api('PATCH', `rules/${made.id}`, { enabled: false });
+    // A rule that is off, or stopped (its switch reads off), is copied off, made so in the same write: the copy is equal to it
+    // in what it does as well as in what it says, and never runs before it is turned on.
+    made = await api('POST', `boards/${boardId}/rules`, { name, trigger: rule.trigger, actions: rule.actions, ...rule.enabled && !rule.stopped ? {} : { enabled: false } });
     held.autoSaid = t('ruleCopied', made.name, rule.name);
   } catch (error) { held.autoSaid = reasonSaid(error.reason); } finally { held.ruleSaving = false; }
   await readRules();
