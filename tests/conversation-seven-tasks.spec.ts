@@ -1,5 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { serverLogOf } from './lane.mjs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -323,8 +325,24 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  await reply.hover();
  await reply.getByRole('button',{name:/^More for Lead’s .+ reply$/}).click();
  await page.getByRole('menuitem',{name:/Branch into a new Conversation/}).click();
+ // TEMPORARY DIAGNOSTICS (#2295)
+ const log:string[]=[]; const clicked=Date.now();
+ const stamp=()=>Date.now()-clicked;
+ const alive=new Map<unknown,string>();
+ page.on('request',r=>{ alive.set(r,`${stamp()}ms ${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,140)}`); });
+ page.on('requestfinished',async r=>{ const res=await r.response().catch(()=>null); log.push(`${alive.get(r)} -> ${res?.status()} done@${stamp()}ms`); alive.delete(r); });
+ page.on('requestfailed',r=>{ log.push(`${alive.get(r)} -> FAILED ${r.failure()?.errorText} @${stamp()}ms`); alive.delete(r); });
+ page.on('console',m=>{ if(m.type()==='error'||m.type()==='warning') log.push(`console.${m.type()}@${stamp()}ms ${m.text().slice(0,200)}`); });
+ page.on('pageerror',e=>log.push(`pageerror@${stamp()}ms ${String(e).slice(0,200)}`));
+ await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; w.__lt=[]; w.__raf=0; new PerformanceObserver(list=>{ for(const e of list.getEntries()) w.__lt.push([Math.round(e.startTime),Math.round(e.duration)]); }).observe({type:'longtask',buffered:true}); const tick=()=>{ w.__raf++; requestAnimationFrame(tick); }; tick(); });
  await page.getByRole('dialog',{name:'Branch into a new Conversation?'}).getByRole('button',{name:'Branch',exact:true}).click();
- await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000});
+ try { await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000}); console.log(`DIAG navigated after ${stamp()}ms; requests: ${log.length}`); }
+ catch(error) {
+  const inPage=await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; return JSON.stringify({now:Math.round(performance.now()),raf:w.__raf,longtasks:w.__lt.slice(-25),visible:document.visibilityState,url:location.href,history:history.length,dialogs:document.querySelectorAll('dialog[open]').length}); }).catch(e=>'evaluate failed '+e);
+  const server=(()=>{ try { return readFileSync(serverLogOf(),'utf8').split('\n').slice(-40).join('\n'); } catch(e) { return 'no log '+e; } })();
+  console.log(`DIAG STALL after ${stamp()}ms\nin page: ${inPage}\nfinished/failed requests:\n${log.join('\n')}\nstill pending:\n${[...alive.values()].join('\n')}\nserver log tail:\n${server}`);
+  throw error;
+ }
  const branch=new URL(page.url()).pathname.split('/').at(-1)!;
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
  await expect(replies(page).first()).toContainText('Your first cold brew is on us.');
