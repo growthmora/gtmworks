@@ -91,7 +91,8 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(card(page,'Klaviyo').locator('.app__state')).toHaveText('Connected');
  await expect(card(page,'Klaviyo').getByRole('link',{name:'Manage Klaviyo'})).toBeVisible();
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
- await expect(card(page,'Notion').getByRole('link',{name:'Sign in to Notion'})).toHaveText('Sign in');
+ await expect(card(page,'Notion').getByRole('link',{name:'Manage Notion'}),'#2516: a waiting app is managed, never asked to sign in from its card').toHaveText('Manage');
+ await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
  await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
@@ -104,7 +105,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
- await card(page,'Notion').getByRole('link',{name:'Sign in to Notion'}).click();
+ await card(page,'Notion').getByRole('link',{name:'Manage Notion'}).click();
  await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
  await expect(page.locator('.ro-note')).toHaveText('Nobody has signed in to it yet, so the agents can’t reach it. Sign in to start.');
  await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first()).toHaveText('Waits for a sign-in');
@@ -125,12 +126,12 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheet.locator('#apps-cat-analytics').click();
  await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
- await sheet.getByRole('button',{name:'Sign in to Notion'}).click();
+ await sheet.getByRole('button',{name:'Manage Notion'}).click();
  await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
  await expect(sheet.locator('#apps-back')).toBeFocused();
  await noEngineText(page,'.apps-sheet');
  await sheet.locator('#apps-back').click();
- await expect(sheet.getByRole('button',{name:'Sign in to Notion'})).toBeFocused();
+ await expect(sheet.getByRole('button',{name:'Manage Notion'})).toBeFocused();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
 
  // With only the App nobody signed in to, nothing is connected: the count says 0 and the App still waits (#1362).
@@ -159,6 +160,38 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.managementStatus=200;
  fake.settings.catalog.push('gamma');
 });
+
+// #2516: an App that waits for its sign-in is opened from its card to see and change who uses it. The card reads Manage and
+// says it waits; the sign-in starts only from a button on the App's page. In both languages, at a phone's and a desktop's width.
+for (const [language,width,height] of [['en',390,844],['en',1440,900],['ar',390,844],['ar',1440,900]] as const) {
+ test(`an App waiting for its sign-in opens to its Who uses it from a Manage card, in ${language} at ${width}`,async({page})=>{
+  const words=language==='en'
+   ?{waits:'Waits for a sign-in',manage:'Manage Notion',manageText:'Manage',who:'Who uses it',signIn:'Sign in'}
+   :{waits:'مستني الدخول',manage:'إدارة Notion',manageText:'إدارة',who:'مين يستخدمه',signIn:'ادخل'};
+  fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
+  query(`update public.people set language='${language}' where id='${omar}'`);
+  try {
+   await page.setViewportSize({width,height});
+   await signIn(page,'omar@example.com','/c/rs-learning/home');
+   await page.goto('/c/rs-learning/settings?section=apps');
+   const notion=card(page,'Notion');
+   await expect(notion.locator('.app__state'),'the card still says it waits').toHaveText(words.waits);
+   await expect(notion.getByRole('link',{name:words.manage})).toHaveText(words.manageText);
+   await expect(notion.getByText(words.signIn,{exact:true}),'the card offers no Sign in').toHaveCount(0);
+   await page.screenshot({path:test.info().outputPath(`waiting-card-${language}-${width}.png`)});
+   await notion.getByRole('link',{name:words.manage}).click();
+   await expect(page.locator('.sheet__meta .badge')).toHaveText(words.waits);
+   await expect(page.locator('#app-who-h')).toHaveText(words.who);
+   await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first(),'each Agent is listed, waiting').toHaveText(words.waits);
+   await expect(page.getByRole('button',{name:words.signIn,exact:true}),'the page keeps its own Sign in').toBeVisible();
+   expect(page.context().pages(),'opening the page opens no vendor window').toHaveLength(1);
+   await page.screenshot({path:test.info().outputPath(`waiting-page-${language}-${width}.png`)});
+  } finally {
+   query(`update public.people set language='en' where id='${omar}'`);
+   fake.settings.profiles.get(profile)!.config.mcp_servers={};
+  }
+ });
+}
 
 test('the Owner connects an app through the vendor\'s window and disconnects it; both are in the Activity log',async({page,context})=>{
  // The vendor's sign-in page approves at once and sends the browser back to the address it was given, as a vendor does.
