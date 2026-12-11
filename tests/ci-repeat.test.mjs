@@ -83,7 +83,11 @@ test('the workflow takes the inputs and gives each entry a shard of the browser 
   assert.equal(SHARDS, 10);
   const shard = integration.steps.find(step => step.name === 'integration');
   assert.equal(shard.run, './ci.sh integration --shard=${{ matrix.shard }}/10');
-  assert.equal(shard.env.CI_REPEAT, '${{ inputs.repeat }}');
+  // The planner's own answer decides, so an input of blanks the planner reads as none is none here too.
+  assert.equal(shard.env.CI_REPEAT, "${{ needs.changes.outputs.repeat == 'true' && inputs.repeat || '' }}");
+  // A repeat leg is diagnostic: its name is no queue shard's, and its timings never refresh the split.
+  assert.equal(integration.name, "${{ needs.changes.outputs.repeat == 'true' && 'repeat' || 'integration' }} (${{ matrix.shard }})");
+  assert.equal(integration.steps.find(step => step.name === "upload the shard's test times").if, "${{ always() && needs.changes.outputs.repeat != 'true' }}");
   assert.equal(shard.env.CI_REPEAT_EACH, '${{ inputs.repeat_each }}');
   assert.equal(changes.steps.find(step => step.id === 'repeat').run, 'node scripts/ci-repeat.mjs plan');
   assert.match(changes.steps.find(step => step.id === 'classify').run, /if \[\[ \$REPEAT == true \]\]; then\n\s+areas=\$\(printf '%s\\n' components=false database=false integration=true specs=false install=false\)/);
