@@ -394,7 +394,8 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
     const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
     near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
-    expect(await page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize),`${focus}'s words are 14 px, the size the 140 and 89 were measured at`).toBe('14px');
+    // The card redraws as the archive is saved, so the words are found again at each look.
+    await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
    }
    await archiving;
    // The banner's Delete asks under its own button, and Escape gives the focus back to it.
