@@ -368,7 +368,9 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    await page.locator('.card-menu-popover [data-focus="archive"]').click();
    await expect(page.locator('.archived-note')).toBeVisible();
    const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
-   near(send.height,32,'Send to board is 32 high'); near(send.width,140,'Send to board is 140 wide'); near(remove.height,32,'Delete is 32 high'); near(remove.width,89,'Delete is 89 wide');
+   near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
+   // The measured widths are the English words'; Arabic words are as wide as they are.
+   if(!rtl) { near(send.width,140,'Send to board is 140 wide'); near(remove.width,89,'Delete is 89 wide'); }
    await archiving;
    const restoring=saved();
    await page.locator('.archived-note [data-focus="restore"]').click();
