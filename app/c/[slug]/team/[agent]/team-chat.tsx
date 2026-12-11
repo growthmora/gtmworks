@@ -57,8 +57,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const transcript=useRef<HTMLDivElement>(null);
  // The replies the page held when the open Turn's first line was read: one the session holds beyond them is this Turn's own.
  const heldReplies=useRef(new Set<number>());
- const recordRef=useRef(record);
- useEffect(()=>{ recordRef.current=record; },[record]);
+ // Every reply of the Agent's the page has read, noted as each read answers (not when React draws it), so the Turn that
+ // begins right after another ended, its first line already buffered, holds the reply that Turn left.
+ const seenReplies=useRef(new Set(repliesIn(first.messages)));
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
  const nextId=useRef(-1);
@@ -100,6 +101,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(body.more) setMore(true);
   }
   if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
+  for(const id of repliesIn(body.messages)) seenReplies.current.add(id);
   covered(body.messages);
   return body;
  };
@@ -150,7 +152,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  },[open,company,agent.id]);
 
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
- const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(repliesIn(recordRef.current.messages)); },ended:async()=>{
+ const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(seenReplies.current); },ended:async()=>{
   const body=await syncRef.current().catch(()=>null);
   if(!body) return 'again';
   // The reply is in: the session holds one the page did not when this Turn began, so the live words go at once, and are
