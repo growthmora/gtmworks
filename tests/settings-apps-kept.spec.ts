@@ -31,7 +31,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
@@ -132,7 +132,7 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  } finally { await context.close(); }
  // The Administrator's own view of the Agents changes (a second Agent on the Company's profile): the list kept for the
  // view before is not drawn.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Second','General',false,'${profile}')`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Second',false,'${profile}')`);
  const engine=holdEngine();
  const answer=keptAnswer(page);
  await page.reload();
