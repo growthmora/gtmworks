@@ -70,34 +70,35 @@ const reads = calls => calls.filter(call => !call.includes('--method'));
 const waited = [];
 const wait = async ms => { waited.push(ms); };
 const quiet = t => t.mock.method(console, 'log', () => {});
+const warnings = log => log.mock.calls.map(call => call.arguments[0]).filter(line => line.startsWith('::warning::'));
 
-// A map (10) holds a spec (20), which holds tickets 31 and 32.
-const tree = () => ({ 10: { state: 'open' }, 20: { state: 'open', parent: 10 }, 31: { state: 'closed', parent: 20 }, 32: { state: 'closed', parent: 20 } });
+// A map (110) holds a spec (120), which holds tickets 131 and 132.
+const tree = () => ({ 110: { state: 'open' }, 120: { state: 'open', parent: 110 }, 131: { state: 'closed', parent: 120 }, 132: { state: 'closed', parent: 120 } });
 
 test('the last ticket closing closes its spec with a comment naming the count and the ticket, then the map above it in the same run', async t => {
   quiet(t);
   const issues = tree();
   const { gh, calls } = fakeGithub(issues);
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(issues[20].state, 'closed');
-  assert.equal(issues[10].state, 'closed', 'a close made with GITHUB_TOKEN starts no workflow, so the run climbs');
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[120].state, 'closed');
+  assert.equal(issues[110].state, 'closed', 'a close made with GITHUB_TOKEN starts no workflow, so the run climbs');
   const [spec, map] = bodies(calls);
-  assert.equal(spec.to, 'repos/o/r/issues/20/comments');
+  assert.equal(spec.to, 'repos/o/r/issues/120/comments');
   assert.match(spec.body, /\(2 of 2\)/);
-  assert.match(spec.body, /#32/);
+  assert.match(spec.body, /#132/);
   assert.match(map.body, /\(1 of 1\)/);
-  assert.match(map.body, /#20/);
+  assert.match(map.body, /#120/);
   assert.ok(calls.some(call => call.includes('state=closed') && call.includes('state_reason=completed')));
 });
 
 test('the run reads the parent once and the issue once per level, and nothing else', async t => {
   quiet(t);
   const { gh, calls } = fakeGithub(tree());
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
   assert.deepEqual(reads(calls).map(call => call[1]), [
-    'repos/o/r/issues/32/parent', 'repos/o/r/issues/20',
-    'repos/o/r/issues/20/parent', 'repos/o/r/issues/10',
-    'repos/o/r/issues/10/parent',
+    'repos/o/r/issues/132/parent', 'repos/o/r/issues/120',
+    'repos/o/r/issues/120/parent', 'repos/o/r/issues/110',
+    'repos/o/r/issues/110/parent',
   ], 'two levels of two reads, then the map\'s own parent read finds none');
 });
 
@@ -105,87 +106,103 @@ test('each level waits for the parent\'s summary to count the close before it re
   quiet(t);
   waited.length = 0;
   const { gh } = fakeGithub(tree());
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
   assert.deepEqual(waited, [10000, 10000], 'GitHub counts a close into the summary about 3 s late (measured on throwaway issues)');
   waited.length = 0;
-  await run({ event: 'reopened', ticket: 32, repository: 'o/r', gh: fakeGithub({ ...tree(), 20: { state: 'closed', parent: 10 } }).gh, wait, settleMs: 10000 });
+  await run({ event: 'reopened', ticket: 132, repository: 'o/r', gh: fakeGithub({ ...tree(), 120: { state: 'closed', parent: 110 } }).gh, wait, settleMs: 10000 });
   assert.deepEqual(waited, [], 'a reopen reads no summary');
 });
 
 test('a ticket closing while a sibling is still open changes nothing and makes one read', async t => {
   quiet(t);
   const issues = tree();
-  issues[31].state = 'open';
+  issues[131].state = 'open';
   const { gh, calls } = fakeGithub(issues);
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(issues[20].state, 'open');
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[120].state, 'open');
   assert.equal(calls.length, 2, 'the parent read and the issue read, no write');
 });
 
 test('a ticket closing under a parent already closed makes the parent read alone', async t => {
   quiet(t);
   const issues = tree();
-  issues[20].state = 'closed';
+  issues[120].state = 'closed';
   const { gh, calls } = fakeGithub(issues);
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
   assert.equal(calls.length, 1);
+});
+
+test('a parent read that fails for another reason than no parent writes a warning', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  await run({ event: 'closed', ticket: 15, repository: 'o/r', gh: () => { throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' }); }, wait, settleMs: 10000 });
+  assert.match(warnings(log)[0], /^::warning::could not read the parent of #15/);
+});
+
+test('every call is written to the log, so a run shows its own reads', async t => {
+  const log = t.mock.method(console, 'log', () => {});
+  const { gh } = fakeGithub(tree());
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  const lines = log.mock.calls.map(call => call.arguments[0]);
+  assert.ok(lines.includes('gh api repos/o/r/issues/132/parent'));
+  assert.ok(lines.includes('gh api repos/o/r/issues/120'));
 });
 
 test('an issue with no parent makes one read and no write', async t => {
   quiet(t);
-  const { gh, calls } = fakeGithub({ 5: { state: 'closed' } });
-  await run({ event: 'closed', ticket: 5, repository: 'o/r', gh, wait, settleMs: 10000 });
+  const { gh, calls } = fakeGithub({ 15: { state: 'closed' } });
+  await run({ event: 'closed', ticket: 15, repository: 'o/r', gh, wait, settleMs: 10000 });
   assert.equal(calls.length, 1);
 });
 
 test('a reopened ticket reopens its closed spec and the closed map above it, naming the ticket', async t => {
   quiet(t);
   const issues = tree();
-  issues[10].state = 'closed';
-  issues[20].state = 'closed';
-  issues[32].state = 'open';
+  issues[110].state = 'closed';
+  issues[120].state = 'closed';
+  issues[132].state = 'open';
   const { gh, calls } = fakeGithub(issues);
-  await run({ event: 'reopened', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(issues[20].state, 'open');
-  assert.equal(issues[10].state, 'open');
+  await run({ event: 'reopened', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[120].state, 'open');
+  assert.equal(issues[110].state, 'open');
   const [spec, map] = bodies(calls);
-  assert.match(spec.body, /#32 was reopened/);
-  assert.match(map.body, /#20 was reopened/);
-  assert.deepEqual(reads(calls).map(call => call[1]), ['repos/o/r/issues/32/parent', 'repos/o/r/issues/20/parent', 'repos/o/r/issues/10/parent'], 'the parent read says the state: no second read');
+  assert.match(spec.body, /#132 was reopened/);
+  assert.match(map.body, /#120 was reopened/);
+  assert.deepEqual(reads(calls).map(call => call[1]), ['repos/o/r/issues/132/parent', 'repos/o/r/issues/120/parent', 'repos/o/r/issues/110/parent'], 'the parent read says the state: no second read');
 });
 
 test('a reopened ticket under an open spec changes nothing', async t => {
   quiet(t);
   const { gh, calls } = fakeGithub(tree());
-  await run({ event: 'reopened', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
+  await run({ event: 'reopened', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
   assert.equal(calls.length, 1);
 });
 
 test('a failed read writes a warning and stops without throwing', async t => {
   const log = t.mock.method(console, 'log', () => {});
   const issues = tree();
-  const { gh } = fakeGithub(issues, { fail: ['api repos/o/r/issues/20'] });
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(issues[20].state, 'open');
-  assert.match(log.mock.calls[0].arguments[0], /^::warning::could not read #20/);
+  const { gh } = fakeGithub(issues, { fail: ['api repos/o/r/issues/120'] });
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[120].state, 'open');
+  assert.match(warnings(log)[0], /^::warning::could not read #120/);
 });
 
 test('a failed close writes a warning, ends the climb and leaves the map for the next close', async t => {
   const log = t.mock.method(console, 'log', () => {});
   const issues = tree();
-  const { gh } = fakeGithub(issues, { fail: ['api --method PATCH repos/o/r/issues/20'] });
-  await assert.doesNotReject(() => run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 }));
-  assert.equal(issues[20].state, 'open');
-  assert.equal(issues[10].state, 'open');
-  assert.ok(log.mock.calls.some(call => /^::warning::could not close #20/.test(call.arguments[0])));
+  const { gh, calls } = fakeGithub(issues, { fail: ['api --method PATCH repos/o/r/issues/120'] });
+  await assert.doesNotReject(() => run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 }));
+  assert.equal(issues[120].state, 'open');
+  assert.equal(issues[110].state, 'open');
+  assert.match(warnings(log)[0], /^::warning::could not close #120/);
+  assert.equal(bodies(calls).length, 0, 'a parent that did not close is not told it did');
 });
 
 test('a failed comment still lets the close happen', async t => {
   quiet(t);
   const issues = tree();
-  const { gh } = fakeGithub(issues, { fail: ['api --method POST repos/o/r/issues/20/comments'] });
-  await run({ event: 'closed', ticket: 32, repository: 'o/r', gh, wait, settleMs: 10000 });
-  assert.equal(issues[20].state, 'closed');
+  const { gh } = fakeGithub(issues, { fail: ['api --method POST repos/o/r/issues/120/comments'] });
+  await run({ event: 'closed', ticket: 132, repository: 'o/r', gh, wait, settleMs: 10000 });
+  assert.equal(issues[120].state, 'closed');
 });
 
 test('the workflow runs on closed and reopened, asks for issues write and contents read, and checks out the one script', () => {
@@ -203,11 +220,11 @@ test('the script run as the workflow runs it reads the event file and calls gh',
   mkdirSync(join(folder, 'bin'));
   writeFileSync(join(folder, 'bin', 'gh'), '#!/usr/bin/env bash\necho "$*" >> "$CALLS"\necho "gh: No parent issue found (HTTP 404)" >&2\nexit 1\n');
   chmodSync(join(folder, 'bin', 'gh'), 0o755);
-  writeFileSync(join(folder, 'event.json'), JSON.stringify({ action: 'closed', issue: { number: 7 } }));
+  writeFileSync(join(folder, 'event.json'), JSON.stringify({ action: 'closed', issue: { number: 107 } }));
   const result = spawnSync('node', ['scripts/spec-auto-close.mjs'], {
     encoding: 'utf8',
     env: { PATH: `${join(folder, 'bin')}:${process.env.PATH}`, CALLS: join(folder, 'calls'), GITHUB_EVENT_PATH: join(folder, 'event.json'), GITHUB_REPOSITORY: 'o/r' },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(readFileSync(join(folder, 'calls'), 'utf8').trim(), 'api repos/o/r/issues/7/parent');
+  assert.equal(readFileSync(join(folder, 'calls'), 'utf8').trim(), 'api repos/o/r/issues/107/parent');
 });

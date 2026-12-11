@@ -11,7 +11,10 @@
 // into the parent's `sub_issues_summary` about 3 seconds late (measured on throwaway issues, 2026-12-11), so the run waits
 // `settleMs` before that read; a wait costs no read. Nothing else is read: the bots share one hourly limit.
 // A failed read or write writes a warning and ends the climb without failing the job: the next close of a sibling
-// tries again.
+// tries again. Every call to `gh` is written to the log, so a run shows its own reads.
+// shortcut: two siblings closing within the same few seconds can both find the parent complete, and the parent gets two
+// comments (a second close of a closed issue changes nothing); a summary that lags past the wait leaves the spec open
+// until another close or a hand close. Upgrade when either is seen.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -31,15 +34,21 @@ const comments = {
   reopen: (_parent, ticket) => `#${ticket} was reopened, so this is open again: its work is not done (#2548). It closes by itself again when every ticket under it is closed.`,
 };
 
-export async function run({ event, ticket, repository, gh, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 10000 }) {
+const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
+
+export async function run({ event, ticket, repository, gh: rawGh, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 10000 }) {
+  const gh = args => {
+    console.log(`gh ${args.join(' ')}`);
+    return rawGh(args);
+  };
   let current = ticket;
   for (let level = 0; level < maxLevels; level++) {
     let parent;
     try {
       parent = JSON.parse(gh(['api', `repos/${repository}/issues/${current}/parent`]));
     } catch (error) {
-      // A 404 says the issue has no parent: nothing to do. Any other failure is a read that failed.
-      if (!/No parent issue found|HTTP 404/.test(`${error.stderr ?? ''}${error.message}`)) console.log(`::warning::could not read the parent of #${current}: ${String(error.stderr || error.message).trim()}`);
+      // gh says "No parent issue found" when there is none: nothing to do. Any other failure is a read that failed.
+      if (!/No parent issue found/.test(`${error.stderr ?? ''}${error.message}`)) warn(`read the parent of #${current}`, error);
       return;
     }
     if (event === 'closed') {
@@ -49,26 +58,26 @@ export async function run({ event, ticket, repository, gh, wait = ms => new Prom
       try {
         parent = JSON.parse(gh(['api', `repos/${repository}/issues/${parent.number}`]));
       } catch (error) {
-        console.log(`::warning::could not read #${parent.number}: ${String(error.stderr || error.message).trim()}`);
+        warn(`read #${parent.number}`, error);
         return;
       }
     }
     const verdict = decide({ event, parent });
     if (verdict === 'nothing') return;
-    const state = verdict === 'close' ? 'closed' : 'open';
-    try {
-      gh(['api', '--method', 'POST', `repos/${repository}/issues/${parent.number}/comments`, '-f', `body=${comments[verdict](parent, current)}`]);
-    } catch (error) {
-      console.log(`::warning::could not comment on #${parent.number}: ${String(error.stderr || error.message).trim()}`);
-    }
     try {
       const fields = verdict === 'close' ? ['-f', 'state=closed', '-f', 'state_reason=completed'] : ['-f', 'state=open', '-f', 'state_reason=reopened'];
       gh(['api', '--method', 'PATCH', `repos/${repository}/issues/${parent.number}`, ...fields]);
     } catch (error) {
-      console.log(`::warning::could not ${verdict} #${parent.number}: ${String(error.stderr || error.message).trim()}`);
+      warn(`${verdict} #${parent.number}`, error);
       return;
     }
-    console.log(`#${parent.number} ${state === 'closed' ? 'closed' : 'reopened'} (${verdict}) because #${current} ${event}`);
+    // The comment follows the write, so a parent that did not change never says it did.
+    try {
+      gh(['api', '--method', 'POST', `repos/${repository}/issues/${parent.number}/comments`, '-f', `body=${comments[verdict](parent, current)}`]);
+    } catch (error) {
+      warn(`comment on #${parent.number}`, error);
+    }
+    console.log(`#${parent.number} ${verdict === 'close' ? 'closed' : 'reopened'} because #${current} ${event}`);
     current = parent.number;
   }
 }
