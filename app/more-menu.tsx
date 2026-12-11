@@ -25,7 +25,12 @@ const inField=(target:EventTarget|null)=>target instanceof Element&&!!target.clo
 // The box a menu opens beside, for a point of the pointer: a menu below the point starts at it and a menu above it ends
 // at it, as menuPlace's gap puts a menu under its button.
 const pointBox=(x:number,y:number):Box=>({top:y+4,bottom:y-4,left:x,right:x});
-const boxOf=(element:Element):Box=>{ const {top,bottom,left,right}=element.getBoundingClientRect(); return {top,bottom,left,right}; };
+const inWindow=(value:number,most:number)=>Math.max(0,Math.min(value,most));
+// The row's box for a key, the part of it the window shows: a message taller than the window opens its menu inside it.
+const boxOf=(element:Element):Box=>{
+ const {top,bottom,left,right}=element.getBoundingClientRect();
+ return {top:inWindow(top,window.innerHeight),bottom:inWindow(bottom,window.innerHeight),left:inWindow(left,window.innerWidth),right:inWindow(right,window.innerWidth)};
+};
 
 // Where the browser's own menu stays (#2532; ADR 0053): in a text field, and over text that is selected.
 function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
@@ -41,8 +46,9 @@ function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
  *
  * `area` is the selector of the row (its nearest ancestor that matches, else the first match of the page) that answers a
  * right-click, a long press on a touch screen, and Shift+F10 or the menu key on the focus inside it. The menu then opens
- * at the pointer (at the row's start for a key), held inside the window and mirrored right to left. The browser's own
- * menu stays on selected text, in a text field, with Shift held, and on an empty spot, which no row answers. A second
+ * at the pointer (at the part of the row with the focus for a key), held inside the window and mirrored right to left. The
+ * browser's own menu stays on selected text, in a text field, with Shift held, on an empty spot, which no row answers, and on
+ * a part the row names as `keep` (a link or an image in a reply's words, which have no ⋯ item for their own acts). A second
  * right-click moves the menu; Escape and a press outside close it and give the focus back to the row.
  *
  * A screen with one menu for many rows (the Kanban board's Tasks, #2535) gives `row`: `area` is then the whole place, and
@@ -50,7 +56,7 @@ function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
  * row keeps the browser's menu. `longPress: false` is for a row a finger already drags by: the finger's long press then
  * opens nothing, and the browser's own menu does not come over the drag either.
  */
-export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{area?:string,across?:boolean,row?:string,longPress?:boolean}={}) {
+export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,keep}:{area?:string,across?:boolean,row?:string,longPress?:boolean,keep?:string}={}) {
  const [open,setOpen]=useState(false); const [at,setAt]=useState<Box|null>(null); const [of,setOf]=useState<HTMLElement|null>(null);
  const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const pop=useRef<HTMLDivElement>(null);
  const row=useRef<HTMLElement|null>(null); const back=useRef<HTMLElement|null>(null); const opened=useRef(false);
@@ -73,6 +79,15 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
   };
   let keyed=-Infinity; let touched=-Infinity; let timer:number|undefined; let from:{x:number,y:number}|null=null; let held=false;
   const inPop=(target:EventTarget|null)=>target instanceof Node&&!!pop.current?.contains(target);
+  // A dialog the row holds (a reply's ⋯ sheet on a phone) is its own presentation of the menu: no second menu opens over it.
+  const inDialog=(target:EventTarget|null)=>{ const dialog=target instanceof Element?target.closest('dialog'):null; return !!dialog&&element.contains(dialog); };
+  // A key opens the menu at the part of the row that has the focus, else at the row: a reply taller than the window leaves no room around the row.
+  const keyBox=(target:EventTarget|null,found:HTMLElement)=>{
+   const part=target instanceof Element?target.closest<HTMLElement>(focusable):null;
+   return boxOf(part&&part!==found&&found.contains(part)?part:found);
+  };
+  // `keep` is a part of the row that has its own menu in the browser (a link or an image in a reply's words): the row has no ⋯ item for its acts.
+  const inKept=(target:EventTarget|null)=>!!keep&&target instanceof Element&&!!target.closest(keep)&&element.contains(target.closest(keep));
   const show=(where:Box,target:EventTarget|null,found:HTMLElement)=>{
    row.current=found; setOf(found);
    back.current=target instanceof Element?target.closest<HTMLElement>(focusable):null;
@@ -84,12 +99,14 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
    // A key's own contextmenu event follows its keydown, which has already opened the menu.
    if(performance.now()-keyed<1000) { event.preventDefault(); return; }
    if(inPop(event.target)) { event.preventDefault(); return; }
+   if(inDialog(event.target)) return;
    // A finger's long press makes the browser's own contextmenu (and ends the pointer's events): it is the long press, and the
    // word it selects is not a selection to keep.
    const finger=performance.now()-touched<1500;
    if(event.shiftKey&&!finger) return;
    if(!finger&&keepsBrowserMenu(event.target,event.clientX,event.clientY)) return;
    if(finger&&inField(event.target)) return;
+   if(inKept(event.target)) return;
    const found=rowOf(event.target); if(!found) return;
    event.preventDefault(); stop();
    // A finger's long press on a row it drags by is the drag's: no menu, and not the browser's over the drag.
@@ -98,16 +115,17 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
   };
   const pressed=(event:globalThis.KeyboardEvent)=>{
    if(!(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))) return;
-   if(inField(event.target)) return;
+   if(inField(event.target)||inDialog(event.target)) return;
    const found=inPop(event.target)?element:rowOf(event.target); if(!found) return;
    held=false; event.preventDefault(); keyed=performance.now();
    if(inPop(event.target)) return;
-   show(boxOf(found),event.target,found);
+   show(keyBox(event.target,found),event.target,found);
   };
   const press=(event:PointerEvent)=>{
-   held=false; stop();
-   if(event.pointerType==='mouse'||inPop(event.target)) return;
-   if(inField(event.target)) return;
+   // A pointer's press is no key's: the right-click that follows it is the person's own, however soon after a key it comes.
+   held=false; keyed=-Infinity; stop();
+   if(event.pointerType==='mouse'||inPop(event.target)||inDialog(event.target)) return;
+   if(inField(event.target)||inKept(event.target)) return;
    touched=performance.now();
    const found=rowOf(event.target); if(!found||!longPress) return;
    from={x:event.clientX,y:event.clientY};
@@ -128,7 +146,7 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
    element.removeEventListener('pointerup',stop); element.removeEventListener('pointercancel',stop); element.removeEventListener('click',lift,true);
    window.removeEventListener('scroll',stop,true);
   };
- },[area,rowSelector,longPress]);
+ },[area,rowSelector,longPress,keep]);
  useEffect(()=>{
   if(!open) return;
   pop.current?.querySelector<HTMLElement>(itemSelector)?.focus();
@@ -143,10 +161,14 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open,opens]);
  // Opened at a point or at the row: held inside the window, as every popover (lib/menu-place.mjs), whatever it sits in.
+ // Opened there it is also in the page's top layer (the Popover API), so no ancestor's mask, clip or stacking hides or covers
+ // it (the transcript's fading edge and the box under it, #2534); opened under its ⋯ button it is the stylesheet's own.
  useLayoutEffect(()=>{
   const element=pop.current; if(!open||!element) return;
   // Moved from the pointer to the ⋯ button: the menu is the stylesheet's again, under its button.
-  if(!at) { for(const name of ['position','inset','top','left','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
+  if(!at) { for(const name of ['position','inset','top','left','margin','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
+  const layered=typeof element.showPopover==='function';
+  if(layered) { element.setAttribute('popover','manual'); element.style.margin='0'; try { element.showPopover(); } catch { /* not shown in a layer: it stays in the page */ } }
   const place=()=>{
    Object.assign(element.style,{position:'fixed',inset:'auto',maxHeight:'none',animation:'none'});
    const rtl=getComputedStyle(element).direction==='rtl';
@@ -163,7 +185,12 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true}:{
   };
   place();
   window.addEventListener('resize',place);
-  return ()=>window.removeEventListener('resize',place);
+  return ()=>{
+   window.removeEventListener('resize',place);
+   if(!layered) return;
+   try { if(element.matches(':popover-open')) element.hidePopover(); } catch { /* already gone with its row */ }
+   element.removeAttribute('popover');
+  };
  },[open,at,opens]);
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
@@ -191,13 +218,14 @@ export function MoreMenuItems({items,close}:{items:MoreMenuItem[],close:()=>void
 // to the ends, Escape closes it back to the button without closing the Card, Tab closes it and moves on, and a press
 // outside closes it. Choosing an item closes it, gives the button the keyboard back, then runs the item. `area` is the
 // row's right-click, long press and key door to the same menu (useMoreMenu). `door` draws no ⋯ button: the row has none
-// now (a selection's rows, #2533), and its menu opens only through `area`.
-export function MoreMenu({items,label,look='circle-btn',className='more-menu',area,door=false}:{items:MoreMenuItem[],label:string,look?:string,className?:string,area?:string,door?:boolean}) {
+// now (a selection's rows, #2533), and its menu opens only through `area`. `menuLabel` names the menu itself where it
+// has a name of its own, apart from its button's (a queued message's), and `popClass` is a class of the menu.
+export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
  return <div ref={box} className={door?`${className} more-menu--door`:className}>
   {!door&&<button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>}
-  {open&&<div ref={pop} className="menu more-menu__pop" id={id} role="menu" aria-label={named} onKeyDown={keys}>
+  {open&&<div ref={pop} className={`menu more-menu__pop${popClass?` ${popClass}`:''}`} id={id} role="menu" aria-label={menuLabel} onKeyDown={keys}>
    <MoreMenuItems items={items} close={close}/>
   </div>}
  </div>;
