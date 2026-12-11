@@ -4656,6 +4656,27 @@ ALTER FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session
 COMMENT ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) IS 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
 
 --
+-- Name: delete_my_account(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.delete_my_account() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ update public.members set removed_at = now() where person_id = me and removed_at is null;
+ -- After the removal, so a last Administrator is told so first; either refusal rolls the whole transaction back.
+ if exists(select 1 from public.install_owner where person_id = me) then raise exception 'install owner cannot be removed' using errcode = 'P0001'; end if;
+ update public.people set username = null, bio = null where id = me;
+ -- The auth server reads banned_until into a time of its own, so the ban is a date far ahead, not 'infinity'.
+ update auth.users set banned_until = '2999-12-31 00:00:00+00' where id = me;
+end $$;
+
+ALTER FUNCTION public.delete_my_account() OWNER TO postgres;
+
+--
 -- Name: discard_channel_files(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20394,6 +20415,13 @@ GRANT ALL ON FUNCTION public.delete_addon_data(c uuid, a text, typed text) TO au
 
 REVOKE ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) TO authenticated;
+
+--
+-- Name: FUNCTION delete_my_account(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.delete_my_account() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_my_account() TO authenticated;
 
 --
 -- Name: FUNCTION discard_channel_files(ch uuid, c uuid, message_key uuid); Type: ACL; Schema: public; Owner: postgres
