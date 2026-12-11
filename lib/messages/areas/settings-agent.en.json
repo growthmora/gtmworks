@@ -34,7 +34,6 @@
   "settingsApplyNotWritten": "Not written to {0}. Apply again to try them again.",
   "settingsAgentAppsNote": "The Apps {0} has, and whether each one works.",
   "settingsAgentAppsNone": "{0} has no Apps yet.",
-  "settingsAgentAppsOpen": "Open {0}",
   "settingsAgentToolsNote": "The tools the Engine gives {0} to work with. Some also need a key, in Tools’ keys.",
   "settingsAgentToolsUnread": "The Engine’s tools can’t be read right now. Try again in a minute.",
   "settingsAgentToolsNone": "The Engine lists no tools for {0}.",

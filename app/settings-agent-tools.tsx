@@ -7,6 +7,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { SubLabel } from './settings-overlay-parts';
 import { GuardedSectionLink } from './settings-guard-link';
 import { useAgentToolsRead, settledState, toolStateWords, toolStatesWaiting } from './agent-tools-read';
+import type { Toolset } from '@/lib/engine/toolsets.mjs';
 import { partUrl, useSettingsPart, foundRead, firstReading, PartReading } from './settings-part-read';
 
 // Everything an Agent can use, in one place on its page (#2514): its Apps, then the Engine's own tools it runs with, above
@@ -14,7 +15,7 @@ import { partUrl, useSettingsPart, foundRead, firstReading, PartReading } from '
 // as the Engine's profile holds them, with the states Connect apps computes (app/agent-tools-read.ts, lib/company-apps.mjs),
 // and the Engine's toolsets for the profile (GET /api/tools/toolsets, lib/agent-engine-tools.mjs). Both are views: nothing
 // here switches an App or a toolset (ADR 0020), and gtmworks keeps none of it (ADR 0033).
-type Toolsets={state:string,toolsets:{name:string,label:string,description:string,enabled:boolean}[]|null}|null;
+type Toolsets={state:string,toolsets:Toolset[]|null}|null;
 
 const Group=({id,label,note,children}:{id:string,label:string,note:string,children:ReactNode})=>
  <section className="dp-sec" aria-labelledby={id}><SubLabel id={id}>{label}</SubLabel><p className="set-hint">{note}</p>{children}</section>;

@@ -138,6 +138,10 @@ for(const [language,dialog,heading,apps,tools,connected,off_] of [['en','Setting
      await expect(toolRows(page,dialog)).toHaveCount(on.length+off.length);
      await expect(toolRows(page,dialog).last().locator('.panel-row__meta')).toHaveText(off_);
      await expect(appRows(page,dialog).first()).toBeVisible();
+     // Each App links to its own page, and the tools read On first and then Off, in every language, theme and width.
+     await expect(appRows(page,dialog).first().getByRole('link')).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=canva$/);
+     await expect(toolRows(page,dialog).first()).toHaveAttribute('data-on','true');
+     await expect(toolRows(page,dialog).last()).toHaveAttribute('data-on','false');
      await view.locator('section[aria-labelledby="set-h-settingsTools"]').scrollIntoViewIfNeeded();
      // The page's colours follow the theme the device asks for, and no row is wider than the screen.
      const luminance=await view.evaluate(group=>{
