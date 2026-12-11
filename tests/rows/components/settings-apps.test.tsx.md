@@ -19,3 +19,4 @@ runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
 decision, extended (#2513)
+decision, extended (#2663)
