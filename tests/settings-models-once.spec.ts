@@ -89,7 +89,7 @@ test('Settings → Models holds each id once at every change of its load, a relo
  }
  } finally { await cdp.send('Emulation.setCPUThrottlingRate',{rate:1}); }
  // The watcher sees a duplicate that goes away a task later: a second element with the page's own id, added and removed.
- await take(page);
+ await record('before controls');
  await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); setTimeout(()=>copy.remove(),0); });
  await expect.poll(async()=>(await watched(page)).twice?.['md-jobs'],{message:'the watcher names a duplicate that was gone a task later'}).toBe(2);
  // What it cannot see is a duplicate gone within the task that made it, which no person or locator can see either.
