@@ -1688,6 +1688,41 @@ test('through the gate, a Plan card keeps its members, labels and dates when its
  } finally { await context.close(); }
 });
 
+test('through the gate, the labels a list\'s move makes on a board keep the order they had on the board it came from, those made in one transaction included, and the labels that board had stay put (#2247)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const from=(await call(request,'POST','boards',{name:'Order from'})).body.id as string;
+  const to=(await call(request,'POST','boards',{name:'Order to'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${from}/lists`,{name:'Ordered'})).body.id as string;
+  await call(request,'POST',`boards/${to}/lists`,{name:'There'});
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const labelsOf=async(board:string)=>(await call(request,'GET',`boards/${board}`)).body.labels as {id:string,name:string,colour:string}[];
+  // Seven labels made in one statement, so they share a creation time and the board orders them by their random ids; a card
+  // takes each, in an order of its own.
+  const names=['Golf','Alpha','Echo','Charlie','Foxtrot','Bravo','Delta'];
+  query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select '${company}','${from}',n,'sky_bold','${reviewer}',now() from unnest(array[${names.map(one=>`'${one}'`).join(',')}]) as n`);
+  const source=(await labelsOf(from)).filter(label=>names.includes(label.name));
+  expect(source).toHaveLength(names.length);
+  for(const label of [...source].reverse()) expect((await call(request,'POST',`cards/${card}/labels`,{label:label.id})).status).toBe(200);
+  // The other board has one of them already, made before: it is reused and keeps its place before the new ones.
+  const had=source[3].name;
+  const old=(await call(request,'POST',`boards/${to}/labels`,{name:had,colour:'sky_bold'})).body.id as string;
+  const before=(await labelsOf(to)).map(label=>label.id);
+
+  expect((await call(request,'PATCH',`lists/${list}`,{board:to,position:2**47})).status).toBe(200);
+  const there=await labelsOf(to);
+  // The six it started with and the one it had stay in their order, and the six made come after them in the source's order.
+  expect(there.slice(0,before.length).map(label=>label.id)).toEqual(before);
+  expect(there.slice(before.length).map(label=>label.name)).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  expect(there.filter(label=>label.name===had).map(label=>label.id)).toEqual([old]);
+  const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
+  expect(new Set(read.labels)).toEqual(new Set(there.filter(label=>names.includes(label.name)).map(label=>label.id)));
+  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>entry.after?.name).reverse()).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+ } finally { await context.close(); }
+});
+
 test('through the gate, a private board\'s Plan cards take as members only people who read the board, and only its Members and Admins change them (#1370, #1372)',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

@@ -168,7 +168,7 @@ export const listsStore=({inCompany})=>({
      // activity stays the history of both. A label is its board's: each card takes the one of the same name and colour on
      // the board it goes to, made there when there is none (#1372).
      const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c, plan_board.labels l
-      where c.id=x.card_id and l.id=x.label_id and c.list_id=$1 returning x.card_id as card,l.name,l.colour,l.created_at`,[list.id]);
+      where c.id=x.card_id and l.id=x.label_id and c.list_id=$1 returning x.card_id as card,l.id as label,l.name,l.colour`,[list.id]);
      // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
      if(to!==list.board) await withdrawMovedActs(db,{list:list.id});
      await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);

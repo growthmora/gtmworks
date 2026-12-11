@@ -105,22 +105,27 @@ export async function copyStickers(db,company,from,to) {
 
 /**
  * Labels of another board put on Plan cards that came to the board `to` (#1372, #1379): each card takes the label of the
- * same name and colour there, made when there is none, in the order the labels were made.
+ * same name and colour there, made when there is none, in the order the labels have on the board they came from (#2247).
+ * A board reads its labels by created_at,id and the ones made here share the transaction's now(), so each is a
+ * microsecond after the one made before it (as a new board's six are), after every label the board already had.
  * @param {Connection} db @param {Asker} by @param {string} to
- * @param {Array<{card:string,name:string,colour:string,created_at:Date}>} labelled
+ * @param {Array<{card:string,label:string,name:string,colour:string}>} labelled each card's label: its id on the board it came from
  */
 export async function labelsThere(db,by,to,labelled) {
+ // Their order there is read from the database, which holds a label's creation time to the microsecond and a Date does not.
+ const order=new Map((await db.query('select id from plan_board.labels where id=any($1::uuid[]) order by created_at,id',[[...new Set(labelled.map(one=>one.label))]])).map((row,at)=>[row.id,at]));
  /** @type {Map<string,string>} */
  const there=new Map();
- for(const {card,name,colour} of [...labelled].sort((one,other)=>one.created_at.getTime()-other.created_at.getTime())) {
+ let made=0;
+ for(const {card,label,name,colour} of [...labelled].sort((one,other)=>order.get(one.label)-order.get(other.label))) {
   const key=`${colour}\n${name}`;
   if(!there.has(key)) {
    const [found]=await db.query('select id from plan_board.labels where board_id=$1 and colour=$2 and name=$3 order by created_at,id limit 1',[to,colour,name]);
    if(found) there.set(key,found.id);
    else {
-    const [made]=await db.query('insert into plan_board.labels(company_id,board_id,name,colour,created_by) values ($1,$2,$3,$4,$5) returning id',[by.company,to,name,colour,by.person]);
-    await recordActivity(db,by,{board:to,kind:'label.created',after:{label:made.id,name,colour}});
-    there.set(key,made.id);
+    const [row]=await db.query("insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at) values ($1,$2,$3,$4,$5,now()+$6::int*interval '1 microsecond') returning id",[by.company,to,name,colour,by.person,made++]);
+    await recordActivity(db,by,{board:to,kind:'label.created',after:{label:row.id,name,colour}});
+    there.set(key,row.id);
    }
   }
   await db.query('insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4) on conflict do nothing',[by.company,to,card,there.get(key)]);
@@ -153,7 +158,7 @@ export async function copyLabels(db,by,from,to) {
  */
 export async function notErasing(db,from,to) {
  const erasing=await db.query(`select b.id from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=any($1::uuid[])`,[[from,to]]);
+  and e.addon='plan-board' and e.erased_at is null and b.rowat<=e.requested_at where b.id=any($1::uuid[])`,[[from,to]]);
  if(erasing.length===1) throw new Refused(409,'erasing');
 }
 /**
@@ -179,12 +184,12 @@ export async function copyChecklists(db,by,from,to) {
  * and `eachList` what each list brings with it to the new board.
  * @param {Connection} db @param {Asker} by @param {string} source
  * @param {{name:string,visibility:string,columns:string[],after:object,made?:(board:string)=>Promise<void>,eachList?:(from:string,to:{id:string},board:string)=>Promise<void>}} made
- * @returns {Promise<{id:string,name:string,made_at:Date,visibility:string,template?:boolean}>}
+ * @returns {Promise<{id:string,name:string,rowat:Date,visibility:string,template?:boolean}>}
  */
 export async function boardCopied(db,by,source,{name,visibility,columns,after,made,eachList}) {
  const copied=columns.join(',');
- const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${copied})
-  select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,made_at,visibility,template`,[source,name,by.person,visibility]);
+ const [row]=await db.query(`insert into plan_board.boards(company_id,name,rowby,visibility,${copied})
+  select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,rowat,visibility,template`,[source,name,by.person,visibility]);
  // A board an Administrator asked to delete is not carried out of the erasure's reach into one made after it (#1367).
  await notErasing(db,source,row.id);
  await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
