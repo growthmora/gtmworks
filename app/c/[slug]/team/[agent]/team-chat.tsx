@@ -27,6 +27,10 @@ const pollFor=5*60*1000;
 // trimmed. The page's own copy is cleaned the same way so it matches the one the session stores.
 const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
 
+// The Agent's own replies in a read of the session: a Routine's result and an exchange with another Agent are no reply to a
+// Member's turn.
+const repliesIn=(messages:ConversationMessage[])=>messages.filter(message=>message.author==='agent'&&!message.kind).map(message=>message.id);
+
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
@@ -51,6 +55,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [failedTurn,setFailedTurn]=useState<number|null>(null);
  const failedTurnRef=useRef<number|null>(null);
  const transcript=useRef<HTMLDivElement>(null);
+ // The replies the page held when the open Turn's first line was read: one the session holds beyond them is this Turn's own.
+ const heldReplies=useRef(new Set<number>());
+ const recordRef=useRef(record);
+ useEffect(()=>{ recordRef.current=record; },[record]);
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
  const nextId=useRef(-1);
@@ -142,9 +150,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  },[open,company,agent.id]);
 
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
- const live=useTeamLive({company,agent:agent.id,ended:async()=>{
+ const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(repliesIn(recordRef.current.messages)); },ended:async()=>{
   const body=await syncRef.current().catch(()=>null);
   if(!body) return 'again';
+  // The reply is in: the session holds one the page did not when this Turn began, so the live words go at once, and are
+  // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
+  if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
   return body.writing&&!body.failed?'again':'read';
  }});
