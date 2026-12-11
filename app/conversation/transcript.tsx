@@ -7,6 +7,7 @@ import { useSidebarChats } from '@/app/sidebar-live';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
+import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
@@ -202,7 +203,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   // A message another page sent whose Turn began but whose row the Engine had not written when its line was read: the
   // session's read now holds its words, so the drawn copy goes with it (#2215).
   const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
-  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
+  return notOwnSends(run.sends.filter(send=>!mine.has(send.turn)),record.messages).filter(send=>(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
