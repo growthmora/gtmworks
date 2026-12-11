@@ -1,8 +1,8 @@
 'use client';
 import { lazy, Suspense, type ComponentProps } from 'react';
-import type { CompanyProviders as Providers } from './settings-providers';
+import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
-import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, ImagesMadeWith as Images, SideJobs as Jobs, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
+import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
@@ -10,6 +10,11 @@ import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as 
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React
 // replays a click made before their code arrives; the note form stays read-only until it is hydrated (member-note.tsx).
 const LazyProviders=lazy(()=>import('./settings-providers').then(module=>({default:module.CompanyProviders})));
+// Settings → Models is one lazy unit (#2564): its parts read in the browser and fill in as each read lands, so their state sits
+// in the chunk, below this one boundary, and the parts inside it are drawn directly. A boundary of its own for each part
+// let a read land above one the server had not finished: React then drew that part itself, the server's own copy still on
+// its way, and a page held its section twice for a moment.
+const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
 const LazyNote=lazy(()=>import('./member-note'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
 const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
@@ -34,7 +39,7 @@ const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({defa
 const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
 const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
 const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultEffort})));
-export function CompanyProviders(props:ComponentProps<typeof Providers>) { return <Suspense fallback={null}><LazyProviders {...props}/></Suspense>; }
+export function ModelsParts(props:ComponentProps<typeof Parts>) { return <Suspense fallback={null}><LazyModelsParts {...props}/></Suspense>; }
 export function MemberNote(props:{company:string,note:string}) { return <Suspense fallback={null}><LazyNote {...props}/></Suspense>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Suspense fallback={null}><LazyKnowledge {...props}/></Suspense>; }
 export function KnowledgeEditedAt(props:{at:string}) { return <Suspense fallback={null}><LazyEditedAt {...props}/></Suspense>; }
@@ -58,14 +63,7 @@ export function AgentVoiceSpeed(props:{agent:string,speed:number|null,editable:b
 export function AgentEffort(props:{agent:string,effort:string|null,editable:boolean}) { return <Suspense fallback={null}><LazyEffort {...props}/></Suspense>; }
 /** @param {{agent:string,on:boolean,days:number}} props */
 export function AgentArchive(props:{agent:string,on:boolean,days:number}) { return <Suspense fallback={null}><LazyArchive {...props}/></Suspense>; }
-export function SpeechToText(props:ComponentProps<typeof Speech>) { return <Suspense fallback={null}><LazySpeech {...props}/></Suspense>; }
-export function DefaultModel(props:ComponentProps<typeof Default>) { return <Suspense fallback={null}><LazyDefault {...props}/></Suspense>; }
-export function FallbackModel(props:ComponentProps<typeof Fallback>) { return <Suspense fallback={null}><LazyFallback {...props}/></Suspense>; }
-export function ImagesMadeWith(props:ComponentProps<typeof Images>) { return <Suspense fallback={null}><LazyImages {...props}/></Suspense>; }
-export function SideJobs(props:ComponentProps<typeof Jobs>) { return <Suspense fallback={null}><LazyJobs {...props}/></Suspense>; }
 export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Suspense fallback={null}><LazyAgentFallback {...props}/></Suspense>; }
-export function EachAgent(props:ComponentProps<typeof Each>) { return <Suspense fallback={null}><LazyEach {...props}/></Suspense>; }
 export function AgentModel(props:ComponentProps<typeof Model>) { return <Suspense fallback={null}><LazyModel {...props}/></Suspense>; }
-export function DefaultEffort() { return <Suspense fallback={null}><LazyDefaultEffort/></Suspense>; }
 export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Suspense fallback={null}><LazyVoiceSettings {...props}/></Suspense>; }
 export function ToolKeys(props:{company:string,asked:number}) { return <Suspense fallback={null}><LazyToolKeys {...props}/></Suspense>; }

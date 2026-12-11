@@ -233,6 +233,17 @@ test('the overlay shows no invented figures: no prices, no sample usage or backu
   assert.match(readFileSync('app/settings-models-parts.tsx', 'utf8'), /<CompanyProviders /);
 });
 
+// #2564: the Models parts are one lazy unit. Each read of a part lands in state held by ModelsParts; with a lazy boundary of
+// its own around every part, a read that landed above a boundary the server had not finished made React draw that part
+// itself, and the server's own copy arriving after it held every id of the section twice for a moment.
+test('Settings → Models is drawn through one lazy boundary, and its parts are not each behind another', () => {
+  assert.match(readFileSync('app/settings-overlay.tsx', 'utf8'), /import \{[^}]*\bModelsParts\b[^}]*\} from '\.\/settings-lazy'/);
+  assert.match(readFileSync('app/settings-lazy.tsx', 'utf8'), /lazy\(\(\)=>import\('\.\/settings-models-parts'\)/);
+  const parts = readFileSync('app/settings-models-parts.tsx', 'utf8');
+  assert.doesNotMatch(parts, /from '\.\/settings-lazy'/);
+  assert.match(parts, /from '\.\/settings-models'/);
+});
+
 // Finding a setting by name (#613): only the sections the Role sees, by the name the interface language gives them.
 test('a search finds the sections the Role sees by their name in the interface language, and nothing else', () => {
   const en = key => messages.en[key], ar = key => messages.ar[key];
