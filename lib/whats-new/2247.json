@@ -1,0 +1,6 @@
+{
+ "issue": 2247,
+ "date": "2026-12-11",
+ "en": { "title": "A list moved to another board keeps its labels in order", "body": "The labels a moved list's Plan cards bring to the other board now show there in the order they had on the board the list came from." },
+ "ar": { "title": "القايمة اللي بتتنقل لبورد تاني بتحافظ على ترتيب الليبلز بتاعتها", "body": "الليبلز اللي كارتات القايمة المنقولة بتجيبها للبورد التاني بقت بتظهر هناك بنفس الترتيب اللي كانت عليه في البورد اللي القايمة جاية منه." }
+}
