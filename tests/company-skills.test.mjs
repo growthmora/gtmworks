@@ -33,6 +33,8 @@ function sessions(fake,{refuse=null,agents=rows,target=true,failLogs=0}={}) {
  }};
  // The install's Hermes is the fake (#342): the code reaches it as it reaches the bundled one.
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
+ // The Engine's plugin answers the prompt refresh a save asks for (#2538); a test of one that does not turns it off.
+ fake.settings.bundledPlugin=true;
  return {db,changes,get logged() { return changes.logged.map(({c,agent,act,skill})=>({c,agent,skill,act:act.replace(/^skill_/,'')})); }};
 }
 const driverAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress}); return {read:target=>readSkills(at(target)),write:(target,skill)=>writeSkill(at(target),skill),enable:(target,skill)=>setSkillEnabled(at(target),skill),learned:target=>readLearningGraph(at(target))}; };

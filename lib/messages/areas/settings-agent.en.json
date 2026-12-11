@@ -19,6 +19,7 @@
   "settingsCancel": "Cancel",
   "settingsSaveLabel": "Save settings",
   "settingsSaved": "Saved. {0} will use the new settings from the next message",
+  "settingsSavedOpenKept": "Saved. {0} will use the new settings in new conversations, but conversations already open keep the old ones until you start a new one",
   "settingsBackSaved": "Back to your saved settings",
   "settingsSaveFailed": "Could not save the settings. Try again.",
   "settingsSkillsEmpty": "No skills yet. Tell {0} in the chat what it does, and it’ll suggest the skills it needs.",
