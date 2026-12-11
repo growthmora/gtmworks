@@ -77,6 +77,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const [unreadAgain,setUnreadAgain]=useState(false);
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
+ // The newest reads still out, counted for the transcript's `aria-busy` (#2752): the page is settled once none is out, no older
+ // page is being read and the first read has been asked. `newestReads` below counts the same for the cut's waiters, in a ref.
+ const [asking,setAsking]=useState(0); const [began,setBegan]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
  const pageRef=useRef<EnginePage|null>(page); const modeRef=useRef(mode); const olderRef=useRef(false); const lastAsk=useRef(0);
@@ -214,10 +217,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return again?'again':'stop';
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
-  newestReads.current+=1;
+  newestReads.current+=1; setBegan(true); setAsking(count=>count+1);
   const order=++readOrder.current;
   let outcome:Refreshed|'stale';
-  try { outcome=await readNewest(cutNow,order); } finally { newestReads.current-=1; }
+  try { outcome=await readNewest(cutNow,order); } finally { newestReads.current-=1; setAsking(count=>count-1); }
   if(outcome==='stale') return 'again';
   // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
   // waiting for that one; the last one out answers it either way.
@@ -303,7 +306,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  };
  // What is drawn is the page with each question once; the page kept and compared is the one the Engine's reads made.
  const drawn=useMemo(()=>page&&{...page,messages:oneQuestionEach(page.messages)},[page]);
- return {page:drawn,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+ return {page:drawn,busy:!began||asking>0||older,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another

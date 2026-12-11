@@ -7,6 +7,7 @@ promise, kept per Company and language: a read under a minute old serves the nex
 promise, closes the vendor's window and says so in a toast.
 promise, a page drawn with nothing held shows the list the web process kept at once while the Engine's read is held, and the read replaces it; when that read fails, the kept list's apps are tested as if it were the read (#2498).
 promise: While an app's test has not answered the sidebar's count and the sheet's chip name no connected number (#2513).
+promise: The list holds `aria-busy="true"` while the apps are read and an app's test is waited for, and `false` once the last answer is drawn; a test that never answers is waited for until it is given up, with the clock moved on to each retry, not a count of steps (#2752).
 runtime: 4 s
 also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new

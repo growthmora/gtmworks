@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
+import { useReadOpen } from './settled';
 
 // One part of Settings that the Engine backs (ADR 0030, #791, #898), read by the browser after its section is drawn
 // (GET /api/settings-parts): the section never waits for it, and no part waits for another. Every part of the page waits
@@ -117,6 +118,8 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
   } else ask(String(asked));
   return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
+ useReadOpen(read.state==='reading'||read.state==='read'&&read.asked!==asked);
  return read;
 }
 

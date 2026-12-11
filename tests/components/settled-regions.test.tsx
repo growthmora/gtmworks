@@ -1,0 +1,103 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
+import { SidebarLive, SidebarRegion } from '@/app/sidebar-live';
+import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
+import { PartsReader } from '@/app/settings-part-read';
+import { ReadRegion } from '@/app/settled';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import { settled } from '../settled';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/globals.css';
+
+// #2752 (spec #2749): a region that reads holds aria-busy="true" while a read it owns is open and "false" once its answer is
+// drawn, and a test waits for that with `settled`, never for a time or a count. Each region of the first slice is shown
+// going busy and settling: the Conversation, its sidebar, Settings › Apps (tests/components/apps-sheet.test.tsx, the
+// list's own) and an Agent's page; and the helper fails naming a region that does not.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const busyOf = (region: Element | null) => region?.getAttribute('aria-busy');
+
+test('the helper fails naming the region that never settles, and the one that never says it reads', async () => {
+ const screen = await render(<div><section id="stuck" aria-busy="true"/><section id="silent"/></div>);
+ await expect(settled(screen.container.querySelector('#stuck')!, 'the stuck list', { timeout: 100 })).rejects.toThrow('the stuck list never settled: its aria-busy is "true" after 100 ms');
+ await expect(settled(screen.container.querySelector('#silent')!, 'the silent list', { timeout: 100 })).rejects.toThrow('the silent list never settled: its aria-busy is missing, so it never says it reads');
+});
+
+test('the helper waits for the change itself, and a region already settled returns at once', async () => {
+ const screen = await render(<div><section id="late" aria-busy="true"/><section id="done" aria-busy="false"/></div>);
+ const late = screen.container.querySelector('#late')!;
+ await settled(screen.container.querySelector('#done')!, 'the settled list');
+ const waiting = settled(late, 'the late list');
+ late.setAttribute('aria-busy', 'false');
+ await waiting;
+});
+
+// The Conversation: its transcript is busy under the placeholder until the first read lands, and again while a read of the
+// session is out.
+test('the Conversation is busy while a read of its session is out, and settles when the page is drawn', async () => {
+ const answers: ((messages: ConversationRecord['messages']) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => url.includes('&intent=read')
+  ? new Promise<Response>(resolve => answers.push(messages => resolve(Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false }))))
+  : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
+ const frame: ConversationRecord = { conversation: { id: 'cv-settled', agent_id: null, agent_name: 'Lead', face: 'c-1' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
+ vi.useFakeTimers({ toFake: ['Date'] });
+ const screen = await render(<LanguageProvider language="en"><div className="gw">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} owner={false} open={false}/></ConversationView>
+ </div></LanguageProvider>);
+ // The first read is out: the transcript is the placeholder, and says it reads.
+ await expect.poll(() => answers.length).toBe(1);
+ expect(busyOf(screen.container.querySelector('.transcript'))).toBe('true');
+ answers.shift()!([{ id: 1, author: 'person', author_name: 'Omar', body: 'Hello', created_at: '2026-06-10T09:41:00Z' }]);
+ await expect.element(screen.getByText('Hello')).toBeVisible();
+ const transcript = screen.container.querySelector('.transcript:not(.sk-hold)')!;
+ await settled(transcript, 'the Conversation');
+ // The person comes back to the tab a while after the last read: the session is read again, and the transcript says so.
+ vi.setSystemTime(Date.now() + 5000);
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => busyOf(transcript)).toBe('true');
+ expect(answers).toHaveLength(1);
+ answers.shift()!([{ id: 1, author: 'person', author_name: 'Omar', body: 'Hello', created_at: '2026-06-10T09:41:00Z' }, { id: 2, author: 'agent', author_name: 'Lead', body: 'Hi, Omar.', created_at: '2026-06-10T09:41:00Z' }]);
+ await settled(transcript, 'the Conversation');
+ await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
+});
+
+// The sidebar's recent chats: busy while its poll is out, settled once the answer is drawn.
+test('the sidebar is busy while its poll is out, and settles when the answer is drawn', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const answers: (() => void)[] = [];
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => answers.push(() => resolve(Response.json({ agents: { reach: 'working' }, chats: [{ id: 'c-1', title: 'Plan', at: '2026-06-10T09:41:00Z' }] })))));
+ const screen = await render(<LanguageProvider language="en">
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><SidebarRegion id="sb-recent" aria-label="Recent chats"/></SidebarLive>
+ </LanguageProvider>);
+ const region = screen.container.querySelector('#sb-recent')!;
+ expect(busyOf(region)).toBe('false');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => busyOf(region)).toBe('true');
+ answers.shift()!();
+ await settled(region, 'the sidebar', { advance: () => vi.advanceTimersByTimeAsync(0) });
+});
+
+// An Agent's page: a tabpanel drawn from parts that each read; it is busy while any of them reads.
+test('the Agent page is busy while a part reads, and settles when its answer is drawn', async () => {
+ const answers: (() => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => new Promise<Response>(resolve => {
+  if (url.endsWith('&kept=1')) { resolve(Response.json({ kept: false })); return; }
+  answers.push(() => resolve(Response.json({ data: { state: 'found', categories: [] }, readAt: Date.now() })));
+ }));
+ const screen = await render(<LanguageProvider language="en"><PartsReader person="p-1"/>
+  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-settled" agent="ag-settled" asked={1}/></ReadRegion>
+ </LanguageProvider>);
+ const region = screen.container.querySelector('#sov-agent-panel')!;
+ await expect.poll(() => answers.length).toBe(1);
+ expect(busyOf(region)).toBe('true');
+ answers.shift()!();
+ await settled(region, 'the Agent page');
+ await expect.element(screen.getByText('No setting matches your search.')).toBeVisible();
+});
