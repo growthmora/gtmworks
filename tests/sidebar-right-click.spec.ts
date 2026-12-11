@@ -46,7 +46,6 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const sidebar=(page:Page)=>page.locator('.sidebar, nav, aside').first();
 const chatRow=(page:Page,n:number)=>page.locator('.thread-row').filter({has:page.getByRole('link',{name:`Right-click plan ${n}`})}).first();
 const projectRow=(page:Page,name:string)=>page.locator('.prj-row').filter({hasText:name});
 // The labels of the items a menu holds, in order, swatches included.
@@ -80,7 +79,7 @@ test('a right-click on a Conversation or a Project opens its own ⋯ menu at the
  await expect(chatRow(page,2)).toBeVisible({timeout:20000});
  for(const [what,row] of [['a Conversation',()=>chatRow(page,2)],['a Project',()=>projectRow(page,'launch')]] as const) {
   const expected=await dotsItems(page,row());
-  const {x,y}=await centre(row());
+  const {x}=await centre(row());
   await row().click({button:'right'});
   const menu=page.getByRole('menu'); await expect(menu,what).toBeVisible();
   expect(await itemsOf(menu),what).toEqual(expected);
