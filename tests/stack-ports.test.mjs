@@ -4,9 +4,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createServer } from 'node:net';
 import { pathToFileURL } from 'node:url';
-import { mailOf, maxLanes, portOf, stackPorts } from './lane.mjs';
+import { freePort, mailOf, maxLanes, portOf, stackPorts } from './lane.mjs';
 import { supabaseSettings } from '../lib/supabase-settings.mjs';
 
 // The local stack's ports are written in supabase/config.toml alone (#1651): every script, library and agent doc reads
@@ -59,11 +58,6 @@ test('the guard fails on a stack port planted in a temporary copy of the tree', 
  execFileSync('git', ['init', '-q'], { cwd: dir });
  execFileSync('git', ['add', 'scripts/planted.sh'], { cwd: dir });
  assert.deepEqual(offenders(treeTexts(dir)), [`scripts/planted.sh:1: ${port}`]);
-});
-
-// A free loopback port, for the Add-on's stub to listen on.
-const freePort = () => new Promise(resolve => {
- const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
 });
 
 // scripts/web.sh asks `supabase status` for the stack's addresses; the Plan board gets its database's host and port from

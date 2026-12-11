@@ -1,22 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from './lane.mjs';
 
 // scripts/web.sh stops at start when the Plan board Add-on or the worker does not come up (#2555), with one line naming the
 // process and its address, instead of serving an app whose Add-on routes all answer 503. These run the real script with
 // stubbed `npx` (the stack's status) and `node` (the Add-on, the worker and the app's server), at its one public seam: its
 // exit status, its output and how long it took.
 
+// The seconds web.sh may wait for the Add-on (GTMWORKS_START_WAIT_SECONDS).
 const bound = 4;
-
-// A free loopback port, found by binding it and letting go.
-const freePort = () => new Promise(resolve => {
- const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
+// The holding PID is named only where `ss` or `lsof` is installed.
+const canNameHolder = ['ss', 'lsof'].some(tool => spawnSync('bash', ['-c', `command -v ${tool}`]).status === 0);
 
 // Runs scripts/web.sh in `lane` and `mode` with the Add-on at `address`. `addon` and `worker` are the bash each stub runs
 // in place of the real program; the app's server stays up until `GTMWORKS_TEST_STOP` exists, so a start that works never
@@ -62,7 +61,7 @@ test('a held Add-on port stops the stack at start, naming the address and the ho
   assert.notEqual(run.status, 0, `lane ${lane} ${mode}: ${run.output}`);
   assert.ok(run.seconds < bound, `lane ${lane} ${mode}: took ${run.seconds}s`);
   assert.match(run.output, new RegExp(`Plan board Add-on did not start on ${address.replaceAll('.', '\\.')}`), `lane ${lane} ${mode}`);
-  assert.match(run.output, new RegExp(`PID ${process.pid}\\b`), 'the holder is named when lsof or ss can');
+  if (canNameHolder) assert.match(run.output, new RegExp(`PID ${process.pid}\\b`), 'the holder is named when lsof or ss can');
   assert.doesNotMatch(run.output, /the app started/);
  }
 });

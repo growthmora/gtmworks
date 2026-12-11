@@ -59,7 +59,7 @@ fi
 start_wait=${GTMWORKS_START_WAIT_SECONDS:-10}
 plan_board_host=${plan_board_url%:*}
 plan_board_port=${plan_board_url##*:}
-answers() { timeout 1 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; }
+answers() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
 # The PID that listens on a port, as ` (held by PID n)`, when `ss` or `lsof` can name it.
 holder() {
  local pid
@@ -67,9 +67,10 @@ holder() {
  [[ -n $pid ]] || pid=$(lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -n 1) || true
  if [[ -n $pid ]]; then printf ' (held by PID %s)' "$pid"; fi
 }
+worker_failed() { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
 plan_board_failed() { echo "the Plan board Add-on did not start on $PLAN_BOARD_ADDRESS$(holder "$plan_board_port")" >&2; exit 1; }
 if answers "$plan_board_host" "$plan_board_port"; then plan_board_failed; fi
-PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
+PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=$plan_board_host PORT=$plan_board_port node addons/plan-board/server.mjs &
 plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!
@@ -77,13 +78,13 @@ trap 'kill "$worker_pid" "$plan_board_pid" 2>/dev/null || true' EXIT INT TERM
 # The Add-on answers on its address while its own process lives (a dead one has left the port to whoever else holds it),
 # and the worker's process is still alive, before the web server starts.
 for ((waited = 0; waited < start_wait * 10; waited++)); do
- kill -0 "$worker_pid" 2>/dev/null || { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
+ kill -0 "$worker_pid" 2>/dev/null || worker_failed
  kill -0 "$plan_board_pid" 2>/dev/null || plan_board_failed
  if answers "$plan_board_host" "$plan_board_port"; then break; fi
  sleep 0.1
 done
 kill -0 "$plan_board_pid" 2>/dev/null && answers "$plan_board_host" "$plan_board_port" || plan_board_failed
-kill -0 "$worker_pid" 2>/dev/null || { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
+kill -0 "$worker_pid" 2>/dev/null || worker_failed
 if [[ "${1:-dev}" == "production" ]]; then
  # The build fetches the Google fonts (app/layout.tsx), so a browser test run builds without its offline guard, which
  # then covers the worker and the server (playwright.config.ts).
