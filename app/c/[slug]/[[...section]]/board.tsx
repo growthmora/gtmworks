@@ -17,6 +17,7 @@ import BoardSwitcher from '@/app/board-switcher';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
+import TaskMenu from '@/app/board-menu';
 import { useDelete, useDeleteText } from '@/app/board-delete';
 import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
 import { AttentionStrip } from '@/app/board-attention';
@@ -215,7 +216,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const cardView=(card:BoardCard,isOverlay=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${isOverlay&&carriedAll?' kcard--multi':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
   {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
-   link={{draggable:false,tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
+   link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
  </KanbanCard>; };
  return <div className="work-root"><div className="board-view">
   {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
@@ -277,6 +278,11 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {archiving.confirm}
   {deleting.confirm}
+  {/* A right-click on a Task (#2535, app/board-menu.tsx): the Task window's acts, or the bulk bar's on a chosen Task; a Viewer's stays the browser's. */}
+  <TaskMenu company={company} writer={writer} cards={cards??[]} selected={selected} columnName={columnName} workflow={read.board} onBoard={accept} reread={()=>rereadBoard(company)}
+   one={{archive:id=>void archiving.archive([id]),remove:reviewer?id=>deleting.ask([id],removed):undefined}}
+   bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:summary=>void act(bulk.move([...selected],'done',{summary})),
+    archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:reviewer?()=>deleting.ask([...selected],removed):undefined}}/>
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}

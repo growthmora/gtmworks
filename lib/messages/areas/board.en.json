@@ -162,5 +162,9 @@
   "boardNudgeHint": "Wake the dispatcher to start waiting tasks now, without waiting for its next tick",
   "boardNudged": "Asked the dispatcher to start waiting tasks.",
   "boardNudgeFailed": "The dispatcher didn’t answer.",
-  "boardCardPriorityBadge": "P{0}"
+  "boardCardPriorityBadge": "P{0}",
+  "taskMenu": "Task actions: {0}",
+  "taskMenuMany": "Actions on the selected tasks ({0})",
+  "taskMenuPriority": "Set priority…",
+  "taskMenuAgent": "Give to an Agent…"
 }

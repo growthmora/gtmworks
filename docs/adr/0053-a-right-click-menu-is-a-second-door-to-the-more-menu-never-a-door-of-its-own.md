@@ -43,5 +43,9 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
 
 - A test of a screen proves the right-click item list equals the ⋯ item list for the same row and Role (a Viewer
   included), so the two doors cannot drift.
-- A place where a long press already means something (the Plan board drags a card by it) does not hand the menu a long
-  press; its buttons stay the touch way to its menus.
+- A place where a long press already means something (the Plan board drags a card by it, and so does the Kanban board a
+  Task, #2535) does not hand the menu a long press; its buttons stay the touch way to its menus. The opener takes this as
+  `longPress: false`, and then the browser's own menu does not come over the drag either.
+- A screen with one menu for many rows (the Kanban board's Tasks, whose menu is the Task window's acts, or the bulk bar's
+  on a chosen Task) hands the opener the place and the row selector (`row`), and reads which row opened it (`of`); a spot
+  on no row keeps the browser's menu.
