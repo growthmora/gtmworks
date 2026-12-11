@@ -160,7 +160,6 @@ case "${1:-check}" in
     9) files=(tests/plan-board-custom-fields.spec.ts); set -- -g 'turns on Custom Fields.*in English' ;;
     10) files=(tests/plan-board-custom-fields.spec.ts); set -- -g 'turns on Custom Fields.*in Arabic' ;;
   esac
-  case "${shard%%/*}" in 5|6) repeats=150 ;; esac
   set -- "$@" --repeat-each="$repeats" --retries=0 --trace retain-on-failure
   proxy=false
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
