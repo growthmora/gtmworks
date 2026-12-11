@@ -5,6 +5,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // A person's own account, for the Plan board's Account and Switch accounts pages (#2583): the email they signed in with and
 // the Companies they belong to (GET), and the removal of the account (DELETE). The request runs as the signed-in person, so
@@ -62,7 +63,7 @@ export async function DELETE(request: NextRequest) {
    if (!error.message?.includes(lastOwnerMessage)) { logActionFailure('deleteAccount', { code: error.code, message: 'delete_my_account refused' }); return reply({ error: 'accountDeleteFailed' }, 500); }
    // The Companies the person alone administers, named in the refusal so they know whom to make an Administrator first.
    const sole: string[] = [];
-   for (const company of before.filter(row => row.role === 'owner')) {
+   for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) {
     const { count } = await db.from('members').select('person_id', { count: 'exact', head: true }).eq('company_id', company.id).eq('role', 'owner').is('removed_at', null);
     if ((count ?? 0) <= 1) sole.push(company.name);
    }
@@ -70,7 +71,7 @@ export async function DELETE(request: NextRequest) {
   }
   // A person who was an Administrator has every mark of theirs taken off the Agents' plugins, as a Member's removal does
   // (app/member-actions.ts): the removal is saved by now, so a cleanup that throws is logged and the removal still stands.
-  for (const company of before.filter(row => row.role === 'owner')) {
+  for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) {
    try {
     const forgotten = await forgetOwnerMarks(db, { company: company.id, person: user.id });
     if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
