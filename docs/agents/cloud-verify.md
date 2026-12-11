@@ -20,6 +20,12 @@ answers (first removing any pid file left from before the VM restarted, see "Whe
 when `package-lock.json` changed since the last install (or `node_modules` is missing). It prints one line when it is
 done, after a `Removing the stale …` line for each pid file it removed.
 
+`.claude/settings.json` also runs `scripts/cloud-stop-hook.mjs` each time the session is about to end its turn (#2568).
+In a cloud session, on a branch other than `main` with commits not on `origin/main`, it blocks the stop once while the
+branch has no open pull request, only a draft, or a ready one with neither auto-merge armed nor a merge-queue entry; the
+reason says to finish the pull request as `AGENTS.md` says, or to name the proof it waits on. It lets the stop through
+when `stop_hook_active` is true, and whenever `git` or `gh` cannot say, so it never traps a session.
+
 ## 1. Bring it up: `npm run cloud:up`
 
 One command, about a minute and a half on a warm VM:
