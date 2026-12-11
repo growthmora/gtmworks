@@ -5,6 +5,9 @@
 # closed. A close as a duplicate or as not planned is left closed. It reads only the event's payload (the labels, the
 # state reason, the sender), so it makes no read of its own: one call to reopen and set the labels, one comment.
 # `issues` events run this file from the default branch, so a change here takes effect on merge.
+# shortcut: the labels come from the close event and the reopen is one unconditional call (GitHub has no conditional
+# reopen, and this workflow may not read), so a person who reopens and re-closes the issue as a duplicate within the
+# seconds this job takes is reopened over; upgrade when a read is allowed.
 name: Flaky watch
 
 on:

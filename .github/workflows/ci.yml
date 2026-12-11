@@ -772,8 +772,9 @@ jobs:
           done < "$RUNNER_TEMP/flaky.jsonl"
           # The issues that stopped repeating (#2398), from the list read above: a comment and a close each, no read of
           # its own. One that cannot be closed leaves the others closing, and the step may not turn the run red.
-          # shortcut: a hold or repeat landing after the list is read does not veto a close (GitHub has no conditional
-          # close, and the sweep may not read per issue); upgrade when either is allowed.
+          # shortcut: a hold, a repeat or a 7-day watch (flaky-watch.yml reopening a stale issue) landing after the list is
+          # read does not veto a close (GitHub has no conditional close, and the sweep may not read per issue); upgrade
+          # when either is allowed.
           toclose=$(node scripts/flaky-record.mjs --stale "$RUNNER_TEMP/open.json" "$RUNNER_TEMP/flaky.jsonl")
           if [[ -z $toclose ]]; then echo 'Nothing to close.'; exit 0; fi
           while IFS= read -r line; do
