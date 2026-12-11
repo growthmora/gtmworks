@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
 import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
 import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
@@ -39,10 +39,15 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // the server's copy still waits, hidden, in that segment: two of each of its sections and ids at one moment (#2564). So a
 // part keeps the props it was first drawn with until its own boundary has hydrated, then takes the ones it is given;
 // meanwhile it is the same element, which React leaves to hydrate.
+// True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
+const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
+// Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
+// they are, so a part whose code arrives after its props changed never starts from the older ones.
 function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
- const [first]=useState(props);
+ const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
+ const [held]=useState(()=>hydrating?props:null);
  const [live,setLive]=useState(false);
- const shown=live?props:first;
+ const shown=live||!held?props:held;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
  return useMemo(()=><Suspense fallback={null}><Part {...shown}/><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shown]);
 }
