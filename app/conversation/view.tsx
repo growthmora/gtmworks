@@ -12,6 +12,7 @@ import { ChatComposer } from '@/app/conversation/chat-composer';
 import { ChatView } from '@/app/conversation/chat-view';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newLive } from '@/app/conversation/live-store';
+import { newConversationStore } from '@/app/conversation/engine-page';
 
 // Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
 // composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
@@ -30,10 +31,10 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // sidebar's menu), wins whenever it changes.
  const [served,setServed]=useState(archived);
  if(served!==archived) { setServed(archived); setArchived(archived); }
- const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive);
+ const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id));
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live}),[slug,agent,company,conversation,writer,live]);
+ const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store}),[slug,agent,company,conversation,writer,live,store]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
  // page's life, as `view` is.
