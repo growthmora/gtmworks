@@ -8,11 +8,12 @@ async function* lines(values,closed) { try { for(const value of values) { await 
 const read=async iterable=>{ const out=[]; for await(const value of iterable) out.push(value); return out; };
 
 test('a reader whose access is refused on the next check is let go, and the stream it read is closed',async()=>{
- const closed={done:false}; let asked=0;
- const out=await read(whileAllowed(lines([1,2,3,4,5,6],closed),async()=>{ asked++; return asked<2; },{every:30}));
- assert.deepEqual(out,[1,2,3],'it read until the second check refused');
+ const closed={done:false}; let asked=0; let at=0;
+ // The clock moves by hand, 20 ms a line, so the check falls due on a line however slowly the timers run.
+ const out=await read(whileAllowed(lines([1,2,3,4,5,6],closed),async()=>{ asked++; return asked<2; },{every:30,now:()=>{ at+=20; return at; }}));
  assert.equal(asked,2);
  assert.equal(closed.done,true,'the source was closed with the reader');
+ assert.deepEqual(out,[1,2,3],'it read until the second check refused');
 });
 
 test('a reader still allowed reads every line, and a check is asked only when it is due',async()=>{
