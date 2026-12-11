@@ -1,0 +1,277 @@
+// The merge-queue quarantine (#2747). A browser test whose failure fails the groups of 2 or more different pull requests
+// inside 4 hours is skipped in the queue's own run until its fix merges, so one flaky test stops sending every entry behind
+// it to run again (about 30 minutes each time). Why, the limits and the rules: docs/testing.md, "The quarantine".
+//
+// The list is `tests/quarantine.json`: `[{ "test": "<file> › <title>", "issue": <n>, "since": "<ISO date>" }]`, `test`
+// written as `scripts/flaky-record.mjs` names a test, `issue` the test's open `flaky` issue.
+//
+//   node scripts/quarantine.mjs watch      (quarantine.yml) reads the failed groups of the last 4 hours, and opens one pull request
+//                                          that adds each test that failed for 2 pull requests, with auto-merge armed
+//   node scripts/quarantine.mjs expire     (quarantine-daily.yml) reopens the issue of an entry older than 7 days at priority:p0,
+//                                          and fails
+//   node scripts/quarantine.mjs check-pr   (`check`, on a pull request) reads PR_BODY, REPO and BASE_REF; fails a pull request
+//                                          that closes a quarantined test's issue and keeps its entry, and one that removes
+//                                          an entry and does not close its issue
+//   node scripts/quarantine.mjs summary    (`check`, in the queue) lists the skipped tests with their issues in the run's summary
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { closedIssues } from './flaky-repeat.mjs';
+import { issueTitle, recordingIssue } from './flaky-record.mjs';
+import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, parseList, parseTest } from './quarantine-list.mjs';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The list as the file keeps it: one entry a line, so two entries added by two pull requests are two lines. */
+export function formatList(entries) {
+  if (entries.length === 0) return '[]\n';
+  const line = ({ test, issue, since }) => `  { "test": ${JSON.stringify(test)}, "issue": ${issue}, "since": ${JSON.stringify(since)} }`;
+  return `[\n${entries.map(line).join(',\n')}\n]\n`;
+}
+
+/** What is wrong with a list: more than the limit, an entry that names no test, no issue or no date, the date still to
+ * come, and a test twice. The age is not judged here: the daily check does it (`staleEntries`). */
+export function entryProblems(entries, { today }) {
+  const problems = [];
+  if (entries.length > LIMIT) problems.push(`${entries.length} entries: the list holds ${LIMIT} at most`);
+  const seen = new Set();
+  for (const entry of entries) {
+    const name = entry?.test ?? '(no test)';
+    if (!parseTest(entry?.test)) problems.push(`${name}: not written as "<spec file> › <title>"`);
+    if (!Number.isInteger(entry?.issue) || entry.issue <= 0) problems.push(`${name}: names no issue`);
+    const since = Date.parse(`${entry?.since}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry?.since ?? '') || Number.isNaN(since)) problems.push(`${name}: no ISO date it was added`);
+    else if (since > Date.parse(`${today}T00:00:00Z`)) problems.push(`${name}: added on ${entry.since}, a date still to come`);
+    if (seen.has(entry?.test)) problems.push(`${name}: listed twice`);
+    seen.add(entry?.test);
+  }
+  return problems;
+}
+
+/** The entries older than 7 days, as the set-aside list counts them (whole days). */
+export function staleEntries(entries, now) {
+  return entries.filter(({ since }) => Math.floor((now - Date.parse(`${since}T00:00:00Z`)) / DAY) > MAX_DAYS);
+}
+
+/** The test names a Playwright JSON report says failed (after the retry), `<file> › <describe …> › <title>`, once each. */
+export function failedTests(report) {
+  const names = new Set();
+  const walk = (suite, path) => {
+    const here = suite.title && suite.title !== suite.file ? [...path, suite.title] : path;
+    for (const spec of suite.specs ?? []) {
+      if ((spec.tests ?? []).some(run => run.status === 'unexpected')) names.add([suite.file, ...here, spec.title].join(SEPARATOR));
+    }
+    for (const child of suite.suites ?? []) walk(child, here);
+  };
+  for (const suite of report?.suites ?? []) walk(suite, []);
+  return [...names];
+}
+
+/** The pull request a queue group is for, from its branch `gh-readonly-queue/<base>/pr-<n>-<sha>`: the last one queued in the group. */
+export function pullRequestOf(branch) {
+  const match = String(branch ?? '').match(/^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/);
+  return match ? Number(match[1]) : undefined;
+}
+
+/** The tests to quarantine, from the failed groups of the last 4 hours (`runs`: id, createdAt, the pull request, the tests that
+ * failed in it) and the open `flaky` issues. A test is due when groups of 2 or more different pull requests failed on it
+ * and it is not listed yet. One with no open `flaky` issue is `unfiled`: it never passed on a retry, so it is more likely a
+ * fault a change made than a flake, and the queue keeps running it. */
+export function dueTests({ runs, entries, issues, now }) {
+  const from = now - WINDOW_HOURS * 60 * 60 * 1000;
+  const byTest = new Map();
+  for (const run of runs) {
+    if (run.pr === undefined || Date.parse(run.createdAt) < from) continue;
+    for (const test of run.failed) byTest.set(test, new Set([...(byTest.get(test) ?? []), run.pr]));
+  }
+  const listed = new Set(entries.map(entry => entry.test));
+  const due = [];
+  const unfiled = [];
+  for (const [test, set] of [...byTest].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))) {
+    if (set.size < MIN_PULL_REQUESTS || listed.has(test)) continue;
+    const prs = [...set].sort((a, b) => a - b);
+    const issue = recordingIssue(issueTitle(test), issues);
+    if (issue === undefined) unfiled.push({ test, prs });
+    else due.push({ test, issue, prs });
+  }
+  return { due, unfiled };
+}
+
+/** What a pull request does wrong by the list, given the list before it (the base's) and after it (its own), and the
+ * issues its body closes: it closes a quarantined test's issue and keeps the entry, or removes an entry and does not close
+ * the issue. The fix is the way out, and nothing else. */
+export function closureProblems({ before, after, closed }) {
+  const problems = [];
+  const closes = new Set(closed);
+  const kept = new Set(after.map(entry => entry.test));
+  for (const entry of after) {
+    if (closes.has(entry.issue)) problems.push(`${entry.test}: this pull request closes #${entry.issue} and leaves the test in ${FILE}; the fix removes its entry in the same change`);
+  }
+  for (const entry of before) {
+    if (!kept.has(entry.test) && !closes.has(entry.issue)) problems.push(`${entry.test}: its entry is removed from ${FILE} and this pull request does not close #${entry.issue}; an entry leaves only with the fix that closes its issue`);
+  }
+  return problems;
+}
+
+/** The run summary's section: the tests the queue skipped, each with its issue. */
+export function summary(entries) {
+  if (entries.length === 0) return '### Quarantined tests (#2747)\n\nNo test is skipped in this merge-queue run.\n';
+  return [
+    '### Quarantined tests (#2747)',
+    '',
+    `${entries.length} test${entries.length === 1 ? ' is' : 's are'} skipped in this merge-queue run, until the fix that closes its issue merges. Each still runs on a pull request's own run and on \`main\`.`,
+    '',
+    '| Test | Issue | Since |',
+    '|---|---|---|',
+    ...entries.map(({ test, issue, since }) => `| ${test.replaceAll('|', '\\|')} | #${issue} | ${since} |`),
+    '',
+  ].join('\n');
+}
+
+/** The branch, title and body of the pull request that adds these tests; the body only references the issues, because a
+ * closing keyword would close the issue the fix must close. */
+export function quarantinePullRequest(added, today) {
+  const issues = added.map(item => `#${item.issue}`).join(', ');
+  const title = added.length === 1
+    ? `ci(quarantine): ${added[0].test.split(SEPARATOR)[0]} is skipped in the merge queue until #${added[0].issue} is fixed`
+    : `ci(quarantine): ${added.length} flaky tests are skipped in the merge queue until their fixes merge`;
+  const body = [
+    ...added.map(item => `- Quarantines #${item.issue}: \`${item.test}\` failed the merge-queue groups of pull requests ${item.prs.map(n => `#${n}`).join(', ')} within ${WINDOW_HOURS} hours.`),
+    '',
+    `It is skipped in the merge queue's run only; it still runs, and still gates, on every pull request's own run and on \`main\`. Its issue (${issues}) stays \`priority:p0\` and \`ready-for-agent\`, so the fix is built first, and the fix removes the entry in the same change (docs/testing.md, "The quarantine", #2747).`,
+    '',
+    'Opened by `quarantine.yml`.',
+  ].join('\n');
+  return { branch: `quarantine/${today}-${added.map(item => item.issue).join('-')}`, title, body };
+}
+
+// --- the commands: the parts that talk to GitHub and git -------------------------------------------------------------
+
+const gh = (args, options = {}) => {
+  const run = spawnSync('gh', args, { encoding: options.binary ? 'buffer' : 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 300_000, input: options.input });
+  if (run.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${String(run.stderr || run.error?.message || '').trim()}`);
+  return run.stdout;
+};
+const ghJson = args => JSON.parse(gh(args) || 'null');
+const ghLines = args => gh(args).split('\n').filter(Boolean).map(line => JSON.parse(line));
+const git = (...args) => {
+  const run = spawnSync('git', args, { encoding: 'utf8' });
+  if (run.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(run.stderr || '').trim()}`);
+  return run.stdout;
+};
+const readList = () => parseList(existsSync(FILE) ? readFileSync(FILE, 'utf8') : '');
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** The tests each failed group of the last 4 hours failed, from its shards' own reports (the `browser-times-<n>` artifacts). */
+function failedGroups(repo, now) {
+  const from = new Date(now - WINDOW_HOURS * 60 * 60 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const runs = ghLines(['api', '-X', 'GET', `repos/${repo}/actions/workflows/ci.yml/runs`, '-f', 'event=merge_group', '-f', 'status=failure', '-f', `created=>=${from}`, '-f', 'per_page=100', '--jq', '.workflow_runs[] | {id, createdAt: .created_at, branch: .head_branch}']);
+  const dir = mkdtempSync(join(tmpdir(), 'quarantine-'));
+  return runs.map(({ id, createdAt, branch }) => {
+    const pr = pullRequestOf(branch);
+    const failed = new Set();
+    if (pr !== undefined) {
+      const artifacts = ghLines(['api', '-X', 'GET', `repos/${repo}/actions/runs/${id}/artifacts`, '-f', 'per_page=100', '--jq', '.artifacts[] | select(.expired == false and (.name | startswith("browser-times-"))) | .id']);
+      for (const artifact of artifacts) {
+        const zip = join(dir, `${id}-${artifact}.zip`);
+        writeFileSync(zip, gh(['api', `repos/${repo}/actions/artifacts/${artifact}/zip`], { binary: true }));
+        const unzip = spawnSync('unzip', ['-p', zip, 'times.json'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+        // A shard that wrote no report (a boot fault) names no test.
+        if (unzip.status !== 0) continue;
+        try { for (const name of failedTests(JSON.parse(unzip.stdout))) failed.add(name); } catch { /* an unreadable report is no report */ }
+      }
+    }
+    console.log(`group run ${id} (${branch}): ${failed.size} failed test(s)`);
+    return { id, createdAt, pr, failed: [...failed] };
+  });
+}
+
+function watch(env) {
+  const repo = env.REPO;
+  const now = Date.now();
+  const entries = readList();
+  const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body}']);
+  const { due, unfiled } = dueTests({ runs: failedGroups(repo, now), entries, issues, now });
+  for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${prs.map(n => `#${n}`).join(', ')} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
+  if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
+  // A test an open quarantine pull request already adds waits for that one.
+  const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/'));
+  const waiting = new Set(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+)/g)].map(match => Number(match[1]))));
+  const room = LIMIT - entries.length;
+  const added = [];
+  for (const item of due) {
+    if (waiting.has(item.issue)) { console.log(`#${item.issue}: an open quarantine pull request already adds ${item.test}.`); continue; }
+    if (added.length >= room) {
+      console.log(`::warning::${item.test}: the list holds ${LIMIT} tests, so it stays in the queue's run.`);
+      gh(['api', `repos/${repo}/issues/${item.issue}/comments`, '-f', `body=This test failed the merge-queue groups of pull requests ${item.prs.map(n => `#${n}`).join(', ')} within ${WINDOW_HOURS} hours, and ${FILE} already holds ${LIMIT} tests, so it stays in the queue's run (#2747). Fixing the quarantined ones first makes room.`]);
+      continue;
+    }
+    added.push(item);
+  }
+  if (added.length === 0) return;
+  const day = today();
+  const next = [...entries, ...added.map(({ test, issue }) => ({ test, issue, since: day }))];
+  const problems = entryProblems(next, { today: day });
+  if (problems.length > 0) throw new Error(`the list would be wrong: ${problems.join('; ')}`);
+  const { branch, title, body } = quarantinePullRequest(added, day);
+  git('config', 'user.name', 'github-actions[bot]');
+  git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
+  git('switch', '-c', branch);
+  writeFileSync(FILE, formatList(next));
+  git('add', FILE);
+  git('commit', '-m', title);
+  git('push', 'origin', `HEAD:refs/heads/${branch}`);
+  const number = ghJson(['api', `repos/${repo}/pulls`, '-f', `title=${title}`, '-f', `head=${branch}`, '-f', 'base=main', '-f', `body=${body}`, '--jq', '{number}']).number;
+  console.log(`Opened #${number}: ${title}`);
+  // A pull request opened with the workflow's token starts no `pull_request` run, so its `check` is asked for by a manual run
+  // on the branch (docs/testing.md); auto-merge then waits for it and for the queue.
+  gh(['workflow', 'run', 'ci.yml', '--ref', branch, '-R', repo]);
+  gh(['pr', 'merge', String(number), '--auto', '--squash', '-R', repo]);
+  console.log(`Auto-merge armed on #${number}.`);
+}
+
+function expire(env) {
+  const repo = env.REPO;
+  const stale = staleEntries(readList(), Date.now());
+  if (stale.length === 0) { console.log(`No entry of ${FILE} is older than ${MAX_DAYS} days.`); return; }
+  for (const { test, issue, since } of stale) {
+    const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, labels: [.labels[].name]}']);
+    const held = found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent');
+    if (!held) {
+      // The labels it had, without the ones that say it waits or is lower, and the two that say it is built first.
+      const labels = [...new Set([...found.labels.filter(name => name !== 'needs-info' && name !== 'needs-triage' && !name.startsWith('priority:')), 'priority:p0', 'ready-for-agent'])];
+      gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
+      gh(['api', `repos/${repo}/issues/${issue}/comments`, '-f', `body=${test} has been quarantined from the merge queue since ${since}, more than ${MAX_DAYS} days (#2747). This issue is open at \`priority:p0\` and \`ready-for-agent\` again: its fix removes the entry in the same change, and the list may not become a second, weaker suite.`]);
+    }
+    console.log(`::error::${test} (#${issue}) has been quarantined since ${since}, more than ${MAX_DAYS} days.`);
+  }
+  process.exitCode = 1;
+}
+
+function checkPullRequest(env) {
+  const after = readList();
+  git('fetch', '--no-tags', '--depth=1', 'origin', env.BASE_REF);
+  const show = spawnSync('git', ['show', `FETCH_HEAD:${FILE}`], { encoding: 'utf8' });
+  // A base with no list yet (the pull request that adds it) has none to keep.
+  const before = show.status === 0 ? parseList(show.stdout) : [];
+  const problems = closureProblems({ before, after, closed: closedIssues(env.PR_BODY, { repo: env.REPO }) });
+  for (const problem of problems) console.log(`::error::${problem}`);
+  if (problems.length > 0) process.exitCode = 1;
+  else console.log(`${FILE}: no quarantined test's issue is closed with its entry kept, and no entry is removed without its issue closed.`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const commands = { watch, expire, 'check-pr': checkPullRequest };
+  if (process.argv[2] === 'summary') {
+    const text = summary(readList());
+    console.log(text);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  } else if (commands[process.argv[2]]) {
+    commands[process.argv[2]](process.env);
+  } else {
+    console.error(`usage: node scripts/quarantine.mjs ${['summary', ...Object.keys(commands)].join(' | ')}`);
+    process.exit(2);
+  }
+}

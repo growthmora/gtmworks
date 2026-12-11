@@ -55,6 +55,8 @@ running full run holds such an edit.
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
+| `Quarantine` (`quarantine.yml`, #2747) | a test whose failure fails the queue's groups of 2 different pull requests within 4 hours is added to `tests/quarantine.json` by a pull request with auto-merge armed; judges nothing | never | never | never | | `workflow_run`: a failed group of CI, from the default branch |
+| `Quarantine daily` (`quarantine-daily.yml`, #2747) | an entry older than 7 days reopens its issue at `priority:p0`, and the run fails | never | never | never | | every day, from the default branch |
 | `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does, and with `-f repeat='<spec file>[:<grep>] ...'` it repeats the browser tests it names and nothing else (#2566, under "Recording an unstable test").
@@ -585,7 +587,7 @@ image run beside them; the database, the chat's open time, the cloud walk, the i
 no `repeat` is what it was. A proof hack that edits `ci.sh` or `ci.yml` and marks its line `TEMPORARY` is no longer needed,
 and `./ci.sh static` fails on one, so it can never reach `main`.
 
-The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
+The retry stays, and nothing is set aside by itself, but the merge queue's own quarantine below (#2747). Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
 repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
 fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.
@@ -631,6 +633,16 @@ diagnosis beside them), so no one issue reached three repeats in 7 days.
    read. A repeat of a merged test therefore comments on the oldest issue, and keeps it from the 7-day sweep, instead of
    opening a new one.
 
+## The quarantine (#2747)
+
+A flaky test that fails the merge queue loses its throughput: on 11 Dec 2026, 39 of 144 group runs failed (27%), 18 of 25 sampled failures were a test and not a boot fault, and each failed group sends every entry behind it to run again, about 30 minutes each. A test therefore leaves the queue's run, and only the queue's, once its failure has failed the groups of 2 different pull requests, until its fix merges. Retrying a failed test inside the queue is not done: a retry hides the flake instead of fixing it (decision 0168).
+
+- **The list** is `tests/quarantine.json`, each entry `{ "test": "<file> › <title>", "issue": <n>, "since": "<ISO date>" }`, the test written as its `flaky` issue's title writes it (`<file> › <describe …> › <name>`) and `issue` that issue. A group of the merge queue runs the browser suite with `GTMWORKS_QUARANTINE=true` (`ci.yml`), which makes `playwright.config.ts` leave the listed tests out (`scripts/quarantine-list.mjs`, Playwright's `grepInvert`). A pull request's own run, a push to `main` and a manual run run every test, and the listed test still gates there, so a fix, or a fault it hid, shows at once. A listed name that no test has fails the node tests, so an entry cannot quietly skip nothing.
+- **In**: when a group of the queue fails, `quarantine.yml` reads every failed group of the last 4 hours (the same bar the queue watch raises its issue to `priority:p0` by): each shard's own Playwright report, the `browser-times-<n>` artifact, names the tests that failed after their retry, and the group's branch names its pull request. A test that failed the groups of 2 or more different pull requests, is not listed and has an open `flaky` issue, is added by one pull request that arms auto-merge on itself and never closes the issue (it says "Quarantines #n"). A pull request opened with the workflow's token starts no `pull_request` run, so the workflow asks for `check` with a manual run of `ci.yml` on the branch, which shows on the pull request's head. A test with no open `flaky` issue is not listed: it never passed on a retry, so it is more likely a fault a change made than a flake, and it keeps failing the queue as before. The issue stays `priority:p0` and `ready-for-agent`, so its fix is built first.
+- **Out**: only with the fix. `check` fails a pull request that closes the issue of a listed test and keeps its entry, and one that removes an entry and does not close its issue (`node scripts/quarantine.mjs check-pr`; the body is read again on every edit). The pull request that closes a `flaky` issue repeats its tests 50 times with no retry before it can merge (`flaky-repeat`, #2545), so the entry leaves only on a fix that held.
+- **A limit**: at most 10 entries (the node tests fail an 11th, and the workflow leaves the test in the queue and comments on its issue), and an entry older than 7 days fails `Quarantine daily`, which reopens its issue at `priority:p0` and `ready-for-agent` with one comment. The list is never a second, weaker suite.
+- **Visible**: the `check` summary of every merge-queue run lists the tests it skipped, with their issues.
+
 ## Setting a test aside (#336)
 
 A browser test that fails now and then may be set aside for 7 days at most, so one bad test does not block every pull
@@ -639,7 +651,7 @@ request (vault decision 0036). To set it aside:
 1. Use the test's `flaky` issue that CI opened (Recording an unstable test, above), or open one for a test it has not
    recorded.
 2. Skip it with Playwright's own skip, `test.fixme(...)` (or `test.skip(...)`), with a one-line comment naming the
-   issue. No rerun lane exists, and nothing sets a test aside by itself.
+   issue. No rerun lane exists, and nothing sets a test aside by itself (the merge queue's quarantine, above, skips a test in the queue's run alone).
 3. Add it to `tests/set-aside.json`: its spec file, its full title as Playwright lists it, the issue number and the date
    it was set aside (`"since": "YYYY-MM-DD"`).
 

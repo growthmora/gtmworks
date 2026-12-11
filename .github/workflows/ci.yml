@@ -629,6 +629,9 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
           # Each test's time, from which `node scripts/browser-shards.mjs times` refreshes the split's measured times (#653).
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
+          # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run, main and a pull
+          # request run every test.
+          GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh integration --shard=${{ matrix.shard }}/10
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
       - name: upload journey screenshots
@@ -1000,6 +1003,8 @@ jobs:
       - name: chat open
         env:
           GTMWORKS_TEST_LANES: "1"
+          # The queue's run leaves out a quarantined test here too (#2747).
+          GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh chat-open
       - name: upload Playwright report
@@ -1278,6 +1283,20 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-body-ticked.mjs
+      # #2747: a quarantined test leaves tests/quarantine.json only with its fix. A pull request that closes the issue of a
+      # test on the list and keeps its entry fails, and so does one that removes an entry and does not close its issue; the
+      # body is read from the event, so a closing line added later is read by the edit's own run.
+      - name: a quarantined test leaves the list with the pull request that closes its issue
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/quarantine.mjs check-pr
+      # #2747: a group of the merge queue says which tests it skipped, with their issues.
+      - name: the tests this merge-queue run skips
+        if: ${{ github.event_name == 'merge_group' }}
+        run: node scripts/quarantine.mjs summary
       # #2407: a title that does not follow Conventional Commits fails the one required check, so the history the squash
       # merge writes can be counted by kind. A title edited to fix it is read by the next run, which is the edit's own.
       - name: the pull request title follows Conventional Commits
