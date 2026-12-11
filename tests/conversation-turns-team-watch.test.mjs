@@ -296,6 +296,37 @@ test('a Turn that replaced the one followed, whose start the stream no longer ho
  reader.leave();
 });
 
+test('a Turn followed from an attach whose start was not replayed is known by its generation, so a second replacement is told too',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const runs=[await start('Message from Mona: one.\nREPLY one')];
+ await until(()=>reading().some(event=>event.kind==='turn'),'the first Turn to begin');
+ fake.settings.chat.watch.trim(chat);
+ const followed=()=>reading().findLast(event=>event.kind==='turn')?.turn;
+ // Twice the connection is gone while the Turn ends and the next begins, and no start is replayed on return.
+ let before=followed();
+ for(const generation of [2,3]) {
+  fake.settings.chatRefused=true;
+  fake.settings.teamWatches.at(-1).socket.close();
+  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the connection to be gone');
+  fake.settings.release(runs.at(-1));
+  await until(async()=>(await runState(runs.at(-1)))==='completed','the Run to end');
+  runs.push(await start(`Message from Mona: next ${generation}.\nREPLY more`));
+  await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='message.start'&&frame.execution_generation===generation),'the next Turn to run');
+  const attached=fake.settings.teamWatches.length;
+  fake.settings.chatRefused=false;
+  await until(()=>fake.settings.teamWatches.length>attached,'the watch to attach again');
+  await until(()=>followed()!==before,`the Turn of generation ${generation} to be followed as a Turn of its own`);
+  assert.ok(reading().some(event=>event.kind==='end'&&event.turn===before&&event.outcome==='failed'),`the Turn before generation ${generation} was told ended`);
+  before=followed();
+ }
+ fake.settings.release(runs.at(-1));
+ await until(()=>reading().some(event=>event.kind==='end'&&event.outcome==='done'),'the last Turn to end');
+ reader.leave();
+});
+
 test('a Turn the reconnect limit let go is followed again when the same Turn is replayed, from its start',async()=>{
  fake.settings.liveHold=true;
  fake.settings.liveSteps=()=>[{tool:'skills_list'}];

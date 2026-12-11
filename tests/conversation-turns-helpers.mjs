@@ -40,7 +40,7 @@ export function onTheFakeEngine() {
 // Polled, never a fixed wait.
 export async function until(check,what) {
  const ends=Date.now()+5000;
- for(;;) { const got=check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
+ for(;;) { const got=await check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
 }
 // What a reader sees of a Turn's Conversation: each of the Turn's own events in its own words, without its number. The
 // person's messages sent from another page are a line of their own (#1589), read where that is proven (the message tests

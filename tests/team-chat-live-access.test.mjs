@@ -47,3 +47,11 @@ test('a beat between two Turns does not take the check the next Turn is owed',as
  assert.deepEqual(out,[{run:1},{end:'ended'},{beat:true}],'the new Turn\'s first line was not read by a reader refused at its start');
  assert.equal(asked,1);
 });
+
+test('a periodic check made on a beat leaves the next Turn\'s start check pending',async()=>{
+ const closed={done:false}; let asked=0; let at=0;
+ // The clock is 10 s a line: the beat after the Turn's end falls due by time and is allowed, and the next Turn's first line is refused.
+ const out=await read(whileAllowed(lines([{run:1},{end:'ended'},{beat:true},{run:2},{end:'ended'}],closed),async()=>{ asked++; return asked<2; },{every:30_000,now:()=>{ at+=10_000; return at; }}));
+ assert.deepEqual(out,[{run:1},{end:'ended'},{beat:true}],'the refused Turn\'s first line was not read');
+ assert.equal(asked,2);
+});
