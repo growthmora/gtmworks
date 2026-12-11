@@ -1,0 +1,6 @@
+{
+ "issue": 2438,
+ "date": "2026-12-12",
+ "en": { "title": "Signing in opens your page every time", "body": "After you sign in, the page you asked for now opens once the server has your session, so a busy moment no longer shows you the sign-in form again." },
+ "ar": { "title": "تسجيل الدخول بيفتح صفحتك كل مرة", "body": "بعد ما تسجّل دخول، الصفحة اللي طلبتها بقت بتتفتح لما السيرفر يستلم جلستك، فوقت الزحمة مبقاش بيرجّعلك صفحة تسجيل الدخول تاني." }
+}

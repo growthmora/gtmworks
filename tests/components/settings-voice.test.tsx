@@ -35,6 +35,28 @@ function engine(read: CompanyVoice, failed: { agent: string | null, name: string
 const voicePage = (owner = true, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}><VoiceSettings company={company} slug="rs-learning" owner={owner}/><ToastHost/></LanguageProvider>);
 const optionsOf = (id: string) => [...document.querySelectorAll<HTMLOptionElement>(`#${id} option`)].map(option => [option.value, option.textContent]);
 
+// #2437: leaving Voice aborts its read, and the abort can land while the answer's body is still arriving. The page catches
+// that rejection as it catches the read's own failure: none is left unhandled, which the app reports as a page error.
+test('leaving Voice while its read\'s answer is still arriving leaves no unhandled rejection', async () => {
+ const unhandled: unknown[] = [];
+ const recordUnhandled = (event: PromiseRejectionEvent) => { unhandled.push(event.reason); event.preventDefault(); };
+ window.addEventListener('unhandledrejection', recordUnhandled);
+ let bodyRead = false;
+ // The answer's headers are in, and its body is read until the read is aborted, then fails with the abort's reason, as
+ // the browser's own body read does.
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => Promise.resolve({ ok: true, status: 200, json: () => {
+  bodyRead = true;
+  return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
+ } } as unknown as Response));
+ try {
+  const screen = await voicePage();
+  await expect.poll(() => bodyRead).toBe(true);
+  await screen.unmount();
+  await new Promise(done => setTimeout(done, 50));
+  expect(unhandled.map(String)).toEqual([]);
+ } finally { window.removeEventListener('unhandledrejection', recordUnhandled); }
+});
+
 test('the Owner sets the language to Automatic once, and the page says it saved for every Agent', async () => {
  const sent = engine(voice());
  const screen = await voicePage();
