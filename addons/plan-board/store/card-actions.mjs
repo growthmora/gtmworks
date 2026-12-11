@@ -134,8 +134,7 @@ export async function copyOne(db,by,cardId,body) {
  if(keep.includes('labels')) {
   if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
    select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
-  else await labelsThere(db,by,board,await db.query(`select $2::uuid as card,l.id as label,l.name,l.colour from plan_board.card_labels x
-   join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
+  else await labelsThere(db,by,board,await db.query(`select $2::uuid as card,x.label_id as label from plan_board.card_labels x where x.card_id=$1`,[source.id,made.id]));
  }
  if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
  if(keep.includes('stickers')) await copyStickers(db,by.company,source.id,made.id);

@@ -110,14 +110,19 @@ export async function copyStickers(db,company,from,to) {
  * microsecond after the board's newest (as a new board's six are): after every label it already had, those an earlier
  * call of the same bulk move made included.
  * @param {Connection} db @param {Asker} by @param {string} to
- * @param {Array<{card:string,label:string,name:string,colour:string}>} labelled each card's label: its id on the board it came from
+ * @param {Array<{card:string,label:string}>} labelled each card's label: its id on the board it came from
  */
 export async function labelsThere(db,by,to,labelled) {
- // Their order there is read from the database, which holds a label's creation time to the microsecond and a Date does not.
- const order=new Map((await db.query('select id from plan_board.labels where id=any($1::uuid[]) order by created_at,id',[[...new Set(labelled.map(one=>one.label))]])).map((row,at)=>[row.id,at]));
+ // Each label's name, colour and place in the order are read once, held for share, so a label deleted on the board it came
+ // from meanwhile is not copied with no place: its card goes without it. The database holds a creation time to the
+ // microsecond, and a Date does not.
+ const source=await db.query('select id,name,colour from plan_board.labels where id=any($1::uuid[]) order by created_at,id for share',[[...new Set(labelled.map(one=>one.label))]]);
+ const order=new Map(source.map((row,at)=>[row.id,at]));
+ const carried=new Map(source.map(row=>[row.id,row]));
  /** @type {Map<string,string>} */
  const there=new Map();
- for(const {card,label,name,colour} of [...labelled].sort((one,other)=>order.get(one.label)-order.get(other.label))) {
+ for(const {card,label} of labelled.filter(one=>carried.has(one.label)).sort((one,other)=>order.get(one.label)-order.get(other.label))) {
+  const {name,colour}=carried.get(label);
   const key=`${colour}\n${name}`;
   if(!there.has(key)) {
    const [found]=await db.query('select id from plan_board.labels where board_id=$1 and colour=$2 and name=$3 order by created_at,id limit 1',[to,colour,name]);
