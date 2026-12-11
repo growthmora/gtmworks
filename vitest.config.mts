@@ -17,7 +17,7 @@ export default defineConfig({
   // tsconfig keeps JSX for Next to compile; here the React plugin compiles it with React's automatic runtime.
   // The tests' own helper components are not the app: a compiled `frame()` that returns the same element for the same
   // arguments would stop a test's rerender from reaching the screen under it, so only the app's files are compiled.
-  plugins: [react(), babel({ presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
+  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
   // Prebundled up front so Vite never reloads a running test to add it.
   optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
