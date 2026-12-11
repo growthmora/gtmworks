@@ -44,7 +44,7 @@ function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
  *
  * `area` is the selector of the row (its nearest ancestor that matches, else the first match of the page) that answers a
  * right-click, a long press on a touch screen, and Shift+F10 or the menu key on the focus inside it. The menu then opens
- * at the pointer (at the row's start for a key), held inside the window and mirrored right to left. The browser's own
+ * at the pointer (at the part of the row with the focus for a key), held inside the window and mirrored right to left. The browser's own
  * menu stays on selected text, in a text field, with Shift held, and on an empty spot, which no row answers. A second
  * right-click moves the menu; Escape and a press outside close it and give the focus back to the row.
  */
@@ -65,6 +65,13 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   row.current=element;
   let keyed=-Infinity; let touched=-Infinity; let timer:number|undefined; let from:{x:number,y:number}|null=null; let held=false;
   const inPop=(target:EventTarget|null)=>target instanceof Node&&!!pop.current?.contains(target);
+  // A dialog the row holds (a reply's ⋯ sheet on a phone) is its own presentation of the menu: no second menu opens over it.
+  const inDialog=(target:EventTarget|null)=>{ const dialog=target instanceof Element?target.closest('dialog'):null; return !!dialog&&element.contains(dialog); };
+  // A key opens the menu at the part of the row that has the focus, else at the row: a reply taller than the window leaves no room around the row.
+  const keyBox=(target:EventTarget|null)=>{
+   const part=target instanceof Element?target.closest<HTMLElement>(focusable):null;
+   return boxOf(part&&part!==element&&element.contains(part)?part:element);
+  };
   const show=(where:Box,target:EventTarget|null)=>{
    back.current=target instanceof Element?target.closest<HTMLElement>(focusable):null;
    if(!back.current||!element.contains(back.current)) back.current=null;
@@ -75,6 +82,7 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    // A key's own contextmenu event follows its keydown, which has already opened the menu.
    if(performance.now()-keyed<1000) { event.preventDefault(); return; }
    if(inPop(event.target)) { event.preventDefault(); return; }
+   if(inDialog(event.target)) return;
    // A finger's long press makes the browser's own contextmenu (and ends the pointer's events): it is the long press, and the
    // word it selects is not a selection to keep.
    const finger=performance.now()-touched<1500;
@@ -86,15 +94,15 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   };
   const pressed=(event:globalThis.KeyboardEvent)=>{
    if(!(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))) return;
-   if(inField(event.target)) return;
+   if(inField(event.target)||inDialog(event.target)) return;
    held=false; event.preventDefault(); keyed=performance.now();
    if(inPop(event.target)) return;
-   show(boxOf(element),event.target);
+   show(keyBox(event.target),event.target);
   };
   const press=(event:PointerEvent)=>{
    // A pointer's press is no key's: the right-click that follows it is the person's own, however soon after a key it comes.
    held=false; keyed=-Infinity; stop();
-   if(event.pointerType==='mouse'||inPop(event.target)) return;
+   if(event.pointerType==='mouse'||inPop(event.target)||inDialog(event.target)) return;
    if(inField(event.target)) return;
    from={x:event.clientX,y:event.clientY}; touched=performance.now();
    const target=event.target;

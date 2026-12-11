@@ -29,7 +29,7 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    its own (the Project menu, with its colour swatches) opens through the same hook.
 3. **The other ways in are part of the door.** A long press (about half a second without moving; a move or a scroll
    cancels it) on a touch screen, and Shift+F10 or the menu key on the row that has the focus, open the same menu; the
-   keyboard's opens it with the focus on the first item. Arrows, Home, End, Escape and Tab behave as in the ⋯ menu;
+   keyboard's opens it at the part of the row that has the focus, with the focus on the first item, and a dialog the row holds (a reply's ⋯ sheet on a phone) is not the row's to answer. Arrows, Home, End, Escape and Tab behave as in the ⋯ menu;
    Escape and a press outside give the focus back to the row. Only one menu is open at a time: a second right-click
    moves it.
 4. **The exceptions live in the one opener, and keep the browser's own menu:** on text that is selected, in a text field,

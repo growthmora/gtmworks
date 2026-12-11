@@ -251,6 +251,10 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
  await expect(menu).toBeVisible();
  expect(await itemsOf(menu)).toEqual(expected);
  await expect(menu.getByRole('menuitem')).toBeFocused();
+ // It opens by the part of the reply that has the focus, so a reply taller than the window still leaves it room.
+ const under=(await copy.boundingBox())!; const keyed=(await menu.boundingBox())!;
+ expect(Math.abs(keyed.x-under.x)).toBeLessThan(3);
+ expect(Math.abs(keyed.y-(under.y+under.height))).toBeLessThan(12);
  await page.keyboard.press('Escape');
  await expect(copy).toBeFocused();
  // Branch from a right-click asks as it does from ⋯, and Escape makes nothing.
@@ -322,6 +326,16 @@ test.describe('on a phone',()=>{
   await page.clock.runFor(900);
   await hand.up();
   await expect(page.getByRole('menu')).toHaveCount(0);
+ });
+ test('a right-click inside the ⋯ sheet opens no second menu',async({page})=>{
+  test.setTimeout(150000);
+  await twoReplies(page);
+  await moreOf(replies(page).nth(1)).click();
+  const sheet=page.getByRole('dialog',{name:/^More for Ads’s .+ reply$/});
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('menuitem',{name:/Branch into a new Conversation/}).click({button:'right'});
+  await expect(page.getByRole('menu')).toHaveCount(1);
+  await expect(sheet.getByRole('menu')).toHaveCount(1);
  });
  test('a finger that rests for half a second opens the reply\'s menu',async({page})=>{
   test.setTimeout(150000);
