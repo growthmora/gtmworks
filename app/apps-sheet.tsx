@@ -76,19 +76,20 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
 }
 
 // "N connected", counting only the apps connected (#1362), once the apps are read, with the apps waiting for a sign-in
-// and those needing attention told after it in a few words; left out when the Engine could not be read and while an
-// app is still being checked (#2513).
+// and those needing attention told after it in a few words; left out when the Engine could not be read. While an app is
+// still being checked the number is not final, so it is left out and the rest is still told (#2513), as in the "+" menu
+// and the Connect apps list's chip.
 export function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
  const {language}=useI18n(); const items=useHeldApps(useAppsReader(company));
  if(!items) return null;
- // While an app's test has not answered, the number of connected apps is not final: none is shown (#2513).
- if(appsTally(items).checking>0) return null;
- const words:Record<string,string>=language==='ar'?ar:en; const tally=appsTally(items);
+ const tally=appsTally(items);
+ const words:Record<string,string>=language==='ar'?ar:en;
  const beside=[tally.waiting>0&&words.countWaitingShort.replace('{0}',String(tally.waiting)),tally.attention>0&&words.countAttentionShort.replace('{0}',String(tally.attention))].filter(Boolean);
- return <span className={className}>{[`${tally.connected} ${words.connected}`,...beside].join(' · ')}</span>;
+ const connected=tally.checking>0?[]:[`${tally.connected} ${words.connected}`];
+ return connected.length+beside.length?<span className={className}>{[...connected,...beside].join(' · ')}</span>:null;
 }
 
 // What opens the sheet, for the account menu; null where the Shell drew no sheet.
