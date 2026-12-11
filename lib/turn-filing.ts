@@ -5,11 +5,11 @@
 // yet. The key is never shown, is let go with the message it names (`release`), and is never sent to the Engine.
 // A frame that names no key (an older server, or a Turn another page sent) is filed under the Turn's own name, and joins
 // the send as soon as the send's answer names that Turn.
-export type TurnOutcome='done'|'stopped'|'failed'|'unknown';
-export type Frame={kind:'steps',turn?:string,steps:number}|{kind:'end',turn?:string,outcome?:TurnOutcome,lost?:boolean,row?:number}|{kind:'row',turn?:string,row:number};
+type TurnOutcome='done'|'stopped'|'failed'|'unknown';
+type Frame={kind:'steps',turn?:string,steps:number}|{kind:'end',turn?:string,outcome?:TurnOutcome,lost?:boolean,row?:number}|{kind:'row',turn?:string,row:number};
 // `phase`: `sent` (the key left the page, nothing answered), `running` (the send's answer or a Step names the Turn), `ended`.
 // A Turn that ended stays ended: a Step that arrives after its end, as a replay may send it, changes nothing.
-export type FiledTurn={phase:'sent'|'running'|'ended',turn?:string,row?:number,steps:number,outcome?:TurnOutcome,lost?:boolean};
+type FiledTurn={phase:'sent'|'running'|'ended',turn?:string,row?:number,steps:number,outcome?:TurnOutcome,lost?:boolean};
 export type Filing={
  /** The key left the page with a send. */
  sent:(key:string)=>FiledTurn,

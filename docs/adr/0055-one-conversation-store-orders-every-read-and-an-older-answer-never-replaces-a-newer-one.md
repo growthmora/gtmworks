@@ -5,7 +5,7 @@ date: 2026-12-11
 
 # One Conversation store orders every read, and an older answer never replaces a newer one
 
-From spec #2749 (flaky tests closed at their source), ticket #2754, and Omar's word of 2026-12-11 to close each
+From spec #2749 (flaky tests closed at their source), tickets #2754 and #2755, and Omar's word of 2026-12-11 to close each
 shape of flaky fault where it is made. It respects
 [ADR 0046](0046-a-private-conversations-turns-run-on-the-engines-socket-and-gtmworks-holds-it.md) (Turns run on the
 Engine's socket, held by gtmworks's server; the page reads them from gtmworks) and
@@ -45,11 +45,19 @@ behind about 27 of the 76 flaky issues the spec counted (#2211, #2208, #1228, #1
 3. **Live frames apply on top of the newest page and a page read never removes them.** A Turn's live view is not a row
    of the session. It is let go only once the read the Turn's end asked for, which takes its number from the store,
    has been drawn (`useEngineRun`'s `ended`), so the reply is neither drawn twice nor lost.
-4. **The same rule for any read the page does not own.** Settings › Apps (`app/company-apps-read.ts`) reads a Company's
+4. **A Turn is named before its send leaves the page (#2755).** The page already makes a key for each send. The server keeps it
+   beside the Turn it starts on the socket (`chat.keys`, `lib/engine/turns/send.mjs`), puts it on every event of that Turn
+   and so on every line the live read relays for it (`lib/conversation-live.mjs`), and lets it go with the Turn's end. It is
+   never shown and never sent to the Engine, whose socket carries no key. The store files a Turn's frames by that key
+   (`lib/turn-filing.ts`): the Steps, the end and the Engine's row join the send in whatever order they and the send's
+   answer arrive, so an end that comes before its send's answer waits for the send instead of being dropped (the shape of
+   #1759 and #1795). A frame that names no key is filed under its Turn's name and joins the send once the answer names the
+   Turn. The queue of ADR 0049 and its "Maybe sent" keep their own use of the same key.
+5. **The same rule for any read the page does not own.** Settings › Apps (`app/company-apps-read.ts`) reads a Company's
    apps through the same primitive, `lib/read-order.ts`: one read of the list per open, shared by every part of the
    page that shows the apps (the Shell's button, the sheet, Settings), and an app's test answer replaces the app's state
    only when no test asked after it has already answered (closes #2634).
-5. **The store keeps nothing Hermes keeps.** It is in the person's browser's memory, and the last read of each of the
+6. **The store keeps nothing Hermes keeps.** It is in the person's browser's memory, and the last read of each of the
    ten last Conversations stays in the tab's `sessionStorage` as before. It stores nothing in gtmworks's database (ADR
    0033), and the queue of ADR 0049 is not in it.
 
