@@ -44,6 +44,8 @@ function holdEngine() {
  fake.settings.managedDelay=()=>{ held++; return gate; };
  return {release:()=>{ release(); fake.settings.managedDelay=null; },held:()=>held};
 }
+// The web process's answer to the browser's first ask for the list (`&kept=1`): asked for before the page is opened.
+const keptAnswer=(page:import('@playwright/test').Page)=>page.waitForResponse(response=>response.url().includes('/api/company-apps')&&response.url().includes('kept=1')).then(response=>response.json() as Promise<{kept:boolean}>);
 const linesSince=async(from:number)=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_part_read"')&&entry.includes('"part":"apps"')&&entry.includes(company))
  .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {ms:number,profiles:number,source:string});
 
@@ -92,10 +94,11 @@ test('a write to the Company\'s Engine drops the kept list, so the next open wai
  // A save written to the Engine drops it.
  await dropKept(page,company,lead);
  const second=holdEngine();
+ const answer=keptAnswer(page);
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
+ expect((await answer).kept,'the web process kept nothing after the write').toBe(false);
  await expect.poll(()=>second.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
- await page.waitForTimeout(1500);
  await expect(cards(page),'no kept list is drawn after a write').toHaveCount(0);
  second.release();
  await expect(cards(page)).toHaveCount(37,{timeout:60000});
@@ -112,15 +115,13 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  const context=await browser.newContext(); const manager=await context.newPage();
  try {
   await manager.setViewportSize({width:1440,height:900});
-  const answers:string[]=[];
-  manager.on('response',async response=>{ if(response.url().includes('/api/company-apps')&&response.url().includes('kept=1')) answers.push(await response.text().catch(()=>'')); });
   await signIn(manager,'manager@example.com','/c/rs-learning/home');
   const engine=holdEngine();
+  const answer=keptAnswer(manager);
   await manager.goto('/c/rs-learning/settings?section=apps');
+  expect((await answer).kept,'the web process kept nothing for this reader').toBe(false);
   await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
-  await manager.waitForTimeout(1500);
   await expect(cards(manager)).toHaveCount(0);
-  expect(answers.length>0&&answers.every(body=>JSON.parse(body).kept===false),'the web process kept nothing for this reader').toBe(true);
   engine.release();
   await expect(cards(manager)).toHaveCount(37,{timeout:60000});
  } finally { await context.close(); }
@@ -128,10 +129,11 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  // view before is not drawn.
  query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Second','General',false,'${profile}')`);
  const engine=holdEngine();
+ const answer=keptAnswer(page);
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
+ expect((await answer).kept,'nothing is kept for this view of the Agents').toBe(false);
  await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
- await page.waitForTimeout(1500);
  await expect(cards(page),'a list kept for another view of the Agents is not drawn').toHaveCount(0);
  engine.release();
  await expect(cards(page)).toHaveCount(37,{timeout:60000});
