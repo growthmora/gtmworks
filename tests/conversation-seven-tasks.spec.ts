@@ -305,12 +305,12 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
      for(let index=0;now&&before&&index<60;index++,now=now.next as typeof now,before=before.next as typeof now) {
       if(Object.is(now.memoizedState,before.memoizedState)) continue;
       const value=now.memoizedState as {create?:unknown,tag?:number}|unknown[]|null;
-      if(value&&typeof value==='object'&&'create' in value) changed.push(`${index}:effect ${src(value.create,70)}`);
+      if(value&&typeof value==='object'&&'create' in value) continue;
       else if(Array.isArray(value)&&value.length===2) changed.push(`${index}:memo`);
       else if(value&&typeof value==='object'&&'current' in (value as object)) changed.push(`${index}:ref`);
       else changed.push(`${index}:state ${typeof value==='object'?JSON.stringify(value)?.slice(0,40):String(value).slice(0,40)}`);
      }
-     const key=`${src(at.type,90)} => ${changed.slice(0,4).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
+     const key=`${src(at.type,90)} => ${changed.slice(0,10).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
     }
     walk(at.child);
    }
@@ -383,7 +383,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
   const renders=await page.evaluate(()=>new Promise<string>(done=>{
    const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
    w.__renders.clear(); const start=w.__commits; w.__collect=true;
-   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
+   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,30).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
   })).catch(e=>'render probe failed '+e);
   console.log(`DIAG RENDERS ${renders}`);
   const mutations=await page.evaluate(()=>new Promise<string>(done=>{
