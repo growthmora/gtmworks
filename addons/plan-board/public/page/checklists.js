@@ -20,12 +20,12 @@ export const forgetChecklists = () => { held.addingItem = null; held.editingItem
 const hiddenKey = 'plan-board:hide-checked';
 const hidden = new Set((() => { try { const kept = JSON.parse(localStorage.getItem(hiddenKey) || '[]'); return Array.isArray(kept) ? kept : []; } catch { return []; } })());
 const keepHidden = () => { try { localStorage.setItem(hiddenKey, JSON.stringify([...hidden].slice(-500))); } catch { /* kept for this page alone */ } };
+/** The card the board holds now: a part drawn before the board was read again carries the card it was drawn from (#2546). */
+const liveCard = card => cardOf(card.id)?.card ?? card;
 /**
  * A checklist dragged and let go over `over`, an element of the open card, at the height `y`: before or after the
  * checklist it is over. Let go over itself, or over no checklist, it stays where it is.
  */
-/** The card the board holds now: a part drawn before the board was read again carries the card it was drawn from (#2546). */
-const liveCard = card => cardOf(card.id)?.card ?? card;
 function dropChecklistOver(card, carried, over, y) {
   card = liveCard(card);
   // A checklist added just before it was dragged may have been saved since, under its own id (#1887).

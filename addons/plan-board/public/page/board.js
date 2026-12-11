@@ -83,7 +83,7 @@ export const refresh = () => { if (held.waiting === 0) load(); else held.stale =
 /** A drag or a rename ended: the board read again if it was asked for meanwhile, and others' changes put on it. */
 export const idle = () => {
   // What the page was asked to draw while a finger was held, drawn once nothing is held or carried (#2546).
-  if (held.pressed && !held.pressing && !held.dragging) { held.pressed = false; draw(); }
+  if (held.drawWaits && !held.fingerHeld && !held.dragging) { const asked = held.drawWaits; held.drawWaits = null; draw(...asked); }
   if (held.stale && held.waiting === 0) { held.stale = false; load(); } else drain(); };
 /**
  * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were

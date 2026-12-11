@@ -185,7 +185,7 @@ export function redrawFront(card) {
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
-  if (held.pressing) { held.pressed = true; return; }
+  if (held.fingerHeld) { held.drawWaits = []; return; }
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
   if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
@@ -216,7 +216,7 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
-  if (held.pressing) { held.pressed = true; return; }
+  if (held.fingerHeld) { held.drawWaits = []; return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
@@ -449,10 +449,6 @@ export function drawCard() {
   watchSticky(box);
 }
 
-/**
- * A mirror card open (#1379): the card it shows, as the person may see it, a link to it, and the mirror's own acts,
- * Move, Share and Archive (or Send to board and Delete once archived).
- */
 /** A card put among a list's cards where its saved position places it. */
 export function placeByPosition(list, card) {
   const index = list.cards.findIndex(one => one.position != null && one.position > card.position);

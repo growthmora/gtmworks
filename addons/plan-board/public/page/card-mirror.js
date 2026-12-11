@@ -6,7 +6,11 @@ import { cardKeys } from './card-keys.js';
 import { drawPopover } from './card-popovers.js';
 import { archiveCard, closeCard, openPopover, restoreCard } from './card.js';
 
-/** A mirror card's window (#1379): the source's name, labels and due date, read only, with the actions a mirror has. Kept beside the dialog (card.js) so that file stays one area of the board (#1701). */
+// Kept beside the dialog (card.js) so that file stays one area of the board (#1701).
+/**
+ * A mirror card open (#1379): the card it shows, as the person may see it, a link to it, and the mirror's own acts,
+ * Move, Share and Archive (or Send to board and Delete once archived).
+ */
 export function drawMirror(card, list, archived) {
   const mirror = card.mirror ?? { hidden: true };
   const live = canChange && !archived;
