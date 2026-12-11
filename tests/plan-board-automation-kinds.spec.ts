@@ -36,7 +36,6 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const logOf=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/rules/log`)).body as Run[];
 const inside=(page:Page)=>page.frameLocator('iframe');
-const sleep=(ms:number)=>new Promise(done=>setTimeout(done,ms));
 
 test('through the gate, each new trigger fires once on its event, each new action does what it says, and a malformed one is refused with its own error (#2594)',async({browser})=>{
  test.setTimeout(180000);
@@ -128,10 +127,13 @@ test('through the gate, each new trigger fires once on its event, each new actio
   await step('PATCH',`lists/${fresh}`,{archived:true});
 
   for(const [event,rule] of Object.entries(rules)) await expect.poll(async()=>(await runsOf(rule)).length,{message:event,timeout:60000}).toBeGreaterThanOrEqual(1);
-  // Once: another few passes of the Add-on's clock, and no event was heard twice, nor by a rule it is not for.
-  await sleep(6000);
+  // Once: the Add-on reads a board's activity in order, so when a comment made after every event above has been heard, each
+  // of them has had its turn, and no event was heard twice, nor by a rule it is not for.
+  const marker=(await call(api,'POST',`lists/${ideas}/cards`,{name:'Marker'})).body.id as string;
+  await step('POST',`cards/${marker}/comments`,{body:'The last one'});
+  await expect.poll(async()=>(await runsOf(rules.commentPosted)).filter(run=>run.card===marker).length,{timeout:60000}).toBe(1);
   for(const [event,rule] of Object.entries(rules)) {
-   const runs=await runsOf(rule);
+   const runs=(await runsOf(rule)).filter(run=>run.card!==marker);
    expect(runs.map(run=>[run.outcome,run.why]),event).toEqual([['done',null]]);
    expect(runs[0].card,event).toBe(event.startsWith('list-')?null:card);
   }
