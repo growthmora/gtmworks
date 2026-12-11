@@ -250,7 +250,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   if(!agent) return;
   let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor;
   const poll=async()=>{
+   console.log('DBG poll start',item.key,Date.now()%100000);
    const answer=await ask({company,agent,app:item.key,action:'poll'});
+   console.log('DBG poll answer',item.key,JSON.stringify(answer.body),stopped,Date.now()%100000);
    if(stopped) return;
    const now=following.current;
    const status=String(answer.body.status||'');
@@ -269,7 +271,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    now.refreshApps();
   };
   timer=setTimeout(poll,pollEvery);
-  return ()=>{ stopped=true; clearTimeout(timer); };
+  return ()=>{ console.log('DBG poll cleanup',item.key,agent,Date.now()%100000); stopped=true; clearTimeout(timer); };
  },[run.following,company,item.key,item.name]);
  // Leaving with a queue part done reads the apps again, so the list behind this page shows those Agents connected.
  const leaving=useRef({done:0,refreshApps});
@@ -308,6 +310,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    return;
   }
   // A blocked window starts no sign-in, and the page stays where it is.
+  console.log('DBG connect',item.key,queue.join(),Date.now()%100000);
   const opened=window.open('about:blank','_blank');
   if(!opened) { setError('popupBlocked'); return; }
   const answer=await ask({...body,...keysFor(agent),agent});
@@ -355,6 +358,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   void appsChanged(reader); if(address) router.refresh();
  });
  const busy=pending||waiting;
+ console.log('DBG render',item.key,'pending',pending,'following',run.following,'queue',run.queue.length,'done',run.done.length,Date.now()%100000);
  // Connect on an app that is off signs in for every picked Agent, in the list's order; none picked is said first.
  const connectPicked=()=>{
   const queue=own.filter(agent=>picks.includes(agent.id)).map(agent=>agent.id);
