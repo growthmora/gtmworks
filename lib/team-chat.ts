@@ -16,6 +16,7 @@ import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assis
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { teamChatSender } from './team-chat-sends.mjs';
+import { withoutEngineBlocks } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
@@ -52,10 +53,6 @@ const deliveryLike=/^[a-z0-9]{16,80}$/;
 // the Engine kept it under and keeping its line (`ref`), as a private Conversation's are (lib/conversation-messages.ts), and
 // never the Engine's block, which is the Agent's reading and not what the Member wrote.
 const fileLines=/^((?:@file:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)\n)+)\n/;
-// The Engine appends its blocks after the words, warnings first (agent/context_references.py): each is taken off from its last
-// heading, so the same heading typed in the Member's own words stays theirs.
-const engineBlock=(text:string,head:string)=>{ const at=text.lastIndexOf(`\n\n--- ${head} ---\n`); return at<0?text:text.slice(0,at); };
-const withoutEngineBlocks=(text:string)=>engineBlock(engineBlock(text,'Attached Context'),'Context Warnings');
 /** A stored user message's files and the rest of its words, the Engine's block after them left out. */
 const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
  const lines=fileLines.exec(raw);
