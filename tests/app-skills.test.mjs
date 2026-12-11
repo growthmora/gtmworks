@@ -35,8 +35,8 @@ test('the Skills each Agent the reader sees has on are read from its profile wit
   fake.settings.skillsOff.add(`${companyProfile(company)}:paused`);
   const read=await withDriver({read:'skills.read'},driverAt(fake),()=>readAppSkills(sessions(fake),{company}));
   assert.deepEqual(read,{state:'found',agents:[
-   {id:lead,name:'Lead',skills:[{name:'google-workspace',description:workspace}]},
-   {id:writer,name:'Writer',skills:[{name:'google-workspace',description:workspace}]},
+   {id:lead,name:'Lead',skills:[{name:'google-workspace',description:workspace,shared:false}]},
+   {id:writer,name:'Writer',skills:[{name:'google-workspace',description:workspace,shared:false}]},
   ]},'a Skill switched off does not reach anything, and the hidden Agent\'s Skill is not read');
   const unread=await withDriver({read:'skills.read'},{read:async()=>({state:'unreachable',skills:null})},()=>readAppSkills(sessions(fake),{company}));
   assert.deepEqual(unread.agents.map(agent=>agent.skills),[null,null],'a profile that cannot be read has no list, never an empty one');
@@ -47,17 +47,18 @@ test('the Skills each Agent the reader sees has on are read from its profile wit
 
 test('a search finds a Skill by its name or its description, once, with every Agent that has it', () => {
  const agents=[
-  {id:lead,name:'Lead',skills:[{name:'google-workspace',description:workspace},{name:'xurl',description:'X/Twitter posting, DM'}]},
-  {id:writer,name:'Writer',skills:[{name:'google-workspace',description:workspace}]},
+  {id:lead,name:'Lead',skills:[{name:'google-workspace',description:workspace,shared:false},{name:'xurl',description:'X/Twitter posting, DM',shared:false},{name:'company-knowledge',description:'What the whole team shares.',shared:true}]},
+  {id:writer,name:'Writer',skills:[{name:'google-workspace',description:workspace,shared:false},{name:'company-knowledge',description:'What the whole team shares.',shared:true}]},
   {id:hidden,name:'Unread',skills:null},
  ];
  const names=query=>skillsReaching(agents,query).map(skill=>skill.name);
- assert.deepEqual(skillsReaching(agents,'gmail'),[{name:'google-workspace',description:workspace,agents:[{id:lead,name:'Lead'},{id:writer,name:'Writer'}]}]);
+ assert.deepEqual(skillsReaching(agents,'gmail'),[{name:'google-workspace',description:workspace,shared:false,agents:[{id:lead,name:'Lead'},{id:writer,name:'Writer'}]}]);
  assert.deepEqual(names('SHEETS'),['google-workspace']);
  assert.deepEqual(names('google workspace'),['google-workspace'],'a name\'s dashes read as spaces');
  assert.deepEqual(names('google-workspace'),['google-workspace']);
  assert.deepEqual(names('twitter'),['xurl']);
  assert.deepEqual(names('whatsapp'),[]);
+ assert.deepEqual(skillsReaching(agents,'team shares'),[{name:'company-knowledge',description:'What the whole team shares.',shared:true,agents:[{id:lead,name:'Lead'},{id:writer,name:'Writer'}]}],'a shared Skill is marked shared');
  assert.deepEqual(names('  '),[],'nothing typed matches nothing');
- assert.deepEqual(skillsReaching([{id:lead,name:'Lead',skills:[{name:'صور',description:'تصميم الإعلانات بالإنجليزي'}]}],'الاعلانات').map(skill=>skill.name),['صور'],'Arabic is folded as the App search folds it');
+ assert.deepEqual(skillsReaching([{id:lead,name:'Lead',skills:[{name:'صور',description:'تصميم الإعلانات بالإنجليزي',shared:false}]}],'الاعلانات').map(skill=>skill.name),['صور'],'Arabic is folded as the App search folds it');
 });

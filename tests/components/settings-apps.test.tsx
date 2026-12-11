@@ -67,7 +67,7 @@ test('the list groups connected apps, apps waiting for the Owner and the rest ap
 // #2515: a search no App answers says what else reaches the service. The Skills come from GET /api/settings-parts
 // (appSkills), asked only once the search is empty, and nothing of them is kept by the screen.
 const workspace = 'Gmail, Calendar, Drive, Docs, Sheets via gws CLI or Python';
-function skillsRead(agents: { id: string, name: string, skills: { name: string, description: string }[] | null }[], asked: string[] = []) {
+function skillsRead(agents: { id: string, name: string, skills: { name: string, description: string, shared?: boolean }[] | null }[], asked: string[] = []) {
   vi.stubGlobal('fetch', (url: string) => {
     asked.push(url);
     if (url.includes('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
@@ -75,7 +75,7 @@ function skillsRead(agents: { id: string, name: string, skills: { name: string, 
   });
   return asked;
 }
-const googleSkill = [{ name: 'google-workspace', description: workspace }];
+const googleSkill = [{ name: 'google-workspace', description: workspace, shared: false }];
 
 test('an empty search lists the Skills that reach it with their Agents, and offers Your own tool (MCP)', async () => {
   const asked = skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }, { id: writer, name: 'Writer', skills: googleSkill }, { id: helper, name: 'Helper', skills: [] }]);
@@ -113,6 +113,38 @@ test('a Member who is not the Owner is told an Administrator adds it, with no bu
   expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
   await expect.element(screen.getByText('An Administrator adds it.', { exact: false })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Add your own tool' }).elements()).toHaveLength(0);
+});
+
+test('a shared Skill links to the Skills page, and its Agents are not links', async () => {
+  const shared = [{ name: 'company-knowledge', description: 'What the whole team shares.', shared: true }];
+  skillsRead([{ id: lead, name: 'Lead', skills: shared }, { id: writer, name: 'Writer', skills: shared }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a5" place={settings} owner items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('team shares');
+  await expect.element(screen.getByRole('link', { name: 'company-knowledge' })).toHaveAttribute('href', '/c/rs-learning/skills');
+  await expect.element(screen.getByText('Writer')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Writer' }).elements()).toHaveLength(0);
+});
+
+test('an App hidden by the open category is not a search no App answers: no Skills are offered', async () => {
+  const asked = skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a6" place={settings} owner items={items} text={text}/>);
+  const other = (['ads', 'content', 'communication', 'analytics', 'sales'] as const).find(kind => kind !== item('klaviyo').category && items.some(entry => entry.category === kind))!;
+  await screen.getByRole('button', { name: new RegExp(`^${text[`category.${other}`]}`) }).click();
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('klaviyo');
+  await expect.element(screen.getByText('No app matches “klaviyo”')).toBeVisible();
+  expect(document.getElementById('apps-reach')).toBeNull();
+  expect(asked).toEqual([]);
+});
+
+test('a read that failed after a good one says the Skills cannot be read, not that nothing reaches it', async () => {
+  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a7" place={settings} owner items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
+  await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
+  await screen.getByRole('button', { name: 'Clear search' }).click();
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}', { status: 502 })));
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('qqq');
+  await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
 });
 
 test('the empty search says the same in Egyptian Arabic', async () => {

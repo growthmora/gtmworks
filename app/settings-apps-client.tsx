@@ -113,7 +113,7 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
    :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on')}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
-    {needle&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
+    {needle&&!items.some(item=>searchFold(item.words).includes(needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
  </>;
 }
@@ -127,20 +127,23 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
  const read=useSettingsPart<AppSkills>(partUrl(company,'appSkills'),0,foundRead as (data:AppSkills)=>boolean);
  const agents=read.data?.agents??null;
  const skills=agents?skillsReaching(agents,query):[];
- const unread=!agents||agents.some(agent=>agent.skills===null);
+ // A read that failed after a good one still holds the old list, which is not what the Agents have now.
+ const unread=!agents||read.state==='failed'||agents.some(agent=>agent.skills===null);
  const own=items.find(item=>item.key==='own');
  const slug=place.slug;
  const leave=place.kind==='sheet'?place.close:undefined;
  // A Skill is listed on its Agent's page, in its Skills group.
- const skillHref=(agent:string)=>`${overlayHref(slug!,'agents',{agent})}#set-h-skills`;
+ // The Company's shared Skills are on the Skills page, not on any one Agent's.
+ const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${overlayHref(slug!,'agents',{agent:skill.agents[0].id})}#set-h-skills`;
+ const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${overlayHref(slug!,'agents',{agent})}#set-h-skills`;
  return <div className="apps-reach" id="apps-reach">
   {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
    :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>
     <ul className="apps-reach__list">{skills.map(skill=><li key={skill.name} className="apps-reach__skill">
-     {slug?<Link className="link-btn apps-reach__name" href={skillHref(skill.agents[0].id)} onClick={leave}><code dir="ltr">{skill.name}</code></Link>:<code dir="ltr" className="apps-reach__name">{skill.name}</code>}
+     {slug?<Link className="link-btn apps-reach__name" href={skillHref(skill)} onClick={leave}><code dir="ltr">{skill.name}</code></Link>:<code dir="ltr" className="apps-reach__name">{skill.name}</code>}
      {skill.description&&<span className="od-clamp-2" dir="auto">{skill.description}</span>}
      <span>{say('reachOn')} {skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
-      {slug?<Link className="link-btn" href={skillHref(agent.id)} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
+      {slug&&agentHref(skill,agent.id)?<Link className="link-btn" href={agentHref(skill,agent.id)!} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
     </li>)}</ul></section>
    :<p className="apps-reach__line" id="apps-reach-none">{unread?say('reachUnread'):say('reachNothing',query)}</p>}
   {own&&<p className="apps-reach__line" id="apps-reach-own-line">{say('reachOwn',own.name)}{' '}
