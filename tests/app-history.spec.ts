@@ -99,8 +99,8 @@ test('a reader is told only what the Activity log lets them read',async({browser
  try {
   await signIn(page,'viewer@example.com','/c/rs-learning/home');
   const read=async(app:string)=>{ const answer=await page.request.get(`/api/company-apps?company=${company}&history=${app}`); expect(answer.status()).toBe(200); return (await answer.json()).history; };
-  expect(await read('klaviyo')).toEqual({added:{by:'عمر',at:'2026-11-28T09:00:00+00:00'},signedIn:{by:'مدير',at:'2026-12-03T15:30:00+00:00'}});
-  expect(await read('notion')).toEqual({added:null,signedIn:null});
+  expect(await read('klaviyo')).toEqual({added:{by:'عمر',at:'2026-11-28T09:00:00+00:00'},connected:{by:'مدير',at:'2026-12-03T15:30:00+00:00'}});
+  expect(await read('notion')).toEqual({added:null,connected:null});
   // The Administrator, who is shown every Agent, reads the give.
   const owner=await browser.newPage();
   try {
