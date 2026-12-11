@@ -1,0 +1,6 @@
+{
+ "issue": 2050,
+ "date": "2026-12-09",
+ "en": { "title": "A conversation shows unread as soon as its Agent works", "body": "Leave a conversation while its agent works or writes its reply, and its row in the list shows the unread dot at once, without waiting for the list to read the session again." },
+ "ar": { "title": "المحادثة بتبان متقريتش أول ما الوكيل يشتغل", "body": "لو سبت المحادثة والوكيل لسه شغال أو بيكتب ردّه، الصف بتاعها في القايمة بيبان عليه إنها متقريتش على طول، من غير ما تستنى القايمة تقرا الجلسة تاني." }
+}

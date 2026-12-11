@@ -1,4 +1,10 @@
-| `settings-overlay.spec.ts` | The Settings overlay opens over the page by pointer and by keyboard and closes back to it, lists the real Agents, shows each Role only what it allows, and lets only the Owner rename and remove another Agent; the Company's own Agent is main and cannot be moved or removed. | — | settings-overlay.test.mjs (sections per role), components/settings-overlay.test.tsx (the overlay on a phone) | keep 15 of its 16 cases; 1 moved (#218, case by case above) |
+file: `settings-overlay.spec.ts`
+promise: The Settings overlay opens over the page by pointer and by keyboard and closes back to it, lists the real Agents, shows each Role only what it allows, and lets only the Owner rename and remove another Agent; the Company's own Agent is main and cannot be moved or removed.
+runtime: —
+also guarded by: settings-overlay.test.mjs (sections per role)
+also guarded by, components/settings-overlay.test.tsx (the overlay on a phone)
+decision: keep 15 of its 16 cases
+decision; 1 moved (#218, case by case above)
 
 ## Cases
 

@@ -4,10 +4,16 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import gtmworksEn from '../lib/messages/en.json' with { type: 'json' };
-import gtmworksAr from '../lib/messages/ar.json' with { type: 'json' };
+import { messages as appMessages } from '../lib/i18n.mjs';
+const gtmworksEn = appMessages.en;
+const gtmworksAr = appMessages.ar;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
+/** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */
+async function showView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ await inner.getByRole('button',{name:t.views,exact:true}).tap();
+ await inner.locator(`.views-menu .views-item[data-view="${view}"]`).tap();
+}
 
 // #1397 (spec #1365, "The board works in a phone's browser and can be installed on the home screen"): every screen of the
 // Plan board at a phone's size, used with a finger. A swipe scrolls; a finger held still on a list, a Plan card, a
@@ -207,7 +213,14 @@ for(const language of ['en','ar'] as const) {
 
    // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
    const endSide=language==='ar'?'left':'right';
-   await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),onScreen(page,lists.nth(1).locator('.card',{hasText:'Three'}),30),endSide);
+   const three=lists.nth(1).locator('.card',{hasText:'Three'});
+   // The lower part of Three: the card lands after it, whatever the card fronts' new height.
+   const afterThree=async()=>{
+    const box=await three.boundingBox(), width=page.viewportSize()!.width;
+    if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
+    return {x:box.x+box.width/2,y:box.y+box.height-4};
+   };
+   await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),afterThree,endSide);
    await expect.poll(order).toEqual([['Ideas',['Two']],['Doing',['Three','One','Reel']],['Done',[]]]);
    await expect(lists.nth(1).locator('.card')).toHaveText([/Three/,/One/,/Reel/]);
    // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
@@ -231,19 +244,23 @@ for(const language of ['en','ar'] as const) {
    await fitsThePhone(inner);
    const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
    await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
+   // The card is taller than the phone: the items are scrolled into view, as a finger would.
+   await items.nth(2).scrollIntoViewIfNeeded();
    await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
    await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
    // A checklist held still by its head is carried above the other.
    const checklists=open.locator('section.checklist');
    await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+   await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
    await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
    await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklists where card_id='${one}' order by position`).map(row=>row.name)).toEqual(['Later','Steps']);
    await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
    // Its popovers fit the phone too.
    for(const popover of [t.dates,t.labels]) {
-    await open.locator('.card-actions').getByRole('button',{name:popover,exact:true}).tap();
+    await open.getByRole('button',{name:t.cardAdd,exact:true}).tap();
+    await open.getByRole('button',{name:popover,exact:true}).tap();
     await expect(inner.locator('.popover')).toBeVisible();
     await fitsThePhone(inner);
     const box=(await inner.locator('.popover').boundingBox())!;
@@ -271,20 +288,22 @@ for(const language of ['en','ar'] as const) {
     await expect(shown).toBeHidden();
    }
    await lists.nth(0).locator('.list-menu-button').tap();
-   await expect(inner.locator('.list-menu')).toBeVisible();
+   const listMenu=inner.getByRole('menu');
+   await expect(listMenu).toBeVisible();
    await fitsThePhone(inner);
-   await lists.nth(0).locator('.list-menu-button').tap();
+   // Trello's popover is taller than the phone and covers its trigger: a finger closes it by its own Close.
+   await listMenu.getByRole('button',{name:t.close,exact:true}).tap();
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
 
    // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
-   const switcher=inner.getByRole('group',{name:t.views});
-   await switcher.getByRole('button',{name:t.viewTable,exact:true}).tap();
+   await showView(inner,t,'table');
    const table=inner.locator('.board-table');
    await expect(table).toBeVisible();
    await fitsThePhone(inner);
    expect((await table.locator('tbody th').first().boundingBox())!.width).toBeGreaterThanOrEqual(150);
    await page.screenshot({path:test.info().outputPath(`table-${language}.png`)});
    // The Calendar: Reel, held still, is carried to another day, and is due that day.
-   await switcher.getByRole('button',{name:t.viewCalendar,exact:true}).tap();
+   await showView(inner,t,'calendar');
    const calendar=inner.locator('.calendar-view');
    await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
    await fitsThePhone(inner);
@@ -301,7 +320,7 @@ for(const language of ['en','ar'] as const) {
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
    await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(lastDay);
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
-   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).tap();
+   await showView(inner,t,'board');
 
    // The Drawer and the Planner, from the bar under the board, each take the phone's screen alone and fit it.
    const bar=inner.getByRole('navigation',{name:t.split});
@@ -312,7 +331,7 @@ for(const language of ['en','ar'] as const) {
     await fitsThePhone(inner);
     await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-${language}.png`)});
    }
-   await bar.getByRole('button',{name:t.splitBoard}).tap();
+   await bar.getByRole('button',{name:t.splitBoard,exact:true}).tap();
    await expect(inner.locator('#board-panel')).toBeVisible();
 
    // The person's own pages and the search fit the phone.
@@ -335,10 +354,14 @@ for(const language of ['en','ar'] as const) {
     .toEqual([{person_id:people.manager,language,push:true}]);
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+   const versions:Array<{registrationId:string,status:string}>=[];
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+   cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
    await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+   // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
+   await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
@@ -384,6 +407,9 @@ for(const language of ['en','ar'] as const) {
 
 test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, a card held while a sticker moves is not picked up, a second finger on a sticker or a Table row moves nothing',async({browser})=>{
  query(`update public.people set language='en' where id='${people.manager}'`);
+ // The phone journey before this one leaves the split screen in the panel it tapped last; on a phone that panel can cover
+ // the board's cards (#2115).
+ query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
  try {
@@ -476,7 +502,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   // Two fingers on two rows' handles of the Table: the first to move carries its row, and the other, moved after it,
   // carries nothing, so the first row is saved where it is let go.
   const t=catalogues.en;
-  await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTable}).tap();
+  await showView(inner,t,'table');
   const rows=inner.locator('.board-table tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.locator('th')).toHaveText([/Two/,/One/]);

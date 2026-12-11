@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { i18n, counted } from '../lib/i18n.mjs';
+import { i18n, counted, messages } from '../lib/i18n.mjs';
 
 // What a counted string reads for a count, in one language (#1415).
 const say = (language, base, count, ...values) => i18n(language).t(...counted(base, count, ...values));
@@ -19,8 +19,8 @@ test('a counted string carries values of its own after the count is picked', () 
 
 test('every counted string has all four forms in both catalogues', async () => {
  for (const name of ['', 'conversation.', 'card-window.', 'apps.']) {
-  const en = (await import(`../lib/messages/${name}en.json`, { with: { type: 'json' } })).default;
-  const ar = (await import(`../lib/messages/${name}ar.json`, { with: { type: 'json' } })).default;
+  const en = name ? (await import(`../lib/messages/${name}en.json`, { with: { type: 'json' } })).default : messages.en;
+  const ar = name ? (await import(`../lib/messages/${name}ar.json`, { with: { type: 'json' } })).default : messages.ar;
   // A counted string is known by its Few form ("Step 2 of 2" ends in Two and counts nothing).
   const bases = new Set(Object.keys(en).filter(key => /[a-z]Few$/.test(key)).map(key => key.slice(0, -'Few'.length)));
   for (const base of bases) for (const form of ['One', 'Two', 'Few', 'Many']) {

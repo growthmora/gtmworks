@@ -231,24 +231,25 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('#menu-fields')).toHaveCount(0);
    await expect(inner.locator('#menu-calendar')).toBeVisible();
    await inner.locator('#menu-features').click();
-   const panel=inner.getByRole('dialog',{name:t.boardFeatures});
-   await expect(panel.getByRole('switch')).toHaveCount(5);
+   const panel=inner.getByRole('dialog',{name:t.powerUps});
+   await expect(panel.locator('.pu-card')).toHaveCount(5);
    await expect(panel.getByText(t.featuresBuiltIn)).toBeVisible();
    for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false]] as const) {
-    await expect(panel.getByRole('switch',{name:t[`feature${feature[0].toUpperCase()}${feature.slice(1)}`]})).toHaveAttribute('aria-checked',String(on));
+    await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
    }
-   // Read right to left in Arabic: the drawer opens at the board's end side.
-   const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   // Read right to left in Arabic: the directory's side menu opens at its start side.
+   const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.boundingBox())!;
+   if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-dirBox.x-dirBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-dirBox.x)).toBeLessThan(2);
 
    // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.
    await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-checked','true');
+   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
    const front=(id:string)=>inner.locator(`.card[data-card="${id}"]`);
    await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','fade');
    await expect(front(stale)).toHaveAttribute('data-age','2');
    expect(await front(card).getAttribute('data-age')).toBeNull();
-   await inner.locator('#board-menu-back').click();
+   await inner.locator('#power-ups-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await inner.locator('#menu-settings').click();
    await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingWear}).check();
    await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','wear');
@@ -258,7 +259,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.locator('#feature-cardAging').click();
    await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','off');
    await expect.poll(()=>front(stale).evaluate(element=>getComputedStyle(element).filter)).toBe('none');
-   await inner.locator('#board-menu-back').click();
+   await inner.locator('#power-ups-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await inner.locator('#menu-settings').click();
    await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
 
@@ -267,21 +269,23 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.locator('#menu-features').click();
    await inner.locator('#feature-voting').click();
    await inner.locator('#feature-calendarSync').click();
-   await expect(inner.locator('#feature-calendarSync')).toHaveAttribute('aria-checked','false');
-   await inner.locator('#board-menu-back').click();
+   await expect(inner.locator('#feature-calendarSync')).toHaveAttribute('aria-pressed','false');
+   await inner.locator('#power-ups-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await expect(inner.locator('#menu-calendar')).toHaveCount(0);
+   await inner.locator('#menu-features').click();
 
    // Custom Fields on: offered in the menu, at once for the Member whose page is open too.
    await member.page.goto(`${frame}/b/${board}`);
    const theirs=member.page.frameLocator('iframe');
    await expect(theirs.locator(`.card[data-card="${card}"]`)).toBeVisible();
-   await inner.locator('#menu-features').click();
    await inner.locator('#feature-customFields').click();
-   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-checked','true');
-   await expect(inner.getByText(fill(t.featureTurnedOn,t.featureCustomFields))).toBeVisible();
-   await inner.locator('#board-menu-back').click();
+   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','true');
+   await expect(inner.getByText(fill(t.powerUpsEnabledFlag,t.featureCustomFields))).toBeVisible();
+   await inner.locator('#power-ups-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await inner.locator('#menu-fields').click();
-   const fields=inner.getByRole('dialog',{name:t.customFields});
+   const fields=inner.locator('#board-menu');
    await expect(fields.getByText(t.noFields)).toBeVisible();
    // Made: a text, a number, a checkbox and a dropdown with two options.
    const makeField=async(name:string,kind:string)=>{
@@ -298,7 +302,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await theirs.locator('#menu-fields').click();
    await theirs.locator('#new-field').click();
    await theirs.locator('#new-field-name').fill('Budget');
-   await theirs.getByRole('dialog',{name:t.customFields}).getByRole('radio',{name:t.fieldNumber}).check();
+   await theirs.locator('#board-menu').getByRole('radio',{name:t.fieldNumber}).check();
    await theirs.locator('#make-field').click();
    await expect(theirs.locator('#field-name')).toHaveValue('Budget');
    await theirs.locator('#board-menu').getByRole('button',{name:t.close}).click();
@@ -339,6 +343,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const section=open.locator('.card-custom-fields');
    await expect(section.getByRole('heading',{name:t.customFields})).toBeVisible();
    await expect(section.locator('.custom-field label')).toHaveText(['Budget','Hook line','Approved','Platform']);
+   // Add's menu offers Custom Fields (#2356): the board's fields in a popover, each taking the person to its control.
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
+   await open.getByRole('button',{name:t.customFields,exact:true}).click();
+   const picker=open.getByRole('dialog',{name:t.customFields});
+   await expect(picker.locator('.picks button bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
+   await picker.getByRole('button',{name:/Platform/}).click();
+   await expect(section.getByLabel('Platform')).toBeFocused();
    await expect(open.locator('[data-focus="vote"]')).toBeHidden();
    await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
    await section.getByLabel('Platform').selectOption({label:`Instagram (${t.huePink})`});
@@ -441,11 +452,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.locator('#board-menu-back').click();
    await inner.locator('#menu-features').click();
    await inner.locator('#feature-customFields').click();
-   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-checked','false');
+   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','false');
    await expect(open.locator('.card-custom-fields')).toBeHidden();
    await expect(open.getByRole('heading',{name:t.customFields})).toHaveCount(0);
    await expect(adminFront.locator('.field-badge')).toHaveCount(0);
-   await inner.locator('#board-menu-back').click();
+   await inner.locator('#power-ups-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await expect(inner.locator('#menu-fields')).toHaveCount(0);
    await admin.page.screenshot({path:test.info().outputPath(`custom-fields-${language}.png`)});
   } finally {

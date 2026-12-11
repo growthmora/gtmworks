@@ -1,0 +1,16 @@
+{
+  "reviewWorkAwaitingYourDecision": "راجع الأعمال التي تنتظر قرارك.",
+  "awaitingApproval": "بانتظار الموافقة",
+  "review": "المراجعة",
+  "thingsWaitingOnYouOne": "حاجة واحدة مستنياك",
+  "thingsWaitingOnYouTwo": "حاجتين مستنيينك",
+  "thingsWaitingOnYouFew": "{0} حاجات مستنياك",
+  "thingsWaitingOnYouMany": "{0} حاجة مستنياك",
+  "nothingWaitingOnYou": "مفيش حاجة مستنياك",
+  "waitingAgentKeyLabel": "{0} مش قادر يبدأ لسه: وصّل اشتراك ذكاء اصطناعي أو مفتاح موديل من المزوّدين",
+  "waitingAgentKeyReason": "مفيش اشتراك ذكاء اصطناعي ولا مفتاح موديل يشتغل عليه",
+  "waitingAgentKeyWayOut": "وصّل واحد من المزوّدين ويبدأ لوحده.",
+  "waitingAgentKeyBadge": "لسه ما اشتغلش",
+  "waitingOnYou": "مستنيك",
+  "waitingRefreshFailed": "معرفناش نحدّث اللي مستنيك. ده آخر اللي اتقرا."
+}

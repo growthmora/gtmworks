@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
+import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The board's Cards (spec #831, #834): the Company's Engine's own Kanban board, read after the page has drawn its frame
@@ -15,12 +16,14 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'boardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
-  if(!isUuid(company)) return reply({error:'boardInvalid'},400);
+  const named=request.nextUrl.searchParams.get('board');
+  const board=named===null||named===''?'default':boardSlugOf(named);
+  if(!isUuid(company)||!board) return reply({error:'boardInvalid'},400);
   const allowed=await routePermission(db,'app/api/board/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'boardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'boardNotFound'},404);
-  const read=await readCompanyBoard(db,{company,me:user.id});
-  if(read.state==='found') return reply({cards:read.cards,main:read.main,lines:read.lines});
+  const read=await readCompanyBoard(db,{company,me:user.id,board});
+  if(read.state==='found') return reply({cards:read.cards,main:read.main,lines:read.lines,columns:read.columns,manual:read.manual});
   return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }

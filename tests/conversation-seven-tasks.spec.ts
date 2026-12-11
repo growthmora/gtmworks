@@ -1,7 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { serverLogOf } from './lane.mjs';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -52,6 +50,12 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
 const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
 const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
+// The newest row the fake Engine keeps for the Conversation's session, in ms: the reply's own time.
+const lastStoredAt=async(conversation:string)=>{
+ const stored=await storedOf(conversation);
+ const messages=(fake.settings.sessions.get(stored)?.messages??[]) as {timestamp?:number}[];
+ return Math.max(0,...messages.map(message=>Number(message.timestamp)||0))*1000;
+};
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
  const conversation=randomUUID();
@@ -230,7 +234,6 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  fake.settings.transcriptionTranscript=arabic;
  const conversation=fresh();
  await page.addInitScript(soundsStub);
- 
  await opening(page,conversation);
  await box(page).fill(`CALL skills_list {}\nHOLD\nREPLY ${reply}\n`);
  await box(page).focus();
@@ -292,37 +295,6 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
 });
 
 test('6. Acting on a message: a reply is copied, a sent message edited and rerun, and a reply branched into a new Conversation',async({page})=>{
- await page.addInitScript(()=>{
-  type F={tag:number,flags:number,subtreeFlags:number,child:F|null,sibling:F|null,alternate:F|null,type:unknown,memoizedState:unknown};
-  const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
-  w.__renders=new Map(); w.__commits=0; w.__collect=false; const seen=new Map<unknown,unknown>(); const priorities=new Map<number,number>(); (w as unknown as {__prio:Map<number,number>}).__prio=priorities;
-  const src=(fn:unknown,n:number)=>typeof fn==='function'?String(fn).replace(/\s+/g,' ').slice(0,n):typeof fn;
-  const walk=(fiber:F|null)=>{
-   for(let at=fiber;at;at=at.sibling) {
-    if(!((at.flags&1)||(at.subtreeFlags&1))) continue;
-    if((at.flags&1)&&at.alternate&&(at.tag===0||at.tag===15||at.tag===11||at.tag===14)) {
-     const changed:string[]=[]; let now=at.memoizedState as {memoizedState:unknown,next:unknown}|null; let before=at.alternate.memoizedState as typeof now;
-     for(let index=0;now&&before&&index<60;index++,now=now.next as typeof now,before=before.next as typeof now) {
-      if(Object.is(now.memoizedState,before.memoizedState)) continue;
-      const value=now.memoizedState as {create?:unknown,tag?:number}|unknown[]|null;
-      if(value&&typeof value==='object'&&'create' in value) continue;
-      else if(Array.isArray(value)&&value.length===2) changed.push(`${index}:memo`);
-      else if(value&&typeof value==='object'&&'current' in (value as object)) changed.push(`${index}:ref`);
-      else changed.push(`${index}:state ${typeof value==='object'?JSON.stringify(value)?.slice(0,40):String(value).slice(0,40)}`);
-     }
-     for(let dep=(at as unknown as {dependencies?:{firstContext:{context:{_currentValue:unknown},memoizedValue:unknown,next:unknown}|null}}).dependencies?.firstContext??null as {context:{_currentValue:unknown},memoizedValue:unknown,next:unknown}|null;dep;dep=dep.next as typeof dep) {
-      const last=seen.get(dep.context); if(last!==undefined&&!Object.is(last,dep.memoizedValue)) { const value=dep.memoizedValue as Record<string,unknown>|null; changed.push(`ctx:${value&&typeof value==='object'?Object.keys(value).slice(0,6).join(','):String(value).slice(0,30)}`); }
-      seen.set(dep.context,dep.memoizedValue);
-     }
-     const key=`${src(at.type,90)} => ${changed.slice(0,10).join(' ; ')}`; w.__renders.set(key,(w.__renders.get(key)??0)+1);
-    }
-    walk(at.child);
-    at.flags&=~1; at.subtreeFlags&=~1;
-   }
-  };
-  (window as unknown as Record<string,unknown>).__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,renderers:new Map(),inject:()=>1,checkDCE:()=>{},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{},
-   onCommitFiberRoot:(_id:number,root:{current:F},priority:number)=>{ w.__commits++; if(w.__collect) { priorities.set(priority,(priorities.get(priority)??0)+1); try { walk(root.current); } catch {} } }};
- });
  test.setTimeout(240000);
  const conversation=fresh();
  await opening(page,conversation);
@@ -351,69 +323,8 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  await reply.hover();
  await reply.getByRole('button',{name:/^More for Lead’s .+ reply$/}).click();
  await page.getByRole('menuitem',{name:/Branch into a new Conversation/}).click();
- // TEMPORARY DIAGNOSTICS (#2295)
- const log:string[]=[]; const clicked=Date.now();
- const stamp=()=>Date.now()-clicked;
- const alive=new Map<unknown,string>();
- page.on('request',r=>{ alive.set(r,`${stamp()}ms ${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,140)}`); });
- page.on('requestfinished',async r=>{ const res=await r.response().catch(()=>null); log.push(`${alive.get(r)} -> ${res?.status()} done@${stamp()}ms`); alive.delete(r); });
- page.on('requestfailed',r=>{ log.push(`${alive.get(r)} -> FAILED ${r.failure()?.errorText} @${stamp()}ms`); alive.delete(r); });
- page.on('console',m=>{ if(m.type()==='error'||m.type()==='warning') log.push(`console.${m.type()}@${stamp()}ms ${m.text().slice(0,200)}`); });
- page.on('pageerror',e=>log.push(`pageerror@${stamp()}ms ${String(e).slice(0,200)}`));
- await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; w.__lt=[]; w.__raf=0; new PerformanceObserver(list=>{ for(const e of list.getEntries()) w.__lt.push([Math.round(e.startTime),Math.round(e.duration)]); }).observe({type:'longtask',buffered:true}); const tick=()=>{ w.__raf++; requestAnimationFrame(tick); }; tick(); });
- await page.evaluate(()=>{
-  const w=window as unknown as {__nav:string[]}; w.__nav=[]; const t0=performance.now();
-  const note=(kind:string,detail:string)=>{ w.__nav.push(`${Math.round(performance.now()-t0)}ms ${kind} ${detail} len=${history.length}`); };
-  for(const method of ['pushState','replaceState'] as const) {
-   const original=history[method].bind(history);
-   history[method]=(state:unknown,unused:string,url?:string|URL|null)=>{ note(method,`${String(url)} <- ${(new Error().stack??'').split('\n').slice(2,5).map(line=>line.trim().replace(/^at /,'').slice(0,90)).join(' | ')}`); return original(state,unused,url); };
-  }
-  addEventListener('popstate',()=>note('popstate',location.pathname));
-  const nav=(window as unknown as {navigation?:{addEventListener:(name:string,run:(event:{navigationType:string,destination:{url:string},userInitiated:boolean})=>void)=>void}}).navigation;
-  nav?.addEventListener('navigate',event=>note('navigate',`${event.navigationType} ${event.destination.url} user=${event.userInitiated}`));
- });
  await page.getByRole('dialog',{name:'Branch into a new Conversation?'}).getByRole('button',{name:'Branch',exact:true}).click();
- try { await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000}); console.log(`DIAG navigated after ${stamp()}ms; requests: ${log.length}`); }
- catch(error) {
-  const inPage=await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; return JSON.stringify({now:Math.round(performance.now()),raf:w.__raf,longtasks:w.__lt.slice(-25),visible:document.visibilityState,url:location.href,history:history.length,dialogs:document.querySelectorAll('dialog[open]').length,nav:(window as unknown as {__nav:string[]}).__nav,current:[...document.querySelectorAll('aside [aria-current]')].map(each=>`${each.getAttribute('href')} ${each.getAttribute('aria-current')}`),h1:document.querySelector('main h1')?.textContent?.slice(0,60),convo:(()=>{ const box=document.querySelector('.convo') as HTMLElement|null; return box?`display=${getComputedStyle(box).display} hiddenAncestor=${!!box.closest('[hidden],[style*="display: none"]')}`:'none'; })(),navEntry:(window as unknown as {navigation?:{currentEntry?:{url:string}}}).navigation?.currentEntry?.url,main:document.querySelector('main')?.className,toast:document.querySelector('.toast')?.textContent}); }).catch(e=>'evaluate failed '+e);
-  const react=await page.evaluate(()=>{
-   try {
-    const holder=document as unknown as Record<string,unknown>; const key=Object.keys(holder).find(each=>each.startsWith('__reactContainer$'));
-    const fiber=key?holder[key] as {stateNode?:Record<string,unknown>}:null; const root=fiber?.stateNode as Record<string,unknown>|undefined;
-    if(!root) return 'no react root';
-    const lanes=Object.fromEntries(['pendingLanes','suspendedLanes','pingedLanes','warmLanes','expiredLanes','entangledLanes','callbackPriority','finishedLanes'].map(name=>[name,typeof root[name]==='number'?(root[name] as number).toString(2):String(root[name])]));
-    return JSON.stringify({...lanes,callback:root.callbackNode?'yes':'none',timeoutHandle:String(root.timeoutHandle),pendingChildren:root.pendingChildren?'set':'none'});
-   } catch(e) { return 'react probe failed '+e; }
-  }).catch(e=>'evaluate failed '+e);
-  const renders=await page.evaluate(()=>new Promise<string>(done=>{
-   const w=window as unknown as {__collect:boolean,__renders:Map<string,number>,__commits:number};
-   w.__renders.clear(); const start=w.__commits; w.__collect=true;
-   setTimeout(()=>{ w.__collect=false; done(`commits ${w.__commits-start} in 1500ms priorities ${JSON.stringify([...(w as unknown as {__prio:Map<number,number>}).__prio])}: `+[...w.__renders].sort((a,b)=>b[1]-a[1]).slice(0,30).map(([key,count])=>`${count}x ${key}`).join('\n  ')); },1500);
-  })).catch(e=>'render probe failed '+e);
-  console.log(`DIAG RENDERS ${renders}`);
-  const mutations=await page.evaluate(()=>new Promise<string>(done=>{
-   const counts=new Map<string,number>(); let total=0;
-   const describe=(node:Node)=>{ const element=node.nodeType===1?node as Element:node.parentElement; if(!element) return 'null'; const trail:string[]=[]; for(let at:Element|null=element,depth=0;at&&depth<4;at=at.parentElement,depth++) trail.push(`${at.tagName.toLowerCase()}${at.id?'#'+at.id:''}${typeof at.className==='string'&&at.className?'.'+at.className.split(' ').slice(0,2).join('.'):''}`); return trail.join('<'); };
-   const watch=new MutationObserver(records=>{ for(const record of records) { total++; const key=`${record.type}${record.attributeName?':'+record.attributeName:''} ${describe(record.target)}`; counts.set(key,(counts.get(key)??0)+1); } });
-   watch.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
-   setTimeout(()=>{ watch.disconnect(); done(`total ${total} in 1500ms: `+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([key,count])=>`${count}x ${key}`).join(' ; ')); },1500);
-  })).catch(e=>'mutation probe failed '+e);
-  console.log(`DIAG MUTATIONS ${mutations}`);
-  const profile=await (async()=>{
-   try {
-    const cdp=await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{interval:500}); await cdp.send('Profiler.start');
-    await page.waitForTimeout(2000);
-    const {profile}=await cdp.send('Profiler.stop') as {profile:{nodes:{id:number,callFrame:{functionName:string,url:string,lineNumber:number}}[],samples:number[],timeDeltas:number[]}};
-    const byId=new Map(profile.nodes.map(node=>[node.id,node])); const own=new Map<string,number>(); let total=0;
-    profile.samples.forEach((id,at)=>{ const node=byId.get(id)!; const name=`${node.callFrame.functionName||'(anon)'} ${node.callFrame.url.split('/').pop()}:${(node.callFrame as {columnNumber?:number}).columnNumber}`; own.set(name,(own.get(name)??0)+(profile.timeDeltas[at]??0)); total+=profile.timeDeltas[at]??0; });
-    return `total ${Math.round(total/1000)}ms; top self: `+[...own].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([name,time])=>`${Math.round(time/1000)}ms ${name}`).join(' ; ');
-   } catch(e) { return 'profile failed '+e; }
-  })();
-  console.log(`DIAG REACT ${react}\nDIAG PROFILE ${profile}`);
-  const server=(()=>{ try { return readFileSync(serverLogOf(),'utf8').split('\n').slice(-40).join('\n'); } catch(e) { return 'no log '+e; } })();
-  console.log(`DIAG STALL after ${stamp()}ms\nin page: ${inPage}\nfinished/failed requests:\n${log.join('\n')}\nstill pending:\n${[...alive.values()].join('\n')}\nserver log tail:\n${server}`);
-  throw error;
- }
+ await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000});
  const branch=new URL(page.url()).pathname.split('/').at(-1)!;
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
  await expect(replies(page).first()).toContainText('Your first cold brew is on us.');
@@ -430,8 +341,11 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  test.setTimeout(180000);
  const conversation=fresh();
  await opening(page,conversation);
- await send(page,'Plan the webinar invite.\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
- await working(page,conversation);
+ // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
+ // newer than all she read, and the row says unread on its own (#2050).
+ await send(page,'Plan the webinar invite.\nDELAY 60\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
+ await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
+ await expect(stop(page)).toBeVisible({timeout:20000});
  // Renamed and pinned from the list, away from the Conversation, while its Turn runs.
  await page.goto('/c/rs-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
@@ -444,7 +358,8 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect(row).toContainText('Webinar invite',{timeout:20000});
  await menu(/^Pin/);
  await expect(page.locator('.thread-group--pin')).toContainText('Webinar invite',{timeout:20000});
- // The Agent worked since Nour last looked: the row says so on its own.
+ // The Agent's Step lands now, after Nour left: the row says so on its own.
+ await release(conversation);
  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
  // A reload while the Turn runs keeps the name and the pin.
  expect(await running(conversation)).toBe(true);
@@ -463,6 +378,12 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await reloadMidTurn(page,conversation,/Plan the webinar invite\./);
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
+ // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
+ const replyAt=await lastStoredAt(conversation);
+ await expect.poll(async()=>{
+  const [left]=await laneRowsAsync<{read_at:string|null}>(`select read_at from public.conversations where id='${conversation}'`);
+  return left?.read_at?Date.parse(left.read_at):0;
+ },{timeout:20000}).toBeGreaterThan(replyAt);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});

@@ -12,12 +12,13 @@ import { load } from 'js-yaml';
 import { signInMessage, signInFailure } from '../lib/sign-in-message.mjs';
 import { FORGED_IDENTITY_HEADERS, forgedIdentity } from '../scripts/forged-identity.mjs';
 import { installJob } from './install-job.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Repeated wrong passwords are limited by the auth service's own setting (#41). GoTrue applies its limit per value of
 // the header GOTRUE_RATE_LIMIT_HEADER names, and not at all when that header is missing; the gateway writes it from the
 // connection address and passes on no client-supplied address, as it does for X-Forwarded-Host (issue #40).
-const en=JSON.parse(readFileSync('lib/messages/en.json','utf8'));
-const ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
+const en=appMessages.en;
+const ar=appMessages.ar;
 
 test('the sign-in page says to try again later when the auth service answers 429, and nothing else does', () => {
  assert.equal(signInMessage({status:429,code:'over_request_rate_limit'}),'tooManySignInAttempts');
@@ -79,8 +80,12 @@ registerHooks({resolve(specifier,context,next) {
 test('the page after sign-in stays inside gtmworks', async () => {
  const {safeNext}=await import('../lib/navigation.ts');
  assert.equal(safeNext('/c/rs-learning/home'),'/c/rs-learning/home');
- assert.equal(safeNext('/c/aleem/work/board'),'/c/aleem/work/board');
- for(const outside of ['//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'']) assert.equal(safeNext(outside),'/',String(outside));
+ assert.equal(safeNext('/c/aleem/work/kanban'),'/c/aleem/work/kanban');
+ // An Outside assistant's consent screen is the one other place a sign-in may return to (#2134), with its own id alone.
+ // Auth makes that id from 32 letters and digits (not a uuid).
+ const consent='/oauth/consent?authorization_id=dhbwoizniw635t6f4z7qh32nqqvoqtkc';
+ assert.equal(safeNext(consent),consent);
+ for(const outside of ['//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'','/oauth/consent','/oauth/consent?authorization_id=short&next=//evil.example',`/oauth/consent?authorization_id=${'a'.repeat(65)}`]) assert.equal(safeNext(outside),'/',String(outside));
 });
 
 test('on an install the browser auth client is given the public origin the gateway serves, not the address inside', async () => {

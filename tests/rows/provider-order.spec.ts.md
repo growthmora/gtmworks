@@ -1,4 +1,10 @@
-| `provider-order.spec.ts` | Two ChatGPT subscriptions, a Claude one and an API key (#619): the Owner moves the key from last to first one place at a time and switches the first ChatGPT off, reloads, and the order and the switch stay in the page and the database; switching it on again needs no new sign-in, and the Engine's accounts and tokens never change; no credential, token tail or Engine label is drawn. A Manager reads each place and switch with no control and the server refuses their reorder and their switch; another Company's list is its own and an Owner cannot change a Company they are not in. | 20 s | provider-order.test.mjs and supabase/tests/provider_order.sql (the order and switch per Role and Company); components/company-providers.test.tsx (the controls) | new |
+file: `provider-order.spec.ts`
+promise: Two ChatGPT subscriptions, a Claude one and an API key (#619): the Owner moves the key from last to first one place at a time and switches the first ChatGPT off, reloads, and the order and the switch stay in the page and the database; switching it on again needs no new sign-in, and the Engine's accounts and tokens never change; no credential, token tail or Engine label is drawn.
+promise: A Manager reads each place and switch with no control and the server refuses their reorder and their switch; another Company's list is its own and an Owner cannot change a Company they are not in.
+runtime: 20 s
+also guarded by: provider-order.test.mjs and supabase/tests/provider_order.sql (the order and switch per Role and Company)
+also guarded by; components/company-providers.test.tsx (the controls)
+decision: new
 
 ## Cases
 

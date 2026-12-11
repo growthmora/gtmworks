@@ -5,8 +5,9 @@ import { Head, Label } from '@/app/settings-overlay-parts';
 import { Advanced } from '@/app/settings-info';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
-import en from '@/lib/messages/en.json';
-import ar from '@/lib/messages/ar.json';
+import { messages as appMessages } from '@/lib/i18n.mjs';
+const en = appMessages.en;
+const ar = appMessages.ar;
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -136,10 +137,10 @@ test('Escape that hides the help never reaches a field\'s own Escape (the knowle
 });
 
 test('a page head keeps only its title; its help is beside it and a count stays as one short muted fact', async () => {
- const screen = await inSettings(<Head title="Recurring tasks" info="A new task is made with one sentence." meta="2 on out of 2 · across 2 agents."/>);
+ const screen = await inSettings(<Head title="Routines" info="A new routine is made with one sentence." meta="2 on out of 2 · across 2 agents."/>);
  const heading = screen.getByRole('heading', { level: 3 });
- expect(heading.element().textContent).toBe('Recurring tasks');
- await expect.element(screen.getByRole('button', { name: 'More about Recurring tasks' })).toBeVisible();
+ expect(heading.element().textContent).toBe('Routines');
+ await expect.element(screen.getByRole('button', { name: 'More about Routines' })).toBeVisible();
  await expect.element(screen.getByText('2 on out of 2 · across 2 agents.')).toBeVisible();
  expect(document.querySelector('.sov-sub')).toBeNull();
 });

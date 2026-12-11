@@ -1,4 +1,9 @@
-| `forward-chevrons.spec.ts` | Every chevron that leads on points where reading goes (#1639), as the reference's FLIP swaps it: in English and then in Arabic, a folder row of an Agent's Library and the Library's breadcrumb, the projects' folder picker's open button and breadcrumb, the sidebar's "All conversations" and the look window's "All settings" point right, then left, read from the icon's drawn path and every flip the page puts on it. | 6 s | components/agent-library.test.tsx (the Library's folder row and breadcrumb in each direction, drawn alone) | new (#1639) |
+file: `forward-chevrons.spec.ts`
+promise: Every chevron that leads on points where reading goes (#1639)
+promise, as the reference's FLIP swaps it: in English and then in Arabic, a folder row of an Agent's Library and the Library's breadcrumb, the projects' folder picker's open button and breadcrumb, the sidebar's "All conversations" and the look window's "All settings" point right, then left, read from the icon's drawn path and every flip the page puts on it.
+runtime: 6 s
+also guarded by: components/agent-library.test.tsx (the Library's folder row and breadcrumb in each direction, drawn alone)
+decision: new (#1639)
 
 ## Cases
 

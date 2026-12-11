@@ -1,1 +1,5 @@
-| `screen-driver.test.mjs` | Each Company's Engine is offered `computer_use` on the pinned Engine (#711, decision 0068): the Engine names a cua-driver in its own data volume and starts only once a one-off step of the work sandbox image, with no network and only the right to write there, has copied the image's own pinned driver in, runnable; the same image copies nothing again, an updated one replaces it, and an image with no driver stops the Engine's start. | 0.1 s | ci-install-check.sh (the agents-sandbox area: a Run on the pinned Engine is offered `computer_use` and opens a page on the Screen) | new |
+file: `screen-driver.test.mjs`
+promise: Each Company's Engine is offered `computer_use` on the pinned Engine (#711, decision 0068): the Engine names a cua-driver in its own data volume and starts only once a one-off step of the work sandbox image, with no network and only the right to write there, has copied the image's own pinned driver in, runnable; the same image copies nothing again, an updated one replaces it, and an image with no driver stops the Engine's start.
+runtime: 0.1 s
+also guarded by: ci-install-check.sh (the agents-sandbox area: a Run on the pinned Engine is offered `computer_use` and opens a page on the Screen)
+decision: new

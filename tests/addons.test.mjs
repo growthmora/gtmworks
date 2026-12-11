@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addonCatalogue, addonsBySource, addonStanding, catalogueAddon } from '../lib/addons.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
-const messages = lang => JSON.parse(readFileSync(`lib/messages/${lang}.json`, 'utf8'));
+const messages = lang => appMessages[lang];
 
 test('the catalogue lists the Plan board alone, at the version of its own package, worded in both languages', () => {
  assert.deepEqual(addonCatalogue.map(addon => addon.key), ['plan-board']);
@@ -26,8 +27,8 @@ test('an Add-on is on for a Company only once the install has it running', () =>
  assert.deepEqual(addonStanding(undefined), { on: false, waiting: false, installed: false, working: false, state: 'idle' });
  assert.deepEqual(addonStanding({ on: true, version: null, state: 'requested' }), { on: false, waiting: true, installed: false, working: true, state: 'requested' });
  assert.deepEqual(addonStanding({ on: true, version: null, state: 'failed' }), { on: false, waiting: true, installed: false, working: false, state: 'failed' });
- assert.deepEqual(addonStanding({ on: true, version: '0.1.0', state: 'working' }), { on: true, waiting: false, installed: true, working: true, state: 'working' });
- assert.deepEqual(addonStanding({ on: false, version: '0.1.0', state: 'done' }), { on: false, waiting: false, installed: true, working: false, state: 'done' });
+ assert.deepEqual(addonStanding({ on: true, version: '0.2.0', state: 'working' }), { on: true, waiting: false, installed: true, working: true, state: 'working' });
+ assert.deepEqual(addonStanding({ on: false, version: '0.2.0', state: 'done' }), { on: false, waiting: false, installed: true, working: false, state: 'done' });
 });
 
 test('only an install from source files, which has no updater, is told to run the installer to carry a request out', () => {

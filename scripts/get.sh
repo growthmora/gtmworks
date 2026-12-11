@@ -22,7 +22,8 @@
 #
 # Tests only: GTMWORKS_RELEASES replaces GitHub Releases with a base URL (file:// in CI) that holds releases.json (a list
 # of {"tag_name": "vX.Y.Z"}) and <tag>/<file> for each release; GTMWORKS_GET replaces the address of main's get.sh;
-# GTMWORKS_INSTALL_LOCK_WAIT shortens the seconds an update waits for the install lock after its installer met it held.
+# GTMWORKS_INSTALL_LOCK_WAIT shortens the seconds an update waits for the install lock after its installer met it held;
+# GTMWORKS_UPDATE_BUSY_WAIT shortens the 60 minutes an automatic update waits while an Agent works.
 set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
@@ -61,7 +62,7 @@ Usage:
   gtmworks company password-link <Company> --email <email>  (a password link for its Administrator)
   gtmworks company list     (each Company, the state of its Engine and of its work sandbox)
   gtmworks update-button on|off  (the Update now button Administrators see; on by default)
-  gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default)
+  gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits while an Agent works, up to 60 minutes)
   gtmworks updater          (one run of the updater; its timer runs it every minute)
 USAGE
   exit "${1:-2}"
@@ -1028,6 +1029,18 @@ addon_requests() {
     fi
   done
 }
+# The Engines of the install with an Agent working (#2119), asked inside the web container, which reaches every Engine's
+# own network: each Engine's GET /health/detailed with its key (Hermes's gateway_busy and active_agents). An Engine that
+# does not answer is not busy: an update cannot cut work on an Engine that is already down. Prints one line naming them.
+engines_busy() {
+  for file in "$dir"/.engines/*/.env; do
+    [ -f "$file" ] || continue
+    name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
+    key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
+    [ -n "$name" ] && [ -n "$key" ] || continue
+    printf '%s\t%s\n' "$name" "$key"
+  done | compose exec -T web node scripts/engines-busy.mjs 2> /dev/null || true
+}
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -1054,18 +1067,49 @@ ROW
   fi
   if [ "$state" = requested ]; then why=request
   elif [ "$auto" = t ] && [ "$due" = t ]; then why=auto
-  else return 0; fi
+  else rm -f "$dir/.gtmworks-auto-wait"; return 0; fi
   # A person's own update or install holds the update lock: the request waits for the next run.
   flock -n "$update_lock" true || return 0
+  log=$dir/.gtmworks-updater.log
+  wait_file=$dir/.gtmworks-auto-wait
+  busy=
+  waited=
+  # An automatic update waits while an Agent is working (#2119): the update stays due, one line names the busy Engines,
+  # and the next run asks again. After 60 minutes it goes ahead, and the log says so. A person's Update now never waits.
+  if [ "$why" = auto ]; then
+    busy=$(engines_busy)
+    if [ -n "$busy" ]; then
+      now=$(date +%s)
+      since=$(sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$wait_file" 2> /dev/null || true)
+      if [ -z "$since" ]; then
+        since=$now
+        printf '%s\n' "$now" > "$wait_file"
+      fi
+      busy_wait=${GTMWORKS_UPDATE_BUSY_WAIT:-3600}
+      case "$busy_wait" in ''|*[!0-9]*) busy_wait=3600;; esac
+      if [ $((now - since)) -lt "$busy_wait" ]; then
+        ( umask 077; printf 'The automatic update waits for a working Agent: %s\n' "$busy" >> "$log" )
+        say "The automatic update waits for a working Agent: $busy"
+        return 0
+      fi
+      waited=$((now - since))
+    fi
+  fi
+  # No Agent working has nothing to wait for. A wait that reached its deadline keeps its start until the update is known
+  # to have run, so a child stopped at the install lock does not start the 60 minutes again.
+  [ -n "$busy" ] || rm -f "$wait_file"
   before=$(cat .install-release 2> /dev/null || true)
   back=$(running_version)
   if [ "$why" = request ]; then updates updating > /dev/null; else updates checked > /dev/null; fi
-  log=$dir/.gtmworks-updater.log
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
+  [ -z "$waited" ] || printf 'The automatic update goes ahead over a busy Engine after waiting %s seconds: %s\n' "$waited" "$busy" >> "$log"
   say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
   status=0
   sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # An update that had to run ends the wait, whether it worked or failed. One stopped at the install lock deployed
+  # nothing, so its wait stays and the next free run goes ahead without a fresh 60 minutes.
+  [ "$status" -eq 75 ] || rm -f "$wait_file"
   # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596).
   if [ "$status" -eq 75 ]; then
     if [ "$why" = request ]; then step=requested; else step=due; fi
@@ -1120,7 +1164,7 @@ op_switch() {
   case "$step" in
     button-on) say 'Update now is on: Administrators see the button when a newer gtmworks is out, and the updater installs it when one of them asks.';;
     button-off) say 'Update now is off: Administrators see no button, and the updater ignores any request. Update with: gtmworks update';;
-    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first.";;
+    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, and waits while an Agent is working, up to 60 minutes, before an automatic update.";;
     auto-off) say 'Automatic updates are off: a newer gtmworks waits for an Administrator to click Update now, or for gtmworks update.';;
   esac
   [ -n "$(updater_kind)" ] || say 'The updater is not installed on this machine yet: run gtmworks install.'

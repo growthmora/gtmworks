@@ -1,0 +1,19 @@
+{
+  "quickHelp": "Quick help",
+  "quickHelpClose": "Close quick help",
+  "quickHelpType": "Type in the box",
+  "quickHelpSlash": "Commands and Skills",
+  "quickHelpAt": "A file, folder, link, image or tool",
+  "quickHelpMark": "This help, in an empty box",
+  "quickHelpCommands": "Commands you can use",
+  "quickHelpNoCommands": "No command is open to your Role here.",
+  "quickHelpKeys": "Keys",
+  "quickHelpSearch": "Search everything",
+  "quickHelpSend": "Send",
+  "quickHelpNewLine": "New line",
+  "quickHelpMove": "Move in a list",
+  "quickHelpPick": "Pick from a list",
+  "quickHelpEsc": "Close a list or this help, else stop the reply",
+  "quickHelpMac": "On a Mac, ⌘ takes the place of Ctrl.",
+  "quickHelpPhone": "The + button holds the same things."
+}

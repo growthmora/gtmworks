@@ -27,8 +27,8 @@ an area is found by its name in every folder and this file gains no line for it.
   the menu is there, last), `after` only when it must follow another area of its moment. The Add-on serves
   `page/areas.js`, which imports the areas in that order (`areas.mjs` `pageAreasModule`), and `page/start.js` starts
   each (`start`) in it (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, linked on every page after
-  `tokens.css` and `app.css` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
-  of `public/` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
+  `tokens.css` and the board's own look in `public/styles/` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
+  of `public/`, every `styles/<area>.css` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
   with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`).
 - **Its `ROADMAP.md` line** is not marked: its pull request names the line in its body (`docs/agents/pull-requests.md`).
@@ -37,7 +37,9 @@ an area is found by its name in every folder and this file gains no line for it.
 
 An area's files are named for it (above): `store/<area>.mjs`, `routes/<area>.mjs`, `public/page/<area>.js`,
 `messages/<area>.*.json`, `public/<area>.css`, so `find . -name '<area>*'` finds them, and each file's head says what
-it does. The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
+it does. The board's own look is split by area under `public/styles/` (#2402), in the order `app.css` held it:
+`base.css`, `board.css`, `card.css`, `share.css`, `attachments.css`, `guests.css`, `board-menu.css`, `aging.css`,
+`checklists.css`, `card-actions.css`, `comments.css` and `templates.css` (`pages.mjs` links them in that order). The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
 new area named by the rule adds no row.
 
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
@@ -57,14 +59,14 @@ new area named by the rule adds no row.
 | Attachments and covers | `attachments.mjs` | `attachments.mjs` | `attachments.js`; a cover's library photos `photo-library.js` |
 | Stickers | `stickers.mjs` | `stickers.mjs` | `attachments.js` |
 | Checklists and their items | `checklists.mjs` | `checklists.mjs` | `checklists.js` |
-| Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
+| Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-dates.js` (the Dates popover and its calendar) |
 | Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
 | The AI acts on a Plan card, done by the main Agent and offered as suggestions, and its tools (#1385) | `acts.mjs` | `acts.mjs` | `acts.js` (its look `../acts.css`) |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../../pages.mjs` |
-| The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
+| The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js`; the star and the Switch boards popover are `board-switcher.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`), shared with a card's cover | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js`, `photo-library.js` |
@@ -74,10 +76,10 @@ new area named by the rule adds no row.
 | Board collections (the boards page's filter and list, `../../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
 | A board's views: the switcher, the Table and the Calendar view, and the view each person last left a board in (`board_views.view`); a card added on a day carries its due date (`cards.mjs`) | `views.mjs` | `views.mjs` | `views.js`, `table-view.js`, `calendar-view.js` (their look `../views.css`); moving a card is `drag.js`'s `moveCardTo` |
 | A person's calendar link to a board, and the feed it opens | `calendar.mjs` | `calendar.mjs` | `calendar.js` |
-| Automation: a board's rules, made by its Admins in the board menu or a list's menu, run on the Add-on's clock as their maker (`../rules.mjs` what a rule may be, `../dates.mjs` `nextRun`), and their log (`../automation.css`) | `automation.mjs`, `rule-runs.mjs` (`automate`, from `../server.mjs`) | `automation.mjs` | `automation.js`, `list-menu.js` (the list's own) |
+| Automation: a board's rules, made by its Admins from the board's head, its menu or a list's menu, run on the Add-on's clock as their maker (`../rules.mjs` what a rule may be, `../dates.mjs` `nextRun`), and their log; the panel over the board with its side menu, the editor and the report templates (`../automation.css`) | `automation.mjs`, `rule-runs.mjs` (`automate`, from `../server.mjs`) | `automation.mjs` | `automation.js`, `reports.js`, `list-menu.js` (the list's own) |
 | Buttons: card buttons and board buttons, rules a press sets going (`../button-icons.mjs` their icons) | `buttons.mjs` | `buttons.mjs` | `buttons.js` (`../buttons.css`), `card.js` |
 | Reports: the action "make a report" (`../reports.mjs` what each says) | `report-cards.mjs` | | `reports.js` |
-| A board's features: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off (an area that is off asks `featureOn`) | `features.mjs` | `features.mjs` | `features.js` |
+| A board's Power-Ups: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off from the board's plug or its menu (an area that is off asks `featureOn`), in the directory over the board (`../power-ups.css`) | `features.mjs` | `features.mjs` | `features.js` |
 | Custom Fields: a board's fields and a dropdown's options, a card's value of each, and its badge on the card's front (`../fields.css`) | `custom-fields.mjs` | `custom-fields.mjs` | `custom-fields.js` |
 | A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
@@ -85,7 +87,7 @@ new area named by the rule adds no row.
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
 | Email: a person's email notifications, sent by the install's sending service; Email-to-board and each person's card address, messages taken in | `email.mjs` (the notifications to send are marked by `notifications.mjs`) | `email.mjs`; a message received at `../app.mjs` (`emailInPath`, read by `../mail-in.mjs`); sent by `../mail-out.mjs` over `../smtp.mjs`; the gate's side `lib/plan-board-email.mjs` | `email-notifications.js` (in the bell), `board-email.js` |
 | Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`); the page is `../../pages.mjs` |
-| A person's own pages: Home's recently viewed and starred boards, their cards, their activity and their settings (colour-blind friendly mode) | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`); Home and the pages are `../../pages.mjs` |
+| A person's own pages: Home's recently viewed and starred boards, their cards, their activity, their Profile and Visibility and their settings (colour-blind friendly mode), and the keyboard shortcuts dialog they all open | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`, the account pages' Trello frame `../account.css`); the pages are `../../pages.mjs`, the shortcuts list `../../shortcuts.mjs` and its look `../shortcuts.css` |
 | An activity entry told as a sentence, a label's chip and a card's dates, read by a board and by a person's own pages | | | `activity-words.js`, `front-parts.js` |
 | Erasing a Company's boards | `erase.mjs` | | |
 
@@ -105,5 +107,5 @@ new area named by the rule adds no row.
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
-Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is `public/app.css` (a board's background and its printing in `public/backgrounds.css`, #1382)
-and gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).
+Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
+`public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0054).

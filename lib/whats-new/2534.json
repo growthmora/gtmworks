@@ -1,0 +1,6 @@
+{
+ "issue": 2534,
+ "date": "2026-12-11",
+ "en": { "title": "Right-click a message or a queued message for its menu", "body": "A right-click, a long press on a touch screen, or Shift+F10 on a reply or a queued message opens the same menu as its ⋯ button, at your pointer. Selected text and the box keep the browser's own menu." },
+ "ar": { "title": "كليك يمين على رسالة أو رسالة في الطابور بيفتح قايمتها", "body": "كليك يمين، أو ضغطة مطوّلة على الشاشة اللمس، أو Shift+F10 على رد أو رسالة في الطابور بيفتح نفس قايمة زرار ⋯ عند المؤشر. الكلام المتحدد والمربع بيفضلوا على قايمة المتصفح." }
+}

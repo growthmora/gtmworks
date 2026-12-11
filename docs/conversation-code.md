@@ -23,6 +23,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | A connection card a Turn's tool opens, answered with Continue at once since gtmworks draws none (#1511) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
+| An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
 | Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |
@@ -58,21 +59,22 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The open Turn as it happens on the page | `engine-run.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
-| A reply's row: its face, its actions and where it was branched from | `reply-row.tsx` | `message-actions.css` |
+| A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
-| A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`) | | `steps.css` |
+| A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
+| The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
 | The lines in the thread: stopped, a rate limit, a retry, cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
 | A command's answer in the thread | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
-| The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
+| The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
@@ -123,5 +125,6 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Projects and a side model's one answer | `fake-hermes-socket/projects.mjs` |
 | Foreign sessions imported | `foreign.mjs` |
 | The shelf: background processes, the goal and the to-do list; process.list, process.kill, session.control | `fake-hermes-socket/shelf.mjs` |
+| A Bot Chat's watch: a viewer's `session.resume`, the turn's frames, `session.interrupt`, and the answers to its prompts (#2079) | `fake-hermes-socket/watch.mjs` |
 | The fake model, labels and a diff | `fake-hermes-socket/model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |

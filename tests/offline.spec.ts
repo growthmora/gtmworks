@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type BrowserContext, type Page } from './offline-browser';
 
@@ -98,4 +99,230 @@ test.describe('a hook', () => {
 test('a test that leaves an outside request fails', async ({ page }) => {
   test.fail();
   await probe(page);
+});
+
+// What a page reports as broken fails its test (#2343): the app's own client error report and Chromium's uncaught error
+// both reach the shared fixture, and one a test did not declare fails it naming the message, the source and the path,
+// even when every assertion passed. A real Playwright run of the fixture, as a lane runs it, is the only proof.
+test('a page error or a client error nobody declares fails the test naming it, and a declared one passes', () => {
+  test.setTimeout(120000);
+  mkdirSync(resolve('test-results'), { recursive: true });
+  const dir = mkdtempSync(join(resolve('test-results'), 'page-errors-'));
+  try {
+    writeFileSync(join(dir, 'playwright.config.ts'), `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'errors.spec.ts', workers: 1, retries: 0, outputDir: 'out', reporter: [['json', { outputFile: 'report.json' }]] });
+`);
+    writeFileSync(join(dir, 'errors.spec.ts'), `import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test, expect } from ${JSON.stringify(resolve('tests/offline-browser'))};
+
+async function withServer(run: (base: string) => Promise<void>) {
+ const server = createServer((request, response) => {
+  if (request.url === '/api/client-errors') { response.writeHead(204).end(); return; }
+  response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>page</p>');
+ });
+ await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+ try { await run(\`http://127.0.0.1:\${(server.address() as AddressInfo).port}\`); } finally { server.close(); }
+}
+
+test('throws an error in the page nobody declared', async ({ page }) => {
+ const raised = page.waitForEvent('pageerror');
+ await page.setContent('<p>page</p>');
+ await page.evaluate(() => { setTimeout(() => { throw new Error('undeclared page error'); }); });
+ await expect(page.locator('p')).toHaveText('page');
+ expect((await raised).message).toBe('undeclared page error');
+});
+
+test('reports a client error nobody declared', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  await page.evaluate(async () => {
+   await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'error-page', message: 'undeclared client error', path: '/somewhere' }) });
+  });
+ });
+});
+
+test('declares the errors it provokes', async ({ page, clientErrors }) => {
+ clientErrors.expect('declared page error', { source: 'promise', message: 'declared client error' });
+ const raised = page.waitForEvent('pageerror');
+ await page.setContent('<p>page</p>');
+ await page.evaluate(() => { setTimeout(() => { throw new Error('declared page error'); }); });
+ await raised;
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  await page.evaluate(async () => {
+   await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'promise', message: 'declared client error', path: '/somewhere' }) });
+  });
+ });
+});
+
+test('names one occurrence the app and Chromium both report once, with the app\\'s source', async ({ page, clientErrors }) => {
+ clientErrors.expect({ source: 'promise', message: 'reported after the page error' }, { source: 'promise', message: 'reported before the page error' });
+ const report = (message: string) => page.evaluate(async sent => {
+  await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'promise', message: sent, path: '/somewhere' }) });
+ }, message);
+ const reject = (message: string) => page.evaluate(async sent => { void Promise.reject(new Error(sent)); }, message);
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  // Chromium's page error first, then the app's own report of the same rejection: both sides of the dedupe.
+  let raised = page.waitForEvent('pageerror');
+  await reject('reported after the page error');
+  await raised;
+  await report('reported after the page error');
+  // And the other order: the app's report first, then the page error of the same rejection.
+  await report('reported before the page error');
+  raised = page.waitForEvent('pageerror');
+  await reject('reported before the page error');
+  await raised;
+ });
+});
+`);
+    const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
+      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } });
+    const output = run.stdout + run.stderr;
+    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
+    const results: { title: string; status: string; errors: string[] }[] = [];
+    const walk = (suites: { specs?: { title: string; tests: { results: { status: string; errors?: { message: string }[] }[] }[] }[]; suites?: unknown[] }[] = []) => {
+      for (const suite of suites) {
+        for (const spec of suite.specs ?? []) for (const each of spec.tests) for (const result of each.results) {
+          results.push({ title: spec.title, status: result.status, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) });
+        }
+        walk(suite.suites as typeof suites);
+      }
+    };
+    walk(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
+    const resultOf = (title: string) => results.find(result => result.title === title);
+    const page = resultOf('throws an error in the page nobody declared');
+    expect(page?.status, output).toBe('failed');
+    expect(page!.errors.length, `its assertions passed, so its page's error is the only one:\n${output}`).toBe(1);
+    expect(page!.errors[0]).toMatch(/source: page, path: blank, message: undeclared page error/);
+    const client = resultOf('reports a client error nobody declared');
+    expect(client?.status, output).toBe('failed');
+    expect(client!.errors.join('\n')).toMatch(/source: error-page, path: \/somewhere, message: undeclared client error/);
+    expect(resultOf('declares the errors it provokes')?.status, output).toBe('passed');
+    expect(resultOf("names one occurrence the app and Chromium both report once, with the app's source")?.status, output).toBe('passed');
+    expect(run.status).not.toBe(0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// A page that holds two elements with one id fails its test (#2554), whatever spec it is in: the id, how many elements
+// held it and the page's URL are named, for a page the test left open, a context it closed itself and a frame; a page
+// of unique ids passes, as does a test that failed on its own, whose page is not read (a duplicate read before its failure
+// adds no second error, #2576), and a page the test closes itself is read just before its close. A real Playwright run of the
+// fixture, as the errors' proof above.
+test('a page with two elements of one id fails its test naming the id and the page, and a page of unique ids passes', () => {
+  test.setTimeout(120000);
+  mkdirSync(resolve('test-results'), { recursive: true });
+  const dir = mkdtempSync(join(resolve('test-results'), 'duplicate-ids-'));
+  try {
+    writeFileSync(join(dir, 'playwright.config.ts'), `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'ids.spec.ts', workers: 1, retries: 0, outputDir: 'out', reporter: [['json', { outputFile: 'report.json' }]] });
+`);
+    writeFileSync(join(dir, 'ids.spec.ts'), `import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test, expect } from ${JSON.stringify(resolve('tests/offline-browser'))};
+
+const pages: Record<string, string> = {
+ '/duplicated': '<!doctype html><main><section id="md-jobs">one</section><section id="md-jobs">two</section><p id="once">once</p></main>',
+ '/unique': '<!doctype html><main><section id="md-jobs">one</section><section id="md-other">two</section><template><i id="md-jobs"></i></template></main>',
+};
+async function withServer(run: (base: string) => Promise<void>) {
+ const server = createServer((request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end(pages[request.url ?? ''] ?? '<!doctype html><p>page</p>'); });
+ await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+ try { await run(\`http://127.0.0.1:\${(server.address() as AddressInfo).port}\`); } finally { server.close(); }
+}
+
+test('a page left open with two elements of one id', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/duplicated\`);
+  await expect(page.locator('#once')).toHaveText('once');
+ });
+});
+
+test('a context the test closes itself', async ({ browser }) => {
+ await withServer(async base => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(\`\${base}/duplicated\`);
+  await context.close();
+ });
+});
+
+test('a page the test closes itself', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/duplicated\`);
+  await page.close();
+ });
+});
+
+test('a context closed with a duplicate, then a failure of the test', async ({ browser }) => {
+ await withServer(async base => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(\`\${base}/duplicated\`);
+  await context.close();
+  expect(1, 'its own failure after the close').toBe(2);
+ });
+});
+
+test('a frame of the page', async ({ page }) => {
+ await page.setContent('<iframe srcdoc="<i id=inner></i><i id=inner></i>"></iframe><p id="outer"></p>');
+ await expect(page.frameLocator('iframe').locator('i')).toHaveCount(2);
+});
+
+test('a page of unique ids', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/unique\`);
+  await expect(page.locator('#md-other')).toHaveText('two');
+ });
+});
+
+test('a test that failed on its own names only its own error', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/duplicated\`);
+  expect(1, 'its own failure').toBe(2);
+ });
+});
+`);
+    const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
+      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } });
+    const output = run.stdout + run.stderr;
+    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
+    const results: { title: string; status: string; errors: string[] }[] = [];
+    const walk = (suites: { specs?: { title: string; tests: { results: { status: string; errors?: { message: string }[] }[] }[] }[]; suites?: unknown[] }[] = []) => {
+      for (const suite of suites) {
+        for (const spec of suite.specs ?? []) for (const each of spec.tests) for (const result of each.results) {
+          results.push({ title: spec.title, status: result.status, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) });
+        }
+        walk(suite.suites as typeof suites);
+      }
+    };
+    walk(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
+    const resultOf = (title: string) => results.find(result => result.title === title);
+    const left = resultOf('a page left open with two elements of one id');
+    expect(left?.status, output).toBe('failed');
+    expect(left!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    expect(left!.errors.join('\n'), 'an id held once is not named').not.toMatch(/id "once"/);
+    const closed = resultOf('a context the test closes itself');
+    expect(closed?.status, output).toBe('failed');
+    expect(closed!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const pageClosed = resultOf('a page the test closes itself');
+    expect(pageClosed?.status, output).toBe('failed');
+    expect(pageClosed!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const afterClose = resultOf('a context closed with a duplicate, then a failure of the test');
+    expect(afterClose?.status, output).toBe('failed');
+    expect(afterClose!.errors.join('\n')).toMatch(/its own failure after the close/);
+    expect(afterClose!.errors.join('\n'), 'a test that failed by itself keeps only its own error').not.toMatch(/same id/);
+    expect(afterClose!.errors.length, afterClose!.errors.join('\n')).toBe(1);
+    const frame = resultOf('a frame of the page');
+    expect(frame?.status, output).toBe('failed');
+    expect(frame!.errors.join('\n')).toMatch(/id "inner" on 2 elements at about:srcdoc/);
+    expect(frame!.errors.join('\n')).not.toMatch(/id "outer"/);
+    expect(resultOf('a page of unique ids')?.status, output).toBe('passed');
+    const own = resultOf('a test that failed on its own names only its own error');
+    expect(own?.status, output).toBe('failed');
+    expect(own!.errors.join('\n')).toMatch(/its own failure/);
+    expect(own!.errors.join('\n')).not.toMatch(/same id/);
+    expect(run.status).not.toBe(0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

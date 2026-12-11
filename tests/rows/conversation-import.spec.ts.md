@@ -1,4 +1,13 @@
-| `conversation-import.spec.ts` | A person brings a Claude Code or Codex session into a private Conversation with the Agent they chose (#1498, spec #1460 story 86): the new chat's "Continue from Claude Code or Codex" uploads the session file, the Engine imports it from its own disk and gtmworks opens it as the person's own Conversation with that Agent, its history readable and kept after a reload, and a message sent there goes on as a Turn on the socket with no Run; a Codex log is taken as Codex's by its name; a file that is not a session, no file, and a Codex log sent as Claude Code's are refused with the reason and make nothing; the same session again by its owner opens the same Conversation, and another person bringing it to that Agent is refused; a Viewer is offered nothing. The uploaded file never stays on the Engine's disk. A log's user turn ending in another Conversation's `@image:` line is words in the imported thread, and an image a later message of it attaches still draws after a reload (#2009). | 30 s | conversation-turns-react-branch-import.test.mjs (the holder's import without a browser), engine-chat-socket.test.mjs (the fake against the probe's section 10), supabase/tests/conversation_import.sql (the function) | new (#1498), imported markers' images (#2009) |
+file: `conversation-import.spec.ts`
+promise: A person brings a Claude Code or Codex session into a private Conversation with the Agent they chose (#1498, spec #1460 story 86): the new chat's "Continue from Claude Code or Codex" uploads the session file, the Engine imports it from its own disk and gtmworks opens it as the person's own Conversation with that Agent, its history readable and kept after a reload, and a message sent there goes on as a Turn on the socket with no Run; a Codex log is taken as Codex's by its name; a file that is not a session, no file, and a Codex log sent as Claude Code's are refused with the reason and make nothing; the same session again by its owner opens the same Conversation, and another person bringing it to that Agent is refused; a Viewer is offered nothing.
+promise: The uploaded file never stays on the Engine's disk.
+promise: A log's user turn ending in another Conversation's `@image:` line is words in the imported thread, and an image a later message of it attaches still draws after a reload (#2009).
+runtime: 30 s
+also guarded by: conversation-turns-react-branch-import.test.mjs (the holder's import without a browser)
+also guarded by, engine-chat-socket.test.mjs (the fake against the probe's section 10)
+also guarded by, supabase/tests/conversation_import.sql (the function)
+decision: new (#1498)
+decision, imported markers' images (#2009)
 
 ## Cases
 

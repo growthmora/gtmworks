@@ -6,6 +6,7 @@ import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
+import { icon } from '../card-icons.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -16,7 +17,7 @@ export const starts = { when: 'board' };
 const reactionSet = JSON.parse(document.getElementById('reactions')?.textContent || '[]');
 const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
-let cardHistory = null, historyFailed = false, historyTurn = 0, details = false;
+let cardHistory = null, historyFailed = false, historyTurn = 0, details = false, composing = false;
 let readingOlder = false, olderTurn = 0, loadedOlder = false;
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
 let composerEditor = null, editEditor = null;
@@ -38,7 +39,7 @@ let runTimer = null;
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
   historyTurn++; olderTurn++;
-  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false;
+  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
   scrollToComment = Boolean(linkedComment());
@@ -150,8 +151,8 @@ function drawHistory() {
   const focusedIn = historyBox.contains(document.activeElement) ? document.activeElement : null;
   const focusKey = focusedIn?.dataset.focus ?? null;
   const keptAt = focusedIn && typeof focusedIn.selectionStart === 'number' ? [focusedIn.selectionStart, focusedIn.selectionEnd, focusedIn.selectionDirection] : null;
-  const head = el('div', { class: 'history-head' }, el('h3', { id: 'card-activity', text: t('activity') }),
-    el('button', { type: 'button', class: 'details', 'data-focus': 'details', 'aria-pressed': String(details), text: t(details ? 'hideDetails' : 'showDetails'),
+  const head = el('div', { class: 'history-head card-side-head' }, icon('comment', 20), el('h3', { id: 'card-activity', text: t('commentsActivity') }),
+    el('button', { type: 'button', class: 'details card-back-button', 'data-focus': 'details', 'aria-pressed': String(details), text: t(details ? 'hideDetails' : 'showDetails'),
       onclick: () => { details = !details; drawHistory(); } }));
   const items = el('ol', { class: 'history-items', 'aria-label': t('activity') });
   // A read that failed is tried again from here, as the socket may stay open and bring nothing for this card.
@@ -168,7 +169,12 @@ function drawHistory() {
     if (!shown.length) items.append(el('li', { class: 'empty', text: t(details ? 'noCardActivity' : 'noComments') }));
   }
   // The comments older than the page held, offered a page at a time (#1718).
-  historyBox.replaceChildren(head, composerEditor?.element ?? (visiting ? null : el('p', { class: 'note', text: t('commentsClosed') })), items);
+  // The composer is a "Write a comment…" button until it is pressed (#2355), as Trello draws it.
+  const composer = !composerEditor ? (visiting ? null : el('p', { class: 'note', text: t('commentsClosed') }))
+    : composing ? composerEditor.element
+      : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
+        onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
+  historyBox.replaceChildren(head, composer, items);
   if (cardHistory?.cursor) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
     text: t('loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
@@ -209,6 +215,7 @@ function drawComment(comment) {
   const id = comment.id;
   const meta = el('p', { class: 'meta' }, el('bdi', { class: 'who', text: authorOf(comment) }), ' ',
     comment.agent ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
+    comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
     el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);
   const parts = [meta];
@@ -349,6 +356,7 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
       event.preventDefault();
       if (offered.length) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); }
       else if (cancel) cancel();
+      else if (!area.value.trim() && !body.trim()) { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); }
       else area.blur();
       return;
     }
@@ -430,6 +438,8 @@ function replaceComment(made) {
 /** Reply: the comment box opens mentioning the comment's author, when they are still on the board or an Agent offered. */
 function reply(comment) {
   if (!composerEditor) return;
+  composing = true;
+  drawHistory();
   const agent = comment.agent && agentsOffered.find(one => one.id === comment.agent.id);
   if (comment.agent) { if (agent) composerEditor.mention({ ...agent, agent: true }); else composerEditor.area.focus(); }
   else if (held.board.members.includes(comment.person.id)) composerEditor.mention({ id: comment.person.id, name: personOf(comment.person.id).name });

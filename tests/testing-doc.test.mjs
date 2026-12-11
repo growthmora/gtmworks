@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { DOC, caseDecisions, caseRow, problems, readRows, rowProblems, rowPath, testFiles } from '../scripts/testing-doc.mjs';
+import { DOC, caseDecisions, caseRow, parseRows, problems, readRows, renderTables, rowLines, rowProblems, rowPath, testFiles } from '../scripts/testing-doc.mjs';
 
 // Every file under tests/ has one row, and the row lives with the file it names, in tests/rows/ (#69, #229): two pull
 // requests that add different tests never edit one shared table, so `docs/testing.md` keeps no table of its own and
@@ -28,7 +28,7 @@ test('a row file that keeps two rows for its own file is a problem, and one row 
   const dir = mkdtempSync(join('test-results', 'rows-two-'));
   try {
     const file = join(dir, 'tests/rows/a.test.mjs.md');
-    const line = '| `a.test.mjs` | promise | — | — | keep |';
+    const line = 'file: `a.test.mjs`\npromise: promise\nruntime: —\nalso guarded by: —\ndecision: keep';
     mkdirSync(join(dir, 'tests/rows'), { recursive: true });
     writeFileSync(file, `${line}\n`);
     assert.deepEqual(rowProblems(['a.test.mjs'], readRows(dir)), []);
@@ -76,7 +76,7 @@ test('two branches that each add an adjacent test with its row merge without a c
     writeFileSync(join(dir, 'tests', file), `import { test } from 'node:test';\ntest('added on ${branch}', () => {});\n`);
     const rowFile = join(dir, 'tests/rows', `${file}.md`);
     mkdirSync(join(dir, 'tests/rows'), { recursive: true });
-    writeFileSync(rowFile, `| \`${file}\` | a test added on ${branch}, with its row | — | — | keep |\n`);
+    writeFileSync(rowFile, `file: \`${file}\`\npromise: a test added on ${branch}, with its row\nruntime: —\nalso guarded by: —\ndecision: keep\n`);
     git('add', '--all');
     git('commit', '--quiet', '-m', `test: add ${file}`);
   };
@@ -89,7 +89,7 @@ test('two branches that each add an adjacent test with its row merge without a c
   assert.equal(git('rev-list', '--parents', '-1', 'HEAD').trim().split(' ').length, 3, 'the merge has two parents, so it did not fast-forward');
   assert.equal(git('status', '--porcelain').trim(), '', 'the merge left no conflict behind');
   for (const file of files) {
-    assert.match(readFileSync(join(dir, 'tests/rows', `${file}.md`), 'utf8'), new RegExp(`^\\| \`${file}\` \\|`, 'm'), `the merge keeps ${file}'s row`);
+    assert.match(readFileSync(join(dir, 'tests/rows', `${file}.md`), 'utf8'), new RegExp(`^file: \`${file}\`$`, 'm'), `the merge keeps ${file}'s row`);
   }
   // The printed table outgrew execFileSync's 1 MiB default as rows were added (#1398): read it whole.
   const printed = execFileSync(process.execPath, ['scripts/testing-doc.mjs', '--print'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -101,6 +101,138 @@ test('two branches that each add an adjacent test with its row merge without a c
 });
 
 
+// #2522: a row is written a line to each thing it says, so two tickets that extend one test add two lines and git merges
+// them; `--print` joins the lines back into the one table row it always printed.
+const long = '| `a.test.mjs` | First thing (#1). Second thing, with a list (#2, #3); more (#4), and one more (#5): last. | 1.2 s | b.spec.ts (the page); c.test.mjs (the calls, all of them) | new (#1), extended (#2, #3); helper |';
+const lines = [
+  'file: `a.test.mjs`',
+  'promise: First thing (#1).',
+  'promise: Second thing, with a list (#2, #3)',
+  'promise; more (#4)',
+  'promise, and one more (#5): last.',
+  'runtime: 1.2 s',
+  'also guarded by: b.spec.ts (the page)',
+  'also guarded by; c.test.mjs (the calls, all of them)',
+  'decision: new (#1)',
+  'decision, extended (#2, #3)',
+  'decision; helper',
+];
+
+test('a row is written a line to each sentence, clause and entry, and the lines read back as the row to the byte', () => {
+  assert.deepEqual(rowLines(long), lines);
+  const parsed = parseRows(lines, 'a.test.mjs');
+  assert.deepEqual(parsed, { rows: [long], stray: [], misplaced: [], legacy: 0 });
+  // The shapes the real rows have: a row with fewer cells, an empty cell, a row with an escaped pipe.
+  for (const row of ['| `a.test.mjs` | Only a promise. |', '| `a.test.mjs` | A promise. | — |  | keep |', '| `a.test.mjs` | A \\| in the promise. | 1 s | — | new |']) {
+    assert.deepEqual(parseRows(rowLines(row), 'a.test.mjs').rows, [row]);
+  }
+  // A row that would not come back as it was is refused rather than written.
+  assert.throws(() => rowLines('| `a.test.mjs` | no space after this|1 s | — | new |'), /single spaces/);
+  assert.throws(() => rowLines('| a | b | c | d | e | f |'), /at most 5 cells/);
+});
+
+test('a row written as one table line, a line out of its place and text that is no row line are each named', () => {
+  const read = text => {
+    mkdirSync('test-results', { recursive: true });
+    const dir = mkdtempSync(join('test-results', 'rows-lines-'));
+    try {
+      mkdirSync(join(dir, 'tests/rows'), { recursive: true });
+      writeFileSync(join(dir, 'tests/rows/a.test.mjs.md'), text);
+      return rowProblems(['a.test.mjs'], readRows(dir));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  assert.deepEqual(read(`${lines.join('\n')}\n`), []);
+  assert.deepEqual(read(`${long}\n`), ['tests/rows/a.test.mjs.md: the row is one table line; write a line to each thing it says (node scripts/testing-rows-lines.mjs does it)']);
+  const out = read(['file: `a.test.mjs`', 'decision: keep', 'promise: said after the decision', 'runtime, begins a cell with a comma', 'a line of nothing in particular'].join('\n'));
+  assert.equal(out.length, 3);
+  assert.match(out[0], /a line out of its place .*promise: said after the decision/);
+  assert.match(out[1], /a line out of its place .*runtime, begins a cell with a comma/);
+  assert.match(out[2], /text that is neither the file's row nor a case row: a line of nothing in particular/);
+});
+
+// The acceptance of #2522: two branches that each add one promise to the same row file merge with no conflict, where the
+// same two edits to a row kept as one table line conflict. `git merge-tree` does the merge without a working tree.
+test('two branches that each add a promise to one row file merge without a conflict, and the one-line row would conflict', t => {
+  mkdirSync('test-results', { recursive: true });
+  const dir = mkdtempSync(join('test-results', 'rows-promise-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => spawnSync('git', ['-c', 'user.email=tests@example.test', '-c', 'user.name=testing doc', ...args], { cwd: dir, encoding: 'utf8' });
+  const must = (...args) => {
+    const run = git(...args);
+    assert.equal(run.status, 0, `git ${args.join(' ')}: ${run.stdout}${run.stderr}`);
+    return run.stdout.trim();
+  };
+  must('init', '--quiet', '-b', 'main');
+  const rowFile = join(dir, 'a.test.mjs.md');
+  const promises = ['First thing (#1).', 'Second thing (#2).', 'Third thing (#3).'];
+  const written = list => ['file: `a.test.mjs`', ...list.map(text => `promise: ${text}`), 'runtime: 1 s', 'also guarded by: —', 'decision: new (#1)', ''].join('\n');
+  writeFileSync(rowFile, written(promises));
+  must('add', '--all');
+  must('commit', '--quiet', '-m', 'base');
+  const branch = (name, list) => {
+    must('checkout', '--quiet', '-b', name, 'main');
+    writeFileSync(rowFile, written(list));
+    must('commit', '--quiet', '--all', '-m', name);
+  };
+  // Each ticket adds its line next to the one it extends: ticket 4 after the first, ticket 5 after the second.
+  branch('four', [promises[0], 'Ticket four added this (#4).', promises[1], promises[2]]);
+  branch('five', [promises[0], promises[1], 'Ticket five added this (#5).', promises[2]]);
+  const merge = git('merge-tree', '--write-tree', 'four', 'five');
+  assert.equal(merge.status, 0, `the branches conflicted:\n${merge.stdout}${merge.stderr}`);
+  const merged = must('show', `${merge.stdout.split('\n')[0]}:a.test.mjs.md`);
+  const [row] = parseRows(merged.split('\n'), 'a.test.mjs').rows;
+  assert.match(row, /First thing \(#1\)\. Ticket four added this \(#4\)\. Second thing \(#2\)\. Ticket five added this \(#5\)\. Third thing/, 'the row holds both promises, in the order of the lines');
+  // The row kept as one table line: the same two edits are one line changed twice.
+  const oneLine = list => `| \`a.test.mjs\` | ${list.join(' ')} | 1 s | — | new (#1) |\n`;
+  must('checkout', '--quiet', 'main');
+  writeFileSync(rowFile, oneLine(promises));
+  must('commit', '--quiet', '--all', '-m', 'one line');
+  const side = (name, list) => {
+    must('checkout', '--quiet', '-b', name, 'main');
+    writeFileSync(rowFile, oneLine(list));
+    must('commit', '--quiet', '--all', '-m', name);
+  };
+  side('four-line', [promises[0], 'Ticket four added this (#4).', promises[1], promises[2]]);
+  side('five-line', [promises[0], promises[1], 'Ticket five added this (#5).', promises[2]]);
+  assert.equal(git('merge-tree', '--write-tree', 'four-line', 'five-line').status, 1, 'a row of one line conflicts');
+});
+
+// The conversion that wrote every row file in lines changes no byte of what `--print` prints, and writes nothing when a row
+// cannot come back as it was.
+test('scripts/testing-rows-lines.mjs converts the one-line rows, prints the same tables, and leaves a file it cannot convert', t => {
+  mkdirSync('test-results', { recursive: true });
+  const dir = mkdtempSync(join('test-results', 'rows-convert-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const rows = join(dir, 'tests/rows');
+  mkdirSync(join(rows, 'fixtures'), { recursive: true });
+  const cases = '\n## Cases\n| `b.spec.ts` "a case" | stays | why |\n';
+  writeFileSync(join(rows, 'a.test.mjs.md'), `${long}\n`);
+  writeFileSync(join(rows, 'b.spec.ts.md'), `| \`b.spec.ts\` | One. Two. | — | — | keep |\n${cases}`);
+  writeFileSync(join(rows, 'fixtures/index.md'), '| `fixtures/` | Data for tests. | — | — | keep |\n');
+  const run = () => spawnSync(process.execPath, [resolve('scripts/testing-rows-lines.mjs')], { cwd: dir, encoding: 'utf8' });
+  const print = () => spawnSync(process.execPath, [resolve('scripts/testing-doc.mjs'), '--print'], { cwd: dir, encoding: 'utf8' }).stdout;
+  const before = print();
+  assert.match(before, /^\| `a\.test\.mjs` \|/m);
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /^3 row files written a line to each thing they say/);
+  assert.equal(print(), before, 'the printed tables did not change by a byte');
+  assert.equal(readFileSync(join(rows, 'a.test.mjs.md'), 'utf8'), `${lines.join('\n')}\n`);
+  assert.equal(readFileSync(join(rows, 'b.spec.ts.md'), 'utf8'), `file: \`b.spec.ts\`\npromise: One.\npromise: Two.\nruntime: —\nalso guarded by: —\ndecision: keep\n${cases}`);
+  assert.equal(readFileSync(join(rows, 'fixtures/index.md'), 'utf8'), 'file: `fixtures/`\npromise: Data for tests.\nruntime: —\nalso guarded by: —\ndecision: keep\n');
+  assert.match(run().stdout, /^0 row files written/, 'a second run changes nothing');
+  const bad = '| `c.test.mjs` | no space after this|1 s | — | new |\n';
+  writeFileSync(join(rows, 'c.test.mjs.md'), bad);
+  writeFileSync(join(rows, 'a.test.mjs.md'), `${long}\n`);
+  const refused = run();
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /single spaces/);
+  assert.equal(readFileSync(join(rows, 'a.test.mjs.md'), 'utf8'), `${long}\n`, 'no file was written when one row could not be converted');
+  assert.equal(renderTables(readRows(dir)).includes('no space after this'), true);
+});
+
 // #218: every case of the `functional` project has its decision in its spec's row file, under `## Cases`. The cases come
 // from Playwright itself (`--list` loads the config and the spec files, and starts no browser or server), so a case
 // written in any form, double quotes, test.fixme or a title on its next line, is listed the way the runner sees it.
@@ -110,7 +242,8 @@ test('two branches that each add an adjacent test with its row merge without a c
 // Playwright refuses some files outright (two cases with the same title in one file, a syntax error): it lists nothing
 // then, and its own error is the problem to report.
 function listCases(config, project) {
-  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json', ...[project].flat().map(name => `--project=${name}`)], { encoding: 'utf8' });
+  // The default 1 MiB stops the child once the repository holds enough cases (#2140); Playwright's JSON is about that.
+  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json', ...[project].flat().map(name => `--project=${name}`)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const list = JSON.parse(run.stdout);
   const cases = [], errors = (list.errors ?? []).map(error => error.message);
   if (run.status !== 0 && errors.length === 0) errors.push(`playwright --list exited ${run.status}: ${run.stderr}`);

@@ -1,0 +1,6 @@
+{
+ "issue": 2482,
+ "date": "2026-12-10",
+ "en": { "title": "An app waiting for a sign-in no longer squeezes its description", "body": "In an Agent's details, each app's state (like Waits for a sign-in) now sits under its description, so the description keeps the row's width and reads in whole words." },
+ "ar": { "title": "التطبيق اللي مستني الدخول مبقاش بيضغط وصفه", "body": "في تفاصيل الوكيل، حالة كل تطبيق (زي مستني الدخول) بقت تحت وصفه، فالوصف بياخد عرض الصف وبيتقري كلمات كاملة." }
+}

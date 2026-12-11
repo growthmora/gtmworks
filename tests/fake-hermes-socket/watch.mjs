@@ -1,0 +1,140 @@
+import { hex } from './words.mjs';
+
+// Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs), a file per concern since #1753: the watch of a
+// Bot Chat (#2079, spec #2076), as docs/engine-probes/team-chat-viewer.md recorded it on the pinned Engine.
+//
+// The Engine sends a Bot Chat turn's Steps on the session's own event stream, to a viewer attached to the gateway with
+// `session.resume`, and nothing of them on the Run that carried the message (question 1). The viewer stops the turn with
+// `session.interrupt` and the turn's execution generation (question 2), joins a turn already running and is sent what
+// follows (question 3), and is the one a question or a Permission request waits for (docs/engine-probes/bot-mode.md,
+// question 7). gtmworks reaches that viewer through its plugin inside the Engine; the fake plays it on the chat socket,
+// where a test's client stands for the plugin: the Bot Chat's stored id is the `session_id` of every call, no profile
+// is named, and a frame is a JSON-RPC `event` whose `params` carry `type`, `payload`, `seq`, `execution_generation` and
+// `admission_id`.
+//
+// The frames of a turn, in the order the probe recorded them, are: `session.info` (running), `message.start`,
+// `agent.step`, `thinking.delta`, then for each tool call `tool.generating`, the words the model wrote before the call as
+// `message.delta` (a `SAY` line, as the socket's turns have them: none when it wrote none), `tool.start` and
+// `tool.complete`; after the calls `agent.step` and `session.usage`; the reply a piece at a time as `message.delta`;
+// `session.info` (idle) and `message.complete`. A turn that is stopped sends `agent.print` "⚡ Interrupted during API
+// call." and a `message.complete` of outcome `cancelled`, and leaves the Engine's own line as the Agent's message.
+// Not played: a question with no viewer attached is declined at once and a flagged command waits and is refused
+// (bot-mode.md, 7a and 7c): here a prompt waits for a viewer's answer, whoever is attached. A Run's own stop only ends
+// the Run while the turn finishes with its reply (question 2); only `session.interrupt` cuts the turn.
+// Not played either, because the probe did not record them: the frames the Engine adds around a turn (`platforms.changed`, a
+// title's `session.info`, a second `session.usage`).
+
+/**
+ * The fake Engine's Bot Chat watch: the frames of a turn and the viewer's methods.
+ * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
+ */
+export function watchOf(ctx) {
+ const {settings}=ctx;
+ /** @type {Map<string,any>} */
+ const chats=new Map();
+ const isBotChat=(/** @type {unknown} */ id)=>typeof id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===id);
+ const chatFor=(/** @type {string} */ id)=>{
+  if(!chats.has(id)) chats.set(id,{id,watchers:new Set(),seq:0,generation:0,admission:'',running:false,run:null,ring:[]});
+  return chats.get(id);
+ };
+ const send=(/** @type {any} */ ws,/** @type {any} */ event)=>{ if(ws.readyState===ws.OPEN) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:event})); };
+ const publish=(/** @type {any} */ chat,/** @type {string} */ type,/** @type {any} */ payload={})=>{
+  const event={type,session_id:chat.id,payload,seq:++chat.seq,execution_generation:chat.generation,admission_id:chat.admission};
+  chat.ring.push(event);
+  for(const ws of chat.watchers) send(ws,event);
+ };
+ // The prompts a turn is waiting on, as the resume's snapshot lists them (`pending_controls`' shape on a Run).
+ const promptOf=(/** @type {any} */ chat,/** @type {'clarify'|'approval'} */ kind,/** @type {any} */ asking)=>kind==='clarify'
+  ?{kind,prompt_id:asking.prompt_id,execution_generation:chat.generation,question:asking.question,choices:asking.choices,multi_select:asking.multi_select,timeout_s:3600}
+  :{kind,prompt_id:asking.request_id,execution_generation:chat.generation,command:asking.command,description:asking.description,choices:asking.choices,timeout_s:300};
+ const openPrompts=(/** @type {any} */ chat)=>!chat.run?[]:[
+  ...chat.run.asked.filter((/** @type {any} */ asked)=>asked.live&&!asked.settled).map((/** @type {any} */ asked)=>promptOf(chat,'clarify',asked)),
+  ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking))];
+ const usage={model:'fake-model',input:0,output:0,total:0,calls:1};
+
+ return {
+  // Who is attached to a Bot Chat now, and the numbered frames of its latest turn: a test reads what a viewer was sent.
+  state:{
+   watchers:(/** @type {string} */ id)=>chatFor(id).watchers.size,
+   frames:(/** @type {string} */ id)=>chatFor(id).ring.map((/** @type {any} */ event)=>structuredClone(event)),
+  },
+  // The turn a Run of the Bot Chat is, played by the fake's Run fake (tests/fake-hermes.mjs playTurn): each step of it
+  // sends the frame the Engine does, to the viewers attached then. The turn's own generation and admission are new.
+  turn(/** @type {any} */ run) {
+   const chat=chatFor(run.sessionId);
+   chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run; chat.ring=[]; chat.seq=0;
+   let tools=0;
+   publish(chat,'session.info',{running:true});
+   publish(chat,'message.start',{});
+   publish(chat,'agent.step',{step:1});
+   publish(chat,'thinking.delta',{text:'reasoning...'});
+   return {
+    // A prompt the turn now waits on; a viewer holding `session:respond` answers it.
+    prompt:(/** @type {'clarify'|'approval'} */ kind,/** @type {any} */ asking)=>publish(chat,`${kind}.request`,promptOf(chat,kind,asking)),
+    step:(/** @type {{tool:string,said?:string}} */ step,/** @type {string} */ call)=>{
+     tools++;
+     publish(chat,'tool.generating',{name:step.tool});
+     if(step.said) publish(chat,'message.delta',{text:step.said});
+     publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:{}});
+    },
+    stepDone:(/** @type {{tool:string,failed?:boolean}} */ step,/** @type {string} */ call)=>
+     publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:'{"success": true}',is_error:step.failed===true}),
+    // The model has its tools' answers and writes the reply.
+    writing:()=>{ if(tools) { publish(chat,'agent.step',{step:2}); publish(chat,'session.usage',{...usage}); } },
+    delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
+    done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; },
+    // The turn's model call failed: its end names no reply.
+    failed:()=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed'}); chat.running=false; chat.run=null; },
+    // The turn was interrupted by a viewer.
+    cut:()=>{
+     publish(chat,'agent.print',{text:'⚡ Interrupted during API call.'});
+     publish(chat,'session.usage',{...usage});
+     publish(chat,'session.info',{running:false});
+     publish(chat,'message.complete',{text:'Operation interrupted: waiting for model response (0.4s elapsed).',outcome:'cancelled'});
+     chat.running=false; chat.run=null;
+    },
+   };
+  },
+  // The viewer's methods, on the socket a test opened. A call about a session that is not a Bot Chat is the chat's own.
+  calls:()=>/** @type {[string[],(call:any)=>any][]} */([
+   [['session.resume'],({ws,params,ok})=>{
+    const chat=chatFor(params.session_id);
+    chat.watchers.add(ws);
+    ws.once('close',()=>chat.watchers.delete(ws));
+    const messages=params.omit_messages===true?undefined:(settings.sessions.get(params.session_id)?.messages??[]).map((/** @type {any} */ row)=>({role:row.role,content:row.content}));
+    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,
+     subscription_id:hex(12),prompts:openPrompts(chat),pending:[],...(messages?{messages,message_count:messages.length}:{messages_omitted:true})}),true;
+   }],
+   [['session.interrupt'],({params,ok,fail})=>{
+    const chat=chatFor(params.session_id);
+    if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
+    const run=chat.run;
+    run.interrupted=true; run.stopped=true;
+    // The turn is waiting on a hold, a prompt or a word: each ends.
+    run.release?.(); run.resumeWriting?.();
+    return ok({execution_state:'running'}),true;
+   }],
+   // The viewer answers the prompt a turn waits on, by its id and the turn's generation. The first answer settles it; a
+   // later one is told `expired`, as `request.answer` tells one for a request gone: the probe recorded only the answer that settles
+   // (`{status: "resolved", prompt_id}`, bot-mode.md), so a refused later answer's words are the fake's own.
+   [['clarify.respond'],({params,ok,fail})=>{
+    const chat=chatFor(params.session_id);
+    if(params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
+    const asked=chat.run?.asked.find((/** @type {any} */ one)=>one.prompt_id===params.prompt_id&&one.live);
+    if(!asked||asked.settled) return ok({status:'expired'}),true;
+    asked.settled='answered'; asked.answer=String(params.answer??'');
+    return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
+   }],
+   [['approval.respond'],({params,ok,fail})=>{
+    const chat=chatFor(params.session_id);
+    if(params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
+    const asking=chat.run?.approvals.find((/** @type {any} */ one)=>one.request_id===params.prompt_id&&one.live);
+    if(!asking||asking.settled) return ok({status:'expired'}),true;
+    asking.settled='answered'; asking.choice=String(params.choice??'deny');
+    if(asking.choice==='always') settings.keepAlways(chat.run,asking);
+    return ok({status:'resolved',prompt_id:params.prompt_id}),true;
+   }],
+  ]),
+  isBotChat,
+ };
+}

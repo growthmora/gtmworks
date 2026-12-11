@@ -2,7 +2,7 @@ import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { idle, openedHere, write } from './board.js';
-import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
+import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
@@ -13,7 +13,8 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
-import { collapsedByFilter, listMatches, shown } from './filter.js';
+import { collapsedByFilter, matchesOf, shown } from './filter.js';
+import { filterOn } from '../card-filter.mjs';
 import { drawView, keepViewFocus } from './views.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
@@ -35,8 +36,12 @@ export function draw(focus, { keepCard = false } = {}) {
   // A Drawer keeps its one list (#1394): no list is added to it.
   if (canChange && !held.board.drawer) lists.append(drawAddList());
   canvas.replaceChildren(lists);
+  // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
+  const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
+  if (menuList) canvas.append(drawMenu(menuList));
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();
+  placeMenu();
   drawHead();
   drawBar();
   if (!keepCard) redraw();
@@ -79,7 +84,7 @@ function drawList(list) {
           else if (canChange) setList(list, 'collapsed', false);
           else { openedHere.add(list.id); draw(); }
         } },
-      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)), listMatches(list) ?? '');
+      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)));
     if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
     return strip;
   }
@@ -118,9 +123,6 @@ function drawList(list) {
   } else head.append(...headOf(list));
   const item = el('li', look, head);
   if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
-  const matches = listMatches(list);
-  if (matches) item.append(matches);
-  if (held.menu === list.id) item.append(drawMenu(list));
   // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
   const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
   if (held.composer?.list === list.id && held.composer.after === null) cards.append(drawComposer(list));
@@ -415,9 +417,17 @@ function badgesOf(card, mirror = null) {
 export const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
 /** How many cards a list holds against its card limit, when it has one. */
 function countOf(list) {
+  const limit = list.cardLimit == null ? null : el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+  // A filtered list says how many of its cards match of how many it holds, as Trello's `m/n` (#2353); a card limit it
+  // also has keeps its own count beside it (#2460).
+  if (filterOn(held.filter)) {
+    const matched = matchesOf(list);
+    const matching = el('span', { class: 'count', 'aria-label': t(matched === 1 ? 'filterListMatch' : 'filterListMatches', String(matched)), text: `${matched}/${list.cards.length}` });
+    return limit ? el('span', { class: 'counts' }, matching, limit) : matching;
+  }
   // A list's head says how many cards it holds when it is collapsed, or when the board shows card counts (#1381).
   if (list.cardLimit == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': t('cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
-  return el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+  return limit;
 }
 
 /** A list's head: its name, which a Member presses to rename it, what is set on it, and its menu's button. */
@@ -431,8 +441,12 @@ function headOf(list) {
     countOf(list),
   ].filter(Boolean);
   if (!canChange) return [name, ...marks];
-  return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
-    onclick: () => { held.menu = held.menu === list.id ? null : list.id; held.panel = 'menu'; draw(held.menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
+  return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-haspopup': 'menu', 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
+    onclick: () => {
+      const open = held.menu !== list.id;
+      held.menu = open ? list.id : null; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true;
+      draw(open ? '.list-menu .mi' : `[data-list="${list.id}"] .list-menu-button`);
+    } })];
 }
 
 // ---------- the list menu (#1380) ----------

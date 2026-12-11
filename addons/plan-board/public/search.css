@@ -2,11 +2,12 @@
 .top-bar { align-items: center; gap: var(--pb-space-sm); }
 .search-box { position: relative; margin-inline-end: auto; width: min(360px, 100%); }
 .search-box input, .search-row input { width: 100%; font: inherit; padding: 6px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); background: var(--pb-pane); color: inherit; }
-.search-suggestions { position: absolute; z-index: 40; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; width: min(420px, calc(100vw - 2 * var(--pb-space-md)));
-  max-height: 70vh; overflow-y: auto; padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); display: grid; gap: var(--pb-space-sm); }
+/* Trello's search drop (#2353): the box's own width, a 780 px white panel 8 px under it, 12 px headings and 32 px rows. */
+.search-suggestions { position: absolute; z-index: 310; inset-block-start: calc(100% + 8px); inset-inline-start: 0; width: 100%; min-width: min(100%, 420px);
+  max-height: 70vh; overflow-y: auto; padding: 8px 0; border: 0; border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 .search-suggestions[hidden] { display: none; }
-.search-suggestions h2 { margin: 0 0 var(--pb-space-xs); font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
-.search-suggestions .note { margin: 0; }
+.search-suggestions h2 { margin: 0; padding: 8px 16px 4px; font: 653 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.search-suggestions .note { margin: 0; padding: 8px 16px; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-14); }
 .search-cards, .search-boards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
 .search-card, .search-board { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs) var(--pb-space-sm); padding: var(--pb-space-xs) var(--pb-space-sm); border-radius: var(--pb-radius-md); }
 .search-card:hover, .search-board:hover { background: var(--pb-hover); }
@@ -15,6 +16,16 @@
 .search-where { margin: 0; font-size: var(--pb-fs-xs); }
 .search-archived { font-size: var(--pb-fs-xs); }
 .search-all { font-size: var(--pb-fs-sm); }
+/* The drop itself, over the page's own results (page/search.js draws both). */
+.search-suggestions .search-cards, .search-suggestions .search-boards { display: grid; gap: 0; }
+.search-suggestions .search-card, .search-suggestions .search-board { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0; border-radius: 0; }
+.search-suggestions .search-card-name, .search-suggestions .search-board-name { display: flex; align-items: center; gap: 12px; flex: 1 1 100%; min-width: 0; padding: 6px 16px; color: var(--pb-list-fg); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-decoration: none; overflow-wrap: anywhere; }
+.search-suggestions .search-icon, .search-suggestions .search-all .search-icon { flex: none; display: inline-grid; place-items: center; color: var(--pb-list-fg-subtle); }
+.search-suggestions .search-card-name mark { background: var(--pb-selected-bg); color: inherit; border-radius: 2px; }
+.search-suggestions .search-where { flex-basis: 100%; margin: 0; padding: 0 16px 6px 44px; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+[dir="rtl"] .search-suggestions .search-where { padding: 0 44px 6px 16px; }
+.search-suggestions .search-all { display: flex; align-items: center; gap: 12px; margin-block-start: 8px; padding: 6px 16px; border-block-start: 1px solid var(--pb-divider); color: var(--pb-list-fg); font-size: var(--pb-fs-14); text-decoration: none; }
+.search-suggestions .search-all:hover { background: var(--pb-hover); }
 .search-page { max-width: 900px; }
 .search-form { display: grid; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-sm); }
 .search-row { display: flex; gap: var(--pb-space-sm); }

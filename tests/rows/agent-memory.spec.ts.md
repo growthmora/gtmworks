@@ -1,4 +1,14 @@
-| `agent-memory.spec.ts` | An Agent's Memory tab (#350) drawn by the server on the Engine's own notes: the notes or the empty state, the main Agent's line (#121), the Arabic words, the Owner's reset with its question and its one log row with no note text, and a Contributor offered no reset; one note edited in place with an empty or too-long refusal, and forgotten with Undo and with the toast's removal (#191); the search narrowing the notes as the Owner types with the whole count kept, "Clear search" and Escape in a filled field, the intro's edit line only for a Role that may act, and "Open company knowledge" for the Owner but not a Viewer (#192) | 30 s | agent-memory.test.mjs (the contract and the route's Roles), components/agent-memory.test.tsx, supabase/tests/memory_reset.sql, supabase/tests/memory_notes.sql | new; extended (#191, #192) |
+file: `agent-memory.spec.ts`
+promise: An Agent's Memory tab (#350) drawn by the server on the Engine's own notes: the notes or the empty state, the main Agent's line (#121)
+promise, the Arabic words, the Owner's reset with its question and its one log row with no note text, and a Contributor offered no reset; one note edited in place with an empty or too-long refusal, and forgotten with Undo and with the toast's removal (#191)
+promise; the search narrowing the notes as the Owner types with the whole count kept, "Clear search" and Escape in a filled field, the intro's edit line only for a Role that may act, and "Open company knowledge" for the Owner but not a Viewer (#192)
+runtime: 30 s
+also guarded by: agent-memory.test.mjs (the contract and the route's Roles)
+also guarded by, components/agent-memory.test.tsx
+also guarded by, supabase/tests/memory_reset.sql
+also guarded by, supabase/tests/memory_notes.sql
+decision: new
+decision; extended (#191, #192)
 
 ## Cases
 | `agent-memory.spec.ts` "the Owner reads the main Agent's notes, the tab says what its memory holds, and the empty Agent shows the empty state" | stays | The Memory tab drawn by the server on the Engine's own notes (#350): the notes of one Agent's profile with their count, the main Agent's line about what the company's agents remembered before each got a profile (#121), the empty state for an Agent with none, and a skill beside the notes never shown. The component's parts and their look: `components/agent-memory.test.tsx`; the contract against the fake Engine: `agent-memory.test.mjs`. |

@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 // Every route a fake Engine of a run was asked for (spec #831, #842): each fake (tests/fake-hermes.mjs) writes each
 // method and path it is asked, once, to one file the run owns, by any process of the run (the runner's workers inherit
 // it), and the Playwright configs' global teardown reads it at the end of the whole browser suite. A Card is archived,
-// never deleted: the run fails when any fake was asked for the Engine's delete of a task (DELETE /tasks/{id}).
+// never deleted, except by an Administrator or a Manager's delete for good (#2161), which a spec of that route allows on its fake
+// (`taskDeletesAllowed`): the run fails when any other fake was asked for the Engine's delete of a task (DELETE /tasks/{id}).
 const logKey = 'GTMWORKS_ENGINE_ROUTES';
 
 /** The run's log, made once by the process that starts the run. */
@@ -35,5 +36,5 @@ const taskDelete = /^DELETE \/api\/plugins\/kanban\/tasks\/[^/]+$/;
 export function assertNoCardDeleted(log = process.env[logKey]) {
   const deleted = routesAsked(log).filter(route => taskDelete.test(route));
   if (log) rmSync(dirname(log), { recursive: true, force: true });
-  if (deleted.length) throw new Error(`a Card was deleted on the Engine, which gtmworks never asks (spec #831):\n${[...new Set(deleted)].join('\n')}`);
+  if (deleted.length) throw new Error(`a Card was deleted on the Engine by a spec that did not allow it (spec #831, #2161):\n${[...new Set(deleted)].join('\n')}`);
 }

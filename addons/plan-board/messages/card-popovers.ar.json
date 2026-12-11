@@ -13,10 +13,12 @@
   "copyCard": "انسخ الكارت",
   "copyCardButton": "اعمل الكارت",
   "keep": "خلّي…",
+  "keepChecklists": "التشيك ليستات ({0})",
   "keepLabels": "الليبلز ({0})",
   "keepMembers": "الأعضاء ({0})",
-  "keepDates": "المواعيد",
-  "keepChecklists": "التشيك ليستات ({0})",
+  "keepAttachments": "المرفقات ({0})",
+  "keepComments": "الكومنتات ({0})",
+  "keepStickers": "الستيكرز ({0})",
   "copyTo": "انسخه في…",
   "cardCopied": "الكارت اتنسخ.",
   "copiedTo": "الكارت اتنسخ في {0}.",
@@ -36,5 +38,9 @@
   "cardEmailSaid": "أي إيميل يتبعت للعنوان ده هيظهر كومنت منك على الكارت.",
   "embedCode": "كود التضمين",
   "copyEmbed": "انسخ كود التضمين",
-  "embedCopied": "اتنسخ كود التضمين."
+  "embedCopied": "اتنسخ كود التضمين.",
+  "fieldsPopoverSaid": "اختار حقل علشان تروح لمكانه في الكارت.",
+  "dateFormat": "سنة-شهر-يوم",
+  "dateInvalid": "اكتب التاريخ سنة-شهر-يوم، زي 2027-01-04.",
+  "calendar": "التقويم"
 }

@@ -1,0 +1,6 @@
+{
+ "issue": 1841,
+ "date": "2026-12-09",
+ "en": { "title": "Turn the Plan board's keyboard shortcuts off", "body": "Settings › Accessibility now turns the Plan board's single-key shortcuts off and on for you alone, on every board, and the shortcuts list reads the same setting." },
+ "ar": { "title": "اقفل اختصارات الكيبورد في بورد الخطة", "body": "الإعدادات › سهولة الاستخدام بقت فيها مفتاح يقفل اختصارات الكيبورد في بورد الخطة ويفتحها تاني، ليك إنت لوحدك وعلى كل بورد، وقايمة الاختصارات بتقرا نفس الإعداد." }
+}

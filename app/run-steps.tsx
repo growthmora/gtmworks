@@ -95,7 +95,9 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
 }
 
 // `opened`: drawn open, as the live list it takes the place of was (#646); `toggled` hears each press.
-export function StepsList({steps,c,cb,opened=false,toggled,opening}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening}) {
+// `knowledge` (#2476): the Company knowledge line, drawn with its book icon as the fold's first row; it is no call, so the
+// count and the closed fold do not change.
+export function StepsList({steps,c,cb,opened=false,toggled,opening,knowledge}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening,knowledge?:ReactNode}) {
  const list=useId();
  const [open,setOpen]=useState(opened); const [openedAt,setOpenedAt]=useState<number|null>(null);
  useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
@@ -112,7 +114,7 @@ export function StepsList({steps,c,cb,opened=false,toggled,opening}:{steps:RunSt
   <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ setOpen(!open); setOpenedAt(open?null:Date.now()); toggled?.(!open); }}>
    <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
-  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{steps.list.map((step,index)=>
+  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{steps.list.map((step,index)=>
    <Step key={step.call??index} step={step} index={index} opening={opening} c={c} cb={cb}/>)}</ol>
  </div>;
 }

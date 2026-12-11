@@ -1,0 +1,6 @@
+{
+ "issue": 2533,
+ "date": "2026-12-11",
+ "en": { "title": "Right-click a Conversation on All conversations, or the ones you selected", "body": "A right-click, a long press or Shift+F10 on a row opens its menu at your pointer; on a selected row it opens Archive or Restore for everything you selected, and on a row outside the selection it opens that row's own menu and keeps your selection." },
+ "ar": { "title": "كليك يمين على محادثة في كل المحادثات، أو على اللي اخترتهم", "body": "كليك يمين، أو ضغطة مطوّلة، أو Shift+F10 على الصف بيفتح قايمته عند المؤشر؛ وعلى صف مختار بيفتح أرشفهم أو رجّعهم لكل اللي اخترتهم، وعلى صف برّه الاختيار بيفتح قايمة الصف نفسه ويسيب اختيارك زي ما هو." }
+}

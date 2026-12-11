@@ -15,6 +15,8 @@
 .gw .all-convos .cv-body { padding: 0 var(--s8) var(--s8); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s4); }
 .gw .all-convos .cv-list { display: flex; flex-direction: column; align-self: stretch; max-width: 880px; margin: 0; padding: 4px; list-style: none; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
 .gw .all-convos .cv-row { display: flex; align-items: center; gap: var(--s2); padding: 2px; }
+.gw .all-convos .cv-row { -webkit-touch-callout: none; }
+@media (hover: none) { .gw .all-convos .cv-row { -webkit-user-select: none; user-select: none; } }
 .gw .all-convos .cv-row + .cv-row { border-top: 0.5px solid var(--gw-border-2); }
 .gw .all-convos .cv-open { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); text-align: start; color: inherit; text-decoration: none; }
 @media (hover: hover) { .gw .all-convos .cv-open:hover { background: var(--gw-bg-hover); } }
@@ -33,8 +35,10 @@
   .gw .all-convos .cv-row:hover .cv-act, .gw .all-convos .cv-row:focus-within .cv-act { opacity: 1; }
   .gw .all-convos .cv-act:hover { background: var(--gw-bg-active); color: var(--gw-text-1); }
 }
-/* A row's menu (#1261): Export and Delete, opened from its own button beside the archive one, below it at the row's end. */
+/* A row's menu (#1261): Export and Delete, opened from its own button beside the archive one, below it at the row's end; while rows
+   are selected it has no button and opens only at the pointer (#2533). */
 .gw .all-convos .cv-menu { position: relative; flex: none; }
+.gw .all-convos .cv-menu.more-menu--door { display: contents; }
 .gw .all-convos .cv-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; z-index: 2; }
 .gw .all-convos .cv-menu .cv-act[aria-expanded="true"] { opacity: 1; }
 .gw .all-convos .bsel { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; max-width: 880px; margin: 0 var(--s8) var(--s4); padding: var(--s2); padding-inline: var(--s4) var(--s2);

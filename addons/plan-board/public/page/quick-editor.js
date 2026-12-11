@@ -3,13 +3,15 @@ import { archiveCard, cardWindow, closeCard, drawCard, foundOf, openCard, openPo
 import { drawPopover } from './card-popovers.js';
 import { keepFocusIn } from './card-keys.js';
 import { held } from './state.js';
+import { drawFront } from './lists.js';
+import { closeOpenMenu } from './list-menu.js';
 
 // The quick editor (#1378, spec #1365 story 34): opened from a card front's edit button, or E on the front with focus or
-// under the pointer, by a Member. It stands over the card's front with the card's name to change, saved by Save or Enter,
-// and the card's commonest acts beside it: open the card, its labels, members, cover and dates, move, copy, copy its
-// link, mirror and archive. Each act is the open card's own popover, drawn in the editor (card-popovers.js), so a card
-// changes the same way from either. It has no address of its own: Escape, a press outside it or Save closes it, and
-// leaves the board's address as it was.
+// under the pointer, by a Member. It stands over the card's front, dimming the board as Trello does (#2352), with the
+// card's name to change, saved by Save or Enter, and the card's commonest acts beside it: open the card, its labels,
+// members, cover and dates, move, copy, copy its link, mirror and archive. Each act is the open card's own popover, drawn
+// in the editor (card-popovers.js), so a card changes the same way from either. It has no address of its own: Escape, a
+// press outside it or Save closes it, and leaves the board's address as it was.
 /** Whether the open card is shown as its quick editor, and the name typed in it, kept while the board is drawn again. */
 Object.assign(held, { quick: false, quickDraft: null });
 
@@ -18,6 +20,8 @@ export function openQuick(id) {
   const found = foundOf(id);
   if (!found || found.archived || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
+  // A list's menu open when the editor opens from the keyboard goes away, as a press on the board would close it (#2352).
+  closeOpenMenu();
   Object.assign(held, { opened: id, quick: true, quickDraft: null, popover: null, popoverFor: null, editing: null, search: '' });
   drawCard();
   // The name, to type over at once; a mirror's, which is not its own to change, leaves the focus on its first act.
@@ -25,7 +29,7 @@ export function openQuick(id) {
   if (name) { name.focus(); name.select(); } else cardWindow.querySelector('.quick-actions button:not(:disabled)')?.focus();
 }
 
-/** The quick editor of a card: its name, Save, and its acts. */
+/** The quick editor of a card: its front, its name to change, Save, and its acts. */
 export function drawQuick(card, list) {
   const mirror = Boolean(card.mirrorOf);
   const name = el('textarea', { class: 'quick-name', rows: '3', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'quick-name', disabled: mirror });
@@ -67,25 +71,68 @@ export function drawQuick(card, list) {
     el('button', { type: 'button', 'data-focus': 'quick-archive', text: t('archiveCard'), onclick: archive }));
   const box = el('section', { class: 'card-window quick-editor', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('quickEditor', card.name ?? ''), tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => quickKeys(event) },
-  el('div', { class: 'quick-card' }, name, !mirror && el('button', { type: 'button', class: 'primary', 'data-focus': 'quick-save', text: t('save'), onclick: save })),
+  el('div', { class: 'quick-card' }, previewOf(card, name), !mirror && el('button', { type: 'button', class: 'primary', 'data-focus': 'quick-save', text: t('save'), onclick: save })),
   actions, held.popover && drawPopover(card, list));
   place(box, card.id);
+  if (held.popover) requestAnimationFrame(() => placePopover(box));
   return box;
 }
 
-/** The editor over its card's front, where the front is on the screen; on a narrow screen it stands in the middle (app.css). */
+/**
+ * The card as its front draws it (#2352), with the name as the editor's field: the cover, labels, badges and faces stay,
+ * and nothing on the card itself acts (the buttons beside it do), so a press in it only writes its name.
+ */
+function previewOf(card, name) {
+  const preview = el('div', { class: 'card quick-card-front' });
+  const front = drawFront(card);
+  preview.className = `${front.className} quick-card-front`;
+  preview.append(...[...front.childNodes]);
+  for (const part of ['data-cover-colour', 'data-age']) if (front.hasAttribute(part)) preview.setAttribute(part, front.getAttribute(part));
+  for (const part of ['.front-edit', '.front-complete', '.stickers']) preview.querySelector(part)?.remove();
+  preview.querySelectorAll('[tabindex]').forEach(part => part.removeAttribute('tabindex'));
+  // A link the front draws is a decoration here: without its address, Tab and Enter cannot leave the editor and lose the draft (#2352).
+  preview.querySelectorAll('a[href]').forEach(link => link.removeAttribute('href'));
+  preview.removeAttribute('dir');
+  preview.removeAttribute('aria-label');
+  const title = preview.querySelector('.card-title-text');
+  if (title) title.replaceWith(name); else (preview.querySelector('.card-name') ?? preview).append(name);
+  return preview;
+}
+
+/** The editor over its card's front, where the front is on the screen; on a narrow screen it stands in the middle (fronts.css). */
 function place(box, id) {
   const front = canvas.querySelector(`[data-card="${id}"]`)?.getBoundingClientRect();
   if (!front) return;
-  const top = Math.max(8, Math.min(front.top, innerHeight - 320));
+  const top = Math.max(8, Math.min(front.top, innerHeight - 420));
   box.style.insetBlockStart = `${top}px`;
   // Its popovers end at the window's foot, and scroll inside it (fronts.css).
   box.style.setProperty('--quick-top', `${top}px`);
   box.style.insetInlineStart = `${Math.max(8, rtl ? innerWidth - front.right : front.left)}px`;
-  box.style.setProperty('--front-width', `${front.width}px`);
+  box.style.setProperty('--front-width', `${Math.max(front.width, 256)}px`);
   requestAnimationFrame(() => fit(box));
 }
-/** The most a popover of the editor takes across, with its gap (app.css `.popover`). */
+/**
+ * A side button's popover where Trello puts it (#2352): 304 px wide, its start edge on the button's and its top 8 px
+ * below it, kept 4 px inside the window (either way round in Arabic).
+ */
+function placePopover(box) {
+  if (matchMedia('(max-width: 749px)').matches) return;
+  const shown = box.querySelector('.popover');
+  const trigger = box.querySelector('.quick-actions [data-focus$="-action"][aria-expanded="true"]');
+  if (!shown || !trigger) return;
+  const width = Math.min(304, innerWidth - 8), at = trigger.getBoundingClientRect();
+  const left = Math.min(Math.max(4, rtl ? at.right - width : at.left), innerWidth - width - 4);
+  let top = at.bottom + 8;
+  const height = shown.getBoundingClientRect().height;
+  if (top + height > innerHeight - 4) top = Math.max(4, innerHeight - 4 - height);
+  shown.style.position = 'fixed';
+  shown.style.insetInlineStart = 'auto'; shown.style.insetInlineEnd = 'auto'; shown.style.insetBlockStart = 'auto'; shown.style.insetBlockEnd = 'auto';
+  shown.style.width = `${width}px`;
+  shown.style.left = `${left}px`;
+  shown.style.top = `${top}px`;
+  shown.dataset.placed = 'true';
+}
+/** The most a popover of the editor takes across, with its gap (fronts.css `.popover`). */
 const popoverRoom = 336;
 /**
  * The editor kept inside the window, measured once drawn: moved up, and back from the window's end, when it runs past
@@ -108,6 +155,8 @@ function fit(box) {
   const now = box.getBoundingClientRect();
   const beyond = rtl ? now.left : innerWidth - now.right, near = rtl ? innerWidth - now.right : now.left;
   box.dataset.popovers = beyond >= popoverRoom ? 'beyond' : near >= popoverRoom ? 'near' : 'over';
+  // Its acts on the side with room for them, as Trello turns them round (#2352); under 750 px they are already under the card.
+  if (innerWidth > 749) box.classList.toggle('flip', beyond < 200);
 }
 
 /** The editor's keys: Tab stays in it; Escape closes its popover, else the editor. */

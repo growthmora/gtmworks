@@ -13,6 +13,8 @@ export const gateHeaders=Object.freeze({
  key:'x-gtmworks-gate',
  person:'x-gtmworks-person',
  company:'x-gtmworks-company',
+ // The Company's name, base64url of its UTF-8, so a workspace it names reads as the person knows it (#2360).
+ companyName:'x-gtmworks-company-name',
  role:'x-gtmworks-role',
  language:'x-gtmworks-language',
  theme:'x-gtmworks-theme',
@@ -136,13 +138,14 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
- * of public/ and the modules of its areas under page/ (#1701); each ships in public/ and holds no data, and a path of
+ * of public/, the board's look split by area under styles/ (#2402) and the modules of its areas under page/ (#1701); each
+ * ships in public/ and holds no data, and a path of
  * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
  * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers, uploaded stickers and the
 // images of a card's description (#1719), kept in the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
@@ -239,6 +242,20 @@ export function mapLayerOf(value) {
  if(typeof layer.link==='string') { try { const at=new URL(layer.link); if(at.protocol==='https:') link=at.href; } catch { /* no link */ } }
  const maxZoom=Number.isInteger(layer.maxZoom)&&Number(layer.maxZoom)>=1&&Number(layer.maxZoom)<=22?Number(layer.maxZoom):19;
  return {tiles:layer.tiles,attribution,link,maxZoom};
+}
+/**
+ * The Company's name as the gate names it (#2360): base64url of its UTF-8, at most 200 characters; '' when the gate named
+ * none or something that is not one.
+ * @param {string} value
+ */
+export function companyNameOf(value) {
+ if(!value||value.length>1200) return '';
+ let name;
+ try { name=Buffer.from(value,'base64url').toString('utf8'); } catch { return ''; }
+ // A name that did not survive the round trip is not one.
+ if(Buffer.from(name,'utf8').toString('base64url')!==value) return '';
+ const said=name.replace(/\s+/g,' ').trim();
+ return [...said].length<=200?said:'';
 }
 /**
  * The install's map layers, from the gate's header (JSON in base64url): a street layer always when the header is there,
@@ -404,7 +421,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -419,7 +436,7 @@ export function cameThroughGate(headers,key) {
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+ return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
   photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

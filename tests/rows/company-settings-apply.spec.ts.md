@@ -1,4 +1,13 @@
-| `company-settings-apply.spec.ts` | The default model is applied to every Agent, and no Agent follows the Company (#938, spec #935), on the app: after an update from a release that stored each Agent's choice, the worker's passes write nothing to the Engine and every Agent's page shows the model its profile holds, not the stored choice, and no screen says an Agent follows the Company, in English or Egyptian Arabic; an Administrator applies Claude Sonnet as the default model after a confirmation naming the Agents written over, every profile holds it while the shared space does not, each Agent's page shows it, the stored choices stay unread and each Agent written is one Activity row; an Agent set alone to another model stays so, is counted as differing, Cancel writes nothing and a confirmed apply writes over it; an Agent the main Agent's tool makes starts with the main Agent's model and learns by itself, given no write approval even when the main Agent's profile holds both on (#1483), and its page shows its model; a Manager reads the default model with no control and the server refuses their apply. | 60 s | company-apply.test.mjs (the apply's outcomes and log rows); company-profiles.test.mjs (the worker's path for a new profile); components/settings-models.test.tsx (the section) | new, changed by #1483 |
+file: `company-settings-apply.spec.ts`
+promise: The default model is applied to every Agent, and no Agent follows the Company (#938, spec #935)
+promise, on the app: after an update from a release that stored each Agent's choice, the worker's passes write nothing to the Engine and every Agent's page shows the model its profile holds, not the stored choice, and no screen says an Agent follows the Company, in English or Egyptian Arabic; an Administrator applies Claude Sonnet as the default model after a confirmation naming the Agents written over, every profile holds it while the shared space does not, each Agent's page shows it, the stored choices stay unread and each Agent written is one Activity row; an Agent set alone to another model stays so, is counted as differing, Cancel writes nothing and a confirmed apply writes over it; an Agent the main Agent's tool makes starts with the main Agent's model and learns by itself, given no write approval even when the main Agent's profile holds both on (#1483)
+promise, and its page shows its model; a Manager reads the default model with no control and the server refuses their apply.
+runtime: 60 s
+also guarded by: company-apply.test.mjs (the apply's outcomes and log rows)
+also guarded by; company-profiles.test.mjs (the worker's path for a new profile)
+also guarded by; components/settings-models.test.tsx (the section)
+decision: new
+decision, changed by #1483
 
 ## Cases
 

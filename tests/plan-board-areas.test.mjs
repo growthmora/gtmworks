@@ -172,7 +172,9 @@ test('a page area that says a moment that is not one, starts after no area or a 
 });
 
 test('a visitor is passed the page\'s own files by the rule they are served by, and no API route but a board\'s read, its Dashboard and its files (#1829, #1388)',async()=>{
- const own=[...readdirSync(`${root}/public`).filter(name=>/^[a-z-]+\.(?:css|js|mjs)$/.test(name)).map(name=>`/${name}`),...readdirSync(page).map(name=>`/page/${name}`)];
+ const own=[...readdirSync(`${root}/public`).filter(name=>/^[a-z-]+\.(?:css|js|mjs)$/.test(name)).map(name=>`/${name}`),
+  ...readdirSync(`${root}/public/styles`).filter(name=>/^[a-z-]+\.css$/.test(name)).map(name=>`/styles/${name}`),
+  ...readdirSync(page).map(name=>`/page/${name}`)];
  assert.ok(own.length>40,`${own.length} files`);
  for(const path of own) assert.ok(visitorPath.test(path),path);
  const routes=(await areaRoutes()).flatMap(area=>area.value.map(route=>/** @type {string} */(pathOf(route[1]))));
@@ -180,7 +182,7 @@ test('a visitor is passed the page\'s own files by the rule they are served by, 
  const passed=[...new Set(routes.filter(path=>visitorPath.test(path)))].sort();
  assert.deepEqual(passed,[`/api/boards/${sample}`,`/api/boards/${sample}/dashboard`],'a visitor reaches a public board\'s read and its Dashboard (#1388) alone of the API\'s routes');
  assert.ok(visitorPath.test(`/api/files/${sample}`),'and its files');
- for(const path of ['/../app.css','/page/../app.mjs','/a/b.css','/page/a/b.js','/routes/boards.mjs','/store/frame.mjs','/migrations/0001.sql','/messages/board.en.json',
+ for(const path of ['/../app.css','/page/../app.mjs','/a/b.css','/page/a/b.js','/styles/a/b.css','/routes/boards.mjs','/store/frame.mjs','/migrations/0001.sql','/messages/board.en.json',
   '/.css','/a.b.css','/app.css/x','/app.json','/page/start.mjs','/stickers/a/b.svg',`/api/boards/${sample}/members`,`/api/boards/${sample}/export.csv`,'/api/me','/api/photos'])
   assert.ok(!visitorPath.test(path),path);
 });

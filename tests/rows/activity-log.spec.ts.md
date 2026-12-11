@@ -1,4 +1,13 @@
-| `activity-log.spec.ts` | The Activity log filters by person and Agent, pages in a stable order, and shows a Member only their own Company. Its Card filter left with the old board (#846). | 16.2 s | activity-log.test.mjs (wording and filters, no browser), components/activity-log.test.tsx (a filter that matches nothing or is no longer listed) | keep 2 of its 6 cases; 2 moved (#218), 1 moved to the database tests (#338), 1 removed with the old board (#846, case by case above) |
+file: `activity-log.spec.ts`
+promise: The Activity log filters by person and Agent, pages in a stable order, and shows a Member only their own Company.
+promise: Its Card filter left with the old board (#846).
+runtime: 16.2 s
+also guarded by: activity-log.test.mjs (wording and filters, no browser)
+also guarded by, components/activity-log.test.tsx (a filter that matches nothing or is no longer listed)
+decision: keep 2 of its 6 cases
+decision; 2 moved (#218)
+decision, 1 moved to the database tests (#338)
+decision, 1 removed with the old board (#846, case by case above)
 
 ## Cases
 

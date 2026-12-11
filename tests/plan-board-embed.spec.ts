@@ -55,6 +55,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const origin=new URL(page.url()).origin;
    const shown=inside(page);
    const open=shown.getByRole('dialog',{name:'Embedded card'});
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
    await open.getByRole('group',{name:t.actions}).getByRole('button',{name:t.shareAction}).click();
    const sharing=open.getByRole('dialog',{name:t.shareCard});
    // The embed code: a frame of the card's read-only view, a page of the Add-on through the gate, its own fixed size,

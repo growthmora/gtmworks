@@ -6,6 +6,7 @@ import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from '
 import { imageTypes } from './description.js';
 import { photoLibrary } from './photo-library.js';
 import { held } from './state.js';
+import { icon } from '../card-icons.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
 // The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
@@ -50,7 +51,7 @@ function picker(label, focus, chosen, accept) {
 export function drawAttachments(card) {
   const sending = attaching.get(card.id) ?? [];
   if (!card.attachments.length && !sending.length) return null;
-  const rows = card.attachments.map(attachment => {
+  const rowOf = attachment => {
     const thumb = attachment.url
       ? el('span', { class: 'thumb link', 'aria-hidden': 'true', text: hostOf(attachment.url).slice(0, 1).toUpperCase() })
       : isImage(attachment) ? el('span', { class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
@@ -64,21 +65,25 @@ export function drawAttachments(card) {
     const isCover = card.cover?.attachment === attachment.id;
     const meta = [attachment.url ? hostOf(attachment.url) : sizeWords(attachment.size), t('attachedOn', when(attachment.at))].join(' · ');
     return el('li', { class: 'attachment', 'data-attachment': attachment.id }, thumb,
-      el('div', { class: 'attachment-text' }, name, el('p', { class: 'muted', text: meta }), isCover ? el('span', { class: 'badge', text: t('cover') }) : null),
+      el('div', { class: 'attachment-text' }, name, el('p', { class: 'muted', text: meta }), isCover ? el('span', { class: 'cover-tag' }, icon('image', 12), t('cover')) : null),
       el('div', { class: 'attachment-acts' },
-        attachment.file ? el('a', { class: 'act', href: fileAddress(attachment.file, true), download: attachment.name, 'aria-label': t('downloadAttachment', attachment.name), text: t('download') }) : null,
+        attachment.file ? el('a', { class: 'act', href: fileAddress(attachment.file, true), download: attachment.name, 'aria-label': t('downloadAttachment', attachment.name), title: t('download'), text: '↓' }) : null,
         canChange && isImage(attachment) ? el('button', { type: 'button', class: 'act', 'data-focus': `cover-${attachment.id}`, text: isCover ? t('removeCover') : t('makeCover'),
           onclick: () => isCover ? setCover(card, null) : setCover(card, { attachment: attachment.id }) }) : null,
-        canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), text: '✎',
+        canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), title: t('editAttachment', attachment.name), text: '✎',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
-        canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), text: '×',
+        canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
-  });
-  return el('section', { class: 'card-attachments', 'aria-labelledby': 'card-attachments' },
-    el('div', { class: 'section-head' }, el('h3', { id: 'card-attachments', text: t('attachments') }),
-      canChange ? el('button', { type: 'button', 'data-focus': 'attach', 'aria-haspopup': 'dialog', text: t('attachTitle'), onclick: () => openPopover('attach') }) : null),
-    el('ul', { class: 'attachments' }, rows, sending.map(one => el('li', { class: 'attachment sending', 'aria-busy': 'true' },
-      el('span', { class: 'thumb file', 'aria-hidden': 'true', text: '…' }), el('p', { dir: 'auto', text: t('uploading', one.name) })))));
+  };
+  const links = card.attachments.filter(attachment => attachment.url).map(rowOf);
+  const files = [...card.attachments.filter(attachment => !attachment.url).map(rowOf), ...sending.map(one => el('li', { class: 'attachment sending', 'aria-busy': 'true' },
+    el('span', { class: 'thumb file', 'aria-hidden': 'true', text: '…' }), el('p', { dir: 'auto', text: t('uploading', one.name) })))];
+  return el('section', { class: 'card-attachments card-section', 'aria-labelledby': 'card-attachments' },
+    el('div', { class: 'card-section-head' }, icon('clip', 20), el('h3', { id: 'card-attachments', text: t('attachments') }),
+      canChange ? el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'attach', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'attach'), onclick: () => openPopover('attach') }, icon('plus'), el('span', { text: t('attachTitle') })) : null),
+    el('div', { class: 'card-section-body' },
+      links.length ? el('div', { class: 'attachment-group' }, el('h4', { text: t('links') }), el('ul', { class: 'attachments' }, links)) : null,
+      files.length ? el('div', { class: 'attachment-group' }, el('h4', { text: t('files') }), el('ul', { class: 'attachments' }, files)) : null));
 }
 
 /** The viewer: an image or a PDF of the card, in place, with the ones before and after it. */

@@ -13,10 +13,12 @@
   "copyCard": "Copy card",
   "copyCardButton": "Create card",
   "keep": "Keep…",
+  "keepChecklists": "Checklists ({0})",
   "keepLabels": "Labels ({0})",
   "keepMembers": "Members ({0})",
-  "keepDates": "Dates",
-  "keepChecklists": "Checklists ({0})",
+  "keepAttachments": "Attachments ({0})",
+  "keepComments": "Comments ({0})",
+  "keepStickers": "Stickers ({0})",
   "copyTo": "Copy to…",
   "cardCopied": "Card copied.",
   "copiedTo": "Card copied to {0}.",
@@ -36,5 +38,9 @@
   "cardEmailSaid": "Emails sent to this address will appear as a comment by you on the card.",
   "embedCode": "Embed code",
   "copyEmbed": "Copy embed code",
-  "embedCopied": "Embed code copied."
+  "embedCopied": "Embed code copied.",
+  "fieldsPopoverSaid": "Pick a field to go to its place on this card.",
+  "dateFormat": "YYYY-MM-DD",
+  "dateInvalid": "Write the date as year-month-day, like 2027-01-04.",
+  "calendar": "Calendar"
 }

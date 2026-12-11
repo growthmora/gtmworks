@@ -1,4 +1,11 @@
-| `conversation-cut-turn.spec.ts` | A turn the Engine's restart cut off before it replied (#1408), read from the Engine's session on every read as a stopped turn is: one that made an Agent and a Routine and has no reply keeps its name, "Used 2 tools", the Routine line and the "Cut off" note, with no "No reply", before and after a reload, and Try again under it starts one Turn on the same words, whose reply lands under the turn; one in the middle of a Conversation is drawn in its own place, with no Try again; one whose end is on a newer page that could not be read is not taken as cut; one longer than two pages is read back to its start, keeps all its steps and its Try again, and is drawn where it ended in the middle of a Conversation; the same turn while its Turn still works is drawn as the live turn, never as cut off (#1511: every private Conversation's message is a Turn). | 30 s | tests/components/conversation.test.tsx (the cut turn and its note drawn, in English and Arabic); conversation-return.spec.ts (a turn with no steps and no reply still reads "No reply"); conversation-steer.spec.ts (a stopped turn, drawn as before) | new (#1408) |
+file: `conversation-cut-turn.spec.ts`
+promise: A turn the Engine's restart cut off before it replied (#1408)
+promise, read from the Engine's session on every read as a stopped turn is: one that made an Agent and a Routine and has no reply keeps its name, "Used 2 tools", the Routine line and the "Cut off" note, with no "No reply", before and after a reload, and Try again under it starts one Turn on the same words, whose reply lands under the turn; one in the middle of a Conversation is drawn in its own place, with no Try again; one whose end is on a newer page that could not be read is not taken as cut; one longer than two pages is read back to its start, keeps all its steps and its Try again, and is drawn where it ended in the middle of a Conversation; the same turn while its Turn still works is drawn as the live turn, never as cut off (#1511: every private Conversation's message is a Turn).
+runtime: 30 s
+also guarded by: tests/components/conversation.test.tsx (the cut turn and its note drawn, in English and Arabic)
+also guarded by; conversation-return.spec.ts (a turn with no steps and no reply still reads "No reply")
+also guarded by; conversation-steer.spec.ts (a stopped turn, drawn as before)
+decision: new (#1408)
 
 ## Cases
 
