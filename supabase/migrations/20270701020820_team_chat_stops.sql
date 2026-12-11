@@ -28,27 +28,31 @@ revoke all on table public.team_chat_stops from anon, authenticated;
 grant select on table public.team_chat_stops to authenticated;
 grant all on table public.team_chat_stops to service_role;
 
--- Who stopped one Turn: the signed-in Member, on an Agent of their Company that they may talk to, as a message's writer is
--- checked (conversation_can_write: an active Member, not a Viewer). The first stop of a Turn keeps its name: two Members who
--- press Stop together leave the first. A row older than a minute is a Turn of another chat that held the same number (the
--- Engine numbers a chat's Turns from the start again when the chat is made again), and is written over.
-create function public.write_team_chat_stop(c uuid, agent uuid, generation bigint) returns void
+-- Who stopped one Turn, written by gtmworks's server alone: the route has already checked the signed-in Member (an active
+-- Member who is not a Viewer, on an Agent they may see), and this function checks the same of the person it is given, so a row
+-- is never kept for a Viewer, a Member who left or an Agent the person may not see. No signed-in caller has it: a Member's
+-- browser cannot write a name beside a Turn. The first stop of a Turn keeps its name: two Members who press Stop together
+-- leave the first. A row older than a minute is a Turn of another chat that held the same number (the Engine numbers a chat's
+-- Turns from the start again when the chat is made again), and is written over.
+create function public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) returns void
 language plpgsql security definer set search_path='' as $$
 begin
- if not public.conversation_can_write(c) then raise exception 'teamChatNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=write_team_chat_stop.person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'teamChatNotAllowed' using errcode='42501';
+ end if;
  if generation is null or generation < 0 then raise exception 'teamChatStopInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_stop.agent and h.company_id=c)
-  or not public.agent_visible_to(c,auth.uid(),write_team_chat_stop.agent) then
+  or not public.agent_visible_to(c,write_team_chat_stop.person,write_team_chat_stop.agent) then
   raise exception 'teamChatNotFound' using errcode='P0002';
  end if;
  insert into public.team_chat_stops(company_id,agent_id,person_id,execution_generation)
-  values (c,write_team_chat_stop.agent,auth.uid(),write_team_chat_stop.generation)
+  values (c,write_team_chat_stop.agent,write_team_chat_stop.person,write_team_chat_stop.generation)
   on conflict on constraint team_chat_stops_pkey do update
    set person_id=excluded.person_id, created_at=excluded.created_at
    where public.team_chat_stops.created_at < now() - interval '1 minute';
 end $$;
-revoke all on function public.write_team_chat_stop(uuid,uuid,bigint) from public,anon,service_role;
-grant execute on function public.write_team_chat_stop(uuid,uuid,bigint) to authenticated;
+revoke all on function public.write_team_chat_stop(uuid,uuid,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.write_team_chat_stop(uuid,uuid,uuid,bigint) to service_role;
 
 -- The stops of an Agent's Team chat since a moment, with the name of the Member who made each, for a reader who may see the
 -- Agent. The name is read through the row, so a Member who left the Company keeps it beside what they stopped.

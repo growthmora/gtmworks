@@ -18,7 +18,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body.company)||!isUuid(body.agent)) return refuse('teamChatStopFailed',400);
   const company=body.company, agent=body.agent;
   if(!await routeAllowed(db,'app/api/team-chat-stop/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
-  const stopped=await stopTeamChat(db,{company,agent});
+  const stopped=await stopTeamChat(db,{company,agent,person:user.id});
   if(stopped.state==='notFound') return refuse('teamChatNotFound',404);
   if(stopped.state==='notAllowed') return refuse('teamChatNotAllowed',403);
   // A Turn already over, or none open, is the answer the Member wanted: it is not running.

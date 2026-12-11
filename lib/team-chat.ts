@@ -1,4 +1,6 @@
 import 'server-only';
+import { createClient } from '@supabase/supabase-js';
+import { supabaseConfig } from './supabase-config';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import type { ConversationMessage } from './conversations';
@@ -262,9 +264,9 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  * through the watch this process holds on the chat, with the Turn's execution generation (never the Run's stop, which cannot
  * end a Bot Chat's Turn); the Member's name is then kept against that generation, so every Member's chat draws who stopped it.
  * `over`: the Turn had ended already. `none`: no Turn is open as the watch knows it. `unreachable`: the Engine cannot be asked.
- * @param {Database} db @param {{company:string,agent:string}} stop
+ * @param {Database} db @param {{company:string,agent:string,person:string}} stop
  * @returns {Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}>} */
-export async function stopTeamChat(db:Database,{company,agent}:{company:string,agent:string}):Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}> {
+export async function stopTeamChat(db:Database,{company,agent,person}:{company:string,agent:string,person:string}):Promise<{state:'stopped'|'over'|'none'|'notFound'|'notAllowed'|'unreachable'|'failed'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
@@ -275,9 +277,11 @@ export async function stopTeamChat(db:Database,{company,agent}:{company:string,a
  const stopped=await target.engine.teamChat.stop(agent);
  if(stopped.state!=='stopped') return {state:stopped.state};
  // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
- // tried again a few times, since it is the one record of who stopped.
+ // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
+ // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
+ const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
  for(let attempt=0;attempt<3;attempt++) {
-  const {error:kept}=await db.rpc('write_team_chat_stop',{c:company,agent,generation:stopped.generation});
+  const {error:kept}=await server.rpc('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
   if(!kept) break;
   await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
  }

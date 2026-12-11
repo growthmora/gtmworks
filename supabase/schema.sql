@@ -12668,28 +12668,30 @@ CREATE FUNCTION public.work_can_edit(c uuid) RETURNS boolean
 ALTER FUNCTION public.work_can_edit(c uuid) OWNER TO postgres;
 
 --
--- Name: write_team_chat_stop(uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: write_team_chat_stop(uuid, uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.write_team_chat_stop(c uuid, agent uuid, generation bigint) RETURNS void
+CREATE FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
- if not public.conversation_can_write(c) then raise exception 'teamChatNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=write_team_chat_stop.person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'teamChatNotAllowed' using errcode='42501';
+ end if;
  if generation is null or generation < 0 then raise exception 'teamChatStopInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_stop.agent and h.company_id=c)
-  or not public.agent_visible_to(c,auth.uid(),write_team_chat_stop.agent) then
+  or not public.agent_visible_to(c,write_team_chat_stop.person,write_team_chat_stop.agent) then
   raise exception 'teamChatNotFound' using errcode='P0002';
  end if;
  insert into public.team_chat_stops(company_id,agent_id,person_id,execution_generation)
-  values (c,write_team_chat_stop.agent,auth.uid(),write_team_chat_stop.generation)
+  values (c,write_team_chat_stop.agent,write_team_chat_stop.person,write_team_chat_stop.generation)
   on conflict on constraint team_chat_stops_pkey do update
    set person_id=excluded.person_id, created_at=excluded.created_at
    where public.team_chat_stops.created_at < now() - interval '1 minute';
 end $$;
 
-ALTER FUNCTION public.write_team_chat_stop(c uuid, agent uuid, generation bigint) OWNER TO postgres;
+ALTER FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) OWNER TO postgres;
 
 --
 -- Name: write_team_chat_writer(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23044,11 +23046,11 @@ GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO service_role;
 
 --
--- Name: FUNCTION write_team_chat_stop(c uuid, agent uuid, generation bigint); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, generation bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, generation bigint) TO authenticated;
+REVOKE ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) TO service_role;
 
 --
 -- Name: FUNCTION write_team_chat_writer(c uuid, agent uuid, delivery text); Type: ACL; Schema: public; Owner: postgres

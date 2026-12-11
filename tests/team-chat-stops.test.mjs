@@ -18,6 +18,11 @@ test('two stops close together are one each, in order, and a stop is never used 
  assert.deepEqual([...namedStops([{id:7,at:at(20)},{id:8,at:at(22)}],[{at:at(21),name:'Omar'}])],[[7,'Omar']],'one stop names one line: the earlier');
 });
 
+test('a line no stop was kept for never takes the name of the stop beside it that belongs to the next line',()=>{
+ // Line 1 was stopped from elsewhere (no row); line 2 is the Turn Omar stopped 5 s after it, and line 1 lies within the window of that stop too.
+ assert.deepEqual([...namedStops([{id:1,at:at(0)},{id:2,at:at(60)}],[{at:at(61),name:'Omar'}])],[[2,'Omar']]);
+});
+
 test('the window is a minute and a half either side, a time or a name that is no time or name names nothing',()=>{
  assert.equal(stopWindow,90000);
  assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:at(90),name:'Omar'}])],[[1,'Omar']]);
