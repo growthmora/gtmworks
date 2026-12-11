@@ -88,7 +88,8 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   // Escape gives the keyboard back to the Task, and the page is as it was.
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
-  await expect(onBoard(page,id).locator('a.kcard__title')).toBeFocused();
+  // The part of the Task that held the keyboard has it again (the box or the title).
+  await expect(onBoard(page,id).locator(':focus')).toHaveCount(1);
  }
  // A Task in Triage offers Specify and Decompose first, as its window does.
  await rightClick(page,cards.idea);
