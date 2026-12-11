@@ -5,7 +5,9 @@ promise: A Member who joins mid-Turn is told the Steps already taken and the lat
 promise: A Turn of the watched chat is an open Turn of its Agent, marked as the Team chat's, so the Agent's face works and the details' lookup of a Member's own Conversations skips its key.
 promise: A profile with no Bot Chat is refused by the Engine's route and nothing is followed.
 promise: A watch whose attach the Engine refused asks again, a reattach that finds another Turn running tells the one followed ended before the next is followed, a Turn the reconnect limit let go is followed again from its replayed start, and a watched Turn that ends on a rate limit is told failed with its reset and schedules no retry (#2691).
+promise: A reattach that finds another Turn running whose start the stream no longer holds follows that Turn from the attach, and records which Turn it is, so a second replacement is told too (#2724).
 runtime: 3 s
 also guarded by: plugin-team-watch.test.mjs (the Engine's route itself)
 also guarded by, team-chat.spec.ts (the same watch on a Member's page)
 decision: new (#2081)
+decision, extended (#2724)

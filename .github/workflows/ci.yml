@@ -629,8 +629,8 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
           # Each test's time, from which `node scripts/browser-shards.mjs times` refreshes the split's measured times (#653).
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
-          # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run and main run every
-          # test.
+          # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run, main and a pull
+          # request run every test.
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh integration --shard=${{ matrix.shard }}/10
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
