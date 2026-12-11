@@ -1,1 +1,3 @@
-[]
+[
+  { "test": "conversation-link.spec.ts › a Conversation dragged from the list onto the box is linked, and the Agent's reply uses what was said there", "issue": 2410, "since": "2026-12-11" }
+]
