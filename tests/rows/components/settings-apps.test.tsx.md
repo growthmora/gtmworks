@@ -18,6 +18,7 @@ promise: Connected holds only a working App and Waiting for you the App that wai
 promise: A search no App answers lists the Skills that reach it with their Agents linked to each Agent's tools, offers "Your own tool (MCP)" to an Administrator and says an Administrator adds it to anyone else, says nothing reaches it when no Skill does and that the Skills could not be read when an Agent's cannot, in both languages (#2515).
 promise: A shared Skill links to the Skills page, an App hidden only by the open category offers no Skills, and a read that failed after a good one says the Skills cannot be read (#2515).
 promise: An App that waits for its sign-in reads Manage on its card, a server the Owner added included, never Sign in, and the card still says it waits (#2516).
+promise: An App's page shows only the history read for that App, and a read again that fails leaves the lines out (#2809).
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
@@ -25,3 +26,4 @@ decision, extended (#2515)
 decision, extended (#2513)
 decision, extended (#2516)
 decision, extended (#2663)
+decision, extended (#2809)

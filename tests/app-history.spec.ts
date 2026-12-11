@@ -70,6 +70,9 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App'
  // Given as an Agent was made: named as the log row names it, and nobody signed it in yet.
  await openApp(page,'notion');
  await expect(page.locator('#app-added')).toHaveText(/^عمر had the main Agent give it to Writer · .+$/);
+ // "Nobody yet" is said only of an App its test found waiting; until then it reads checking, and a test the Engine
+ // fails under load is asked again 3 s and 10 s later, past the assertion's own wait (#2809).
+ await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in',{timeout:45_000});
  await expect(page.locator('#app-signed-in')).toHaveText('Nobody yet');
 
  // Added before the log began: unknown, never a guess.
@@ -85,6 +88,7 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App'
  await page.screenshot({path:test.info().outputPath(`app-history-ar-${width}.png`)});
  await openApp(page,'notion');
  await expect(page.locator('#app-added')).toHaveText(/^عمر خلّى الوكيل الرئيسي يديه لـ Writer · .+$/);
+ await expect(page.locator('.sheet__meta .badge')).toHaveText('مستني الدخول',{timeout:45_000});
  await expect(page.locator('#app-signed-in')).toHaveText('لسه محدش');
  await openApp(page,'airtable');
  await expect(page.locator('#app-added')).toHaveText('مش معروف');
@@ -99,8 +103,8 @@ test('a reader is told only what the Activity log lets them read',async({browser
  try {
   await signIn(page,'viewer@example.com','/c/rs-learning/home');
   const read=async(app:string)=>{ const answer=await page.request.get(`/api/company-apps?company=${company}&history=${app}`); expect(answer.status()).toBe(200); return (await answer.json()).history; };
-  expect(await read('klaviyo')).toEqual({added:{by:'عمر',at:'2026-11-28T09:00:00+00:00'},signedIn:{by:'مدير',at:'2026-12-03T15:30:00+00:00'}});
-  expect(await read('notion')).toEqual({added:null,signedIn:null});
+  expect(await read('klaviyo')).toEqual({added:{by:'عمر',at:'2026-11-28T09:00:00+00:00'},connected:{by:'مدير',at:'2026-12-03T15:30:00+00:00'}});
+  expect(await read('notion')).toEqual({added:null,connected:null});
   // The Administrator, who is shown every Agent, reads the give.
   const owner=await browser.newPage();
   try {

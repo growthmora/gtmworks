@@ -191,20 +191,22 @@ const idle:Run={queue:[],following:null,done:[],one:false};
 
 // Who added the App to the Company and when, and who last signed it in (#2519), from the Activity log's own rows
 // (lib/app-history.mjs), read again whenever the App's state for its Agents changes. An App with no row reads as unknown;
-// a log that cannot be read now leaves the lines out.
+// a log that cannot be read now leaves the lines out, a read again that fails included. A read is kept with the Company
+// and App it is of, so a page that changes App in place never shows another App's lines, even for a moment.
 type AppEvent={by:string|null,at:string,given?:{agent:string|null}};
-type AppHistory={added:AppEvent|null,signedIn:AppEvent|null};
+type AppHistory={added:AppEvent|null,connected:AppEvent|null};
 function useAppHistory(company:string,app:string,changed:string) {
- const [history,setHistory]=useState<AppHistory|null>(null);
+ const of=`${company}/${app}`;
+ const [read,setRead]=useState<{of:string,history:AppHistory|null}|null>(null);
  useEffect(()=>{
   let stopped=false;
   void fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store'}).then(async answer=>{
    const body=answer.ok?await answer.json() as {history?:AppHistory}:null;
-   if(!stopped&&body?.history) setHistory(body.history);
-  }).catch(()=>{});
+   if(!stopped) setRead({of,history:body?.history??null});
+  }).catch(()=>{ if(!stopped) setRead({of,history:null}); });
   return ()=>{ stopped=true; };
- },[company,app,changed]);
- return history;
+ },[company,app,changed,of]);
+ return read?.of===of?read.history:null;
 }
 // What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test
 // that is still running is no change.
@@ -431,7 +433,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
     {on&&history&&<div className="kv__row"><dt>{say('historyAdded')}</dt><HistoryLine event={history.added} say={say} id="app-added"/></div>}
     {on&&history&&item.auth==='oauth'&&<div className="kv__row"><dt>{say('historySignedIn')}</dt>
-     <HistoryLine event={history.signedIn} say={say} id="app-signed-in" none={state==='waiting'&&!history.signedIn?say('historyNotSignedIn'):undefined}/></div>}
+     <HistoryLine event={history.connected} say={say} id="app-signed-in" none={state==='waiting'&&!history.connected?say('historyNotSignedIn'):undefined}/></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>

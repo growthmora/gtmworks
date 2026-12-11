@@ -26,23 +26,23 @@ function logOf(rows,{fails=false}={}) {
 }
 const row=(id,at,{app='meta-ads',actor='Karim',source='company_audit',action='app_connected',details={}}={})=>({id,company_id:company,action,actor_name:actor,created_at:at,source,details:{app,...details}});
 
-test('an App added through Settings names its adder and date, and after a sign-in its signer and date', async () => {
+test('an App added through Settings names its adder and date, and its latest connect by hand (a sign-in, for an App that signs in) its person and date', async () => {
  const db=logOf([
   row(1,'2026-12-01T10:00:00Z'),
   row(2,'2026-12-05T10:00:00Z',{actor:'Mona'}),
   row(3,'2026-12-06T10:00:00Z',{actor:'Mona',action:'app_disconnected'}),
   row(4,'2026-12-02T10:00:00Z',{app:'klaviyo',actor:'Someone else'}),
  ]);
- assert.deepEqual(await readAppHistory(db,{company,app:'meta-ads'}),{added:{by:'Karim',at:'2026-12-01T10:00:00Z'},signedIn:{by:'Mona',at:'2026-12-05T10:00:00Z'}});
+ assert.deepEqual(await readAppHistory(db,{company,app:'meta-ads'}),{added:{by:'Karim',at:'2026-12-01T10:00:00Z'},connected:{by:'Mona',at:'2026-12-05T10:00:00Z'}});
 });
 
 test('an App with no row in the log reads as unknown, never a guess', async () => {
- assert.deepEqual(await readAppHistory(logOf([row(4,'2026-12-02T10:00:00Z',{app:'klaviyo'})]),{company,app:'meta-ads'}),{added:null,signedIn:null});
+ assert.deepEqual(await readAppHistory(logOf([row(4,'2026-12-02T10:00:00Z',{app:'klaviyo'})]),{company,app:'meta-ads'}),{added:null,connected:null});
 });
 
-test('an App the main Agent gave an Agent as it was made says so, and a give is never read as a sign-in', async () => {
+test('an App the main Agent gave an Agent as it was made says so, and a give is never read as a connect by hand', async () => {
  const db=logOf([row(7,'2026-12-03T10:00:00Z',{source:'hermes_agent_audit',details:{given:true,waiting:true,agent_name:'Writer'}})]);
- assert.deepEqual(await readAppHistory(db,{company,app:'meta-ads'}),{added:{by:'Karim',at:'2026-12-03T10:00:00Z',given:{agent:'Writer'}},signedIn:null});
+ assert.deepEqual(await readAppHistory(db,{company,app:'meta-ads'}),{added:{by:'Karim',at:'2026-12-03T10:00:00Z',given:{agent:'Writer'}},connected:null});
 });
 
 test('a person no longer named is not made up, and a log that cannot be read is not called unknown', async () => {
@@ -53,5 +53,5 @@ test('a person no longer named is not made up, and a log that cannot be read is 
 
 test('only who and when leave the read: no actor id, no key names, no other detail of the row', async () => {
  const read=await readAppHistory(logOf([row(1,'2026-12-01T10:00:00Z',{details:{keys:['API_TOKEN'],agent_name:'Lead'}})]),{company,app:'meta-ads'});
- assert.deepEqual(read,{added:{by:'Karim',at:'2026-12-01T10:00:00Z'},signedIn:{by:'Karim',at:'2026-12-01T10:00:00Z'}});
+ assert.deepEqual(read,{added:{by:'Karim',at:'2026-12-01T10:00:00Z'},connected:{by:'Karim',at:'2026-12-01T10:00:00Z'}});
 });
