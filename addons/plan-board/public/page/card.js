@@ -141,6 +141,9 @@ function showFeatures() {
  * answer the card all the same); `headers`: go with a file sent as it is (#1375)
  */
 export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, path: at, headers } = {}) {
+  // A control drawn before the board was read again holds the card the board then had; the answer is put on the card the
+  // board has now, or nothing on the page would show what was saved (#2546).
+  card = foundOf(card.id)?.card ?? card;
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);
   const where = () => { if (at) return at(); const asked = typeof path === 'function' ? path() : path; return asked === '' || asked.startsWith('/') ? `cards/${card.id}${asked}` : asked; };
