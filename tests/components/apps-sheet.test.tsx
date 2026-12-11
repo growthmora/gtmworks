@@ -389,8 +389,8 @@ function testedEngine(test: (app: string) => Promise<Response>) {
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (init?.body) return Promise.resolve(new Response(JSON.stringify({ status: 'waiting' }), { status: 200 }));
   if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
-  const app = new URL(url, 'http://gtm.test').searchParams.get('test');
-  if (app) { seen.tests.push(app); seen.asked.push({ company: new URL(url, 'http://gtm.test').searchParams.get('company'), app }); return seen.test(app); }
+  const query = new URL(url, 'http://gtm.test').searchParams, app = query.get('test');
+  if (app) { seen.tests.push(app); seen.asked.push({ company: query.get('company'), app }); return seen.test(app); }
   seen.lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: listed }), { status: 200 }));
  });
@@ -476,7 +476,7 @@ test('a test that never answers leaves its app checking, not the state the last 
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  // Only this Company's tests are counted: an earlier test's page keeps its refused tests' retries on the real clock, and one
  // of them can land on this test's `fetch` at any moment. Two such strays are sent here, so the count never rests on luck.
- const mine = () => seen.asked.filter(ask => ask.company === 'c-unanswered').map(ask => ask.app);
+ const askedHere = () => seen.asked.filter(ask => ask.company === 'c-unanswered').map(ask => ask.app);
  seen.test = () => Promise.resolve(new Response('{}', { status: 503 }));
  void fetch('/api/company-apps?company=c-earlier&test=klaviyo'); void fetch('/api/company-apps?company=c-earlier&test=notion');
  // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock is
@@ -485,16 +485,16 @@ test('a test that never answers leaves its app checking, not the state the last 
  try {
   await screen.getByRole('button', { name: /^Connect apps/ }).click();
   // Known end: the two apps that are on are each asked once at the first read, once as the sheet opens and five times more.
-  for (let step = 0; step < 200 && mine().length < 4; step++) await vi.advanceTimersByTimeAsync(0);
-  expect(mine().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
+  for (let step = 0; step < 200 && askedHere().length < 4; step++) await vi.advanceTimersByTimeAsync(0);
+  expect(askedHere().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
   expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
-  for (let step = 0; step < 200 && mine().length < 14; step++) await vi.advanceTimersByTimeAsync(1000);
+  for (let step = 0; step < 200 && askedHere().length < 14; step++) await vi.advanceTimersByTimeAsync(1000);
   // Longer than the whole pause of the five asks again: nothing more is asked once each app is given up.
   await vi.advanceTimersByTimeAsync(300000);
  } finally { vi.useRealTimers(); }
- expect(mine().filter(app => app === 'klaviyo')).toHaveLength(7);
- expect(mine().filter(app => app === 'notion')).toHaveLength(7);
- expect(mine()).toHaveLength(14);
+ expect(askedHere().filter(app => app === 'klaviyo')).toHaveLength(7);
+ expect(askedHere().filter(app => app === 'notion')).toHaveLength(7);
+ expect(askedHere()).toHaveLength(14);
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent, busyBrowser).toBe(text.stateChecking);
  expect(appsButton().textContent).toBe('Connect apps');
 });
