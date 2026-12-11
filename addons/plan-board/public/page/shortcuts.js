@@ -1,4 +1,4 @@
-import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -266,7 +266,7 @@ export function start() {
     if (together) { event.preventDefault(); together.focus(); }
   });
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target) || !shortcutsOn()) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target)) return;
     const key = keyOf(event);
     // Z and Shift+Z, with a card open or not, and from a button that has the focus.
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }

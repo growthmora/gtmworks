@@ -88,13 +88,13 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
 type Screen = { name: string, path: string, ready: string, state?: string, quiet?: QuietCheck[] };
 const screens: Screen[] = [
   { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label'], ['account role', '.sidebar .me__role']] },
-  { name: 'board', path: '/c/rs-learning/work/kanban', ready: '.board', quiet: [['toolbar label', '.work-toolbar .tabs a:not(.active), .work-toolbar .tabs button:not(.active)']] },
+  { name: 'board', path: '/c/rs-learning/work/board', ready: '.board', quiet: [['toolbar label', '.work-toolbar .tabs a:not(.active), .work-toolbar .tabs button:not(.active)']] },
   { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
   { name: 'agents', path: '/c/rs-learning/agents', ready: '.company-hermes-agents' },
   { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
   { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-change' },
   { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },
-  { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.waiting-view' },
+  { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.approvals' },
   { name: 'routines', path: '/c/rs-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
   { name: 'settings-standing', path: `/c/rs-learning/settings?agent=${standing(2)}`, ready: '.sp-row', state: 'settings-standing' },
 ];

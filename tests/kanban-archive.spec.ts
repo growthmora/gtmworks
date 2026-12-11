@@ -14,7 +14,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/rs-learning/work/board';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 
@@ -53,14 +53,14 @@ const status=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id)?.s
 
 test('a Contributor archives a Card from its window\'s More menu with the keyboard: it leaves the board and its count, and Undo puts it back',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
- await expect(inColumn(page,'ready',cards.copy)).toBeVisible();
- const ready=Number(await countOf(page,'ready').textContent());
+ await expect(inColumn(page,'planned',cards.copy)).toBeVisible();
+ const planned=Number(await countOf(page,'planned').textContent());
  await page.locator(`#board-cols .kcard[data-card="${cards.copy}"] a`).click();
  const sheet=windowOf(page);
  const more=sheet.getByRole('button',{name:'More',exact:true});
  await more.focus();
  await page.keyboard.press('Enter');
- await expect(page.getByRole('menuitem',{name:'Archive the task'})).toBeFocused();
+ await expect(page.getByRole('menuitem',{name:'Archive the card'})).toBeFocused();
  await page.keyboard.press('Enter');
  // The window stays on the Card, archived and read only, with the keyboard back on its menu.
  await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
@@ -68,13 +68,13 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  await expect(toast(page)).toContainText('Archived');
  expect(status(cards.copy)).toBe('archived');
  await expect(sheet.getByRole('button',{name:/^Assignee/})).toHaveCount(0);
- await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
  await expect(onBoard(page,cards.copy)).toHaveCount(0);
- await expect(countOf(page,'ready')).toHaveText(String(ready-1));
+ await expect(countOf(page,'planned')).toHaveText(String(planned-1));
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(toast(page)).toContainText('Restored');
- await expect(inColumn(page,'ready',cards.copy)).toBeVisible();
- await expect(countOf(page,'ready')).toHaveText(String(ready));
+ await expect(inColumn(page,'planned',cards.copy)).toBeVisible();
+ await expect(countOf(page,'planned')).toHaveText(String(planned));
  expect(status(cards.copy)).toBe('ready');
 });
 
@@ -82,9 +82,9 @@ test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and 
  await signIn(page,'reviewer@example.com',`${board}?card=${cards.meta}`);
  const sheet=windowOf(page);
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Meta campaign');
- const archive=async()=>{ await sheet.getByRole('button',{name:'More',exact:true}).click(); await page.getByRole('menuitem',{name:'Archive the task'}).click(); };
+ const archive=async()=>{ await sheet.getByRole('button',{name:'More',exact:true}).click(); await page.getByRole('menuitem',{name:'Archive the card'}).click(); };
  await archive();
- const confirm=page.getByRole('dialog',{name:'Archive the task?'});
+ const confirm=page.getByRole('dialog',{name:'Archive the card?'});
  await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
  await confirm.getByRole('button',{name:'Cancel'}).click();
  await expect(confirm).toHaveCount(0);
@@ -97,17 +97,17 @@ test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and 
  expect([run.status,run.outcome,run.ended_at!=null]).toEqual(['reclaimed','reclaimed',true]);
  await sheet.getByRole('tab',{name:/^Runs/}).click();
  await expect(sheet.locator('.cw-run')).toContainText('Stopped');
- await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
  await expect(onBoard(page,cards.meta)).toHaveCount(0);
 
  // Restored from the archived list: back on the board stopped with its Agent (`scheduled`, which the Engine's own tick
  // never starts), its Run not started again and no tick asked.
  const ticks=fake.settings.kanban.ticks;
- await page.getByRole('checkbox',{name:/Show archived/}).check();
- await page.getByRole('list',{name:'Archived tasks'}).getByRole('button',{name:'Restore Meta campaign'}).click();
+ await page.getByRole('button',{name:/^Archived/}).click();
+ await page.getByRole('list',{name:'Archived cards'}).getByRole('button',{name:'Restore Meta campaign'}).click();
  await expect(toast(page)).toContainText('Restored');
- await page.getByRole('checkbox',{name:/Show archived/}).uncheck();
- await expect(inColumn(page,'scheduled',cards.meta)).toBeVisible();
+ await page.getByRole('button',{name:/^Archived/}).click();
+ await expect(inColumn(page,'planned',cards.meta)).toBeVisible();
  expect(fake.settings.kanban.ticks).toBe(ticks);
  expect(fake.settings.kanban.runs.filter(found=>found.task_id===cards.meta)).toHaveLength(1);
  expect(status(cards.meta)).toBe('scheduled');
@@ -117,30 +117,30 @@ test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and 
 test('a Card that waited for an archived Card no longer waits, and waits again after Undo',async({page})=>{
  await signIn(page,'manager@example.com',board);
  const waits=onBoard(page,cards.after).locator('[data-sym="waits"]');
- await expect(waits).toHaveAttribute('aria-label','Waiting for another task');
+ await expect(waits).toHaveAttribute('aria-label','Waiting for another card');
  await page.locator(`#board-cols .kcard[data-card="${cards.page}"] a`).click();
  const sheet=windowOf(page);
  await sheet.getByRole('button',{name:'More',exact:true}).click();
- await page.getByRole('menuitem',{name:'Archive the task'}).click();
+ await page.getByRole('menuitem',{name:'Archive the card'}).click();
  await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(waits).toHaveCount(0);
- await expect(inColumn(page,'ready',cards.after)).toBeVisible();
+ await expect(inColumn(page,'planned',cards.after)).toBeVisible();
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(waits).toBeVisible();
 });
 
 test('a Viewer reads the archived list and an archived Card with no control to archive or restore, and the server refuses them both',async({page})=>{
  await signIn(page,'viewer@example.com',board);
- await expect(inColumn(page,'todo',cards.email)).toBeVisible();
- await expect(page.getByRole('button',{name:'Select several tasks'})).toHaveCount(0);
+ await expect(inColumn(page,'planned',cards.email)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Select several cards'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Archive everything/})).toHaveCount(0);
  await page.locator(`#board-cols .kcard[data-card="${cards.email}"] a`).click();
  await expect(windowOf(page).getByRole('heading',{level:2})).toHaveText('Email to old subscribers');
  await expect(windowOf(page).getByRole('button',{name:'More',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
- await page.getByRole('checkbox',{name:/Show archived/}).check();
- const row=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'Old webinar'});
+ await page.getByRole('button',{name:/^Archived/}).click();
+ const row=page.getByRole('list',{name:'Archived cards'}).getByRole('listitem').filter({hasText:'Old webinar'});
  await expect(row).toBeVisible();
  await expect(row.getByRole('button')).toHaveCount(0);
  await row.getByRole('link').click();

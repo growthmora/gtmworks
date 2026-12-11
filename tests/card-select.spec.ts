@@ -14,7 +14,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/rs-learning/work/board';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 
@@ -45,8 +45,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 const onBoard=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const inColumn=(page:Page,column:string,id:string)=>page.locator(`#board-cols [data-column="${column}"] .kcard[data-card="${id}"]`);
 const pick=(page:Page,id:string)=>onBoard(page,id).getByRole('button');
-const toggle=(page:Page)=>page.getByRole('button',{name:'Select several tasks'});
-const bar=(page:Page)=>page.getByRole('region',{name:'Selecting tasks'});
+const toggle=(page:Page)=>page.getByRole('button',{name:'Select several cards'});
+const bar=(page:Page)=>page.getByRole('region',{name:'Selecting cards'});
 const toast=(page:Page)=>page.locator('.toast');
 const confirmOf=(page:Page)=>page.getByRole('dialog',{name:/^Archive/});
 const status=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id)?.status;
@@ -54,7 +54,7 @@ const status=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id)?.s
 test('with the keyboard: select mode, a Card, "Select all shown", Escape on the confirmation archives nothing, Cancel ends it',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
  await expect(onBoard(page,cards.meta)).toBeVisible();
- await hydrated(page.locator('button[aria-label="Select several tasks"]'));
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).focus();
  await page.keyboard.press('Enter');
  const all=bar(page).getByRole('button',{name:'Select all shown'});
@@ -71,8 +71,8 @@ test('with the keyboard: select mode, a Card, "Select all shown", Escape on the 
  await expect(archive).toBeFocused();
  // Ads works on one of them and a question waits on another: archiving them all asks first, in the board's order.
  await page.keyboard.press('Enter');
- await expect(confirmOf(page).getByRole('heading')).toHaveText(`Archive ${shown} tasks?`);
- await expect(confirmOf(page).getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”','The question from Ads on “Google Ads numbers” closes unanswered']);
+ await expect(confirmOf(page).getByRole('heading')).toHaveText(`Archive ${shown} cards?`);
+ await expect(confirmOf(page).getByRole('listitem')).toHaveText(['The question from Ads on “Google Ads numbers” closes unanswered','Ads stops working on “Meta campaign”']);
  await page.keyboard.press('Escape');
  await expect(confirmOf(page)).toHaveCount(0);
  await expect(onBoard(page,cards.idea)).toBeVisible();
@@ -87,7 +87,7 @@ test('with the keyboard: select mode, a Card, "Select all shown", Escape on the 
 
 test('with the mouse: several Cards selected ask once for what stops across them, archive together, and one Undo restores them all',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
- await hydrated(page.locator('button[aria-label="Select several tasks"]'));
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).click();
  await expect(bar(page)).toContainText('0 selected');
  await expect(bar(page).getByRole('button',{name:'Archive'})).toBeDisabled();
@@ -103,7 +103,7 @@ test('with the mouse: several Cards selected ask once for what stops across them
  await expect(bar(page)).toContainText('3 selected');
  await bar(page).getByRole('button',{name:'Archive'}).click();
  const confirm=confirmOf(page);
- await expect(confirm.getByRole('heading')).toHaveText('Archive 3 tasks?');
+ await expect(confirm.getByRole('heading')).toHaveText('Archive 3 cards?');
  await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
  await confirm.getByRole('button',{name:'Archive and stop'}).click();
  await expect(toast(page)).toContainText('3 archived');
@@ -112,10 +112,10 @@ test('with the mouse: several Cards selected ask once for what stops across them
  expect([status(cards.idea),status(cards.email),status(cards.meta)]).toEqual(['archived','archived','archived']);
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(toast(page)).toContainText('3 restored');
- await expect(inColumn(page,'triage',cards.idea)).toBeVisible();
- await expect(inColumn(page,'ready',cards.email)).toBeVisible();
+ await expect(inColumn(page,'ideas',cards.idea)).toBeVisible();
+ await expect(inColumn(page,'planned',cards.email)).toBeVisible();
  // Undo gives the work back: Ads goes on with Meta campaign.
- await expect(inColumn(page,'running',cards.meta)).toBeVisible();
+ await expect(inColumn(page,'progress',cards.meta)).toBeVisible();
 });
 
 test('by touch: a tap selects a Card and a tap on Archive archives it, with Undo',async({browser,baseURL})=>{
@@ -123,7 +123,7 @@ test('by touch: a tap selects a Card and a tap on Archive archives it, with Undo
  const page=await context.newPage();
  try {
   await signIn(page,'manager@example.com',board);
-  await hydrated(page.locator('button[aria-label="Select several tasks"]'));
+  await hydrated(page.locator('button[aria-label="Select several cards"]'));
   await toggle(page).tap();
   await pick(page,cards.ramadan).tap();
   await expect(pick(page,cards.ramadan)).toHaveAttribute('aria-pressed','true');
@@ -132,7 +132,7 @@ test('by touch: a tap selects a Card and a tap on Archive archives it, with Undo
   await expect(onBoard(page,cards.ramadan)).toHaveCount(0);
   await toast(page).getByRole('button',{name:'Undo'}).tap();
   await expect(toast(page)).toContainText('Restored');
-  await expect(inColumn(page,'ready',cards.ramadan)).toBeVisible();
+  await expect(inColumn(page,'planned',cards.ramadan)).toBeVisible();
  } finally { await context.close(); }
 });
 
@@ -175,7 +175,7 @@ test('"Archive everything in Done" archives exactly the Cards shown in Done, and
 
 test('a selected Card that changed meanwhile is left and named; the others are archived',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
- await hydrated(page.locator('button[aria-label="Select several tasks"]'));
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).click();
  await pick(page,cards.idea).click();
  await pick(page,cards.email).click();
@@ -187,6 +187,6 @@ test('a selected Card that changed meanwhile is left and named; the others are a
   await expect(page.getByRole('alert').filter({hasText:'Not archived'})).toContainText('Not archived: “Email to old subscribers”');
   await expect(onBoard(page,cards.idea)).toHaveCount(0);
   await toast(page).getByRole('button',{name:'Undo'}).click();
-  await expect(inColumn(page,'triage',cards.idea)).toBeVisible();
+  await expect(inColumn(page,'ideas',cards.idea)).toBeVisible();
  } finally { fake.settings.kanban.status(cards.email,'ready'); }
 });

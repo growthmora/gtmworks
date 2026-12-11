@@ -26,15 +26,8 @@ class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3
 // Each test is its own Company's page: the browser keeps the last good read per Company, as the board keeps it.
 let company = '';
 let companies = 0;
-const columns = [
- { key: 'triage', label: 'Triage', icon: '◇', dragTarget: true }, { key: 'todo', label: 'Todo', icon: '◻', dragTarget: true },
- { key: 'scheduled', label: 'Scheduled', icon: '⏱', dragTarget: false }, { key: 'ready', label: 'Ready', icon: '▶', dragTarget: true },
- { key: 'running', label: 'Running', icon: '●', dragTarget: false }, { key: 'blocked', label: 'Blocked', icon: '⊘', dragTarget: true },
- { key: 'review', label: 'Review', icon: '◎', dragTarget: false }, { key: 'done', label: 'Done', icon: '✓', dragTarget: true },
-];
-const manual = { triage: ['todo', 'ready'], todo: ['triage', 'scheduled', 'ready'], scheduled: ['triage', 'todo', 'ready'], ready: ['triage', 'todo', 'scheduled', 'blocked', 'review', 'done'], blocked: ['triage', 'todo', 'scheduled', 'ready', 'done'], review: ['triage', 'todo', 'ready', 'done'], done: ['triage', 'todo', 'ready'] };
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
- ({ column: 'ready', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
+ ({ column: 'planned', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
 const ads = { id: '3b000000-0000-0000-0000-000000000011', name: 'Ads' };
 const mona = { id: '20000000-0000-0000-0000-000000000002', name: 'Mona' };
 // RS Learning and Offline courses are the Company's lines; no Card is under Offline courses yet, and one carries an old
@@ -43,10 +36,10 @@ const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', 
 const platform = { kind: 'line', slug: 'rs-learning', name: 'RS Learning' } as const;
 const whole = { kind: 'whole' } as const;
 const cards = [
- card({ id: 't_reel', title: 'Launch reel', column: 'running', agent: ads, line: platform, publishOn: '2026-12-03' }),
+ card({ id: 't_reel', title: 'Launch reel', column: 'progress', agent: ads, line: platform, publishOn: '2026-12-03' }),
  card({ id: 't_copy', title: 'December ad copy', agent: ads, line: whole, publishOn: '2026-12-24' }),
  card({ id: 't_shoot', title: 'Shoot at the office', person: mona, line: platform }),
- card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'triage', line: { kind: 'other', name: 'Spring course' }, publishOn: '2026-11-30' }),
+ card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'ideas', line: { kind: 'other', name: 'Spring course' }, publishOn: '2026-11-30' }),
 ];
 const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 type Engine = { reads: number, sent: Record<string, unknown>[], down: boolean, hold?: Promise<void> };
@@ -57,11 +50,11 @@ function engine(start: BoardCard[] = cards, named = lines): Engine {
   if (url.startsWith('/api/board/cards') && init?.method === 'PATCH') {
    const body = JSON.parse(String(init.body)); state.sent.push(body);
    board = board.map(found => found.id === body.card ? { ...found, publishOn: body.publishOn || null } : found);
-   return answer({ dated: body.card, cards: board, main: null, columns, manual });
+   return answer({ dated: body.card, cards: board, main: null });
   }
   if (url === `/api/board?company=${company}`) {
    state.reads++; await state.hold;
-   return state.down ? answer({ error: 'boardUnreachable' }, 503) : answer({ cards: board, main: null, lines: named, columns, manual });
+   return state.down ? answer({ error: 'boardUnreachable' }, 503) : answer({ cards: board, main: null, lines: named });
   }
   return answer({}, 404);
  });
@@ -72,7 +65,7 @@ afterEach(async () => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.assign
 // As the app draws them: inside the shell's frame, with the page's language and direction (app/layout.tsx).
 const show = (view: 'list' | 'calendar', { writer = true, language = 'en' as Language } = {}) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Kanban board"><main className="content">
+ return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Marketing board"><main className="content">
   <BoardViews company={company} slug="rs-learning" view={view} writer={writer}/></main></PageFrame></Frame></LooksProvider></LanguageProvider>);
 };
 const rows = () => [...document.querySelectorAll('.table tbody tr')].map(row => row.querySelector('td')!.textContent!.trim());
@@ -82,7 +75,7 @@ test('the list shows every Card the board read returned, with its status, Assign
  const screen = await show('list');
  await expect.poll(rows).toEqual(['Launch reel', 'December ad copy', 'Shoot at the office', 'Ideas for Ramadan']);
  const reel = screen.getByRole('row', { name: /Launch reel/ });
- await expect.poll(() => reel.element().textContent).toContain('Running');
+ await expect.poll(() => reel.element().textContent).toContain('In progress');
  await expect.poll(() => reel.element().textContent).toContain('Ads');
  await expect.poll(() => reel.element().textContent).toContain('RS Learning');
  await expect.poll(() => screen.getByRole('row', { name: /December ad copy/ }).element().textContent).toContain('Whole company');
@@ -93,7 +86,7 @@ test('the list shows every Card the board read returned, with its status, Assign
  await expect.element(screen.getByLabelText('Publishing date of Shoot at the office')).toHaveValue('');
  await expect.poll(() => screen.getByRole('row', { name: /Shoot at the office/ }).element().textContent).toContain('Mona');
  await expect.poll(() => screen.getByRole('row', { name: /Ideas for Ramadan/ }).element().textContent).toContain('No one');
- await expect.element(screen.getByRole('link', { name: 'Launch reel' })).toHaveAttribute('href', '/c/rs-learning/work/kanban?card=t_reel');
+ await expect.element(screen.getByRole('link', { name: 'Launch reel' })).toHaveAttribute('href', '/c/rs-learning/work/board?card=t_reel');
 });
 
 test('the list filters by Assignee, status and line, together, and All brings every Card back', async () => {
@@ -110,11 +103,11 @@ test('the list filters by Assignee, status and line, together, and All brings ev
  await expect.poll(rows).toEqual(['Launch reel']);
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'All');
  await expect.poll(rows).toEqual(['Launch reel', 'Shoot at the office']);
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Ready');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Planned');
  await expect.poll(rows).toEqual(['Shoot at the office']);
  await userEvent.selectOptions(line, 'Offline courses');
  await expect.poll(rows).toEqual([]);
- await expect.element(screen.getByText('No tasks to display.')).toBeVisible();
+ await expect.element(screen.getByText('No cards to display.')).toBeVisible();
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'All');
  await userEvent.selectOptions(line, 'Whole company');
  await expect.poll(rows).toEqual(['December ad copy']);
@@ -123,10 +116,10 @@ test('the list filters by Assignee, status and line, together, and All brings ev
  await userEvent.selectOptions(line, 'All lines');
  await expect.poll(rows).toHaveLength(4);
  // No one keeps the Cards given to no one, with the status filter too.
- await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Ready');
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Planned');
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assignee' }), 'No one');
  await expect.poll(rows).toEqual([]);
- await expect.element(screen.getByText('No tasks to display.')).toBeVisible();
+ await expect.element(screen.getByText('No cards to display.')).toBeVisible();
  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'All');
  await expect.poll(rows).toEqual(['Ideas for Ramadan']);
 });
@@ -223,7 +216,7 @@ test('both views draw their frame before the board answers, and keep the last go
  let answerNow = () => {};
  state.hold = new Promise(done => { answerNow = done; });
  const screen = await show('calendar');
- await expect.element(screen.getByRole('heading', { name: 'Kanban board', level: 1 })).toBeVisible();
+ await expect.element(screen.getByRole('heading', { name: 'Marketing board', level: 1 })).toBeVisible();
  await expect.element(screen.getByRole('status')).toHaveTextContent('Reading the board…');
  expect(document.querySelectorAll('.calendar .day__n')).toHaveLength(31);
  answerNow();
@@ -288,9 +281,9 @@ test('on a phone the calendar is the month\'s days and each list row stacks, bot
   const days = [...document.querySelectorAll<HTMLElement>('.calendar > .day')].filter(visible);
   expect(days.map(day => day.querySelector('.day__head')!.textContent)).toEqual(['Thursday, December 3', 'Thursday, December 10 Today', 'Thursday, December 24']);
   expect(days[0].textContent).toContain('Launch reel');
-  expect(days[0].textContent).toContain('Running');
+  expect(days[0].textContent).toContain('In progress');
   expect(days[0].textContent).toContain('Ads');
-  expect(days[2].textContent).toContain('Ready');
+  expect(days[2].textContent).toContain('Planned');
   expect(days[2].textContent).toContain('Ads');
   // Status is the first word of the day's line, before its Assignee, in this direction.
   const meta = days[0].querySelector<HTMLElement>('.day__meta')!, status = days[0].querySelector<HTMLElement>('.day__status')!;
@@ -304,7 +297,7 @@ test('on a phone the calendar is the month\'s days and each list row stacks, bot
    expect(height(control)).toBeGreaterThanOrEqual(44);
   // A month with no Card says so with the line both catalogues already hold.
   await userEvent.fill(screen.getByLabelText('Month'), '2027-02');
-  await expect.element(screen.getByText('No tasks this month.')).toBeVisible();
+  await expect.element(screen.getByText('No cards this month.')).toBeVisible();
   await screen.unmount();
  }
  {
@@ -316,7 +309,7 @@ test('on a phone the calendar is the month\'s days and each list row stacks, bot
   const cells = [...trs().find(row => row.textContent?.includes('Launch reel'))!.querySelectorAll<HTMLElement>('td')];
   expect(cells[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(cells[1].getBoundingClientRect().top + 1);
   expect(cells[0].textContent).toContain('Launch reel');
-  expect(cells[1].textContent).toBe('Running');
+  expect(cells[1].textContent).toBe('In progress');
   expect(cells[2].textContent).toContain('Ads');
   expect(cells[3].textContent).toBe('RS Learning');
   expect(cells[4].querySelector('input')!.value).toBe('2026-12-03');
@@ -348,7 +341,7 @@ test('on a phone the calendar is the month\'s days and each list row stacks, bot
   const status = meta.querySelector<HTMLElement>('.day__status')!;
   expect(meta.getBoundingClientRect().right - status.getBoundingClientRect().right).toBeLessThanOrEqual(1);
   await userEvent.fill(calendar.getByLabelText('الشهر'), '2027-02');
-  await expect.element(calendar.getByText('مفيش مهام الشهر ده.')).toBeVisible();
+  await expect.element(calendar.getByText('لا توجد بطاقات في هذا الشهر.')).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   await calendar.unmount();
  }

@@ -57,19 +57,6 @@ assert.match(new URL(home.url).pathname,/^\/c\/[^/]+\/home$/,`first run reached 
 assert.equal(home.response.status,200,`first run reached ${home.url}`);
 assert.ok((await home.response.text()).includes(owner.company),'the Company home names the company');
 console.log(`Reached ${home.url}`);
-const slug=new URL(home.url).pathname.split('/')[2];
-// The Kanban board (#2154) exists from this release on. The update checks run this script against releases before it,
-// which have no work/kanban route: the caller names this release with CHECK_KANBAN_BOARD=1, and the older fixture is
-// checked without it. The board's columns and Tasks are read in the browser from the Company's Engine, so this checks
-// the page and the redirect; cloud:verify walks the columns.
-if(process.env.CHECK_KANBAN_BOARD==='1') {
- const board=await follow(`${origin}/c/${slug}/work/kanban`);
- assert.equal(board.response.status,200,`the Kanban board opens: ${board.url}`);
- assert.ok((await board.response.text()).includes('Kanban board'),'the Kanban board says its name');
- const oldBoard=await follow(`${origin}/c/${slug}/work/board`);
- assert.match(new URL(oldBoard.url).pathname,/\/c\/[^/]+\/work\/kanban$/,`an old board link reaches the Kanban board: ${oldBoard.url}`);
- console.log(`The Kanban board opens at ${board.url}`);
-} else console.log('Kanban board: not in this release');
 assert.equal((await submit({...owner,email:'second-owner@example.com',code})).response.status,404,'a second submission with the setup code is refused');
 
 // An Invite link (#950, #953) joins a new Person with no email: the first run's Administrator signs in with a password,
@@ -79,6 +66,7 @@ assert.equal((await submit({...owner,email:'second-owner@example.com',code})).re
 const restHeaders={apikey:service,authorization:`Bearer ${service}`};
 const linksTable=await fetch(`${origin}/rest/v1/company_links?select=id&limit=1`,{headers:restHeaders});
 if(linksTable.ok) {
+ const slug=new URL(home.url).pathname.split('/')[2];
  const [company]=await (await fetch(`${origin}/rest/v1/companies?slug=eq.${encodeURIComponent(slug)}&select=id`,{headers:restHeaders})).json();
  assert.ok(company?.id,`the Company ${slug} is read`);
  const signedIn=await fetch(`${origin}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:owner.email,password:owner.password})});

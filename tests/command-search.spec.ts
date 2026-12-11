@@ -144,9 +144,9 @@ test('when the Engine does not answer, names and views still show and the box sa
   await expect(page.getByRole('option',{name:/Launch-week report/})).toBeVisible();
   await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
   await field.fill('board');
-  await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
-  await field.fill('new task');
-  await expect(page.getByRole('option',{name:/New task/})).toBeVisible();
+  await expect(page.getByRole('option',{name:/Marketing board/})).toBeVisible();
+  await field.fill('new card');
+  await expect(page.getByRole('option',{name:/New card/})).toBeVisible();
   await field.fill('account');
   await expect(page.getByRole('option',{name:/Your account/})).toBeVisible();
  } finally { fake.settings.sessionSearchStatus=null; }
@@ -162,5 +162,5 @@ test('a Viewer is offered no writing action',async({page})=>{
  await expect(page.getByRole('option')).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Ask /})).toHaveCount(0);
  await field.fill('board');
- await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
+ await expect(page.getByRole('option',{name:/Marketing board/})).toBeVisible();
 });

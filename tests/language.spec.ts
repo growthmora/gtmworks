@@ -117,20 +117,20 @@ test('English default, account language across sessions/devices, automatic conte
    await expect(page.getByRole('menu').getByRole('menuitem').filter({hasText:new RegExp(`^${t('settings')}`)})).toHaveAttribute('href','/c/rs-learning/settings');
    await page.keyboard.press('Escape');
    await expect(page.getByRole('menu')).toHaveCount(0);
-   await page.goto('/c/rs-learning/work/kanban');
+   await page.goto('/c/rs-learning/work/board');
    for(const [index,title] of titles.entries()) {
     const link=page.locator('#board-cols .kcard').getByRole('link',{name:title,exact:true});
     const titleNode=link.locator('strong');
     await expect(titleNode).toHaveCSS('direction',index===0?'rtl':'ltr');
     await expectTitleAligned(titleNode,link.locator('..'),index===0?'right':'left');
     await expectNumberOrder(titleNode,index===0);
-    await page.goto(`/c/rs-learning/work/kanban?card=${ids[index]}`);
+    await page.goto(`/c/rs-learning/work/board?card=${ids[index]}`);
     // The Manager may rename it, so its title is the rename button inside the heading.
     const heading=page.locator('#cw-title .cw-title-btn');
     await expect(heading).toHaveText(title);
     await expect(heading).toHaveCSS('direction',index===0?'rtl':'ltr');
     await expectNumberOrder(heading,index===0);
-    await page.goto('/c/rs-learning/work/kanban');
+    await page.goto('/c/rs-learning/work/board');
    }
    await page.goto('/c/rs-learning/work/calendar');
    for(const [index,title] of [...calendarTitles,...titles].entries()) {
@@ -170,14 +170,14 @@ test('English default, account language across sessions/devices, automatic conte
    await mkdir(screenshotDir,{recursive:true});
    for(const width of [1440,390]) {
     await page.setViewportSize({width,height:900});
-    for(const section of ['home','work/kanban']) {
+    for(const section of ['home','work/board']) {
      await page.goto(`/c/rs-learning/${section}`);
      await idle(page);
      await openNavigation(page);
      const sidebar=(await page.locator('.sidebar').boundingBox())!;
      expect(language==='en'?sidebar.x:sidebar.x+sidebar.width).toBe(language==='en'?0:width);
      await closeNavigation(page);
-     if(section==='work/kanban') {
+     if(section==='work/board') {
       const columns=page.locator('#board-cols > .col');
       const first=(await columns.nth(0).boundingBox())!,second=(await columns.nth(1).boundingBox())!;
       expect(language==='ar'?first.x>second.x:first.x<second.x).toBe(true);

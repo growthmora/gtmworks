@@ -16,12 +16,12 @@ const newest=(cards:BoardCard[])=>cards.slice().sort((a,b)=>(b.createdAt??0)-(a.
 // A figure with no number: the reference's 18px on a phone and 20px wider, in muted ink (DESIGN.md stat-figure-unavailable).
 const unavailableValue='unavailable text-lg sm:text-lg md:text-xl';
 
-/** The Task an Agent is working now: its newest Task with the working symbol on the board. */
+/** The Card an Agent is working now: its newest Card In progress on the board. */
 export function AgentWork({company,slug,agent}:{company:string,slug:string,agent:string}) {
  const {t}=useI18n();
  const read=useBoard(company);
  if(!read.board) return read.state==='failed'?<p>{t('unavailable')}</p>:null;
- const current=newest(read.board.cards.filter(card=>card.agent?.id===agent&&card.symbol?.kind==='working'))[0];
+ const current=newest(read.board.cards.filter(card=>card.agent?.id===agent&&card.column==='progress'))[0];
  return current?<AuthoredTitle className="link" href={cardAddress(slug,current.id)}>{current.title}</AuthoredTitle>:<p>{t('notWorkingNow')}</p>;
 }
 
@@ -38,7 +38,7 @@ function StoppedFigure({company,slug}:{company:string,slug:string}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
  const value=read.board?stoppedCount(read.board.cards):read.state==='failed'?null:undefined;
- return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/kanban`}/>;
+ return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/board`}/>;
 }
 
 /** Home's four figures (#1554): "Waiting on you", the two nothing counts yet, each saying why, and "Stopped cards". */

@@ -43,8 +43,8 @@ test('/ outside a field finds a setting by name, Enter opens it, and clearing th
  await userEvent.keyboard('/');
  await expect.element(find).toHaveFocus();
  await expect.element(find).toHaveValue('');
- await userEvent.keyboard('routines');
- await expect.poll(() => names(screen)).toEqual(['Routines']);
+ await userEvent.keyboard('tasks');
+ await expect.poll(() => names(screen)).toEqual(['Recurring tasks']);
  await userEvent.keyboard('{Enter}');
  expect(opened).toEqual(['/c/rs-learning/settings?section=routines']);
  await screen.getByRole('button', { name: 'Clear search' }).click();

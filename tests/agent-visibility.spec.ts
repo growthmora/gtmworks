@@ -175,12 +175,12 @@ test('the board shows a Member the Cards of the Agents they see only, a Viewer t
   fake.settings.kanban.task({title:'Ads runs the launch',status:'running',assignee:profileOf(ads)});
   fake.settings.kanban.task({title:'SEO drafts the blog',status:'ready',assignee:profileOf(seo)});
   const titles=(on:typeof page)=>on.locator('#board-cols .kcard .kcard__title');
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
   await expect(titles(page)).toHaveText(['Lead plans the month','SEO drafts the blog','Ads runs the launch']);
   for(const [email,seen] of [['reviewer@example.com',['Lead plans the month','Ads runs the launch']],['viewer@example.com',['Lead plans the month']],['manager@example.com',['Lead plans the month']]] as [string,string[]][]) {
    const context=await browser.newContext(); const member=await context.newPage();
    try {
-    await signIn(member,email,'/c/rs-learning/work/kanban');
+    await signIn(member,email,'/c/rs-learning/work/board');
     await expect(titles(member)).toHaveText(seen);
     // Nor does the board's own answer hold a hidden Agent's Card or name.
     const answer=await (await member.request.get(`/api/board?company=${company}`)).text();

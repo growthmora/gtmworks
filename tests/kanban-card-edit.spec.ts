@@ -16,7 +16,7 @@ const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/kanban';
+const board='/c/rs-learning/work/board';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -45,9 +45,9 @@ const toast=(page:Page)=>page.locator('.toast');
 const datingSave=(response:Response)=>new URL(response.url()).pathname==='/api/board/card/edit'&&response.request().method()==='PATCH'
  &&'publishOn' in (response.request().postDataJSON()?.change??{});
 // Carry a Card with the mouse into a column (design-reference-card: pointerdown, dragMove, pointerup).
-// The board is wide enough for all eight columns, so neither end scrolls the other out of view.
+// The board is wide enough for all five columns, so neither end scrolls the other out of view.
 async function carry(page:Page,id:string,column:string) {
- await page.setViewportSize({width:3200,height:900});
+ await page.setViewportSize({width:1680,height:900});
  const source=cardOn(page,id);
  await expect(source).toBeVisible();
  await source.scrollIntoViewIfNeeded();
@@ -67,7 +67,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  const sheet=windowOf(page);
  // The title is a button that becomes a field; Enter saves it on the Engine.
  await sheet.getByRole('button',{name:'December ads'}).click();
- const field=sheet.getByRole('textbox',{name:'Task title'});
+ const field=sheet.getByRole('textbox',{name:'Card title'});
  await expect(field).toBeFocused();
  await field.fill('December ad copy');
  await field.press('Enter');
@@ -79,7 +79,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  await sheet.getByRole('button',{name:'December ad copy'}).click();
  await field.fill('  ');
  await sheet.getByRole('button',{name:'Save',exact:true}).click();
- await expect(sheet.getByRole('alert')).toHaveText('A task needs a title, even two words.');
+ await expect(sheet.getByRole('alert')).toHaveText('A card needs a title, even two words.');
  await field.press('Escape');
  await expect(sheet).toBeVisible();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
@@ -102,7 +102,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  // The publishing date is gtmworks's, in the row beside the Card. A blocking read polled while the save is open would
  // stop the fake Engine, which answers from this worker's process, so the test waits on the save's answer and then reads
  // the row once (#1229).
- const details=sheet.getByRole('complementary',{name:'Task details'});
+ const details=sheet.getByRole('complementary',{name:'Card details'});
  await expect(details.getByRole('button',{name:'Publishing date: None'})).toBeVisible();
  const dated=page.waitForResponse(datingSave);
  // The field the button's picker writes; a native picker cannot be driven from the test itself.
@@ -134,8 +134,8 @@ test('two people editing one Card: the second save does not undo the first one\'
   await signIn(other,'manager@example.com',`${board}?card=${id}`);
   const theirs=windowOf(other);
   await theirs.getByRole('button',{name:'Launch email'}).click();
-  await theirs.getByRole('textbox',{name:'Task title'}).fill('Launch email to old students');
-  await theirs.getByRole('textbox',{name:'Task title'}).press('Enter');
+  await theirs.getByRole('textbox',{name:'Card title'}).fill('Launch email to old students');
+  await theirs.getByRole('textbox',{name:'Card title'}).press('Enter');
   await expect(theirs.getByRole('heading',{level:2})).toHaveText('Launch email to old students');
   // Omar's save keeps the Manager's title.
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
@@ -151,7 +151,7 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
   await expect.poll(()=>task(id).body).toBe('Tell the old students about the new group, with the price.');
   await theirs.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
   await expect(theirs.getByRole('textbox',{name:'Description'})).toHaveValue('Only the 2025 group.');
   expect(task(id).body).toBe('Tell the old students about the new group, with the price.');
   // The description as it is now is drawn under their field, and their next Done is made over it and lands (#1743).
@@ -162,14 +162,14 @@ test('two people editing one Card: the second save does not undo the first one\'
   // The same for the title: both open it, Omar saves first, the Manager's Save is refused once with their words kept and
   // the title as it is now under the field, and their next Save lands.
   await theirs.getByRole('button',{name:'Launch email to old students'}).click();
-  await theirs.getByRole('textbox',{name:'Task title'}).fill('Launch email: 2025 group');
+  await theirs.getByRole('textbox',{name:'Card title'}).fill('Launch email: 2025 group');
   await sheet.getByRole('button',{name:'Launch email to old students'}).click();
-  await sheet.getByRole('textbox',{name:'Task title'}).fill('Launch email with the price');
-  await sheet.getByRole('textbox',{name:'Task title'}).press('Enter');
+  await sheet.getByRole('textbox',{name:'Card title'}).fill('Launch email with the price');
+  await sheet.getByRole('textbox',{name:'Card title'}).press('Enter');
   await expect.poll(()=>task(id).title).toBe('Launch email with the price');
   await theirs.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
-  await expect(theirs.getByRole('textbox',{name:'Task title'})).toHaveValue('Launch email: 2025 group');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('textbox',{name:'Card title'})).toHaveValue('Launch email: 2025 group');
   await expect(theirs.locator('[data-now="title"]')).toHaveText('Launch email with the price');
   expect(task(id).title).toBe('Launch email with the price');
   await theirs.getByRole('button',{name:'Save',exact:true}).click();
@@ -178,106 +178,87 @@ test('two people editing one Card: the second save does not undo the first one\'
  } finally { await context.close(); }
 });
 
-test('a drop into a column the Engine\'s workflow allows moves the Task on the Engine, with Undo; the keyboard and the Task\'s status do the same',async({page})=>{
- const id=put({title:'Reel: a day at the academy',status:'ready'});
+test('a drop into Ideas, Planned or Done moves the Card on the Engine, with Undo; the keyboard and the Card\'s status do the same',async({page})=>{
+ const id=put({title:'Reel: a day at the academy',status:'todo'});
  await signIn(page,'omar@example.com',board);
- await expect(inColumn(page,'ready',id)).toBeVisible();
+ await expect(inColumn(page,'planned',id)).toBeVisible();
  await carry(page,id,'done');
  await expect(toast(page)).toContainText('Moved to “Done”');
  await expect(inColumn(page,'done',id)).toBeVisible();
  expect(task(id).status).toBe('done');
  await toast(page).getByRole('button',{name:'Undo'}).click();
- await expect(toast(page)).toContainText('Back in “Ready”');
- await expect(inColumn(page,'ready',id)).toBeVisible();
+ await expect(toast(page)).toContainText('Back in “Planned”');
+ await expect(inColumn(page,'planned',id)).toBeVisible();
  expect(task(id).status).toBe('ready');
- await carry(page,id,'triage');
- await expect(inColumn(page,'triage',id)).toBeVisible();
+ await carry(page,id,'ideas');
+ await expect(inColumn(page,'ideas',id)).toBeVisible();
  expect(task(id).status).toBe('triage');
- // Shift and the arrow toward the reading end is the next column the workflow takes the Task into; it keeps the keyboard.
+ // Shift and the arrow toward the reading end is the next column a person moves a Card into; the Card keeps the keyboard.
  await cardOn(page,id).locator('a').focus();
  await page.keyboard.press('Shift+ArrowRight');
- await expect(inColumn(page,'todo',id)).toBeVisible();
- await expect(inColumn(page,'todo',id).locator('a')).toBeFocused();
- // Scheduled is no drop target, so the arrow passes it: the next column the workflow takes the Task into is Ready.
+ await expect(inColumn(page,'planned',id)).toBeVisible();
+ await expect(inColumn(page,'planned',id).locator('a')).toBeFocused();
  await page.keyboard.press('Shift+ArrowRight');
- await expect(inColumn(page,'ready',id)).toBeVisible();
- expect(task(id).status).toBe('ready');
- // The Task window's status: a menu of the Engine's columns, Running (In progress) not offered, saying why, and the
- // columns no board offers as a drop still reached from here.
+ await expect(inColumn(page,'done',id)).toBeVisible();
+ expect(task(id).status).toBe('done');
+ // The Card window's status: a menu of the columns, In progress and Waiting on you not offered, each saying why.
  await cardOn(page,id).locator('a').click();
  const sheet=windowOf(page);
- await sheet.getByRole('button',{name:'Status: Ready'}).click();
+ await sheet.getByRole('button',{name:'Status: Done'}).click();
  const menu=sheet.getByRole('menu',{name:'Status'});
- await expect(menu.getByRole('menuitemradio',{name:/^Running/})).toHaveAttribute('aria-disabled','true');
- await menu.getByRole('menuitemradio',{name:'Scheduled'}).click();
- await expect(sheet.getByRole('button',{name:'Status: Scheduled'})).toBeVisible();
- expect(task(id).status).toBe('scheduled');
- await sheet.getByRole('button',{name:'Status: Scheduled'}).click();
- await expect(menu.getByRole('menuitemradio',{name:/^Done/})).toHaveAttribute('aria-disabled','true');
- await menu.getByRole('menuitemradio',{name:'Ready'}).click();
- await expect(sheet.getByRole('button',{name:'Status: Ready'})).toBeVisible();
- expect(task(id).status).toBe('ready');
+ await expect(menu.getByRole('menuitemradio',{name:/^In progress/})).toHaveAttribute('aria-disabled','true');
+ await expect(menu.getByRole('menuitemradio',{name:/^Waiting on you/})).toHaveAttribute('aria-disabled','true');
+ await menu.getByRole('menuitemradio',{name:'Ideas'}).click();
+ await expect(sheet.getByRole('button',{name:'Status: Ideas'})).toBeVisible();
+ expect(task(id).status).toBe('triage');
  await page.screenshot({path:'test-results/screenshots/card-status-1280.png'});
 });
 
-test('a drop the Engine does not take leaves the Task where it was and says why in one line',async({page})=>{
+test('a drop the Engine does not take leaves the Card where it was and says why in one line',async({page})=>{
  const first=put({title:'Course page',status:'todo'});
  const then=put({title:'Email after the course page',status:'todo'});
  kanban().link(first,then);
  await signIn(page,'omar@example.com',board);
- await expect(inColumn(page,'todo',then)).toBeVisible();
- // Running is the work's own: carried over it, the column is refused and says why; dropped there, nothing moves.
+ await expect(inColumn(page,'planned',then)).toBeVisible();
+ // In progress is the work's own: carried over it, the column is refused and says why; dropped there, nothing moves.
  const patches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH'&&String(request.path).endsWith(then)).length;
  const before=patches();
- await carry(page,then,'running');
- await expect(toast(page)).toHaveText('The Engine moves a task to “Running” on its own.');
- await expect(inColumn(page,'todo',then)).toBeVisible();
- // Done is no column the workflow takes a Todo Task into, either.
- await carry(page,then,'done');
- await expect(toast(page)).toHaveText('The Engine didn’t take that move, so the task stayed where it is.');
- await expect(inColumn(page,'todo',then)).toBeVisible();
+ await carry(page,then,'progress');
+ await expect(toast(page)).toHaveText('A card moves to “In progress” on its own when its Agent starts it.');
+ await expect(inColumn(page,'planned',then)).toBeVisible();
+ await carry(page,then,'waiting');
+ await expect(toast(page)).toHaveText('“Waiting on you” fills up on its own when an Agent asks you something or hands in its work.');
+ await expect(inColumn(page,'planned',then)).toBeVisible();
  expect(patches()).toBe(before);
- // From Ready the Engine takes Scheduled and Review, but its workflow offers them no drag target: the board refuses the
- // drop, says to move it from the Task window, and sends nothing.
- const parkable=put({title:'Park the launch for next week',status:'ready'});
- const parkablePatches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH'&&String(request.path).endsWith(parkable)).length;
- await expect(inColumn(page,'ready',parkable)).toBeVisible();
- await carry(page,parkable,'scheduled');
- await expect(toast(page)).toHaveText('The board doesn’t move a task into “Scheduled”. Move it from the task window.');
- await expect(inColumn(page,'ready',parkable)).toBeVisible();
- await carry(page,parkable,'review');
- await expect(toast(page)).toHaveText('The board doesn’t move a task into “Review”. Move it from the task window.');
- await expect(inColumn(page,'ready',parkable)).toBeVisible();
- expect(parkablePatches()).toBe(0);
- // The Engine refuses Ready for a Task that waits for an open one: it stays in Todo.
- await carry(page,then,'ready');
- await expect(toast(page)).toHaveText('It waits for another task that isn’t done yet, so the Engine can’t move it.');
- await expect(inColumn(page,'todo',then)).toBeVisible();
+ // The Engine refuses Done for a Card that waits for an open one: it stays in Planned.
+ await carry(page,then,'done');
+ await expect(toast(page)).toHaveText('It waits for another card that isn’t done yet, so it can’t be done.');
+ await expect(inColumn(page,'planned',then)).toBeVisible();
  expect(task(then).status).toBe('todo');
 });
 
 test('a Card set to wait for another stays out of the dispatcher\'s reach until the first is done, then starts',async({page})=>{
- const first=put({title:'Landing page for the diploma',status:'ready'});
+ const first=put({title:'Landing page for the diploma',status:'todo'});
  const then=put({title:'Ads for the diploma',status:'ready',assignee:adsProfile});
  await signIn(page,'omar@example.com',`${board}?card=${then}`);
  const sheet=windowOf(page);
- const details=sheet.getByRole('complementary',{name:'Task details'});
- await details.getByRole('button',{name:'Wait for another task'}).click();
- await sheet.getByRole('menu',{name:'Wait for another task'}).getByRole('menuitem',{name:/^Landing page for the diploma/}).click();
- await expect(details.getByRole('link',{name:'Landing page for the diploma · Ready'})).toBeVisible();
- await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another task'})).toBeVisible();
+ const details=sheet.getByRole('complementary',{name:'Card details'});
+ await details.getByRole('button',{name:'Wait for another card'}).click();
+ await sheet.getByRole('menu',{name:'Wait for another card'}).getByRole('menuitem',{name:/^Landing page for the diploma/}).click();
+ await expect(details.getByRole('link',{name:'Landing page for the diploma · Planned'})).toBeVisible();
+ await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another card'})).toBeVisible();
  expect(task(then).status).toBe('todo');
  // The dispatcher's own tick passes it by.
  kanban().dispatch();
  expect(task(then).status).toBe('todo');
- await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
  await expect(sheet).toHaveCount(0);
  // The first is done by a person's drop: the Engine frees the second, gtmworks asks for a tick, and Ads starts on it.
  const ticks=kanban().ticks;
  await carry(page,first,'done');
  await expect(inColumn(page,'done',first)).toBeVisible();
  expect(task(first).status).toBe('done');
- await expect(inColumn(page,'running',then)).toBeVisible();
+ await expect(inColumn(page,'progress',then)).toBeVisible();
  expect(task(then).status).toBe('running');
  expect(kanban().ticks).toBe(ticks+1);
  // A Card no longer waiting for another is ready again.
@@ -373,7 +354,7 @@ test('a Viewer is offered none of these changes and is refused each on the serve
  await expect(sheet.getByRole('button',{name:/^Status/})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:'Webinar invite'})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:'Edit the description'})).toHaveCount(0);
- await expect(sheet.getByRole('button',{name:'Wait for another task'})).toHaveCount(0);
+ await expect(sheet.getByRole('button',{name:'Wait for another card'})).toHaveCount(0);
  await expect(sheet.locator('input, textarea')).toHaveCount(0);
  const asked=fake.settings.managementRequests.length;
  for(const change of [{title:'Mine',was:'Webinar invite'},{description:'x',was:'- [ ] Write it'},{tick:{index:0,text:'Write it',done:true}},{column:'done'},{waitFor:other},{publishOn:'2026-12-01'}]) {

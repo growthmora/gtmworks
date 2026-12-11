@@ -3,7 +3,7 @@
 ## Cases
 
 | `kanban-lines.spec.ts` "the board offers every line, Whole company and a name that is not a line, and shows only the Cards of the value chosen" | stays | Added with #1158. The filter's values from the Engine's business-lines Skill and the Cards' tenants, each value's Cards on the board, and New card under the chosen line, which only the whole app over the wire fake shows. |
-| `kanban-lines.spec.ts` "Task details name the Card's line, Whole company, or the name marked as not a line" | stays | Added with #1158. The Card's own read from the Engine, mapped on the server. |
+| `kanban-lines.spec.ts` "Card details name the Card's line, Whole company, or the name marked as not a line" | stays | Added with #1158. The Card's own read from the Engine, mapped on the server. |
 | `kanban-lines.spec.ts` "a line made in Settings is in the board's filter at once" | stays | Added with #1158. A line made through the Settings section, then offered by the board's filter. |
 | `kanban-lines.spec.ts` "in Arabic the filter, its values and a Card's line read in Egyptian Arabic, with no word for Project" | stays | Added with #1158. The Arabic catalogue's words on the board, the list and Card details. |
 | `kanban-lines.spec.ts` "a Company with no lines shows no line filter and no line on its Cards" | stays | Added with #1158. A Company whose business-lines Skill holds no line, its Cards' old tenants included; New card offers it no choice (#1161). |

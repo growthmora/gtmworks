@@ -6,20 +6,18 @@ import { laneHermes } from './lane-hermes';
 import { lane } from './lane.mjs';
 import { signIn } from './sign-in';
 
-// Spec #2118 (#2154): the Kanban board is the Company's Engine's own Kanban board. A Member opens it and sees the
-// Engine's eight columns in its order and with its labels, from the Engine's own GET /workflow, and the Tasks that are on
-// its board. The columns and the Tasks arrive in a request of their own after the page has drawn (ADR 0030); with the
-// Engine stopped after a good read the board keeps what it last read and says it could not refresh. A Viewer reads it; a
-// person who is not a Member finds no such page and no such route. Company A's board never holds a Task of Company B,
-// each on its own Engine, and no answer to the browser holds the Engine's key or address. An old work/board link goes to
-// work/kanban.
+// Spec #831 (#834): the board is the Company's Engine's own Kanban board. A Member opens it and sees the Cards that are
+// on their Company's fake Engine in five columns, each with its title, its Agent and its symbol. The frame and the column
+// heads come in the page's first answer and the Cards in a request of their own (ADR 0030); with the Engine stopped after
+// a good read the board keeps what it last read and says it could not refresh. A Viewer reads it; a person who is not a
+// Member finds no such page and no such route. Company A's board never holds a Card of Company B, each on its own Engine,
+// and no answer to the browser holds the Engine's key or address.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004';
-const boardNames=['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done'];
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // Company B's own Engine, at a loopback address of its own (its record is pointed there).
 let other:Awaited<ReturnType<typeof fakeHermes>>;
@@ -56,21 +54,20 @@ const board=(page:Page)=>page.locator('#board-cols');
 const column=(page:Page,name:string)=>board(page).locator(`.col[data-column="${name}"]`);
 const card=(page:Page,title:string)=>board(page).getByRole('article',{name:new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`)});
 
-test('a Member sees the Engine\'s eight columns in its order and labels, and every Task on the Company\'s Engine in its column',async({page})=>{
+test('a Member sees every Card on the Company\'s Engine in its column, with its title, its Agent and its symbol',async({page})=>{
  const answers:string[]=[]; const asked:string[]=[];
  page.on('request',request=>asked.push(request.url()));
  page.on('response',response=>{ if(/text|json|javascript/.test(response.headers()['content-type']||'')) void response.text().then(body=>answers.push(body),()=>{}); });
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await expect(page.getByRole('heading',{name:'Kanban board',level:1})).toBeVisible();
- await expect(board(page).locator('.col__name')).toHaveText(boardNames);
- // The board's columns came from GET /workflow: each carries the Engine's own icon.
- for(const [index,columnName] of boardNames.entries()) await expect(board(page).locator('.col__name').nth(index)).toHaveText(columnName);
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await expect(page.getByRole('heading',{name:'Marketing board',level:1})).toBeVisible();
+ // Five columns, Waiting on you first, and no Live.
+ await expect(board(page).locator('.col__name')).toHaveText(['Waiting on you','Ideas','Planned','In progress','Done']);
  await expect(card(page,'Meta campaign for the course')).toBeVisible();
- const placed:Record<string,string>={idea:'triage',planned:'ready',running:'running',question:'blocked',review:'review',done:'done'};
+ const placed:Record<string,string>={idea:'ideas',planned:'planned',running:'progress',question:'waiting',review:'waiting',done:'done'};
  for(const [name,where] of Object.entries(placed)) await expect(column(page,where).locator(`[data-card="${cards[name]}"]`),name).toHaveCount(1);
- await expect(column(page,'blocked').locator('.col__count')).toHaveText('1');
- // Its Agent: the face with the Agent's name, which the Task's name also says.
+ await expect(column(page,'waiting').locator('.col__count')).toHaveText('2');
+ // Its Agent: the face with the Agent's name, which the Card's name also says.
  const running=card(page,'Meta campaign for the course');
  await expect(running.locator('.kt-face')).toHaveAttribute('title','Ads');
  await expect(running).toHaveAccessibleName(/Assignee: Ads/);
@@ -80,10 +77,8 @@ test('a Member sees the Engine\'s eight columns in its order and labels, and eve
  await expect(card(page,'Google Ads numbers for October').getByRole('img',{name:'Has a question'})).toBeVisible();
  await expect(card(page,'SEO article: online accounting course').getByRole('img',{name:'Needs review'})).toBeVisible();
  await expect(card(page,'December ad copy').getByRole('img')).toHaveCount(0);
- // An archived Task is on no column, and "Show archived" shows it.
+ // An archived Card is on no column.
  await expect(board(page).getByText('Old webinar campaign')).toHaveCount(0);
- await page.getByRole('checkbox',{name:/Show archived/}).check();
- await expect(page.getByText('Old webinar campaign')).toBeVisible();
  // Everything came from gtmworks: the browser never asked the Engine, and nothing it was sent holds the key or the address.
  expect(asked.some(url=>url.startsWith(fake.address)||url.startsWith(fake.managementAddress))).toBe(false);
  const state=await page.request.get(`/api/board?company=${rs}`);
@@ -92,52 +87,38 @@ test('a Member sees the Engine\'s eight columns in its order and labels, and eve
  for(const leak of [fake.settings.key,fake.address,fake.managementAddress,new URL(fake.managementAddress).host,adsProfile,rsProfile]) expect(answers.some(body=>body.includes(leak)),leak).toBe(false);
 });
 
-test('the columns and Tasks arrive in a request of their own, after the page\'s first answer',async({page})=>{
+test('the board\'s frame and column heads are in the page\'s first answer, and its Cards arrive in a request of their own',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- const first=await page.request.get('/c/rs-learning/work/kanban');
+ const first=await page.request.get('/c/rs-learning/work/board');
  expect(first.status()).toBe(200);
  const html=await first.text();
- for(const head of boardNames) expect(html).not.toContain(`>${head}</h2>`);
+ for(const head of ['Waiting on you','Ideas','Planned','In progress','Done']) expect(html).toContain(`>${head}</h2>`);
  expect(html).not.toContain('Meta campaign for the course');
- // While the Engine is slow the page stands and says the board is being read; the columns and Tasks follow.
- fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/plugins/kanban/workflow')?1500:null;
+ // While the Engine is slow the frame stands with its heads and says the board is being read; the Cards follow.
+ fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board')?1500:null;
  try {
   // The read awaited is the board page's own. Home, the page left, reads the same board for its sidebar and its own
   // board (app/board-read.ts), and a read of its still on its way when the page is left answers after it, its body gone
   // with the page (#1310): the read is told apart by the page that asked it.
   const read=page.waitForResponse(async response=>new URL(response.url()).pathname==='/api/board'
-   &&new URL(await response.request().headerValue('referer')??'http://_/').pathname==='/c/rs-learning/work/kanban');
-  await page.goto('/c/rs-learning/work/kanban');
+   &&new URL(await response.request().headerValue('referer')??'http://_/').pathname==='/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/board');
+  await expect(board(page).locator('.col__name')).toHaveText(['Waiting on you','Ideas','Planned','In progress','Done']);
   await expect(page.getByRole('status').filter({hasText:'Reading the board…'})).toBeVisible();
   const answer=await read;
   expect(answer.url()).toContain(`company=${rs}`);
   expect(await answer.text()).toContain('Meta campaign for the course');
-  await expect(board(page).locator('.col__name')).toHaveText(boardNames);
   await expect(card(page,'Meta campaign for the course')).toBeVisible();
   await expect(page.getByText('Reading the board…')).toHaveCount(0);
  } finally { fake.settings.managedDelay=null; }
 });
 
-test('an old work/board link opens work/kanban, keeping the Task it had open',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
- await expect(page).toHaveURL(`/c/rs-learning/work/kanban`);
- await page.goto(`/c/rs-learning/work/board?card=${cards.running}`);
- await expect(page).toHaveURL(new RegExp(`/work/kanban\\?card=${cards.running}$`));
- await expect(page.getByRole('dialog')).toBeVisible();
-});
-
-test('a Viewer reads the board, and a Task of an Agent hidden from them is not on it',async({page})=>{
- await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveText(boardNames);
+test('a Viewer reads the board, and a Card of an Agent hidden from them is not on it',async({page})=>{
+ await signIn(page,'viewer@example.com','/c/rs-learning/work/board');
+ await expect(board(page).locator('.col__name')).toHaveText(['Waiting on the team','Ideas','Planned','In progress','Done']);
  await expect(card(page,'Meta campaign for the course')).toBeVisible();
  await expect(page.getByRole('note').filter({hasText:'Read only'})).toBeVisible();
  await expect(board(page).getByText('Seo keywords for the diploma')).toHaveCount(0);
- // A Viewer is offered no move and no write, and the server refuses one before the Engine is asked.
- await expect(page.getByRole('button',{name:/Select several tasks/})).toHaveCount(0);
- const writes=fake.settings.kanban.patches.length;
- const refused=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:cards.planned,change:{column:'done'}}});
- expect(refused.status()).toBe(403);
- expect(fake.settings.kanban.patches.length).toBe(writes);
  const answer=await (await page.request.get(`/api/board?company=${rs}`)).text();
  expect(answer).toContain('Meta campaign for the course');
  expect(answer).not.toContain('Seo keywords for the diploma');
@@ -145,7 +126,7 @@ test('a Viewer reads the board, and a Task of an Agent hidden from them is not o
 
 test('a person who is not a Member of the Company finds no board, on the page and on the route',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
- expect((await page.goto('/c/aleem/work/kanban'))!.status()).toBe(404);
+ expect((await page.goto('/c/aleem/work/board'))!.status()).toBe(404);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  const answer=await page.request.get(`/api/board?company=${aleem}`);
  expect(answer.status()).toBe(404);
@@ -153,11 +134,11 @@ test('a person who is not a Member of the Company finds no board, on the page an
  expect((await page.request.get('/api/board?company=not-a-company')).status()).toBe(400);
 });
 
-test('a Member of two Companies sees each one\'s Tasks on its own board, each read from its own Engine',async({page})=>{
- await signIn(page,'omar@example.com','/c/aleem/work/kanban');
+test('a Member of two Companies sees each one\'s Cards on its own board, each read from its own Engine',async({page})=>{
+ await signIn(page,'omar@example.com','/c/aleem/work/board');
  await expect(card(page,'Aleem’s own launch plan')).toBeVisible();
  await expect(board(page).getByText('Meta campaign for the course')).toHaveCount(0);
- await page.goto('/c/rs-learning/work/kanban');
+ await page.goto('/c/rs-learning/work/board');
  await expect(card(page,'Meta campaign for the course')).toBeVisible();
  await expect(board(page).getByText('Aleem’s own launch plan')).toHaveCount(0);
  const own=await (await page.request.get(`/api/board?company=${rs}`)).text();
@@ -168,33 +149,8 @@ test('a Member of two Companies sees each one\'s Tasks on its own board, each re
  expect(theirs).not.toContain('Meta campaign for the course');
 });
 
-test('the columns, their order, their labels and the moves are the Engine\'s own workflow, not a table in gtmworks',async({page})=>{
- const original=structuredClone(fake.settings.kanban.workflow);
- try {
-  Object.assign(fake.settings.kanban.workflow as unknown as {columns:object[],manual:Record<string,string[]>},{
-   columns:[{key:'ready',label:'Prepared',icon:'▶',drag_target:true},{key:'triage',label:'Inbox',icon:'◇',drag_target:true},{key:'done',label:'Shipped',icon:'✓',drag_target:true}],
-   manual:{ready:['triage','done'],triage:['ready'],done:['ready']},
-  });
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  await expect(board(page).locator('.col__name')).toHaveText(['Prepared','Inbox','Shipped']);
-  await expect(column(page,'ready').locator(`[data-card="${cards.planned}"]`)).toBeVisible();
-  await expect(column(page,'triage').locator(`[data-card="${cards.idea}"]`)).toBeVisible();
-  // A move the workflow takes is the Engine's; one it does not is refused before the Engine is asked.
-  const allowed=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:cards.planned,change:{column:'done'}}});
-  expect(allowed.status()).toBe(200);
-  expect(fake.settings.kanban.tasks.find(task=>task.id===cards.planned)?.status).toBe('done');
-  const refused=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:cards.idea,change:{column:'done'}}});
-  expect(refused.status()).toBe(409);
-  expect(await refused.json()).toEqual({error:'cardMoveRefused'});
-  expect(fake.settings.kanban.tasks.find(task=>task.id===cards.idea)?.status).toBe('triage');
- } finally {
-  fake.settings.kanban.workflow=original as typeof fake.settings.kanban.workflow;
-  fake.settings.kanban.move(cards.planned,'ready');
- }
-});
-
-test('with the Engine stopped after a good read, the board keeps the Tasks it last read and says it could not refresh',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+test('with the Engine stopped after a good read, the board keeps the Cards it last read and says it could not refresh',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  await expect(card(page,'Meta campaign for the course')).toBeVisible();
  await fake.close();
  try {
@@ -206,10 +162,10 @@ test('with the Engine stopped after a good read, the board keeps the Tasks it la
   expect((await (await again).response())?.status()).toBe(503);
   await expect(page.getByRole('status').filter({hasText:'Couldn’t refresh the board. Showing what it last read.'})).toBeVisible();
   await expect(card(page,'Meta campaign for the course')).toBeVisible();
-  await expect(column(page,'blocked').locator('.col__count')).toHaveText('1');
+  await expect(column(page,'waiting').locator('.col__count')).toHaveText('2');
   // A page opened with no Engine at all has nothing to keep, and says the board could not be read.
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/rs-learning/work/board');
   await expect(page.getByRole('alert').filter({hasText:'The board couldn’t be read. Trying again.'})).toBeVisible();
-  await expect(board(page).locator('.col__name')).toHaveCount(0);
+  await expect(board(page).locator('.col__name')).toHaveCount(5);
  } finally { fake=await laneHermes(); }
 });

@@ -102,48 +102,24 @@ case "${1:-check}" in
   # Any further arguments go to the browser suite; CI passes --shard=<i>/<n>, n its matrix's count (#335, #404, #653, #710, #755), and the proxy suite runs in
   # shard 1 only. A shard runs the spec files scripts/browser-shards.mjs gives it, split by measured time, in place of
   # Playwright's own --shard, which splits by test count (#653).
-  # On a pull request it passes --light=<base> instead (#2364): one job on the specs the change touches or that import a
-  # changed file, chosen by the same script; no image and no proxy suite, which the full check runs in the queue.
   shift
-  shard='' light='' args=()
+  shard='' args=()
   for arg in "$@"; do
     if [[ $arg == --shard=* ]]; then shard=${arg#--shard=}
-    elif [[ $arg == --light=* ]]; then light=${arg#--light=}; [[ -n $light ]] || { echo 'the light check takes its base as --light=<ref>' >&2; exit 2; }
-    elif [[ $arg == --light ]]; then light=origin/main
     elif [[ $arg == --shard ]]; then echo 'the browser suite takes its shard as --shard=<i>/<n>' >&2; exit 2
     else args+=("$arg"); fi
   done
   set -- "${args[@]}"
   # A shard is its spec files, which Playwright would add to any other filter given beside it rather than narrow.
   [[ -n $shard && $# -gt 0 ]] && { echo "the browser suite runs a shard with no other arguments: $*" >&2; exit 2; }
-  [[ -n $light && $# -gt 0 ]] && { echo "the light check runs the specs its change names, with no other arguments: $*" >&2; exit 2; }
-  [[ -n $shard && -n $light ]] && { echo 'the browser suite runs a shard or the light check, never both' >&2; exit 2; }
   proxy=true
   [[ -n $shard ]] && [[ $shard != 1/* ]] && proxy=false
-  [[ -n $light ]] && proxy=false
   files=()
   if [[ -n $shard ]]; then
     list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard")
     [[ -n $list ]] || { echo "browser shard $shard has no spec files" >&2; exit 1; }
     mapfile -t files <<< "$list"
     echo "browser shard $shard: ${files[*]}"
-  elif [[ -n $light ]]; then
-    # The change against the base the changes job read, through the same suite list the shards use. A change no spec
-    # imports, or a diff that cannot be read, runs every spec: the light check never hides a journey it cannot place.
-    changed=$(mktemp)
-    if git diff --no-ext-diff --no-renames --name-only -z "$light...HEAD" > "$changed" 2> /dev/null; then
-      list=$(node scripts/browser-shards.mjs affected < "$changed") || list=all
-    else
-      echo "browser light check: cannot read the change against $light, every spec runs" >&2
-      list=all
-    fi
-    rm -f "$changed"
-    if [[ -z $list || $list == all ]]; then
-      echo 'browser light check: every spec file'
-    else
-      mapfile -t files <<< "$list"
-      echo "browser light check: ${files[*]}"
-    fi
   fi
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
   # a miss: the runner image has its system packages and fonts, so nothing here reaches a package mirror (#404). A local
@@ -152,9 +128,7 @@ case "${1:-check}" in
   images_loaded
   start_lanes
   wait_lanes
-  # The image and the proxy suite run inside it belong to the full check (#403, #2364); the light check drives the app
-  # scripts/web.sh builds below.
-  if [[ "${CI:-}" == "true" && -z $light ]]; then
+  if [[ "${CI:-}" == "true" ]]; then
     bash scripts/ci-image.sh
   fi
   # The browser suite's build is made while lane 0 serves the proxy suite below; lane 0's web server then only starts it.
@@ -169,24 +143,6 @@ case "${1:-check}" in
   # TEMPORARY (#2295)
   files=(tests/conversation-seven-tasks.spec.ts); set -- --repeat-each=20 --retries=0 --trace off
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
-  ;;
- specs)
-  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
-  # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
-  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
-  # --retries=0 makes every failed repeat count, and its own report names the spec, the line and how many repeats failed.
-  # The whole suite runs in `integration`; this stage repeats only what the pull request touched. `alone` and `measured`
-  # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
-  # repeated with the machine to itself, as `chat-open` and `budgets` give it.
-  shift
-  base=${1:-}
-  [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
-  load_images
-  images_loaded
-  start_lanes
-  wait_lanes
-  LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test --only-changed="$base" --repeat-each=10 --retries=0
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
@@ -334,5 +290,5 @@ case "${1:-check}" in
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

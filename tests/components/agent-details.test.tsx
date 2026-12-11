@@ -155,7 +155,7 @@ test('an Agent with nothing yet shows the reference\'s empty line on every tab',
  expect(details.element().textContent).toContain('Writes the blog.\u00a0·\u00a0Idle');
  await expect.element(panel.getByText('Nothing done this week yet. Send it a message and it’ll start.')).toBeVisible();
  await details.getByRole('tab', { name: 'Tasks', exact: true }).click();
- await expect.element(panel.getByText('No tasks on the board for this agent yet.')).toBeVisible();
+ await expect.element(panel.getByText('No cards on the board for this agent yet.')).toBeVisible();
  expect(panel.getByRole('heading').elements()).toHaveLength(0);
  await details.getByRole('tab', { name: 'Files', exact: true }).click();
  await expect.element(panel.getByRole('heading', { name: 'Files 0' })).toBeVisible();

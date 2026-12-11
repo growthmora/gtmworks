@@ -19,7 +19,6 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | Route | What it does |
 | --- | --- |
 | `GET /board` | `{columns:[{name,tasks}] for triage, todo, scheduled, ready, running, blocked, review, done, tenants, assignees, latest_event_id, now}`; archived Cards are left out |
-| `GET /workflow` | `{columns:[{key,label,icon,drag_target}] in board order, manual:{status:[statuses a person may ask for]}, archived:'archived'}` (`kanban_workflow.py DEFAULT_WORKFLOW.to_dict()`): the one definition of the board's columns, their order and labels, and its manual move allow-list. `running` is never a manual destination; `review` from `ready` reopens; `blocked`/`scheduled` to `ready` unblock |
 | `GET /tasks/{id}` | `{task, comments, events, attachments, links:{parents,children}, link_tasks, child_results, runs}` |
 | `POST /tasks` | body `{title, body?, assignee?, tenant?, priority?, parents?, triage?, idempotency_key?, …}`; with an assignee and no `triage` the Card is `ready` |
 | `PATCH /tasks/{id}` | any of `{title, body, assignee ("" clears), status, priority, summary, result, metadata, block_reason}`; `status` `running` is refused (400), `archived` archives, `done` completes with `summary`, `ready` from `blocked` unblocks, `ready` from `review` reopens to the implementer |

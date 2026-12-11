@@ -1,29 +1,22 @@
-/** The Engine's own workflow (spec #2118, #2154): its board columns in its order, and the manual moves it takes. */
-export type WorkflowColumn = {key:string, label:string, icon:string, dragTarget:boolean};
-export type Workflow = {columns: WorkflowColumn[], manual: Record<string, string[]>, archived: string};
-export declare function canMove(workflow: Workflow | null, from: string, to: string): boolean;
-/** Whether the board offers `to` as a place to drop a Task: the manual allow-list and the column's drag target. */
-export declare function canDrop(workflow: Workflow | null, from: string, to: string): boolean;
-/** The column a Task is on, from its Engine status: its status when the workflow has such a column, else null. */
-export declare function columnOfCard(workflow: Workflow | null, task: {status:string}): string | null;
-export declare function moveTarget(workflow: Workflow | null, column: string, key: string, rtl: boolean): string | null;
-/** Why a move the board does not take is refused, in the board's words. */
-export declare function refusalKey(workflow: Workflow | null, from: string, to: string): string;
-// 'sentBack' and 'passed' are a review's outcome, which only a Task's own read knows (lib/company-card.mjs, #839).
+/** The five columns of the Engine's board (spec #831), Waiting on you first. */
+export declare const cardColumns: readonly ['waiting', 'ideas', 'planned', 'progress', 'done'];
+export type CardColumn = typeof cardColumns[number];
+export declare function columnOfStatus(status: string): CardColumn | null;
+export declare function statusOfColumn(column: string, waits: boolean): 'triage' | 'ready' | 'todo' | 'done' | null;
+export declare function moveTarget(column: string, key: string, rtl: boolean): CardColumn | null;
+// 'sentBack' and 'passed' are a review's outcome, which only a Card's own read knows (lib/company-card.mjs, #839).
 export type CardSymbol = {kind:'working'|'question'|'review'|'failed'|'stopped'|'scheduled'|'sentBack'|'passed'} | {kind:'waits', count:number};
-export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean, blockLoop?:boolean}): CardSymbol | null;
-/** The Tasks "Stopped tasks" counts (#1554). */
+export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean}): CardSymbol | null;
+/** The Cards "Stopped cards" counts (#1554). */
 export declare function stoppedCount(cards: readonly {symbol: CardSymbol | null | undefined}[]): number;
-/** Whom a Task of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
+/** Whom a Card of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
 export type CardWaits = {person:string} | {leads:true};
-export declare function waitsOn(card: {status:string, person:string|null, maker:string|null, blockLoop?:boolean}, members: Set<string>): CardWaits | null;
+export declare function waitsOn(card: {status:string, person:string|null, maker:string|null}, members: Set<string>): CardWaits | null;
 export declare function waitsOnReader(waits: CardWaits | null, reader: {me:string, role:string|null|undefined}): boolean;
+export declare function orderCards<C extends {column:string, createdAt:number|null}>(cards: C[]): C[];
 export declare function chatPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null}): string | null;
-/** The message key of a column's name; null for one no catalogue names. */
-export declare function columnLabel(column: string): string | null;
-/** A column's name in the reader's language: the Engine's label, or the Arabic word its catalogue gives it. */
-export declare function columnText(workflow: Workflow | null, column: string, t: (key:string, ...values:unknown[]) => string, arabic: boolean): string;
-/** A column's order once a Task is placed above `before` (null: at the column's end). */
+export declare function columnLabel(column: string, writer: boolean): string;
+/** A column's order once a Card is placed above `before` (null: at the column's end). */
 export declare function placeOrder<I extends string | number>(ids: I[], id: I, before: I | null): I[];
 /** Whether a drop would change the column's order at all. */
 export declare function placeChanges<I extends string | number>(ids: I[], id: I, before: I | null): boolean;

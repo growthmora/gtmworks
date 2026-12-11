@@ -5,7 +5,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/settings.css';
 import '@/app/team-dialog.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 
 // #187: the Team dialog's backdrop closes it, as the reference's native dialog does, but a press that started inside the
 // panel is the person's own (a text selection dragged out of it) and leaves the dialog open.

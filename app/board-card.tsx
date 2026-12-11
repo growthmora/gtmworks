@@ -20,7 +20,7 @@ const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
 /** A Card's own address: it opens over the board (#835). */
-export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/kanban?card=${encodeURIComponent(id)}`;
+export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/board?card=${encodeURIComponent(id)}`;
 
 type Selecting={chosen:boolean,flip:()=>void}|null;
 type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'href'|'onClick'|'children'>;
@@ -30,13 +30,13 @@ type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'h
  * its title, its column, its symbols with the hand when it waits on the reader (#841), whom it waits on in Waiting on
  * you when that is someone else, its Assignee, its Business line (#1158) and its comments.
  */
-export function useCardLabel(columnName:(column:string)=>string,waitingPage=false) {
+export function useCardLabel(columnName:(column:string)=>string) {
  const {t}=useI18n();
  const lineWords=useLineWords();
  return (card:BoardCard)=>{
   const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
   const comments=t(...counted('boardCardComments',card.comments));
-  const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
+  const waitsOn=card.column==='waiting'&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
   return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
@@ -69,8 +69,8 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
  </>;
 }
 
-/** A Task of the Engine's board as a tile of its own, outside the board's columns: in Waiting on you (#841). */
+/** A Card of the Engine's board as a tile of its own, outside the board's columns: in Waiting on you (#841). */
 export function BoardCardTile({card,href,columnName}:{card:BoardCard,href:string,columnName:(column:string)=>string}) {
- const label=useCardLabel(columnName,true);
+ const label=useCardLabel(columnName);
  return <article className="kcard card" data-card={card.id} data-mine={card.waits?.mine||undefined} aria-label={label(card)}><BoardCardBody card={card} href={href}/></article>;
 }

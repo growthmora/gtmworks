@@ -14,7 +14,7 @@ import '@/app/card-window.css';
 // come back when the window is drawn again, after a reload, Back or Forward; a box that opens on a press opens by itself
 // when its draft waited; sending, saving or cancelling clears it; another person or another Card finds none of it; and
 // nothing of it is on the server.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
@@ -95,12 +95,12 @@ test('a title typed and left comes back with its field open, and saving over the
  await screen.getByRole('button', { name: 'Launch email' }).click();
  // Opened and unchanged, the title keeps nothing that would open the field again.
  expect(draftOf(`card:${card.id}:title`)).toBeUndefined();
- await screen.getByRole('textbox', { name: 'Task title' }).fill('Launch email to the 2025 group');
+ await screen.getByRole('textbox', { name: 'Card title' }).fill('Launch email to the 2025 group');
  expect(draftOf(`card:${card.id}:title`)).toMatchObject({ text: 'Launch email to the 2025 group', from: 'Launch email' });
  await screen.unmount();
  const again = await open(card);
  // The field opens by itself, over the title the person started from, so a save is still checked against it.
- await expect.element(again.getByRole('textbox', { name: 'Task title' })).toHaveValue('Launch email to the 2025 group');
+ await expect.element(again.getByRole('textbox', { name: 'Card title' })).toHaveValue('Launch email to the 2025 group');
  await again.getByRole('button', { name: 'Save' }).click();
  await expect.element(again.getByRole('button', { name: 'Launch email' })).toBeVisible();
  await vi.waitFor(() => expect(draftOf(`card:${card.id}:title`)).toBeUndefined());

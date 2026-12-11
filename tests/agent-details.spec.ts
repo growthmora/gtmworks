@@ -119,10 +119,10 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(tab(details,'Tasks')).toHaveAttribute('aria-selected','true');
  await expect(tab(details,'Activity')).toHaveAttribute('aria-selected','false');
  await expect(panel.locator('.dp-label')).toContainText('On the board');
- await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/kanban');
+ await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/board');
  const cards=panel.locator('a.panel-row');
  await expect(cards.locator('.panel-row__t')).toHaveText(['Retargeting ads','June campaign']);
- await expect(cards.locator('.panel-row__meta')).toHaveText(['Ready','Running']);
+ await expect(cards.locator('.panel-row__meta')).toHaveText(['Planned','In progress']);
  await expect(cards.filter({hasText:'Spring copy'}),'another Agent\'s Card is not this one\'s').toHaveCount(0);
 
  await page.keyboard.press('ArrowRight');
@@ -147,7 +147,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await tab(details,'Tasks').click();
  await cards.filter({hasText:'June campaign'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/board\\?card=${cardIds['June campaign']}$`));
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 

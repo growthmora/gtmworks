@@ -26,7 +26,7 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
  await expect(tiles).toHaveCount(4);
- await page.locator('.nav a[href$="/work/kanban"]').click();
+ await page.locator('.nav a[href$="/work/board"]').click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.nav a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);

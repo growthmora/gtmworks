@@ -15,14 +15,14 @@ type Known={lead?:string,chatAgents:Record<string,string>};
 // A page's place from its segments; an optional catch-all may come as one joined segment or as several.
 export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  const parts=segments.join('/').split('/').filter(part=>part&&!part.startsWith('__PAGE__'));
- const [first,second]=parts;
+ const [first,second,third]=parts;
  // The page slot's default is the Company's frame under Settings at their own address (app/c/[slug]/default.tsx).
  if(!first) return {section:'home'};
  if(first.startsWith('__DEFAULT__')) return {section:'settings'};
  if(first==='chat') return {section:'chat',agent:second};
  if(first==='team') return {section:'team',agent:second};
  if(first==='conversations') return second?{section:'conversations',conversation:second}:{section:'all-conversations'};
- if(first==='work'&&second==='board') return {section:'work/kanban'};
+ if(first==='work'&&second==='board'&&third) return {section:'work/board'};
  // An Add-on's every page is its one entry's (#1367): the Plan board at /plan and each of its boards under it.
  if(first==='plan') return {section:'plan'};
  return {section:parts.join('/')};

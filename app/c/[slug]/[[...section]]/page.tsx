@@ -20,18 +20,15 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
- const {slug,section:parts}=await params; const asked=await searchParams;
- const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
- // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
+ const {slug,section:parts}=await params; const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
+ // The Projects page is gone (#1034, #1165): where a Card's work goes is its Business line, the Engine's tenant, so an
  // old address of the page opens the board.
- if(section==='projects') redirect(`/c/${slug}/work/kanban`);
- // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
- if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
+ if(section==='projects') redirect(`/c/${slug}/work/board`);
  const db=await supabase(); const reader=await companyReader(slug);
- // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Task
- // open over the board (card) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
+ // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Card
+ // open over the board (card) kept, so a link to Settings, Subscription and models or to a Card opens there; other query
  // values (one-time notices) are not carried.
- if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
+ if(!reader) { const asked=await searchParams; const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'home'}${kept?`?${kept}`:''}`)}`); }
  const {user,company,role}=reader; if(!company) notFound();
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
@@ -43,21 +40,21 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const moved=movedSections(slug); if(Object.hasOwn(moved,section)) redirect(moved[section]);
  if(!Object.hasOwn(sections,section)) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
- // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
- // from nothing the Engine keeps, and the browser reads its columns and Tasks after (ADR 0030); a person who is no Member
- // found no Company above. A Task opens over it at ?card=<its id> in the Engine's Task window (#835), which the board
- // draws and reads itself. New task (/work/new) is the board with its New task open (#836); a Viewer gets the board alone.
- // An old Task's own address (/work/board/<number>) leads to the board.
- if(oldCard) redirect(`/c/${slug}/work/kanban`);
- if(section==='work/new'||section==='work/kanban') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} creating={section==='work/new'}/></main></Page>;
- // The list and the calendar read the same board (#845): their frame is drawn here and their Tasks are the board's read.
+ // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,
+ // and the browser reads its Cards after (ADR 0030); a person who is no Member found no Company above. A Card opens over
+ // it at ?card=<its id> in the Engine's Card window (#835), which the board draws and reads itself. New card (/work/new) is
+ // the board with its New card open (#836); a Viewer gets the board alone. The old board is switched off (#846): an old
+ // Card's own address (/work/board/<number>) leads to the board.
+ if(oldCard) redirect(`/c/${slug}/work/board`);
+ if(section==='work/new'||section==='work/board') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} creating={section==='work/new'}/></main></Page>;
+ // The list and the calendar read the same board (#845): their frame is drawn here and their Cards are the board's read.
  if(section==='work/list'||section==='work/calendar') return <Page title={title}><main className="content"><BoardViews key={`${company.id}:${section}`} company={company.id} slug={slug} view={section==='work/list'?'list':'calendar'} writer={canCreate}/></main></Page>;
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  const skillAgents=section==='skills'?await companySkillAgents(company.id):null;
- const message=pageAlert(asked.message,t);
+ const query=await searchParams; const message=pageAlert(query.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
-  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} items={items} message={message}
+  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} writer={canCreate} reviewer={manage} me={user.id} items={items} message={message}
    people={{slug}}/></main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;

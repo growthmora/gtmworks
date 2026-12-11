@@ -97,24 +97,18 @@ export const boardsStore=({inCompany,watchers})=>({
    return row?this.board(by,row.board):null;
   },
   /**
-   * A person's own choices on the Plan board: colour-blind mode (#1372), their keyboard shortcuts (#1841), and the split
-   * screen they left (#1394, null when they never changed it). @param {Asker} by
+   * A person's own choices on the Plan board: colour-blind mode (#1372), and the split screen they left (#1394, null when
+   * they never changed it). @param {Asker} by
    */
   settings:by=>inCompany(by,async db=>{
-   const [row]=await db.query('select colour_blind as "colourBlind",shortcuts,layout from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
-   return row??{colourBlind:false,shortcuts:true,layout:null};
+   const [row]=await db.query('select colour_blind as "colourBlind",layout from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+   return row??{colourBlind:false,layout:null};
   }),
-  /**
-   * One of the person's own choices turned on or off, for them alone: colour-blind mode or keyboard shortcuts.
-   * @param {Asker} by @param {{colourBlind?:unknown,shortcuts?:unknown}} body
-   */
+  /** Colour-blind mode turned on or off, for the person alone. @param {Asker} by @param {{colourBlind?:unknown}} body */
   changeSettings:(by,body)=>inCompany(by,async db=>{
-   if(body.colourBlind===undefined&&body.shortcuts===undefined) throw new Refused(400,'settingsInvalid');
-   if(body.colourBlind!==undefined&&typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
-   if(body.shortcuts!==undefined&&typeof body.shortcuts!=='boolean') throw new Refused(400,'shortcutsInvalid');
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts) values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true))
-    on conflict (company_id,person_id) do update set colour_blind=coalesce($3::boolean,person_settings.colour_blind),
-    shortcuts=coalesce($4::boolean,person_settings.shortcuts),set_at=now() returning colour_blind as "colourBlind",shortcuts`,[by.company,by.person,body.colourBlind??null,body.shortcuts??null]);
+   if(typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values ($1,$2,$3)
+    on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind,set_at=now() returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
    return row;
   }),
 

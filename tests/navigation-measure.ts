@@ -9,7 +9,7 @@ type Step = { name: string, link: string, path: string, content: string, search?
 // A step that opens a new page counts `settled` from the end of the reference's own motion (#135): the page region's
 // fadeIn (design-reference/index.html .view-enter, 200ms, after the page is shown) and the 150ms fade of the row that
 // becomes current (.sb-item, .agent-tile), which runs beside it. A Card's sheet opens over the same page, which does not fade.
-// A step that opens the board (Kanban board, and the Inbox, which is its own page) also waits for the
+// A step that opens the board (Marketing board, and the Inbox, which is the board on "Waiting on you") also waits for the
 // board's entrance (#131, #559): its progress bars grow for 700ms from when it is shown (app/board.css gw-bar-grow;
 // design-reference boardEnter), beside the page's fade.
 const pageFadeIn = 200, rowFade = 150, boardEnter = 700;
@@ -19,18 +19,18 @@ const opensBoard = { shown: 0, settled: Math.max(pageFadeIn, rowFade, boardEnter
 export const measuredCard = 't_0000c0de';
 export const clickPath: Step[] = [
   { name: 'numbers', link: '.nav a[href$="/numbers"]', path: '/numbers', content: '.numbers-page', motion: opensPage },
-  { name: 'work', link: '.nav a[href$="/work/kanban"]', path: '/work/kanban', content: '.board', motion: opensBoard },
+  { name: 'work', link: '.nav a[href$="/work/board"]', path: '/work/board', content: '.board', motion: opensBoard },
   // The board is the Engine's own Kanban board (spec #831): a Card opens over it in the Card window (#835), whose own
   // 280ms rise is its allowance, and its 190ms leave runs before the board is shown again. The Card is the one
   // navigation.spec.ts puts on the lane's fake Engine, at a fixed id.
-  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
-  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
+  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/board', search: `?card=${measuredCard}`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
+  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the card"]', path: '/work/board', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
   { name: 'list', link: '.tabs a[href$="/work/list"]', path: '/work/list', content: '.table tbody tr', motion: opensPage },
-  { name: 'open card', link: `.table a[href$="?card=${measuredCard}"]`, path: '/work/kanban', search: `?card=${measuredCard}`, content: '.cw[open]', motion: opensBoard },
-  { name: 'close card', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
+  { name: 'open card', link: `.table a[href$="?card=${measuredCard}"]`, path: '/work/board', search: `?card=${measuredCard}`, content: '.cw[open]', motion: opensBoard },
+  { name: 'close card', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the card"]', path: '/work/board', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
   { name: 'calendar', link: '.tabs a[href$="/work/calendar"]', path: '/work/calendar', content: '.calendar', motion: opensPage },
-  // The Inbox opens from the approvals entry beside Kanban board; Activity log is the sidebar's last entry.
-  { name: 'inbox', link: '.nav a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
+  // The Inbox opens from the approvals entry beside Marketing board; Activity log is the sidebar's last entry.
+  { name: 'inbox', link: '.nav a[href$="/approvals"]', path: '/approvals', content: '.approvals', motion: opensBoard },
   { name: 'activity log', link: '.nav a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },
 ];
 // An Agent face's own life is not part of opening a page (#133, #697): its breath, a state's loop and its dot's ring,

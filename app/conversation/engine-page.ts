@@ -162,11 +162,6 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // More than a page can arrive while the tab is away: with nothing in common the newest page replaces what was drawn,
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
-    // A person scrolling back asks for the page before the one drawn (#875): that read answers from the window it was
-    // asked for, so a newest page that cannot be joined to it must not replace it while the read is out, or the page
-    // drawn before them is one they never saw and the page before theirs is still missing (#2208). A cut takes the
-    // window as it comes; the read asks again once the scroll's own read has landed, and draws the newest page then.
-    if(current&&!overlaps&&!cut&&olderRef.current) { setFailed(false); setMode('engine'); return 'again'; }
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id while its turn is not in the
     // fresh page. Where the fresh page covers it, the reader itself says whether it still asks it — a stopped turn moves
     // its words onto the stopped row (#1637) — so a copy the newest page no longer asks is not kept. A row older than the
@@ -216,24 +211,17 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   generation.current+=1; owedCut.current=false;
   lastAsk.current=Date.now();
   void refreshRef.current();
-  // A tab that comes back asks once, whichever of the two events arrives first (they fire together). A read that may
-  // answer later — the Engine slow, or an older page being read as they came back (#2208) — is asked again until one
-  // lands, since nothing else asks for a person who just came back.
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const readAgain=async(wait:number)=>{
-   if(stopped||await refreshRef.current()!=='again'||stopped) return;
-   timer=setTimeout(()=>void readAgain(Math.min(wait*2,15000)),wait);
-  };
+  // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
   const shown=()=>{
    if(document.visibilityState!=='visible') return;
    const now=Date.now(); if(now-lastAsk.current<1000) return;
-   lastAsk.current=now; void readAgain(1000);
+   lastAsk.current=now; void refreshRef.current();
   };
   window.addEventListener('focus',shown);
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ stopped=true; if(timer) clearTimeout(timer); generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation]);
  const more=async()=>{
   if(!pageRef.current?.hasMore||olderRef.current) return false;

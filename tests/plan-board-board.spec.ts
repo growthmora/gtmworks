@@ -340,10 +340,8 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
    expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true});
   expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
-  expect((await call(viewer.page.request,'PUT','me/settings',{shortcuts:'yes'})).body).toEqual({error:'shortcutsInvalid'});
-  expect((await call(viewer.page.request,'PUT','me/settings',{})).body).toEqual({error:'settingsInvalid'});
   // A card opens at its own address, and none that is not one.
   expect((await page.request.get(`${addon}/c/${card.id}`)).status()).toBe(200);
   expect((await page.request.get(`${addon}/c/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);

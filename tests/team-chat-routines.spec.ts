@@ -126,7 +126,7 @@ test('after a run the result is in the team chat as that Routine\'s, with the Ag
  fake.settings.cronOutcome='error';
  await run(page);
  await page.reload();
- await expect(page.locator('.note[data-kind=routineFailed]')).toHaveText('The routine “Leads brief” failed, so it has no result this time.');
+ await expect(page.locator('.note[data-kind=routineFailed]')).toHaveText('The recurring task “Leads brief” failed, so it has no result this time.');
  await expect(page.locator('main')).not.toContainText('Cron \'Leads brief\' failed');
  await expect(page.locator('main')).not.toContainText('The model did not answer');
 });

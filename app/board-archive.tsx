@@ -30,7 +30,7 @@ async function send(method:'POST'|'PATCH',body:object):Promise<{status:number,an
 
 /** What archiving the Cards would stop, as the board last read them: an Agent at work, or a question waiting on a person. */
 function stopsOf(cards:BoardCardSeen[]):ArchiveStop[] {
- return cards.flatMap(card=>{ const kind=card.symbol?.kind==='working'?'run':card.symbol?.kind==='question'?'question':null;
+ return cards.flatMap(card=>{ const kind=card.column==='progress'?'run':card.symbol?.kind==='question'?'question':null;
   return kind?[{about:card.id,kind,title:card.title,agent:card.agent?.name??null,agent_id:card.agent?.id??null}]:[]; });
 }
 

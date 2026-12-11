@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { canMove, columnLabel, columnText, refusalKey } from '@/lib/board-columns.mjs';
+import { cardColumns, columnLabel, statusOfColumn } from '@/lib/board-columns.mjs';
 import { tickTodo } from '@/lib/card-description.mjs';
 import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card-move';
 import { CardDescription } from './card-description';
@@ -42,26 +42,23 @@ function useMenu() {
  return {open,setOpen,buttonRef,menuRef,id,keys,close};
 }
 
-/** The status in the head, a button that opens the Engine's own columns; a column its workflow does not allow from
- * where the Task is says why, and is not offered. */
-export function StatusMenu({company,card,column,lead,columns,manual,onBoard}:{company:string,card:string,column:string,lead:ReactNode,
- columns:import('./board-read').BoardColumn[],manual:Record<string,string[]>,onBoard:Done}) {
- const {t,language}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
- const workflow={columns,manual,archived:'archived'};
- const name=(value:string)=>columnText(workflow,value,t,language==='ar');
+/** The status in the head, a button that opens the five columns; In progress and Waiting on you are the work's own. */
+export function StatusMenu({company,card,column,lead,writer,onBoard}:{company:string,card:string,column:string,lead:ReactNode,writer:boolean,onBoard:Done}) {
+ const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
+ const name=(value:string)=>t(columnLabel(value,writer));
  async function choose(to:string) {
   close();
   if(to===column) return;
-  await moveCard({company,card,from:column,to,t,columnName:name,workflow:{columns,manual},onBoard});
+  await moveCard({company,card,from:column,to,t,columnName:name,onBoard});
  }
  return <span className="cw-menu">
-  <button ref={buttonRef} type="button" className="cw-status" id="cw-status" aria-haspopup="menu" aria-expanded={open}
+  <button ref={buttonRef} type="button" className={`cw-status${column==='waiting'?' is-wait':''}`} id="cw-status" aria-haspopup="menu" aria-expanded={open}
    aria-controls={open?id:undefined} aria-label={t('cardStatusIs',name(column))} onClick={()=>setOpen(!open)}>{lead}<span>{name(column)}</span><ShellIcon name="chevronDown"/></button>
   {open&&<div ref={menuRef} className="menu cw-pop cw-pop--start" id={id} role="menu" aria-label={t('cardStatus')} onKeyDown={keys}>
-   {columns.map(value=>{ const allowed=canMove(workflow,column,value.key);
-    return <button key={value.key} type="button" className="menu__item" role="menuitemradio" aria-checked={value.key===column} aria-disabled={!allowed&&value.key!==column||undefined}
-     title={!allowed&&value.key!==column?t(refusalKey(workflow,column,value.key),name(value.key)):undefined} onClick={()=>{ if(allowed) void choose(value.key); }}>
-     <span className="menu__t">{name(value.key)}{!allowed&&value.key!==column&&<span className="menu__d">{t(refusalKey(workflow,column,value.key),name(value.key))}</span>}</span>{value.key===column&&<ShellIcon name="check"/>}</button>; })}
+   {cardColumns.map(value=>{ const own=!statusOfColumn(value,false)&&value!==column;
+    return <button key={value} type="button" className="menu__item" role="menuitemradio" aria-checked={value===column} aria-disabled={own||undefined}
+     title={own?t(value==='progress'?'cardMoveProgress':'cardMoveWaiting'):undefined} onClick={()=>{ if(!own) void choose(value); }}>
+     <span className="menu__t">{name(value)}{own&&<span className="menu__d">{t(value==='progress'?'cardMoveProgress':'cardMoveWaiting')}</span>}</span>{value===column&&<ShellIcon name="check"/>}</button>; })}
   </div>}
  </span>;
 }
@@ -260,7 +257,7 @@ export function WaitsFor({company,card,chips,choices,c,onSaved}:{company:string,
    {chips.length?<ShellIcon name="plus"/>:<><span className="cwp__ic"><ShellIcon name="hourglass"/></span><span className="cwp__add">{c('cwAdd')}</span></>}</button>
   {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={c('cwWaitFor')} onKeyDown={keys}>
    {choices.length?choices.map(other=><button key={other.id} type="button" className="menu__item" role="menuitem" onClick={()=>void send({waitFor:other.id})}>
-    <span className="menu__t"><bdi dir="auto">{other.title}</bdi><span className="menu__d">{(()=>{ const key=columnLabel(other.column); return key?t(key):other.column; })()}</span></span></button>)
+    <span className="menu__t"><bdi dir="auto">{other.title}</bdi><span className="menu__d">{t(columnLabel(other.column,true))}</span></span></button>)
     :<p className="menu__label">{c('cwNoWaitChoice')}</p>}
   </div>}
  </span>;

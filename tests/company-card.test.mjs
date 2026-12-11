@@ -98,13 +98,13 @@ test('a Card names the Cards it waits for and those waiting for it, a hidden one
   // It still waits for two: the Brief is done (#906).
   assert.deepEqual(read.card.symbol,{kind:'waits',count:2});
   const byId=new Map(read.card.waitsFor.map(other=>[other.id,other]));
-  assert.deepEqual(byId.get(page),{id:page,title:'Course page',column:'running',done:false});
+  assert.deepEqual(byId.get(page),{id:page,title:'Course page',column:'progress',done:false});
   assert.deepEqual(byId.get(brief),{id:brief,title:'Brief',column:'done',done:true});
   assert.equal(read.card.waitsFor.length,3);
   assert.deepEqual(byId.get(null),{id:null,title:null,column:null,done:false});
   assert.ok(!JSON.stringify(read).includes(secret));
   assert.ok(!JSON.stringify(read).includes('Seo keywords'));
-  assert.deepEqual(read.card.waitedBy,[{id:follow,title:'Follow-up email',column:'todo',done:false}]);
+  assert.deepEqual(read.card.waitedBy,[{id:follow,title:'Follow-up email',column:'planned',done:false}]);
   assert.equal(read.card.summary,null);
  } finally { await fake.close(); }
 });
@@ -333,12 +333,12 @@ test('a Card archived while waiting on a person after a block loop is restored s
   kanban.dispatch();
   kanban.block(id,{reason:'Here is the draft with your two hooks. OK?',kind:'needs_input'});
   const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
-  assert.equal(before.column,'triage');
+  assert.equal(before.column,'waiting');
   assert.deepEqual(before.symbol,{kind:'question'});
   assert.equal((await engine.board.archive(id)).state,'archived');
   assert.deepEqual(await engine.board.restore(id),{state:'restored',was:'triage'});
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
-  assert.equal(card.column,'scheduled');
+  assert.equal(card.column,'planned');
   assert.deepEqual(card.symbol,{kind:'stopped'});
   assert.deepEqual(card.agent,{id:ads,name:'Ads'});
   assert.deepEqual(card.activity.map(event=>event.kind),[...before.activity.map(event=>event.kind),'archived','restored']);
