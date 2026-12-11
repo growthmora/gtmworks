@@ -66,7 +66,7 @@ makes it recompile without end.
 With the app up, this walks the product's main journey in Chromium, driven by Playwright, and checks each step on the
 page and in the local database:
 
-0. has the seeded Administrator open each page it walks (`journeyPages`) and ask each route a Conversation uses (`journeyRoutes`), so the dev server compiles none of them mid-walk;
+0. has the seeded Administrator open each page it walks (`journeyPages`) and ask each route a Conversation uses (`journeyRequests`), so the dev server compiles none of them mid-walk;
 1. empties the install, then walks first run from the setup link: creates the Administrator and the first Company, checks
    both in `public.companies` and `public.members` (role `owner`), and waits for the worker to make the Company's own
    profile and put Lead on it;
@@ -97,7 +97,7 @@ after such a reload says so. Walking your own change, open a page once before yo
 An API route compiles the same way, the first time it is asked for, one after another. A Conversation nobody has asks for
 none, so the pages never compile the ones a Conversation uses, and on a slow runner those compiles kept the reply to the
 journey's first message off the page for the 30 s it waits (#2738). So the journey asks each of them once first
-(`journeyRoutes`, for a Conversation and an Agent nobody has: each refuses and writes nothing). A step that asks the app for
+(`journeyRequests`, for a Conversation and an Agent nobody has: each refuses, and none writes a row; the diagnostics route logs one refused line). A step that asks the app for
 a route of its own adds it there.
 
 ## 3. Walk your own change

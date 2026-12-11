@@ -118,7 +118,7 @@ const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUU
 // the live read answered after 11 s). A Conversation nobody has makes none of these requests, so the pages above never
 // compile them; each is asked once here, as the Owner, for a Conversation that does not exist, so it refuses and writes
 // nothing. A step that asks the app for a route of its own adds it here.
-const journeyRoutes=company=>{
+const journeyRequests=company=>{
  const conversation=randomUUID(), agent=randomUUID();
  const get=(route,params)=>({route,method:'GET',params:{company,...params}});
  const post=(route,data)=>({route,method:'POST',data});
@@ -140,7 +140,7 @@ const journeyRoutes=company=>{
 async function compileJourneyRoutes(page) {
  // The seeded Company, so a route goes as far as it would for a person's own; the Conversation and Agent are ones nobody has.
  const [{id}]=query(`select id from public.companies where slug=${quote(seeded.company)}`);
- for(const {route,method,params,data} of journeyRoutes(id)) {
+ for(const {route,method,params,data} of journeyRequests(id)) {
   const url=new URL(`${origin}/api/${route}`);
   for(const [key,value] of Object.entries(params||{})) url.searchParams.set(key,value);
   // Any answer, a refusal included, means the route is compiled; a request that never answers fails the journey.
