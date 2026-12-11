@@ -496,7 +496,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open).toBeVisible();
    const menu=open.getByRole('group',{name:t.actions});
    await open.getByRole('button',{name:t.actions,exact:true}).click();
-   await expect(menu.getByRole('button')).toHaveText([t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.mergeAction,t.shareAction,t.archiveCard]);
+   await expect(menu.getByRole('button')).toHaveText([t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.mergeAction,t.watch,t.shareAction,t.archiveCard]);
 
    // Voting: the board has it on; the vote shows on the card and its front.
    await open.getByRole('button',{name:t.vote,exact:true}).click();

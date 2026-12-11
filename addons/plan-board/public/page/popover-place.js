@@ -15,10 +15,18 @@ export function placePopover(shown, trigger, narrow = false) {
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
+/** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
+export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];
+/** Whether the popover open is a panel the actions menu opened: `held.fromMenu` is only read for these, so a stale one never moves another popover. */
+export const fromMenu = () => Boolean(held.fromMenu) && menuPanels.includes(held.popover);
+
 /** The button a popover of the open card stands under: the part it is about, the button that opened it, or else Add. */
 const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu' };
 export function popoverTrigger(box) {
   const focus = name => box.querySelector(`[data-focus="${name}"]`);
+  // The actions menu stands under the band's ⋯, and so does each panel it opens, Move too (which stands under the list chip when the chip opened it).
+  if (!held.popover && held.actionsOpen) return focus('actions');
+  if (fromMenu()) return focus('actions');
   // An attachment's edit or delete popover stands under the button on its row that opened it.
   if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);

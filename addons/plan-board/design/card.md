@@ -69,6 +69,13 @@ spacing:
   pb-card-cover-narrow-h: 116px
   pb-card-top: 48px
   pb-card-bottom: 80px
+  # The card's actions menu (#2357), read from the approved drawing's section 16-card-actions: its rows are 232 x 32 at the
+  # Actions button's start edge, the first 44 px under the head's top (the head is 44 px, not the other popovers' 48),
+  # and the two groups (Move to Watch, then Share and Archive) are 17 px apart.
+  pb-card-menu-w: 232px
+  pb-card-menu-head-h: 44px
+  pb-card-menu-row-h: 32px
+  pb-card-menu-sep-h: 17px
 components:
   # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
   # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.
@@ -106,6 +113,20 @@ components:
     textColor: '{colors.pb-pop-title}'
     padding: 8px
     height: 48px
+    typography: '{typography.pb-body}'
+  # The card's actions menu (#2357): its 232 px popover and its 32 px rows, with the same surface as the other popovers.
+  plan-board-card-menu:
+    backgroundColor: '{colors.pb-pop-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+    typography: '{typography.pb-body}'
+  plan-board-card-menu-row:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 6px 12px
+    height: 32px
     typography: '{typography.pb-body}'
 ---
 

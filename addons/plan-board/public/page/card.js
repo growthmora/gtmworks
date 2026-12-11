@@ -51,7 +51,7 @@ export const faceColour = person => `var(--pb-acc-${faceColours[[...String(perso
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
-Object.assign(held, { pane: true, actionsOpen: false, drawnCard: null });
+Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -271,7 +271,7 @@ export function drawCard() {
     cover?.photo ? photoCredit(cover.photo) : null,
     live
       ? el('button', { type: 'button', class: 'card-list', 'data-focus': 'list', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'move'),
-        'aria-label': t('moveFromList', list.name), onclick: () => { held.popover = held.popover === 'move' ? null : 'move'; held.actionsOpen = false; drawCard(); } },
+        'aria-label': t('moveFromList', list.name), onclick: () => { held.popover = held.popover === 'move' ? null : 'move'; held.fromMenu = false; held.actionsOpen = false; drawCard(); } },
       el('span', { class: 'card-list-name', dir: 'auto', text: list.name }), icon('chevDown', 12))
       : el('span', { class: 'card-list' }, el('span', { class: 'card-list-name', dir: 'auto', text: list.name })),
     el('div', { class: 'card-tools' },
@@ -347,19 +347,28 @@ export function drawCard() {
     addRow('join', card.members.includes(myself) ? t('leave') : t('join'), 'userPlus', () => toggleMember(card, myself)),
     !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)), 'aria-haspopup': undefined } })));
 
-  // The card's actions menu (#1379, story 53): move, copy, mirror, make template, merge, share and archive; an archived
-  // card says so and is sent back to the board or deleted. Opened by the band's ⋯ (#2355).
-  const action = (focus, name, text) => el('button', { type: 'button', 'data-focus': focus, 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name), text, onclick: () => openPopover(name) });
-  const cardMenu = el('div', { class: 'card-menu card-menu-panel', role: 'group', 'aria-label': t('actions') },
-    live && action('move-action', 'move', t('moveAction')),
-    live && card.template && action('fromTemplate-action', 'fromTemplate', t('createFromTemplate')),
-    live && action('copy-action', 'copy', t('copyAction')),
-    live && action('mirror-action', 'mirror', t('mirrorAction')),
-    live && el('button', { type: 'button', 'data-focus': 'template', 'aria-pressed': String(card.template), text: t('makeTemplate'), onclick: () => setTemplate(card) }),
-    live && action('merge-action', 'merge', t('mergeAction')),
-    !visitor && action('share-action', 'share', t('shareAction')),
-    live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) }));
-  const archivedNote = found.archived && el('div', { class: 'archived-note card-banner', role: 'note' }, el('p', { text: t('cardArchived') }),
+  // The card's actions menu (#1379, story 53; Trello's popover of rows, #2357): move, copy, mirror, make template, merge and
+  // watch, then share and archive; an archived card says so and is sent back to the board or deleted. Opened by the band's
+  // ⋯ (#2355), it stands under it as a popover, and each panel it opens has a back arrow to it.
+  const row = (focus, name, text, onclick, attributes = {}, tick = null) => el('button', { type: 'button', class: 'card-action', 'data-focus': focus, ...attributes, onclick }, icon(name), el('span', { text }), tick);
+  const action = (focus, name, iconName, text) => row(focus, iconName, text, () => openPopover(name, null, null, true), { 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name) });
+  const closeMenu = () => { held.actionsOpen = false; drawCard(); cardWindow.querySelector('[data-focus="actions"]')?.focus(); };
+  const menuRows = [
+    live && action('move-action', 'move', 'move', t('moveAction')),
+    live && card.template && action('fromTemplate-action', 'fromTemplate', 'template', t('createFromTemplate')),
+    live && action('copy-action', 'copy', 'copy', t('copyAction')),
+    live && action('mirror-action', 'mirror', 'mirror', t('mirrorAction')),
+    live && row('template', 'template', t('makeTemplate'), () => setTemplate(card), { 'aria-pressed': String(card.template) }),
+    live && action('merge-action', 'merge', 'merge', t('mergeAction')),
+    !visiting && !found.archived && row('watch-action', 'eye', t('watch'), () => watchCard(card), { 'aria-pressed': String(Boolean(card.watching)) }, card.watching ? icon('check') : null)];
+  const menuEnd = [
+    !visitor && action('share-action', 'share', 'share', t('shareAction')),
+    live && row('archive', 'archive', t('archiveCard'), () => archiveCard(card))].filter(Boolean);
+  const cardMenu = el('div', { class: 'popover card-menu-popover', role: 'dialog', 'aria-label': t('actions'), onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); } } },
+    popoverHead(t('actions'), closeMenu),
+    el('div', { class: 'popover-body' }, el('div', { class: 'card-menu card-menu-panel', role: 'group', 'aria-label': t('actions') },
+      ...menuRows.filter(Boolean), menuRows.some(Boolean) && menuEnd.length ? el('hr', { class: 'card-menu-sep' }) : null, ...menuEnd)));
+  const archivedNote = found.archived && el('div', { class: 'archived-note card-banner', role: 'note' }, icon('archive'), el('p', { text: t('cardArchived') }),
     canChange && el('div', { class: 'row' },
       el('button', { type: 'button', 'data-focus': 'restore', text: t('sendToBoard'), onclick: () => restoreCard(card) }),
       el('button', { type: 'button', class: 'danger', 'data-focus': 'delete-action', 'aria-haspopup': 'dialog', text: t('delete'), onclick: () => openPopover('delete') })));
@@ -555,7 +564,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
   });
   listSelect.addEventListener('change', fillPlaces);
   return {
-    fields: [el('label', { class: 'field' }, t('boardLabel'), boardSelect), el('label', { class: 'field' }, t('list'), listSelect), el('label', { class: 'field' }, t('position'), placeSelect)],
+    fields: [el('label', { class: 'field' }, t('boardLabel'), boardSelect), el('div', { class: 'place-row' }, el('label', { class: 'field' }, t('list'), listSelect), el('label', { class: 'field' }, t('position'), placeSelect))],
     /** The place chosen, or null while another board's lists are still being read. */
     chosen: () => {
       const chosen = into();
@@ -565,9 +574,10 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     },
   };
 }
-/** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add. */
-export function openPopover(name, about = null, from = null) {
+/** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add; `viaMenu` when the actions menu opened it, so its head has a back arrow to the menu. */
+export function openPopover(name, about = null, from = null, viaMenu = false) {
   held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.popoverFrom = held.popover ? from : null;
+  held.fromMenu = Boolean(held.popover) && viaMenu;
   held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();

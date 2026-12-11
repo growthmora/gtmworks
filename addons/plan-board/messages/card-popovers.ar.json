@@ -42,5 +42,6 @@
   "fieldsPopoverSaid": "اختار حقل علشان تروح لمكانه في الكارت.",
   "dateFormat": "سنة-شهر-يوم",
   "dateInvalid": "اكتب التاريخ سنة-شهر-يوم، زي 2027-01-04.",
-  "calendar": "التقويم"
+  "calendar": "التقويم",
+  "selectDestination": "اختار المكان"
 }

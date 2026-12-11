@@ -12,6 +12,7 @@ import { drawDatesPopover } from './card-dates.js';
 import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { popoverHead } from './popover-parts.js';
+import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
 
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
@@ -25,8 +26,10 @@ export function drawPopover(card, list) {
   };
   const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
   // A popover: its head (with a back button when it is a step of another's) and its body, which scrolls when the window is short.
-  const shell = (title, ...body) => el('div', { class: 'popover', role: 'dialog', 'aria-label': title, onkeydown: keys },
-    popoverHead(title, close), el('div', { class: 'popover-body' }, ...body));
+  // A panel the actions menu opened has a back arrow to it (#2357), as Trello's Move, Copy, Mirror and Share have.
+  const toMenu = () => { held.popover = null; held.fromMenu = false; held.search = ''; held.actionsOpen = true; drawCard(); cardWindow.querySelector('.card-menu-panel button')?.focus(); };
+  const shell = (title, ...body) => el('div', { class: `popover${menuPanels.includes(held.popover) || held.popover === 'delete' ? ' action-panel' : ''}`, role: 'dialog', 'aria-label': title, onkeydown: keys },
+    popoverHead(title, close, fromMenu() ? toMenu : null), el('div', { class: 'popover-body' }, ...body));
   shell.step = (title, back, ...body) => el('div', { class: 'popover', role: 'dialog', 'aria-label': title, onkeydown: keys },
     popoverHead(title, close, back), el('div', { class: 'popover-body' }, ...body));
   const searchBox = placeholder => {
@@ -109,7 +112,7 @@ export function drawPopover(card, list) {
         .then(made => { if (made) moving.position = made.position; });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
-    return shell(t('moveCard'), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
+    return shell(t('moveCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
   }
   if (held.popover === 'copy' || held.popover === 'fromTemplate') {
     // A copy, or a card made from a template: its name, the parts it keeps, and where it goes. A copy keeps one request
@@ -151,8 +154,8 @@ export function drawPopover(card, list) {
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     queueMicrotask(() => { if (!fromTemplate) name.select(); });
     return shell(t(fromTemplate ? 'createFromTemplate' : 'copyCard'), el('label', { class: 'field' }, t('cardTitle'), name),
-      el('fieldset', {}, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))),
-      el('p', { class: 'field-name', text: t('copyTo') }), ...place.fields,
+      el('fieldset', { class: 'keep' }, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))),
+      el('h4', { text: t('copyTo') }), ...place.fields,
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t(fromTemplate ? 'createCard' : 'copyCardButton'), onclick: go })));
   }
   if (held.popover === 'mirror') {
@@ -171,7 +174,7 @@ export function drawPopover(card, list) {
           say(t('mirroredTo', chosen.boardName));
         });
     };
-    return shell(t('mirrorCard'), el('p', { class: 'hint', text: t('mirrorSaid') }), ...place.fields,
+    return shell(t('mirrorCard'), el('p', { class: 'hint', text: t('mirrorSaid') }), el('h4', { text: t('selectDestination') }), ...place.fields,
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('mirrorButton'), onclick: go })));
   }
   if (held.popover === 'merge') {
