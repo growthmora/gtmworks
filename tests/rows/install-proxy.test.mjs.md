@@ -5,3 +5,4 @@ promise: The gateway reads the Conversation's live stream in a location of its o
 runtime: 3.3 s
 also guarded by: install job
 decision: keep (decision #50)
+decision, extended (#2512)

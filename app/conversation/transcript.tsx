@@ -11,7 +11,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
-import { keepsEnd, type Asked } from '@/lib/conversation-moves';
+import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -396,6 +396,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
  // scroll leaves the end (#1574).
  const asked=useRef<Asked|null>(null);
+ // The place and size the page last saw, at every follow, size change and scroll: a size change moves the place itself and
+ // its scroll event comes later, so a place the last seen size explains is not the person's (#2380).
+ const known=useRef<Seen|null>(null);
+ const noted=(view:HTMLElement)=>{ const now={scrollTop:view.scrollTop,scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; known.current=now; return now; };
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -410,6 +414,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    preserve.current=null;
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   } else if(stick.current) toEnd(view,asked);
+  noted(view);
  },[shown.messages.length,oldest,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
@@ -434,7 +439,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const placeholder=!engine.page&&engine.mode==='reading';
  useEffect(()=>{
   const view=box.current; if(!view) return;
-  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); });
+  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); noted(view); });
   watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
   return ()=>watch.disconnect();
  },[placeholder]);
@@ -552,9 +557,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; const wanted=asked.current; asked.current=null;
+  const was=known.current; const now=noted(view);
   // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed
-  // before its event came: only a scroll that neither explains moves them (#1574, #2325).
-  stick.current=keepsEnd(wanted,view);
+  // before its event came: only a scroll that neither it nor the size last seen explains moves them (#1574, #2325, #2380).
+  stick.current=keepsEnd(wanted,was,now,stick.current);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();

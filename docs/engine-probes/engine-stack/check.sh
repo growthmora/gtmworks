@@ -30,7 +30,14 @@ refused() {
   code=$(sh -c 'sh "$0" "$@" >/dev/null 2>&1; echo $?' "$HERE/stack.sh" "$@") || true
   [ "$code" = "$REFUSED" ] || { echo "'$*' on a held name exited $code, not $REFUSED" >&2; exit 1; }
 }
-trap 'sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1; sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1; kill "${holder:-0}" 2>/dev/null || true' EXIT
+# The run's holder stops first (and is reaped, so its own cleanup is done), then each stack comes down, none skipped
+# because another failed.
+cleanup() {
+  if [ -n "${holder:-}" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi
+  sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1 || true
+  sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 # A stack left up (up) ...
 sh "$HERE/stack.sh" up stack-held >/dev/null
@@ -40,7 +47,8 @@ refused up stack-held; refused run stack-held true; refused down stack-held
 [ "$before" = "$(snapshot stack-held)" ] || { echo "a refused invocation changed the first stack" >&2; exit 1; }
 [ -f "$STATE_DIR/stack-held.env" ] || { echo "a refused invocation removed the first stack's env file" >&2; exit 1; }
 echo "a second stack of a name left up was refused and the first is intact"
-sh "$HERE/stack.sh" up stack-beside >/dev/null
+# Its own host ports, for a run with STACK_PUBLISH=1 (the launcher ignores them otherwise).
+STACK_RUN_PORT=18643 STACK_MANAGE_PORT=19120 STACK_MODEL_PORT=18081 sh "$HERE/stack.sh" up stack-beside >/dev/null
 a=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' probe-stack-held-net)
 b=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' probe-stack-beside-net)
 [ "$a" != "$b" ] || { echo "two stacks share the subnet $a" >&2; exit 1; }
@@ -51,16 +59,23 @@ sh "$HERE/stack.sh" down stack-beside >/dev/null
 sh "$HERE/stack.sh" down stack-held >/dev/null
 [ "$(left stack-held)" = 0 ] || { echo "down left something behind" >&2; exit 1; }
 
-# ... and a stack of a run still going.
-sh "$HERE/stack.sh" run stack-held sleep 600 >/dev/null 2>&1 &
+# ... and a stack of a run still going: its command says when the start is over, and the run is watched while we wait.
+started="$STATE_DIR/stack-held.started"; log="$STATE_DIR/stack-held.run.log"; rm -f "$started"
+sh "$HERE/stack.sh" run stack-held sh -c 'touch "$1"; sleep 600' _ "$started" >"$log" 2>&1 &
 holder=$!
-until [ -f "$STATE_DIR/stack-held.env" ] && docker ps --format '{{.Names}}' | grep -q '^probe-stack-held-engine$'; do sleep 1; done
+waited=0
+until [ -f "$started" ]; do
+  kill -0 "$holder" 2>/dev/null || { echo "the run of stack-held ended before it started:" >&2; tail -20 "$log" >&2; exit 1; }
+  waited=$((waited + 1))
+  [ "$waited" -le 300 ] || { echo "the run of stack-held did not start in 5 minutes:" >&2; tail -20 "$log" >&2; exit 1; }
+  sleep 1
+done
 before=$(snapshot stack-held)
 refused run stack-held true; refused up stack-held; refused down stack-held
 [ "$before" = "$(snapshot stack-held)" ] || { echo "a refused invocation changed the running stack" >&2; exit 1; }
 docker ps --format '{{.Names}}' | grep -q '^probe-stack-held-engine$' || { echo "the running stack's Engine is gone" >&2; exit 1; }
 echo "a second stack of a name still running was refused and the first is intact"
-kill -TERM "$holder"; wait "$holder" || true
+kill -TERM "$holder"; wait "$holder" || true; rm -f "$started" "$log"
 [ "$(left stack-held)" = 0 ] || { echo "the ended run left something behind" >&2; exit 1; }
 trap - EXIT
 echo "stack check passed"

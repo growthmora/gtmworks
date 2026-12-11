@@ -9,3 +9,4 @@ promise: The gateway's web locations include the Conversation's live read, held 
 runtime: 3.1 s
 also guarded by: install job
 decision: keep
+decision, extended (#2512)

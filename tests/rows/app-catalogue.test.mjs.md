@@ -6,3 +6,4 @@ promise: The Connect apps list's groups hold only the connected apps under Conne
 runtime: 0.1 s
 also guarded by: hermes-apps.test.mjs (the config the driver writes)
 decision: new
+decision, extended (#2513)

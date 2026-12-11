@@ -43,6 +43,84 @@ export async function checklistOff(db,by,card,checklist) {
  await db.query('delete from plan_board.checklists where id=$1',[checklist.id]);
  await recordActivity(db,by,{...aboutCard(card),kind:'checklist.deleted',before:{checklist:checklist.id,name:checklist.name}});
 }
+/**
+ * A new checklist at the end of a Plan card, empty or with a copy of the items of another (`source`), an activity entry: as a
+ * person adds one, and as a rule's "add a checklist" does (#2594). Refused when the card holds its most (400
+ * tooManyChecklists) or the source holds more items than one may (400 checklistFull).
+ * @param {Connection} db @param {Asker} by @param {any} card @param {string} name @param {{id:string}|null} [source]
+ */
+export async function checklistOn(db,by,card,name,source=null) {
+ await roomFor(db,'checklists',card.id);
+ // A checklist from before the limits may hold more items than one may: its copy would pass the limit at once.
+ if(source) {
+  const [{count}]=await db.query('select count(*)::int as count from plan_board.checklist_items where checklist_id=$1',[source.id]);
+  if(count>mostChecklistItems) throw new Refused(400,'checklistFull');
+ }
+ const position=await endOf(db,'checklists',card.id,undefined);
+ const [made]=await db.query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
+  [by.company,card.board,card.id,name,position,by.person]);
+ // Each copy with the item it was copied from, so the page pairs its own drawn copies by that, not by their place (#1663).
+ const items=source?await db.query(`with copied as (select gen_random_uuid() as id,i.id as source,i.company_id,i.board_id,i.name,i.position
+   from plan_board.checklist_items i where i.checklist_id=$1),
+  made as (insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by)
+   select id,company_id,board_id,$2,name,position,$3 from copied returning id)
+  select c.id,c.source,c.name,c.position from copied c order by c.position,c.id`,[source.id,made.id,by.person]):[];
+ await recordActivity(db,by,{...aboutCard(card),kind:'checklist.added',
+  after:{checklist:made.id,name,position,...source?{copiedFrom:source.id}:{},items:items.map(item=>({item:item.id,name:item.name,position:item.position}))}});
+ return {made,items};
+}
+/**
+ * A new item at the end of a checklist of a Plan card (or at `position`), not ticked, an activity entry: as a person adds
+ * one, and as a rule's "add an item" does (#2594). Refused when the checklist holds its most (400 checklistFull).
+ * @param {Connection} db @param {Asker} by @param {any} card @param {{id:string}} checklist @param {string} name @param {unknown} [position]
+ */
+export async function itemOn(db,by,card,checklist,name,position) {
+ await roomFor(db,'items',checklist.id);
+ const at=await endOf(db,'items',checklist.id,position);
+ const [made]=await db.query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
+  [by.company,card.board,checklist.id,name,at,by.person]);
+ const change=await recordActivity(db,by,{...aboutCard(card),kind:'item.added',after:{checklist:checklist.id,item:made.id,name,position:at}});
+ await spreadAfter(db,change,'items',checklist.id);
+ return made;
+}
+/**
+ * One field of a checklist item set, an activity entry; what it already is writes nothing: its text (`name`), ticked or not
+ * (`checked`), its member (a person who reads the board, or null for none) or its due date. As a person sets it, and as a
+ * rule's item actions do (#2594). @param {Connection} db @param {Asker} by @param {any} card
+ * @param {{id:string,name:string,checked:boolean,member:string|null,due:Date|null}} item @param {'name'|'checked'|'member'|'due'} field @param {unknown} value
+ */
+export async function itemSet(db,by,card,item,field,value) {
+ const about=aboutCard(card);
+ /** @param {string} column @param {unknown} value @param {string} kind @param {string} name @param {unknown} before @param {unknown} [after] */
+ const set=async(column,value,kind,name,before,after=value)=>{
+  await db.query(`update plan_board.checklist_items set ${column}=$2 where id=$1`,[item.id,value]);
+  return recordActivity(db,by,{...about,kind,before:{item:item.id,[name]:before},after:{item:item.id,[name]:after}});
+ };
+ if(field==='name') {
+  const name=nameOf(value,16384);
+  if(name!==item.name) await set('name',name,'item.renamed','name',item.name);
+ } else if(field==='checked') {
+  if(typeof value!=='boolean') throw new Refused(400,'checkedInvalid');
+  if(value!==item.checked) await set('checked',value,value?'item.checked':'item.unchecked','checked',item.checked);
+ } else if(field==='member') {
+  let member=null;
+  if(value!==null) {
+   if(typeof value!=='string'||!uuid.test(value)) throw new Refused(400,'personInvalid');
+   member=value.toLowerCase();
+   // One who reads the board (#1370), as a card's members are.
+   if(!await personReads(db,by.company,card.board,member)) throw new Refused(400,'personInvalid');
+  }
+  if(member!==item.member) await set('person_id',member,'item.member_changed','member',item.member);
+ } else {
+  const due=dateOf(value,'dueInvalid');
+  if(!sameDate(due,item.due)) await set('due_at',due,'item.due_changed','due',iso(item.due),iso(due));
+ }
+}
+/** An item taken off its checklist, an activity entry: as a person deletes it, and as a rule's "remove an item" does (#2594). @param {Connection} db @param {Asker} by @param {any} card @param {{id:string,name:string,checklist:string}} item */
+export async function itemOff(db,by,card,item) {
+ await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'item.deleted',before:{item:item.id,checklist:item.checklist,name:item.name}});
+}
 const lockedChecklist=async(db,by,id)=>{
  const [found]=await db.query('select card_id as card from plan_board.checklists where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
@@ -96,23 +174,7 @@ export const checklistsStore=({inCompany})=>({
      where k.id=$1 and k.board_id=$2 and c.archived_at is null and l.archived_at is null`,[body.copyFrom.toLowerCase(),card.board]);
     if(!source) throw new Refused(400,'checklistInvalid');
    }
-   await roomFor(db,'checklists',card.id);
-   // A checklist from before the limits may hold more items than one may: its copy would pass the limit at once.
-   if(source) {
-    const [{count}]=await db.query('select count(*)::int as count from plan_board.checklist_items where checklist_id=$1',[source.id]);
-    if(count>mostChecklistItems) throw new Refused(400,'checklistFull');
-   }
-   const position=await endOf(db,'checklists',card.id,undefined);
-   const [made]=await db.query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [by.company,card.board,card.id,name,position,by.person]);
-   // Each copy with the item it was copied from, so the page pairs its own drawn copies by that, not by their place (#1663).
-   const items=source?await db.query(`with copied as (select gen_random_uuid() as id,i.id as source,i.company_id,i.board_id,i.name,i.position
-     from plan_board.checklist_items i where i.checklist_id=$1),
-    made as (insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by)
-     select id,company_id,board_id,$2,name,position,$3 from copied returning id)
-    select c.id,c.source,c.name,c.position from copied c order by c.position,c.id`,[source.id,made.id,by.person]):[];
-   await recordActivity(db,by,{...aboutCard(card),kind:'checklist.added',
-    after:{checklist:made.id,name,position,...source?{copiedFrom:source.id}:{},items:items.map(item=>({item:item.id,name:item.name,position:item.position}))}});
+   const {made,items}=await checklistOn(db,by,card,name,source);
    return cardWith(db,card.id,{id:made.id,items:items.map(item=>item.id),copies:Object.fromEntries(items.map(item=>[item.source,item.id]))});
   }),
 
@@ -155,12 +217,7 @@ export const checklistsStore=({inCompany})=>({
   addItem:(by,checklistId,body)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
    const name=nameOf(body.name,16384);
-   await roomFor(db,'items',checklist.id);
-   const position=await endOf(db,'items',checklist.id,body.position);
-   const [made]=await db.query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [by.company,card.board,checklist.id,name,position,by.person]);
-   const change=await recordActivity(db,by,{...aboutCard(card),kind:'item.added',after:{checklist:checklist.id,item:made.id,name,position}});
-   await spreadAfter(db,change,'items',checklist.id);
+   const made=await itemOn(db,by,card,checklist,name,body.position);
    return cardWith(db,card.id,{id:made.id});
   }),
 
@@ -178,19 +235,9 @@ export const checklistsStore=({inCompany})=>({
    const asked=['name','checked','position','member','due'].filter(field=>body[field]!==undefined);
    if(asked.length!==1||(body.checklist!==undefined&&asked[0]!=='position')) throw new Refused(400,'oneChange');
    const about=aboutCard(card);
-   /** @param {string} column @param {unknown} value @param {string} kind @param {string} field @param {unknown} before @param {unknown} after */
-   const set=async(column,value,kind,field,before,after=value)=>{
-    await db.query(`update plan_board.checklist_items set ${column}=$2 where id=$1`,[item.id,value]);
-    return recordActivity(db,by,{...about,kind,before:{item:item.id,[field]:before},after:{item:item.id,[field]:after}});
-   };
    const [field]=asked;
-   if(field==='name') {
-    const name=nameOf(body.name,16384);
-    if(name!==item.name) await set('name',name,'item.renamed','name',item.name);
-   } else if(field==='checked') {
-    if(typeof body.checked!=='boolean') throw new Refused(400,'checkedInvalid');
-    if(body.checked!==item.checked) await set('checked',body.checked,body.checked?'item.checked':'item.unchecked','checked',item.checked);
-   } else if(field==='position') {
+   if(field==='name'||field==='checked'||field==='member'||field==='due') await itemSet(db,by,card,item,field,body[field]);
+   else if(field==='position') {
     const position=positionOf(body.position);
     const target=body.checklist===undefined?item.checklist:typeof body.checklist==='string'&&uuid.test(body.checklist)?body.checklist.toLowerCase():null;
     // To another checklist of the same card alone.
@@ -202,18 +249,6 @@ export const checklistsStore=({inCompany})=>({
      const change=await recordActivity(db,by,{...about,kind:'item.moved',before:{item:item.id,checklist:item.checklist,position:item.position},after:{item:item.id,checklist:target,position}});
      await spreadAfter(db,change,'items',target);
     }
-   } else if(field==='member') {
-    let member=null;
-    if(body.member!==null) {
-     if(typeof body.member!=='string'||!uuid.test(body.member)) throw new Refused(400,'personInvalid');
-     member=body.member.toLowerCase();
-     // One who reads the board (#1370), as a card's members are.
-     if(!await personReads(db,by.company,card.board,member)) throw new Refused(400,'personInvalid');
-    }
-    if(member!==item.member) await set('person_id',member,'item.member_changed','member',item.member);
-   } else {
-    const due=dateOf(body.due,'dueInvalid');
-    if(!sameDate(due,item.due)) await set('due_at',due,'item.due_changed','due',iso(item.due),iso(due));
    }
    return cardRead(db,card.id);
   }),
@@ -221,8 +256,7 @@ export const checklistsStore=({inCompany})=>({
   /** An item deleted from its checklist. @param {Asker} by @param {string} itemId */
   deleteItem:(by,itemId)=>inCompany(by,async db=>{
    const {card,item}=await lockedItem(db,by,itemId);
-   await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
-   await recordActivity(db,by,{...aboutCard(card),kind:'item.deleted',before:{item:item.id,checklist:item.checklist,name:item.name}});
+   await itemOff(db,by,card,item);
    return cardRead(db,card.id);
   }),
 

@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -85,6 +85,11 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
  // "Connected" holds only the apps that work; an app that waits for its sign-in, needs attention or is being checked sits
  // under "Waiting for you" (#2513).
  const groups=appsGroups(shown);
+ // A test that answers moves its App's card to another group, which draws the card anew: the keyboard stays on the card's
+ // button unless the person has moved on (#2513). `focused` is the button that held it; a click elsewhere or a Tab to
+ // another control forgets it.
+ const focused=useRef<string|null>(null);
+ useLayoutEffect(()=>{ const id=focused.current; if(id&&document.activeElement===document.body) document.getElementById(id)?.focus(); });
  const card=(item:AppItem)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
   // An app nobody signed in to asks for its sign-in, a server the Owner added included (#1362).
@@ -97,7 +102,7 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
     {owner&&<To place={place} step={{open:item.key}} className="btn btn--secondary btn--sm" id={`app-btn-${item.key}`} aria-label={say(`${action}Label`,item.name)}>{say(action)}</To>}</div>
   </article>;
  };
- const group=(title:string,list:AppItem[],id:string)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title} <span className="num muted">{list.length}</span></h4><div className="apps-grid">{list.map(card)}</div></section>;
+ const group=(title:string,list:AppItem[],id:string,counted=true)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(card)}</div></section>;
  return <>
   <header className="apps-head">
    <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say('title')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('title')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
@@ -108,10 +113,12 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
-  <div className="apps-body" id="apps-body" aria-live="polite">{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
+  <div className="apps-body" id="apps-body" aria-live="polite" onPointerDown={()=>{ focused.current=null; }}
+   onFocus={event=>{ focused.current=event.target instanceof HTMLElement&&event.target.id.startsWith('app-btn-')?event.target.id:null; }}
+   onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on')}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
+   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
     {needle&&!items.some(item=>searchFold(item.words).includes(needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>

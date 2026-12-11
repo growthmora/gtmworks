@@ -948,3 +948,23 @@ test('Connected holds only a working App, Waiting for you the App that waits, an
   expect(running.container.textContent).not.toMatch(/\d+ connected/);
   expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
 });
+
+// #2513 review: the Connected heading's own number waits for the tests too, and a card that moves to another group when its
+// test answers keeps the keyboard it had.
+test('the Connected heading names no number while an app is checked, and a card moved by its test keeps the keyboard', async () => {
+  const settle = (klaviyo: AppItem['state']) => items.map(entry => entry.key === 'klaviyo' ? { ...entry, state: klaviyo, agents: entry.agents.map(each => ({ ...each, state: each.own ? klaviyo as AppAgent['state'] : each.state })) } : entry.key === 'notion' ? { ...entry, state: 'checking' as const } : entry);
+  const screen = await render(<AppsList place={settings} owner items={settle('checking')} text={text}/>);
+  const heading = screen.getByRole('heading', { level: 4, name: /^Waiting for you/ });
+  await expect.element(heading).toBeVisible();
+  const button = document.getElementById('app-btn-klaviyo') as HTMLElement;
+  button.focus();
+  expect(document.activeElement).toBe(button);
+  await screen.rerender(<AppsList place={settings} owner items={settle('connected')} text={text}/>);
+  expect(screen.getByRole('region', { name: /^Connected/ }).element().querySelector('.apps-sec__h .num'), 'Notion is still checked').toBeNull();
+  await expect.poll(() => document.activeElement?.id).toBe('app-btn-klaviyo');
+  expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-on');
+  // A person who clicked elsewhere keeps the keyboard where it is.
+  await userEvent.click(screen.getByRole('searchbox', { name: 'Search apps' }));
+  await screen.rerender(<AppsList place={settings} owner items={settle('attention')} text={text}/>);
+  expect(document.activeElement?.id).toBe('apps-q');
+});

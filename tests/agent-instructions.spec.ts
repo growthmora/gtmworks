@@ -19,6 +19,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
+ fake.settings.bundledPlugin=true;
  // The main Agent keeps the Company's own profile: How it works is the SOUL.md there.
  fake.settings.profiles.set(profile,{soul:'You are Lead.\nWrite short posts.\n',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const page=await browser.newPage();
@@ -55,6 +57,8 @@ test('the Owner edits the standing instructions, saves them, and each save is on
  await expect(bar).toBeHidden();
  await expect(page.locator('.toast')).toContainText('Saved. Lead will use the new settings from the next message');
  expect(fake.settings.profiles.get(profile)?.soul).toBe(saved);
+ // The Conversations already open are asked to rebuild their prompt, so the next message does use it (#2538).
+ expect(fake.settings.promptRefreshes.at(-1)).toContain(profile);
  expect(JSON.parse(query(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id,
   'old',details ? 'old','new',details ? 'new') as row from public.company_log where action='agent_setting_changed' order by id desc limit 1`))[0].row)
   .toEqual({field:'instructions',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001',old:false,new:false});

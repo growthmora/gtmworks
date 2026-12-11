@@ -9,3 +9,4 @@ promise: While an app's test has not answered the sidebar's count and the sheet'
 runtime: 4 s
 also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new
+decision, extended (#2513)

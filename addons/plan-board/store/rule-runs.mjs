@@ -1,6 +1,6 @@
 import { dateOn, later, nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { heard, otherBoards } from '../rules.mjs';
+import { heard, heardKinds, otherBoards } from '../rules.mjs';
 import { accessOf, lockedCard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { attachmentOff, coverSet } from './attachments.mjs';
@@ -13,11 +13,13 @@ import { sortList } from './lists.mjs';
 import { origin, step } from './positions.mjs';
 import { iso } from './rows.mjs';
 import { reportOn } from './report-cards.mjs';
+import { cardMade, contentOn, nothingMatched } from './rule-content.mjs';
 import { stickerOff } from './stickers.mjs';
 
 // Running a board's automation rules (#1392, spec #1365 "Automation and board features"): inside the Add-on, on its own
 // clock (server.mjs, `automate`), as the person who made each rule, with no quota. A card rule reads its board's activity
-// after the last entry it read, and acts on each card made or moved into its list; a due rule acts on each card whose due
+// after the last entry it read, and acts on each card an event of its trigger happened to (#2594: made or moved into its
+// list, marked complete, given a label or a member, and so on); a list rule, on a list made, renamed or archived; a due rule acts on each card whose due
 // date comes within its time, once for each due date; a calendar rule runs when its time comes, on each card of its list.
 // Each run is one transaction: its actions are made as its maker would make them, each an activity entry naming the rule,
 // and the run is a line of the rule's log, done or failed with why. A failed run changes nothing on the board. A rule
@@ -90,13 +92,14 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard,who=by.person) {
    if(!name) throw new Refused(400,'agentInvalid');
    return commentOne(db,by,card.id,{body:`[@${name.replace(/[[\]\n]/g,' ')}](agent:${action.agent}) ${action.text}`});
   }
+  // A card made in the list the action names, or this card's own, as a person adds one (#2594).
+  case 'createCard': return cardMade(db,by,action,action.list??card.list,action.list?ruleBoard:card.board);
+  case 'addChecklist': case 'setField': case 'clearField': case 'item': return contentOn(db,by,card,action);
   default: throw new Refused(400,'actionInvalid');
  }
 }
 
-/** What a remove by title answers when the card has nothing of that title: the run did nothing, and says so. */
-const nothingMatched=Symbol('nothingMatched');
-/** What the log says an action did: its kind, or `removeNothing` for a remove by title that found nothing. @param {Action} action @param {unknown} result */
+/** What the log says an action did: its kind, or `removeNothing` for a remove or an item action by title that found nothing. @param {Action} action @param {unknown} result */
 const didOf=(action,result)=>result===nothingMatched?'removeNothing':action.do;
 
 /**
@@ -152,7 +155,8 @@ export const ruleRunner=({inCompany,words})=>{
   * logged as failed with the refusal's word. `after` is what the run also writes, done or failed: where the rule's
   * reading stands, the due date it acted on, when it runs next.
   * @param {string} company @param {{id:string,board:string}} asked
-  * `stopOnly` only stops a rule whose maker is gone, and runs nothing.
+  * `stopOnly` only stops a rule whose maker is gone, and runs nothing. `list` is the list a list rule (#2594) heard made,
+  * renamed or archived: its actions create cards there, or where they name.
   * `still` says, under the rule's lock, whether what the pass read still sets this rule going as it now stands: a rule
   * changed, turned on again or run by another pass meanwhile does not act on it.
   * `pressed` names who pressed a button (#1393), written on its line of the log; `link` the address of a card a report
@@ -161,12 +165,12 @@ export const ruleRunner=({inCompany,words})=>{
   * when the rule did not run. One run of a rule on a card (or on its list) at a time: a press while that run is going is
   * refused (409 buttonRunning), not run again after it, so a double press or a second tab copies nothing twice; the
   * clock's runs wait for it instead.
-  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * @param {{card?:string|null,list?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
- const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,after})=>inCompany({company,onSince},async db=>{
+ const runRule=(company,asked,{card=null,list:heardList=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,after})=>inCompany({company,onSince},async db=>{
   // Taken before any other lock, and only here, so it orders nothing against a person's change.
-  const runKey=[`${asked.id}:${card??''}`];
+  const runKey=[`${asked.id}:${card??heardList??''}`];
   if(pressed) { const [free]=await db.query("select pg_try_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1)) as free",runKey); if(!free.free) throw new Refused(409,'buttonRunning'); }
   else await db.query("select pg_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1))",runKey);
   const [maker]=await db.query('select r.maker,r.actions,p.role from plan_board.rules r left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.id=$1',[asked.id]);
@@ -215,7 +219,18 @@ export const ruleRunner=({inCompany,words})=>{
     for(const action of rule.actions) {
      if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link,words}); did.push('report'); }
      else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
+     // A card is made once for the run, in the list it names or the rule's, not once for each card of the list (#2594).
+     else if(action.do==='createCard'&&(action.list??list)) { await cardMade(db,by,action,/** @type {string} */(action.list??list),rule.board); did.push('createCard'); }
      else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board,who)));
+    }
+   } else if(heardList) {
+    // A list's own rule (#2594): the cards its actions create, in the list it heard or the one they name. The list heard
+    // must still be an open list of the rule's board; one gone, moved or archived since is no place to make one.
+    for(const action of rule.actions) {
+     const [here]=await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[action.list??heardList,rule.board]);
+     if(!here) throw new Refused(404,'listGone');
+     await cardMade(db,by,action,action.list??heardList,rule.board);
+     did.push('createCard');
     }
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
@@ -296,20 +311,20 @@ export const ruleRunsStore=frame=>{
      } catch(error) { console.error(`Checking a rule's maker failed: ${/** @type {Error} */(error).message}`); }
     }
     const live=(/** @type {string} */ kind)=>rules.filter(rule=>!stopped.has(rule.id)&&rule.trigger.kind===kind);
-    for(const rule of live('card')) {
+    for(const rule of [...live('card'),...live('list')]) {
      try {
       const entries=await inCompany({company},db=>db.query(`select id,kind,list_id as list,card_id as card,person_id as person,before,after,rule_id as rule from plan_board.activity
-       where board_id=$1 and id>$2 and kind in ('card.created','card.moved') order by id limit ${pageOfEntries}`,[rule.board,rule.seen]),{snapshot:true});
+       where board_id=$1 and id>$2 and kind=any($3::text[]) order by id limit ${pageOfEntries}`,[rule.board,rule.seen,heardKinds(rule.trigger)]),{snapshot:true});
       const last=entries.at(-1)?.id;
       for(const entry of entries) if(heard(rule.trigger,entry,rule.maker)) {
        // Unread still, and read with the rule as it now stands: a page read before a change is read again after it, so
        // an entry the old trigger passed over is not left behind by one that both triggers hear.
-       await runRule(company,rule,{card:entry.card,still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
+       await runRule(company,rule,{card:entry.card,list:entry.card?null:entry.list,still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
        runs++;
       }
       // The page is read past only by the rule as it was read: one changed meanwhile reads it again as it now stands.
       if(last) await inCompany({company},db=>db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1 and changed_at=$3::timestamptz',[rule.id,last,rule.changed]));
-     } catch(error) { console.error(`Running a card rule failed: ${/** @type {Error} */(error).message}`); }
+     } catch(error) { console.error(`Running a card or list rule failed: ${/** @type {Error} */(error).message}`); }
     }
     for(const rule of live('due')) {
      try {

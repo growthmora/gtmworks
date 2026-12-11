@@ -19,8 +19,11 @@
 # while its up/run process lives, and, for a stack left up (up, or run with KEEP=1), while the shell that left it lives;
 # a stack whose holder is gone is stale, and the next up or run of that name removes it, as it always did. Different
 # names run side by side: each takes a /24 no other network of the daemon holds. down <name> likewise refuses a stack
-# another invocation holds (FORCE=1 removes it anyway). A wrapper that traps `down` after a refused `up` is safe: that
-# `down` is refused too. The lock is a file in STACK_STATE, so invocations that share a daemon share one STACK_STATE.
+# another invocation holds (FORCE=1 removes it anyway), and takes the name while it removes. The shell that left a stack
+# up clears it with down; an up or run of that name from that shell is refused until it is down. A wrapper that traps
+# `down` after a refused `up` is safe when the stack belongs to another shell: that `down` is refused too. In the shell
+# that left the stack up it is not (that is who `down` clears for), so a wrapper arms its `down` only after its own `up`
+# has succeeded. The lock is a file in STACK_STATE, so invocations that share a daemon share one STACK_STATE.
 # With STACK_PUBLISH=1 the host ports are fixed (STACK_RUN_PORT, STACK_MANAGE_PORT, STACK_MODEL_PORT): two such stacks
 # at once need different ports.
 #
@@ -88,20 +91,31 @@ create_network() {
   return 1
 }
 
-# The lock of a name: a file, pid then keeper then kept (0 or 1). pid is the up/run process, keeper the shell that
-# started it. Written whole and moved into place, so a reader never sees half of it.
+# The lock of a name: a file of four lines. pid (the up/run process), keeper (the shell that started it), kept (1 once
+# the stack is meant to outlive the process) and token (one per acquisition, so what is cleaned up at the end is only
+# what this acquisition took). Written whole and moved into place, so a reader never sees half of it.
 alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 write_lock() {
   tmp=$(mktemp "$STATE/.lock.XXXXXX")
-  printf '%s\n%s\n%s\n' "$$" "$PPID" "$1" > "$tmp"
+  printf '%s\n%s\n%s\n%s\n' "$$" "$PPID" "$1" "$TOKEN" > "$tmp"
   mv -f "$tmp" "$LOCK"
 }
-# 0 when another invocation holds NAME: its up/run process lives, or it left the stack up and its shell lives.
+# 0 when this invocation's acquisition is still the lock's: a FORCE=1 down may have taken the name from it.
+owns() {
+  [ -f "$LOCK" ] || return 1
+  { read -r _; read -r _; read -r _; read -r l_token; } < "$LOCK" || true
+  [ "${l_token:-}" = "$TOKEN" ]
+}
+# 0 when another invocation holds NAME: its up/run process lives, or it left the stack up and its shell lives. The shell
+# that left a stack up may clear it with down (KEEPER_CLEARS=1) but never replace it by an up or a run.
 held() {
   [ -f "$LOCK" ] || return 1
   { read -r l_pid; read -r l_keeper; read -r l_kept; } < "$LOCK" || true
-  if [ "$l_pid" != "$$" ] && alive "$l_pid"; then HELD_BY="a run of it (pid $l_pid)"; return 0; fi
-  if [ "${l_kept:-0}" = 1 ] && [ "$l_keeper" != "$PPID" ] && alive "$l_keeper"; then HELD_BY="a stack left up from pid $l_keeper"; return 0; fi
+  if [ "${l_pid:-}" != "$$" ] && alive "${l_pid:-}"; then HELD_BY="a run of it (pid $l_pid)"; return 0; fi
+  if [ "${l_kept:-0}" = 1 ] && alive "${l_keeper:-}" && { [ "${KEEPER_CLEARS:-0}" != 1 ] || [ "$l_keeper" != "$PPID" ]; }; then
+    HELD_BY="a stack left up from pid $l_keeper"
+    return 0
+  fi
   return 1
 }
 refuse() {
@@ -110,17 +124,19 @@ refuse() {
 }
 acquire() {
   mkdir -p "$STATE"
+  TOKEN=$$-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
   mine=$(mktemp "$STATE/.lock.XXXXXX")
-  printf '%s\n%s\n0\n' "$$" "$PPID" > "$mine"
+  printf '%s\n%s\n0\n%s\n' "$$" "$PPID" "$TOKEN" > "$mine"
   tries=10
   while [ "$tries" -gt 0 ]; do
     # A hard link is the atomic create: it fails when the lock exists.
     if ln "$mine" "$LOCK" 2>/dev/null; then rm -f "$mine"; return 0; fi
+    seen=$(cat "$LOCK" 2>/dev/null || true)
     if held; then rm -f "$mine"; refuse; fi
-    # Stale. Clearing it and taking it is one step under a mutex (mkdir is atomic), judged again inside: two invocations
-    # that both read the same stale lock cannot then each clear the other's fresh one.
+    # Stale. Clearing it and taking it is one step under a mutex (mkdir is atomic), and only the very record judged stale
+    # is cleared: a lock another invocation made since is a different record, and is left alone.
     if mkdir "$LOCK.reap" 2>/dev/null; then
-      if ! held; then rm -f "$LOCK"; fi
+      if [ -n "$seen" ] && [ "$(cat "$LOCK" 2>/dev/null || true)" = "$seen" ] && ! held; then rm -f "$LOCK"; fi
       if ln "$mine" "$LOCK" 2>/dev/null; then rmdir "$LOCK.reap"; rm -f "$mine"; return 0; fi
       rmdir "$LOCK.reap"
     else
@@ -143,13 +159,22 @@ remove_stack() {
   rm -f "$ENV_FILE"
 }
 
-# What an invocation that holds the name does at its end: remove the stack and let go of the name.
-teardown() { remove_stack "$1"; rm -f "$LOCK"; }
+# What an invocation that holds the name does at its end: remove the stack and let go of the name. One whose name was
+# taken from it (FORCE=1 down) removes nothing: what is there now is its replacement's.
+teardown() {
+  names "$1"
+  owns || return 0
+  remove_stack "$1"
+  rm -f "$LOCK"
+}
 
-# The command: refuses a stack another invocation holds, so a trap that runs it after a refused start removes nothing.
+# The command takes the name for the length of its removal, as up does: it refuses a stack another invocation holds,
+# so a trap that runs it after a refused start removes nothing, and nothing can take the name while it removes.
 down() {
   names "$1"
-  if [ "${FORCE:-0}" != 1 ] && held; then refuse; fi
+  if [ "${FORCE:-0}" = 1 ]; then rm -f "$LOCK"; fi
+  KEEPER_CLEARS=1
+  acquire
   teardown "$1"
 }
 
@@ -216,9 +241,10 @@ model:
 YAML
   docker restart "$ENG" >/dev/null
   ready "$NAME"
-  trap - EXIT
-  # A stack that outlives this process (up, or run with KEEP=1) stays held by the shell that left it.
+  # A stack that outlives this process (up, or run with KEEP=1) stays held by the shell that left it: recorded before
+  # the cleanup trap is let go, so a failure to record it still removes the stack.
   if [ "$command" = up ] || [ "${KEEP:-0}" = 1 ]; then write_lock 1; fi
+  trap - EXIT
 }
 
 # Both listeners answer 200 with the key, read from the stack's own network. A machine whose host route to a private
@@ -279,5 +305,5 @@ case "$command" in
     exec "$@"
     ;;
   check) exec sh "$HERE/check.sh";;
-  *) sed -n '2,30p' "$0" >&2; exit 2;;
+  *) sed -n '2,33p' "$0" >&2; exit 2;;
 esac
