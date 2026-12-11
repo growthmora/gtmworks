@@ -6,8 +6,14 @@ promise: A Turn of the watched chat is an open Turn of its Agent, marked as the 
 promise: A profile with no Bot Chat is refused by the Engine's route and nothing is followed.
 promise: A watch whose attach the Engine refused asks again, a reattach that finds another Turn running tells the one followed ended before the next is followed, a Turn the reconnect limit let go is followed again from its replayed start, and a watched Turn that ends on a rate limit is told failed with its reset and schedules no retry (#2691).
 promise: A reattach that finds another Turn running whose start the stream no longer holds follows that Turn from the attach, and records which Turn it is, so a second replacement is told too (#2724).
+promise: A Stop (#2082, ADR 0041 item 5) is the watch's `interrupt` on the plugin's route with the generation of the Turn it follows, never a Run's stop: a Turn whose model is slow ends stopped and its reply never comes, a Stop with no Turn open or no watch asks the Engine nothing, and the Engine's refusal of a stale generation is told as over.
+promise: A Stop that reaches the Engine after the Turn ended, answered idle, is told over and names no Member; a Stop waiting for the Engine's answer keeps the watch past the last reader and lets it go when answered (#2725).
+promise: A Stop with no watch attached is told unreachable, never none, and one reaches a Turn that replaced the followed one and was followed from the attach without its start (#2745).
 runtime: 3 s
 also guarded by: plugin-team-watch.test.mjs (the Engine's route itself)
 also guarded by, team-chat.spec.ts (the same watch on a Member's page)
 decision: new (#2081)
+decision, extended (#2082)
 decision, extended (#2724)
+decision, extended (#2725)
+decision, extended (#2745)

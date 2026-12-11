@@ -6,6 +6,7 @@ import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { counted, localeFor } from '@/lib/i18n.mjs';
 import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
 import { useConversationText } from '@/app/conversation/text';
+import { named } from '@/lib/bidi';
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
 // Try again sends the person's message again. Under the transcript while the Run's end is seen live (`status`), and in
@@ -14,6 +15,13 @@ export function StopNote({said,agent,again,status=false}:{said:boolean,agent:str
  const {c,cb}=useConversationText();
  return <p className={`note note--icon${status?' convo-status':''}`} role={status?'status':undefined} data-outcome="stopped"><ShellIcon name="stop" className="note__icon"/><span>{cb(said?'conversationStoppedMidReply':'conversationStoppedBefore',agent)}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
+}
+
+// Who stopped a Team chat's Turn (#2082, ADR 0041 item 7), under the Engine's own line for it: the name of the Member, which
+// every Member of the chat reads. gtmworks keeps that name and nothing of the chat's words.
+export function StoppedByNote({name}:{name:string}) {
+ const {t}=useI18n();
+ return <p className="note note--icon" data-outcome="stopped-by"><ShellIcon name="stop" className="note__icon"/><span>{named(t,'teamChatStoppedBy',name)}</span></p>;
 }
 
 // When a limit resets or its retry is sent (#2520), in the reader's own zone: the time alone when it is today, else the

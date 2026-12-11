@@ -18,8 +18,10 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 // over each of their own, and the composer. A turn's Steps are drawn live (#2081, ADR 0041) by the same parts a private
 // Conversation's Turn is, from gtmworks's own live read of the watch it holds on the chat (./team-live.ts), and the session
 // is read when the turn ends, which holds the reply. Before a turn's first Step, or where the watch cannot be had, the page
-// says the Agent is writing and reads the session as it did. A turn cannot be stopped from here yet, and one line says so and
-// points to the person's own Conversation, which keeps Stop.
+// says the Agent is writing and reads the session as it did. Any Member who may write stops the turn (#2082, ADR 0041 item 5):
+// the Stop is the composer's own, sent to gtmworks's own route, which stops the turn through the watch; the Engine's line for a
+// stopped turn is drawn with the name of who stopped it, for every Member. A question or a permission request cannot be
+// answered here yet, and one line says so and points to the person's own Conversation.
 const pollEvery=2000;
 const pollIdle=5000;
 const pollFor=5*60*1000;
@@ -183,6 +185,18 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length]);
 
  const shown=useMemo(()=>withSent(record,sent),[record,sent]);
+ // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
+ // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
+ const stopTurn=async():Promise<string|null>=>{
+  const response=await fetch('/api/team-chat-stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id})}).catch(()=>null);
+  if(!response?.ok) {
+   const body=await response?.json().catch(()=>null) as {error?:string}|null;
+   return typeof body?.error==='string'&&/^teamChat[A-Za-z]+$/.test(body.error)?body.error:'teamChatStopFailed';
+  }
+  await syncRef.current().catch(()=>null);
+  return null;
+ };
+ const stopFor=writer&&(open||live.working)?{label:c('conversationStop',agent.name),run:stopTurn}:undefined;
  const send=async(message:string,sendKey:string):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
@@ -219,9 +233,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    <div className="composer-area">
     {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
     {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered')}</p>}
-    <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop')} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{named(t,'teamChatPrivate',agent.name)}</Link></span></p>
+    <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoAnswer')} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{named(t,'teamChatPrivate',agent.name)}</Link></span></p>
     {writer
-     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>
+     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey)=>send(message,sendKey)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
    </div>
   </div>
