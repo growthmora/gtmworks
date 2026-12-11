@@ -64,7 +64,9 @@ test('the Supabase images cache job is no part of the full check: it never fails
 test('no document that describes CI copies a time limit or the shard count the workflow sets', () => {
   const docs = ['docs/testing.md', 'docs/agents/checks.md', 'docs/agents/cloud-verify.md', 'AGENTS.md'];
   // The matrix is the array of the shards a full check runs (#2494: a pull request has none of its own).
-  const full = jobs.integration.strategy.matrix.shard;
+  // A manual run that repeats (#2566) takes a shorter list from `changes`; the expression's own fallback is the full check's.
+  const fallback = /\|\| '(\[[\d,]+\])'/.exec(jobs.integration.strategy.matrix.shard);
+  const full = fallback && JSON.parse(fallback[1]);
   assert.ok(Array.isArray(full) && full.length > 0, 'the integration matrix names its full-check shards');
   const shards = full.length;
   const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
