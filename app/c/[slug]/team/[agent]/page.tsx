@@ -6,6 +6,7 @@ import Page from '@/app/page-frame';
 import { teamChatPage } from '@/lib/team-chat';
 import TeamChat from './team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
+import { isNewFor } from '@/lib/sidebar.mjs';
 
 // An Agent's team chat (#1027, ADR 0037): the Engine's Bot Chat of its profile, opened by pressing the Agent's face in the
 // sidebar or its row in the Agents list, and by "Chats" for the main Agent (ADR 0041, #2080); a pen in its head opens a new
@@ -15,15 +16,15 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  const {slug,agent:id}=await params;
  const [{t},db,reader]=await Promise.all([getI18n(),supabase(),companyReader(slug)]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/team/${id}`)}`);
- const {company,person}=reader;
+ const {company,person,user}=reader;
  if(!company||!isUuid(id)) notFound();
- const chat=await teamChatPage(db,{company:company.id,agent:id});
+ const [chat,{data:row}]=await Promise.all([teamChatPage(db,{company:company.id,agent:id}),db.from('hermes_agents').select('is_default,requested_by,requester_opened_at').eq('id',id).eq('company_id',company.id).maybeSingle()]);
  if(chat.state==='missing') notFound();
  if(chat.state==='unread'||chat.state==='failed')
   return <Page title={t('teamChat')}><main className="convo-page h-full"><div className="chat"><div className="transcript"><div className="transcript__col"><p className="note" role="alert">{t('teamChatUnread')}</p></div></div></div></main></Page>;
  return <Page title={t('teamChatWith',chat.agent.name)} agent={chat.agent.id}>
   <main className="convo-page h-full">
-   <TeamChat slug={slug} company={company.id} agent={{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset}/>
+   <TeamChat slug={slug} company={company.id} agent={{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} isNew={!!row&&isNewFor(row,user.id)} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset}/>
   </main>
  </Page>;
 }

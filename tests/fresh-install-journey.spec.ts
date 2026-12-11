@@ -107,7 +107,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
  await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();
  seen();
- await leadTile.click();
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
  const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
  await expect(details).toBeVisible();
  seen();

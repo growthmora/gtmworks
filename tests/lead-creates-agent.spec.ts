@@ -43,7 +43,7 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 
  const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
  await tile('Meta Ads').click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/team/${ads}$`));
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);

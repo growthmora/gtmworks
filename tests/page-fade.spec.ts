@@ -88,7 +88,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   // The first screen after sign-in faded in as it was drawn.
   expect(await pageFades(page)).toContain('page gw-fade-in');
   let opened = (await pageFades(page)).length;
-  const open = async (link: string, content: string) => {
+  const open = async (link: string, content: string, current?: string) => {
    const href = await page.locator(link).getAttribute('href');
    await page.locator(link).click();
    // The pointer leaves the row it pressed: the sidebar stays as the page lands (#789), so the row's own fill shows only
@@ -100,7 +100,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    await settle(page);
    const fades = await pageFades(page);
    expect(fades.length - opened, `${link}: one fade per page opened`).toBe(1);
-   expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(href);
+   expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(current ?? href);
    opened = fades.length;
   };
   await open('.nav a.sb-item[href$="/numbers"]', '.numbers-page');
@@ -112,7 +112,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   expect(await current.evaluate(pressFade)).toEqual(shared);
   // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
   // chat, is the current one while that Conversation is open.
-  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat');
+  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);
   const tile = page.locator(`.sidebar .agent-tile[href$="/team/${agent.id}"]`);
   await expect(tile).toHaveAttribute('aria-current', 'true');
   expect(await tile.evaluate(pressFade)).toEqual(shared);
