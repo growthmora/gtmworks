@@ -17,6 +17,7 @@ const profileOf=(id:string)=>id===lead?mainProfile:`ag-${id.replaceAll('-','')}`
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 let lead='';
 let reach='';
+let fresh='';
 const sidebar=(page:Page)=>page.locator('.sidebar');
 const tile=(page:Page,name:string)=>sidebar(page).locator('.agent-tile:not(.agent-tile--new)').filter({hasText:name});
 const pen=(page:Page,name:string)=>page.getByRole('link',{name:`New private conversation with ${name}`});
@@ -29,14 +30,16 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
  query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${mainProfile}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
- lead=randomUUID(); reach=randomUUID();
+ lead=randomUUID(); reach=randomUUID(); fresh=randomUUID();
  query(`do $$ begin
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true);
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true),('${fresh}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
    ('${reach}','${company}','${randomUUID()}','Reach','Ads',false,'${profileOf(reach)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,requested_by,created_at) values
+   ('${fresh}','${company}','${randomUUID()}','Fresh','Made for Omar',false,'${profileOf(fresh)}','${omar}',now());
  end $$;`);
- for(const id of [lead,reach]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const id of [lead,reach,fresh]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -101,6 +104,19 @@ test('All conversations and the recent chats list private Conversations only',as
  await page.goto('/c/rs-learning/conversations');
  await expect(page.locator('main').getByText('Said in private').first()).toBeVisible();
  await expect(page.getByText('Said to the team')).toHaveCount(0);
+});
+
+test('opening an Agent made at the Member\'s request, by its face, takes its New mark away',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await expect(tile(page,'Fresh').locator('.agent-tile__new')).toHaveText('New');
+ const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
+ await tile(page,'Fresh').click();
+ await expect(page).toHaveURL(`/c/rs-learning/team/${fresh}`);
+ expect(await (await opened).json()).toEqual({opened:true});
+ await page.reload();
+ await expect(tile(page,'Fresh')).toBeVisible();
+ await expect(tile(page,'Fresh').locator('.agent-tile__new')).toHaveCount(0);
 });
 
 test('a Viewer sees the faces, the Team chat and no pen anywhere',async({page})=>{

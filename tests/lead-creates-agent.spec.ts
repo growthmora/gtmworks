@@ -42,8 +42,10 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  await expect(tile('Lead').locator('.agent-tile__new')).toHaveCount(0);
 
  const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
- await tile('Meta Ads').click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/team/${ads}$`));
+ // Its tile opens the Agent's Team chat, which these made Agents have no Engine profile for (tests/sidebar-doors.spec.ts takes the
+ // mark away there); the pen on it opens the private chat, which does.
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Meta Ads'}).click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);
