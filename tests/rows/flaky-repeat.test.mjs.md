@@ -1,0 +1,7 @@
+file: `flaky-repeat.test.mjs`
+promise: A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry before it can merge (#2545): the closing keywords as GitHub reads them (close, fix and resolve in their three forms, a colon, a link, one reference per keyword; none in a code block, a code span or a comment, none for another repository), an issue not labelled `flaky` or a pull request's number repeats nothing, the issue's title and every line of its `## Also records` list (CRLF too, a `(#n)` taken off, once each) become a file filter and an exact-title `--grep` with regex characters escaped, a title GitHub cut at 256 characters matches by its leading part, and a title that names no spec file is reported and not repeated.
+promise; a body edited alone repeats only when it gains a closing line, so a bot rewriting a summary repeats nothing again and a line added after a run still gets its verdict; the queue, main and a manual run read no issue.
+promise; the command lines, with stand-in `gh` and `npx`: the plan reads each closed issue once and writes `flaky-repeat` and the tests, fails when an issue cannot be read, and the run repeats each test 50 times with `--retries=0`, says how many repeats ran and failed, exits 1 on one failed repeat, and only warns for a test that no longer exists.
+runtime: 0.7 s
+also guarded by: `ci-verdict.test.mjs` for the job, its condition and `check`'s reading of it
+decision: new (#2545)

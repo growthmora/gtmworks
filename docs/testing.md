@@ -22,8 +22,8 @@ In the merge queue and on a push to `main`, "yes" means unless every changed fil
 suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-tests), `database` when the database changed, and the repeated `specs` stage when a browser spec changed; `check` is still
-the one required status, and it reads those. No browser shard, image, chat's open time, cloud walk or install area runs
+tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, and `flaky-repeat` when
+the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No browser shard, image, chat's open time, cloud walk or install area runs
 on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. The merge queue and a push to `main` run the whole
@@ -43,6 +43,7 @@ running full run holds such an edit.
 | `image` | the app image builds, once for the run | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | yes | yes | | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
+| `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue; on an edit, when it gains such a line | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | yes | yes | | |
@@ -163,6 +164,24 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   repeat, so the stage is skipped. It runs only on a pull request whose files include a browser spec,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
+- `flaky-repeat` repeats the tests of every issue labelled `flaky` that a pull request closes, 50 times each with no retry
+  (#2545). The `specs` stage repeats only the spec files a pull request changes, so a fix made in the app's code or in
+  a shared helper changes no spec and its test ran once (#2225 closed #2178 and #2106 that way, and both failed again the
+  same day), and ten repeats prove little of a rare fault: a test that fails 1 run in 24 passes ten clean 65% of the time
+  ((23/24)^10), fifty 12% of the time, and a 1-in-10 fault passes fifty 0.5% of the time. The `changes` job reads the body from
+  the event's payload (`Closes`, `Fixes` or `Resolves #n`, as GitHub reads them) and each closed issue once, for its
+  title, labels and body; `scripts/flaky-repeat.mjs plan` writes the tests of each issue labelled `flaky` as the job's
+  input and says whether to run. A pull request that closes no `flaky` issue skips the job in seconds. A test is the issue's
+  title without `Flaky browser test: ` and every line of its body's `## Also records` list (#2544), each
+  `<file> › <describe …> › <name>`, which `./ci.sh flaky-repeat <file>` passes to Playwright as its file and an exact-title
+  `--grep` with the title's regex characters escaped (a title GitHub cut at 256 characters ends in `…` and is matched by its
+  leading part), with `--repeat-each=50 --retries=0`. The job says, for each test, how many repeats ran and how many failed,
+  and `check` is red when one failed or one did not run. A test that no longer exists is named in a warning and repeats
+  nothing, so a fix that removes its test is not held. A body edited after a run re-runs the job when the edit gains a
+  closing line for an issue (the `edited` event, whose payload holds the earlier body), so such a line cannot merge without
+  this job's verdict; an edit that gains none, such as a bot rewriting a summary, repeats nothing again, and the job's
+  earlier result stays what `edit-code-result` judges. It is a job of its own because `specs` already runs into its
+  limit (#2530), and it never runs in the merge queue or on `main`.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
@@ -517,6 +536,13 @@ instead of passing its one run and then removing the pull request from the queue
 report: each failed repeat names the spec and the line, and the run says how many repeats failed. It does not record
 anything and changes nothing about the retry below; it is the pull request's own proof, and the merge queue and `main`
 run the whole suite as before.
+
+A pull request that closes a `flaky` issue repeats that issue's tests 50 times, with no retry, before it can merge
+(`flaky-repeat`, #2545): `specs` repeats only the spec files a pull request changes, so a fix made in the app's code or
+in a helper repeated nothing, and ten repeats let a fault of 1 run in 24 through 65% of the time, where fifty let it
+through 12% of the time. The issue's own title and every line of its `## Also records` list are the tests (the format
+below, #2544). Measured on 2026-12-11, 21 times a flaky issue closed by a fix's pull request opened again for the same
+test, and #2346 closed #2281 after ten clean repeats of `conversation-queue.spec.ts`, which came back that day as #2383.
 
 The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
