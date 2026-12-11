@@ -186,7 +186,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
   }
   // What opens over a page is read too: Lead's details panel, the "+" menu, and the apps sheet it opens.
   await page.goto(conversation);
-  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
+  await page.locator('.sidebar').getByRole('link',{name:language==='en'?'New private conversation with Lead':'محادثة خاصة جديدة مع Lead'}).click();
   await expect(page.getByRole('complementary',{name:language==='en'?'Details: Lead':'تفاصيل Lead',exact:true})).toBeVisible();
   await wordsAreOwn(page,language,`${conversation} (Lead's details)`);
   await page.goto(conversation);

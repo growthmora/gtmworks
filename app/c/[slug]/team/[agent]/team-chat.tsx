@@ -9,8 +9,6 @@ import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { MessageBox } from '@/app/conversation-composer';
 import { WorkingLine } from '@/app/run-activity';
-import { OpenedMark } from '@/app/agent-made';
-import { OpenedHere } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
@@ -29,7 +27,7 @@ const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
 
-export default function TeamChat({slug,company,agent,personName,isNew=false,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,isNew?:boolean,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
+export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const [record,setRecord]=useState(first);
  const [sent,setSent]=useState<ConversationMessage[]>([]);
@@ -175,9 +173,6 @@ export default function TeamChat({slug,company,agent,personName,isNew=false,reco
  };
 
  return <div className="convo">
-  {/* Opening an Agent's Team chat is opening the Agent (#2080): its "new" mark goes (#13) and it wakes for this reader (#699), as in a private chat. */}
-  {isNew&&<OpenedMark company={company} agent={agent.id}/>}
-  <OpenedHere company={company} agent={agent.id}/>
   <div className="chat">
    <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<Link className="circle-btn head-pen" href={`/c/${slug}/chat/${agent.id}`} aria-label={t('newPrivateChatWith',agent.name)} title={t('newPrivateChatWith',agent.name)}><ShellIcon name="compose"/></Link>}/>
    <div className="transcript" ref={transcript}>
