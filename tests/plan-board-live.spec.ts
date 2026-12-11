@@ -499,3 +499,21 @@ test('a Plan card\'s description saved by one person reaches another\'s open car
   expect(reads).toBe(0);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('a card title being typed when the page reads the board again is saved on the card the page then holds, and the open card and its front show it (#2546)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists,card}=await boardWith(one.page.request,'Typed title',['Ideas']);
+  await other.page.goto(`${frame}/c/${card}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await theirs.getByRole('dialog',{name:'One'}).getByRole('textbox',{name:en.cardTitle}).fill('Renamed meanwhile');
+  // A mirror made on the board cannot be put on the page in place: the page reads the board again, which draws the open
+  // card anew, under the title being typed. What was typed is the person's: it is saved, and shown, not lost.
+  expect((await call(one.page.request,'POST',`cards/${card}/mirror`,{board,list:lists.Ideas,position:2**47})).status).toBe(201);
+  await expect(theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle})).toHaveValue('Renamed meanwhile');
+  await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
+  await expect.poll(async()=>(await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});
