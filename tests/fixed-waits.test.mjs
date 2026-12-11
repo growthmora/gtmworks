@@ -123,6 +123,7 @@ function fixedWaitExceptions() {
     ['tests/conversations.spec.ts', 'setTimeout(resolve,1000)', 2],
     ['tests/engine-dashboard-sockets.spec.ts', 'setTimeout(resolve,line+2000)', 1],
     ['tests/face-frames.spec.ts', 'page.waitForTimeout(5000)', 1],
+    ['tests/first-run.spec.ts', 'page.waitForTimeout(400)', 1],
     ['tests/good-morning-routine.spec.ts', 'page.waitForTimeout(5000)', 1],
     ['tests/home-agents.spec.ts', 'for(let press=0;press<40&&!await open.evaluate(node=>node===document.activeElement);press++)', 1],
     ['tests/navigation.spec.ts', 'for (let run = 0; run < 4; run++)', 1],
