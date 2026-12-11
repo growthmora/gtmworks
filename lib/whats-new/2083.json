@@ -1,0 +1,6 @@
+{
+ "issue": 2083,
+ "date": "2026-12-11",
+ "en": { "title": "Answer an agent's question in its team chat", "body": "When an agent asks a question or asks permission during a team chat turn, every Member sees it in the chat and anyone who can write answers it there. The first answer counts, and the chat says who answered. A Viewer sees the question and cannot answer." },
+ "ar": { "title": "ردّ على سؤال الوكيل في شات الفريق", "body": "لما الوكيل يسأل سؤال أو يستأذن وهو شغال في شات الفريق، كل الأعضاء بيشوفوه في الشات وأي حد يقدر يكتب بيردّ عليه هناك. أول ردّ هو اللي بيتحسب، والشات بيقول مين اللي ردّ. والمشاهد بيشوف السؤال ومايقدرش يردّ." }
+}

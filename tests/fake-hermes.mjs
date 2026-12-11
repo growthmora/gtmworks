@@ -1001,7 +1001,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
-  teamCallDelay:0,
+  teamCallDelay:0,teamCallGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -1508,7 +1508,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The person's message as the Engine stores a Run's input (#876): its words and its images as the Engine keeps them
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
   // (`display_metadata.submission_id`, the probe's stored shape).
-  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
+  // A Bot Chat turn reads its `@file:` lines from the files staged on the Engine (#2084; docs/engine-probes/team-chat-file.md,
+  // question 3): the stored message is the words with what was read under "--- Attached Context ---", and the model reads it.
+  const read=run.botChat&&typeof run.input==='string'&&settings.chat?.expand?settings.chat.expand(run.input):null;
+  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):read??inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
   // A Bot Chat turn is watched from its start (#2079): a viewer attached to the chat is sent each frame of it, one that
   // attaches while it is held joins it (tests/fake-hermes-socket/watch.mjs).
   const watched=run.botChat?settings.chat.watch.turn(run):null;
@@ -1574,7 +1577,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
-  const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
+  const reply=settings.reply(read??inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
   watched?.writing();
   for(const piece of run.stopped?[]:reply.match(/\S+\s*/g)??[]) {
@@ -3545,16 +3548,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
-   // The route names one method so far, the Stop (#2082): `interrupt` with the Turn's execution generation, run as the
-   // Engine's `session.interrupt` on the profile's own Bot Chat, whatever session a caller names. Every other is refused.
+   // The route names three methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
+   // `session.interrupt`; and the answers (#2083), `clarify` and `approve` with the prompt's id and its Turn's generation, run as
+   // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
+   // names. Every other is refused.
    settings.teamCalls.push({profile,method:call.method,params:call.params});
-   if(call.method!=='interrupt') { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond'}[/** @type {'interrupt'} */(call.method)];
+   if(!Object.hasOwn({interrupt:1,clarify:1,approve:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
    const generation=call.params?.execution_generation;
    if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
-   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does).
-   setTimeout(()=>chat.call(ws,'session.interrupt',{session_id:bot.id,execution_generation:generation},
+   const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};
+   // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does): by a time, or until a test
+   // lets the call through (`teamCallGate`, a promise taken as the call comes).
+   const gate=settings.teamCallGate??Promise.resolve();
+   gate.then(()=>setTimeout(()=>chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer},
     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
-    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0);
+    (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
   });
  };
  management.on('upgrade',(request,socket,head)=>{

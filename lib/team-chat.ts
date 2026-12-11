@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import type { ConversationMessage } from './conversations';
+import type { ConversationMessage, MessageFile } from './conversations';
+import { pastedContent } from './attachments.mjs';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -14,6 +15,8 @@ import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
+import { liveAskingOf } from './conversation-live.mjs';
+import type { PermissionChoice } from './engine.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -42,6 +45,26 @@ const personHead=new RegExp(`^Message from (?!🤖)([^:\\n]{1,${teamChatHeadLimi
 const routineWrapper=/^\[Cronjob "(.{1,200}?)" output —[^\]\n]{0,400}\]\s*/;
 const routineFailure=/^⚠️ ?Cron '/u;
 const deliveryLike=/^[a-z0-9]{16,80}$/;
+// A message a Member sent with files (#2084): the Run's words open with one `@file:` line for each, then a blank line, then the
+// head (lib/engine/turns/team-files.mjs); the Engine keeps the lines and adds what it read of each file under its own heading
+// after the words (agent/context_references.py). The thread draws the lines as the message's files, each named by the name
+// the Engine kept it under and keeping its line (`ref`), as a private Conversation's are (lib/conversation-messages.ts), and
+// never the Engine's block, which is the Agent's reading and not what the Member wrote.
+const fileLines=/^((?:@file:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)\n)+)\n/;
+// The Engine appends its blocks after the words, warnings first (agent/context_references.py): each is taken off from its last
+// heading, so the same heading typed in the Member's own words stays theirs.
+const engineBlock=(text:string,head:string)=>{ const at=text.lastIndexOf(`\n\n--- ${head} ---\n`); return at<0?text:text.slice(0,at); };
+const withoutEngineBlocks=(text:string)=>engineBlock(engineBlock(text,'Attached Context'),'Context Warnings');
+/** A stored user message's files and the rest of its words, the Engine's block after them left out. */
+const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
+ const lines=fileLines.exec(raw);
+ if(!lines) return {files:[],rest:raw};
+ const files=lines[1].trimEnd().split('\n').map((ref,id)=>{
+  const value=ref.slice('@file:'.length).replace(/^([`"'])(.*)\1$/,'$2');
+  return {id,name:value.slice(value.lastIndexOf('/')+1),ref,...(pastedContent.test(value)?{pasted:true as const}:{})};
+ });
+ return {files,rest:withoutEngineBlocks(raw.slice(lines[0].length))};
+};
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
 const deliveryOf=(message:SessionMessage)=>{
@@ -152,12 +175,14 @@ function drawn({messages,context,names,agentName,agents}:{messages:SessionMessag
     if(metadata?.notification_category==='diagnostic'||routineFailure.test(output)) return [{id:idOf(message),author:'engine' as const,author_name:'',body:'',to:name,created_at:atOf(message),kind:'routineFailed' as const}];
     return output?[{id:idOf(message),author:'agent' as const,author_name:agentName,body:output,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
    }
-   const head=personHead.exec(raw);
+   const {files,rest}=withFiles(raw);
+   const head=personHead.exec(rest);
    if(head) {
     const delivery=deliveryOf(message);
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
-    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:clean(raw.slice(head[0].length)),created_at:atOf(message),...(assistant?{via:assistant}:{})}];
+    const words=clean(rest.slice(head[0].length));
+    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
@@ -243,11 +268,13 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
 
 /** One person's message as one Run in the chat. The server checks the send as a Conversation's is: an active Member, not a
  * Viewer, on an Agent they may see. `via` is the Outside assistant that sent it (#2137), named after the Member in the head.
+ * `files` (#2084) are put on the Engine first, each answering the `@file:` line the Run's words open with; one the Engine
+ * did not take stops the send (`filesRefused`), and nothing of them is kept here.
  * The Engine's Run is what carries it, under the sender's name and the send key, so the
  * same send replays the same Run. Nothing of the words is kept here.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
- * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}) {
+ * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}>} */
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -258,9 +285,37 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
  const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
- const run=await target.engine.botChat.send({session:opened.session,input:`${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
+ // A send tried again with its key sends the same Run: the files the first try put on the Engine are named again, never put
+ // there twice, as the Engine would number a second copy and the Run's words would differ under the same key.
+ const kept=stagedSends.get(`${agent}:${sendKey}`);
+ const sameFiles=kept?.files===filesOf(files);
+ const staged=!files.length?{state:'attached' as const,refs:[]}:sameFiles?{state:'attached' as const,refs:kept!.refs}:await target.engine.teamChat.attach({session:opened.session,files});
+ if(staged.state!=='attached') return {state:staged.state==='refused'?'filesRefused':'failed'};
+ if(files.length&&!sameFiles) {
+  stagedSends.set(`${agent}:${sendKey}`,{files:filesOf(files),refs:staged.refs});
+  if(stagedSends.size>stagedSendsMost) stagedSends.delete(stagedSends.keys().next().value!);
+ }
+ const named=staged.refs.length?`${staged.refs.join('\n')}\n\n`:'';
+ const run=await target.engine.botChat.send({session:opened.session,input:`${named}${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
 }
+
+// Who stopped a Turn (#2082) or answered its prompt (#2083), written by the server alone (the service role, as the browser's
+// routes hold it) once the route checked the Member: the one record of it, so the write is tried again a few times.
+async function keptByServer(write:'write_team_chat_stop'|'write_team_chat_answer',args:Record<string,unknown>) {
+ const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ for(let attempt=0;attempt<3;attempt++) {
+  const {error}=await server.rpc(write,args);
+  if(!error) return;
+  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
+ }
+}
+
+// The files each recent send put on the Engine, by its Agent and send key, with what they were (names, types and sizes), so a
+// send tried again names the same ones (sendTeamChat). In this process alone: a send tried after a restart puts them again.
+const stagedSends=new Map<string,{files:string,refs:string[]}>();
+const stagedSendsMost=200;
+const filesOf=(files:{name:string,type:string,body:Uint8Array}[])=>JSON.stringify(files.map(file=>[file.name,file.type,file.body.byteLength]));
 
 /** A Member stops the Turn running in an Agent's Team chat (#2082, ADR 0041 items 5 and 7). The server checks the act as a
  * message is checked: an active Member, not a Viewer, on an Agent they may see. The stop is the Engine's own `session.interrupt`
@@ -282,13 +337,64 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
  // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
  // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
- const server=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- for(let attempt=0;attempt<3;attempt++) {
-  const {error:kept}=await server.rpc('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
-  if(!kept) break;
-  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
- }
+ await keptByServer('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
  return {state:'stopped'};
+}
+
+// The choices a Team chat's Permission request offers (#2083). "Always allow" stays in a private Conversation for now: there it
+// is kept under the Agent's hold with the record of who allowed it, which is a Conversation's (lib/conversation-steer.ts).
+// shortcut: no Always allow in a Team chat; upgrade when the record of who allowed a rule can name a Team chat.
+export const teamChatChoices:readonly PermissionChoice[]=['once','session','deny'];
+
+/** A part of a question's answer as the card sends it: a pick by its place among the choices drawn, several, or the words. */
+export type TeamChatGiven={choice:number|number[]}|{text:string};
+
+/** A Member answers the question or the Permission request the Agent's Team chat Turn waits on (#2083, ADR 0041 items 6 and 7).
+ * The server checks the act as a message is checked: an active Member, not a Viewer, on an Agent they may see; a choice is one
+ * the request offered and the Member's Role may send. The prompt is named by the Engine's id and read from the watch this
+ * process holds on the chat, and a pick names a choice by its place among those the card draws, as a private Conversation's.
+ * The answer is the session's own reply method through the watch; the first settles it, and the Member's name is then kept
+ * against the prompt's id, so every Member's card says who answered. `taken`: another answer settled it first, with who
+ * answered when it was answered here; `gone`: the Turn no longer waits on it.
+ * @param {Database} db
+ * @returns {Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}>} */
+export async function answerTeamChat(db:Database,{company,agent,person,prompt,given,choice}:{company:string,agent:string,person:string,prompt:string,given?:TeamChatGiven,choice?:PermissionChoice}):Promise<{state:'answered',answer?:string|string[],choice?:PermissionChoice,name:string|null}|{state:'taken',name:string|null}|{state:'gone'|'notFound'|'notAllowed'|'invalid'|'unreachable'|'failed'}> {
+ if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='invalid'||target.state==='missing'||target.state==='profileMissing') return {state:'notFound'};
+ if(target.state!=='found') return {state:'unreachable'};
+ const {data:writable,error}=await db.rpc('conversation_can_write',{c:company});
+ if(error) return {state:'failed'};
+ if(writable!==true) return {state:'notAllowed'};
+ if(choice!==undefined) {
+  const {data:may}=await db.rpc('permission_choices',{c:company});
+  if(!teamChatChoices.includes(choice)||!((may as PermissionChoice[]|null)??[]).includes(choice)) return {state:'notAllowed'};
+ }
+ // The words of a pick are the ones the card drew, read from what this process holds of the prompt, never from the page.
+ let answer:string|string[]|undefined;
+ if(given!==undefined) {
+  const ask=target.engine.teamChat.asked(agent,prompt);
+  const card=ask?liveAskingOf('',ask,[]):null;
+  // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
+  if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
+  if(card?.kind!=='question') return {state:'invalid'};
+  if('text' in given) answer=card.multiple?[given.text]:given.text;
+  else if(typeof given.choice==='number') answer=card.choices[given.choice];
+  else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }
+  if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
+ }
+ 
+ const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async()=>{
+  // The answer stood; the name is kept against the prompt's id and read back through that row, the one record of who answered.
+  // Only the server writes it (the service role): the Member was checked above, and no signed-in caller can write a name beside
+  // a prompt. A name that could not be kept leaves the card with none.
+  await keptByServer('write_team_chat_answer',{c:company,agent,person,prompt});
+  const {data}=await db.rpc('team_chat_answers_of',{c:company,agent,prompts:[prompt]});
+  const row=Array.isArray(data)?(data as {name:unknown}[])[0]:undefined;
+  return typeof row?.name==='string'&&row.name?row.name:null;
+ }});
+ if(answered.state==='answered') return {state:'answered',...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),name:answered.name};
+ return answered;
 }
 
 /** The writer's row for the Run just started, written once the Engine answers its delivery id. A Run queued behind another

@@ -9,7 +9,8 @@ import type { Asking } from '@/app/conversation/engine-run';
 // request to act with the choices this person may send. Its id on the page is the Engine's own id's number, for the card's
 // place; a press goes to the Run's own route through gtmworks, naming the Run and the Engine's id. Settled, it shows the
 // answer or the choice, or a question as closed, a request past the Engine's limit as not allowed, and one closed by a
-// stop as closed.
+// stop as closed. `post` (#2083): where a press goes when it is not a private Conversation's Turn: a Team chat's card sends the
+// same bodies to its own route, which answers in the same shapes.
 const cardNumber=(id:string)=>{ let hash=0; for(const char of id) hash=(hash*31+char.charCodeAt(0))|0; return Math.abs(hash)%2147483646+1; };
 function askingCard({card,settled,at}:Asking):Card {
  const id=cardNumber(card.id);
@@ -20,15 +21,16 @@ function askingCard({card,settled,at}:Asking):Card {
  const asked={id,kind:'permission' as const,title:card.description.trim()||card.command,description:card.description,command:card.command,choices:card.choices};
  return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
-export function AskingCard({company,conversation,asking,writer,chips,settle}:{company:string,conversation:string,asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void}) {
+export type AskingPost=(body:Record<string,unknown>)=>Promise<{ok:boolean,body:Record<string,unknown>}>;
+export function AskingCard({company,conversation,asking,writer,chips,settle,post:sendTo}:{company:string,conversation:string,asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void,post?:AskingPost}) {
  const card=askingCard(asking);
  const {run,id}=asking.card;
- const post=async(body:object)=>{
+ const post=sendTo??(async(body:Record<string,unknown>)=>{
   try {
    const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,run,...body})});
    return {ok:response.ok,body:await response.json() as Record<string,unknown>};
   } catch { return {ok:false,body:{}}; }
- };
+ });
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.
  if(asking.card.kind==='question'&&asking.card.parts) {
   const {settled}=asking;

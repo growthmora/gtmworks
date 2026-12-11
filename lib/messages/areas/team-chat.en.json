@@ -8,8 +8,7 @@
   "teamChatEarlier": "Load earlier messages",
   "teamChatEarlierLoading": "Loading…",
   "teamChatEarlierFailed": "That did not load. Try again.",
-  "teamChatNotAnswered": "The Agent did not answer this turn. You can try again from the link below.",
-  "teamChatPrivate": "Open your private chat with {0}",
+  "teamChatNotAnswered": "The Agent did not answer this turn. Send your message again to try again.",
   "teamChatUnread": "The team chat could not be read. Try again in a moment.",
   "teamChatNotFound": "There is no team chat here.",
   "teamChatNotAllowed": "You cannot write in this team chat.",
@@ -23,5 +22,8 @@
   "newPrivateChatWith": "New private conversation with {0}",
   "teamChatStoppedBy": "Stopped by {0}",
   "teamChatStopFailed": "The turn was not stopped. Try again.",
-  "teamChatNoAnswer": "A team chat turn shows its steps as they happen. A question or a permission request in it cannot be answered here yet."
+  "teamChatAnsweredBy": "Answered by {0}",
+  "teamChatAnswerTaken": "Another Member answered this first.",
+  "teamChatAnswerFailed": "The answer was not sent. Try again.",
+  "teamChatFilesRefused": "The Agent's engine did not take the files, so the message was not sent. Try again."
 }

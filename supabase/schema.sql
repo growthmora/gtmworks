@@ -12304,6 +12304,21 @@ end $$;
 ALTER FUNCTION public.take_morning_lease(c uuid, holder uuid) OWNER TO postgres;
 
 --
+-- Name: team_chat_answers_of(uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_of.agent and a.prompt_id=any(team_chat_answers_of.prompts)
+   and public.can_see_agent(c, team_chat_answers_of.agent);
+$$;
+
+ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) OWNER TO postgres;
+
+--
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12687,6 +12702,30 @@ CREATE FUNCTION public.work_can_edit(c uuid) RETURNS boolean
     AS $$ select exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role in ('owner','manager','contributor')); $$;
 
 ALTER FUNCTION public.work_can_edit(c uuid) OWNER TO postgres;
+
+--
+-- Name: write_team_chat_answer(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=write_team_chat_answer.person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'teamChatNotAllowed' using errcode='42501';
+ end if;
+ if prompt is null or prompt !~ '^[A-Za-z0-9_@-]{1,120}$' then raise exception 'teamChatAnswerInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_answer.agent and h.company_id=c)
+  or not public.agent_visible_to(c,write_team_chat_answer.person,write_team_chat_answer.agent) then
+  raise exception 'teamChatNotFound' using errcode='P0002';
+ end if;
+ insert into public.team_chat_answers(company_id,agent_id,person_id,prompt_id)
+  values (c,write_team_chat_answer.agent,write_team_chat_answer.person,write_team_chat_answer.prompt)
+  on conflict on constraint team_chat_answers_pkey do nothing;
+end $_$;
+
+ALTER FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) OWNER TO postgres;
 
 --
 -- Name: write_team_chat_stop(uuid, uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14830,6 +14869,21 @@ CREATE TABLE public.stopped_runs (
 ALTER TABLE public.stopped_runs OWNER TO postgres;
 
 --
+-- Name: team_chat_answers; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.team_chat_answers (
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    prompt_id text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_chat_answers_prompt CHECK ((prompt_id ~ '^[A-Za-z0-9_@-]{1,120}$'::text))
+);
+
+ALTER TABLE public.team_chat_answers OWNER TO postgres;
+
+--
 -- Name: team_chat_opens; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15862,6 +15916,13 @@ ALTER TABLE ONLY public.stopped_runs
     ADD CONSTRAINT stopped_runs_once UNIQUE NULLS NOT DISTINCT (conversation_id, channel_message_id, run_id);
 
 --
+-- Name: team_chat_answers team_chat_answers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_answers
+    ADD CONSTRAINT team_chat_answers_pkey PRIMARY KEY (agent_id, prompt_id);
+
+--
 -- Name: team_chat_opens team_chat_opens_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16353,6 +16414,12 @@ CREATE INDEX routine_results_night ON public.routine_results USING btree (compan
 --
 
 CREATE INDEX routine_runs_open_agent ON public.routine_runs_open USING btree (company_id, agent_id, seen_at DESC);
+
+--
+-- Name: team_chat_answers_agent; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX team_chat_answers_agent ON public.team_chat_answers USING btree (company_id, agent_id, created_at);
 
 --
 -- Name: team_chat_opens_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -18032,6 +18099,27 @@ ALTER TABLE ONLY public.stopped_runs
     ADD CONSTRAINT stopped_runs_note_id_fkey FOREIGN KEY (note_id) REFERENCES public.note_runs(note_id) ON DELETE CASCADE;
 
 --
+-- Name: team_chat_answers team_chat_answers_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_answers
+    ADD CONSTRAINT team_chat_answers_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_answers team_chat_answers_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_answers
+    ADD CONSTRAINT team_chat_answers_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: team_chat_answers team_chat_answers_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.team_chat_answers
+    ADD CONSTRAINT team_chat_answers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: team_chat_opens team_chat_opens_company_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19088,6 +19176,18 @@ ALTER TABLE public.setup_claim ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.stopped_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: team_chat_answers; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.team_chat_answers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: team_chat_answers team_chat_answers_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY team_chat_answers_read ON public.team_chat_answers FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
 
 --
 -- Name: team_chat_opens; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22971,6 +23071,13 @@ REVOKE ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) FROM PUBLI
 GRANT ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) TO authenticated;
 
 --
+-- Name: FUNCTION team_chat_answers_of(c uuid, agent uuid, prompts text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) TO authenticated;
+
+--
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23073,6 +23180,13 @@ GRANT ALL ON FUNCTION public.words_of(asking jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO anon;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.work_can_edit(c uuid) TO service_role;
+
+--
+-- Name: FUNCTION write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) TO service_role;
 
 --
 -- Name: FUNCTION write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint); Type: ACL; Schema: public; Owner: postgres
@@ -23756,6 +23870,13 @@ GRANT SELECT ON TABLE public.reply_cards TO authenticated;
 GRANT ALL ON TABLE public.role_permissions TO anon;
 GRANT ALL ON TABLE public.role_permissions TO authenticated;
 GRANT ALL ON TABLE public.role_permissions TO service_role;
+
+--
+-- Name: TABLE team_chat_answers; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.team_chat_answers TO authenticated;
+GRANT ALL ON TABLE public.team_chat_answers TO service_role;
 
 --
 -- Name: TABLE team_chat_stops; Type: ACL; Schema: public; Owner: postgres

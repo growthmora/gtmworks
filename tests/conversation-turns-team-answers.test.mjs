@@ -1,0 +1,171 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { watchTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
+
+// #2083, ADR 0041 items 6 and 7: a question or a Permission request a Team chat Turn waits on, read by the watch this process
+// holds on the chat (lib/engine/turns/watch.mjs) and answered through the plugin's route with the session's own reply methods,
+// over the fake Engine, which plays the Bot Chat's prompts as docs/engine-probes/bot-mode.md (question 7) recorded them. The
+// first answer settles a prompt; a later one is told it was taken. Each reader of the chat is told the card and who answered.
+onTheFakeEngine();
+
+const agent=randomUUID();
+const company=randomUUID();
+let chat;
+const stored=()=>fake.settings.sessions.get(chat).messages;
+async function start(input) {
+ const answer=await fetch(`${fake.address}/p/${PROFILE}/v1/runs`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({input,session_id:chat})});
+ assert.equal(answer.status,202);
+ return (await answer.json()).run_id;
+}
+const reading=()=>turnEvents(teamChatKey(agent),0);
+const ended=()=>reading().some(event=>event.kind==='end');
+const asks=()=>reading().filter(event=>event.kind==='asking').map(event=>event.ask);
+const settles=()=>reading().filter(event=>event.kind==='settled').map(event=>event.settled);
+// The lines a page is told of the open Turn, as the live route sends them, until `enough` holds or the Turn ends.
+async function told(enough,may=['once','session','deny']) {
+ const lines=[]; const stop=new AbortController();
+ const timer=setTimeout(()=>stop.abort(),5000);
+ try { for await(const line of turnLines(teamChatKey(agent),stop.signal,may)) { lines.push(line); if('end' in line||enough(lines)) break; } }
+ finally { clearTimeout(timer); }
+ return lines;
+}
+const named=name=>async()=>name;
+
+test.beforeEach(async()=>{
+ forgetWatches();
+ watchGrace.ms=30; watchRetry.most=40;
+ Object.assign(fake.settings,{reply:(input,answers,choices)=>`answered ${JSON.stringify(answers)} ${JSON.stringify(choices)}`,liveHold:false,livePace:1,writingHold:false,chatRefused:false,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
+ fake.settings.botChats.clear(); fake.settings.teamWatches.length=0; fake.settings.teamCalls.length=0; fake.settings.teamCallDelay=0;
+ const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
+ chat=(await made.json()).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ fake.settings.chat.watch.trim(chat,false); fake.settings.chat.watch.keep(chat,false);
+});
+test.after(()=>forgetWatches());
+
+test('a question the Turn waits on is told to the chat\'s readers as a card, the first answer goes to the Engine with the prompt\'s id and generation, and the Turn goes on with it',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: pick a plan.');
+ await until(()=>asks().length===1,'the question to be asked');
+ const [ask]=asks();
+ assert.equal(ask.kind,'question');
+ assert.deepEqual(ask.parts.map(part=>[part.text,part.choices,part.multiple]),[['Which plan?',['Starter','Team'],false]]);
+ assert.equal(teamChatAsk(agent,ask.id)?.kind,'question','the server reads the question by the Engine\'s id, never from a page');
+ const lines=await told(seen=>seen.some(line=>'asking' in line));
+ assert.deepEqual(lines.find(line=>'asking' in line)?.asking,{kind:'question',run:reading()[0].turn,id:ask.id,text:'Which plan?',choices:['Starter','Team'],multiple:false},'the card a private Conversation draws');
+ const generation=fake.settings.chat.watch.frames(chat).find(frame=>frame.type==='clarify.request').execution_generation;
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Nour')}),{state:'answered',name:'Nour'});
+ assert.deepEqual(fake.settings.teamCalls.map(({method,params})=>[method,params]),[['clarify',{prompt_id:ask.id,execution_generation:generation,answer:'Team'}]],'one call, naming the prompt and its Turn, no session');
+ await until(ended,'the Turn to go on and end');
+ assert.deepEqual(settles(),[{id:ask.id,kind:'question',answers:['Team']},{id:ask.id,kind:'question',answers:['Team'],by:'Nour'}],'settled with the answer, then told again with who gave it');
+ assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['done']);
+ assert.ok(stored().some(message=>message.role==='assistant'&&String(message.content).includes('answered ["Team"]')),'the Agent read the answer');
+ reader.leave();
+});
+
+test('two Members answer at once: the first counts, the second is told it was taken, and a later one is told who answered',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ fake.settings.teamCallDelay=50;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: pick a plan.');
+ await until(()=>asks().length===1,'the question to be asked');
+ const [ask]=asks();
+ const [first,second]=await Promise.all([answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Nour')}),answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Starter',by:named('Omar')})]);
+ assert.deepEqual(first,{state:'answered',name:'Nour'});
+ assert.deepEqual(second,{state:'taken',name:null},'the second, while the first was on its way');
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Starter',by:named('Omar')}),{state:'taken',name:'Nour'},'a later answer is told who answered');
+ assert.equal(fake.settings.teamCalls.length,1,'only the first reached the Engine');
+ await until(ended,'the Turn to end');
+ assert.ok(stored().some(message=>message.role==='assistant'&&String(message.content).includes('answered ["Team"]')),'the first answer is the one the Agent read');
+ reader.leave();
+});
+
+test('an answer the Engine did not resolve, another surface having answered first, is told taken and the card closes',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: pick a plan.');
+ await until(()=>asks().length===1,'the question to be asked');
+ const [ask]=asks();
+ // Another viewer of the Engine (the Desktop) answers it first: the Engine tells the next answer `expired`.
+ const asked=fake.settings.runs.find(each=>each.id===run).asked[0];
+ asked.settled='answered'; asked.answer='Starter';
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Nour')}),{state:'taken',name:null});
+ assert.deepEqual(settles(),[{id:ask.id,kind:'question',closed:true}]);
+ await until(ended,'the Turn to end');
+ reader.leave();
+});
+
+test('a Permission request is told with the choices the reader may send, answered with one the request offered, and a choice it did not offer reaches nothing',async()=>{
+ fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /work/old'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: clean up.');
+ await until(()=>asks().length===1,'the request to be asked');
+ const [ask]=asks();
+ assert.equal(ask.kind,'permission');
+ const card=(await told(seen=>seen.some(line=>'asking' in line))).find(line=>'asking' in line).asking;
+ assert.deepEqual([card.kind,card.command,card.choices],['permission','rm -rf /work/old',['once','session','deny']],'only the choices the reader may send, never Always allow here');
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:/** @type {any} */('sometimes'),by:named('Nour')}),{state:'gone'});
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'yes',by:named('Nour')}),{state:'gone'},'a question\'s answer is no Permission request\'s');
+ assert.equal(fake.settings.teamCalls.length,0);
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:named('Nour')}),{state:'answered',name:'Nour'});
+ assert.deepEqual(fake.settings.teamCalls.map(({method,params})=>[method,params.prompt_id,params.choice]),[['approve',ask.id,'once']]);
+ await until(ended,'the Turn to go on and end');
+ assert.deepEqual(settles(),[{id:ask.id,kind:'permission',choice:'once'},{id:ask.id,kind:'permission',choice:'once',by:'Nour'}]);
+ assert.ok(stored().some(message=>message.role==='assistant'&&String(message.content).includes('["once"]')),'the Agent was given the choice');
+ reader.leave();
+});
+
+test('an answer the Engine took is settled before who answered is kept: a Turn that ends while the name is written leaves it answered, never closed',async()=>{
+ fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /work/old'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: clean up.');
+ await until(()=>asks().length===1,'the request to be asked');
+ const [ask]=asks();
+ // Keeping the name is slow (a loaded database): the Turn goes on and ends before it is kept.
+ let keep; const kept=new Promise(resolve=>{ keep=resolve; });
+ const answering=answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:()=>kept});
+ await until(ended,'the Turn to end');
+ assert.deepEqual(settles(),[{id:ask.id,kind:'permission',choice:'once'}],'answered as the Engine took it, not closed by the end');
+ keep('Nour');
+ assert.deepEqual(await answering,{state:'answered',name:'Nour'});
+ assert.deepEqual(settles().at(-1),{id:ask.id,kind:'permission',choice:'once',by:'Nour'});
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,choice:'deny',by:named('Omar')}),{state:'taken',name:'Nour'});
+ // The server reads who answered without answering again (lib/team-chat.ts, a later answer told taken); a prompt never answered here is none.
+ assert.deepEqual(teamChatAnswered(agent,ask.id),{name:'Nour'});
+ assert.equal(teamChatAnswered(agent,'never-asked'),null);
+ reader.leave();
+});
+
+test('a Member who opens the chat while a question waits is told its card, from the attach when the stream no longer holds the Turn\'s start',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ await start('Message from Mona: pick a plan.');
+ await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='clarify.request'),'the question to wait');
+ fake.settings.chat.watch.trim(chat);
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>asks().length===1,'the card to come with the attach');
+ assert.deepEqual(asks()[0].parts.map(part=>part.text),['Which plan?']);
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:asks()[0].id,answer:'Starter',by:named('Omar')}),{state:'answered',name:'Omar'});
+ await until(ended,'the Turn to end');
+ reader.leave();
+});
+
+test('with no watch attached an answer is told unreachable, and one for no prompt waiting is told gone',async()=>{
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:'abc123',answer:'x',by:named('Nour')}),{state:'unreachable'});
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await until(()=>watchTeamChat!==undefined&&fake.settings.teamWatches.length===1,'the route to be held');
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:'abc123',answer:'x',by:named('Nour')}),{state:'gone'});
+ assert.equal(fake.settings.teamCalls.length,0);
+ reader.leave();
+});

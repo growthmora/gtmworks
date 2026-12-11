@@ -19,6 +19,9 @@ let lead='';
 const chatOf=()=>fake.settings.botChats.get(mainProfile)!;
 const runsIn=()=>fake.settings.runs.filter(run=>run.session===chatOf()?.id);
 
+// The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.
+const greeting=(input:string)=>{ const name=/^Message from ([^:]+):/.exec(input)?.[1]; return name?`Got it, ${name}.`:'Got it.'; };
+
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -32,12 +35,12 @@ test.beforeAll(async({},testInfo)=>{
  // every Member sees it.
  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- // The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.
- fake.settings.reply=(input:string)=>{ const name=/^Message from ([^:]+):/.exec(input)?.[1]; return name?`Got it, ${name}.`:'Got it.'; };
+ fake.settings.reply=greeting;
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
  fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
+ fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0; fake.settings.teamCallGate=null;
  for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -130,8 +133,8 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
  // A Member who may write has Stop while the Turn runs (#2082).
  await expect(page.locator('.composer__send.is-stop')).toBeVisible();
- // The one line says a question or a permission request cannot be answered here yet.
- await expect(page.locator('.note[data-outcome=team-chat]')).toContainText('question or a permission request');
+ // A question or a permission request is answered here now (#2083): no line says it cannot be, nor links away.
+ await expect(page.locator('.note[data-outcome=team-chat]')).toHaveCount(0);
  const run=runsIn().at(-1)!;
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
@@ -233,6 +236,132 @@ test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({p
  expect(fake.settings.teamCalls.length).toBe(before);
  expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(kept);
  await viewer.close();
+});
+
+// #2083 (ADR 0041 items 6 and 7): the question and the Permission request a Team chat Turn waits on are drawn as the private
+// Conversation's cards for every Member, answered through the watch, and the first answer counts.
+// A question is drawn as a card of parts (app/c/[slug]/team/[agent]/team-live.ts), so a Member's own words go beside its choices.
+const planCard=(page:Page)=>page.locator('.reply-card--parts').filter({hasText:'Which plan?'});
+const pick=async(page:Page,choice:string)=>{ await planCard(page).getByRole('group',{name:'Which plan?'}).getByRole('button',{name:choice}).click(); await planCard(page).getByRole('button',{name:'Confirm and continue'}).click(); };
+const publishCard=(page:Page)=>page.getByRole('group',{name:'Approval request: Publish the post'});
+
+test('an Agent\'s question and Permission request are answered in the Team chat: two Members answer at once and the first counts, a Viewer cannot answer, and the Turn goes on',async({page,browser})=>{
+ test.setTimeout(180000);
+ fake.settings.questions=(input:string)=>input.includes('Pick a plan')?[{question:'Which plan?',choices:['Starter','Team']}]:[];
+ fake.settings.approvals=(input:string)=>input.includes('Pick a plan')?[{description:'Publish the post',command:'post to the page'}]:[];
+ fake.settings.reply=(_input:string,answers:unknown[],choices:unknown[])=>`Plan ${answers[0]}, publish ${choices[0]}.`;
+ // The Turn is held after its answers, before its reply ends, so the cards are read while it is open.
+ fake.settings.writingHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const viewer=await browser.newPage();
+ await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ const before=fake.settings.teamCalls.length;
+ await send(page,'Pick a plan and publish it');
+ // Every Member sees the question's card, the Viewer too, with no way to answer it.
+ for(const each of [page,second,viewer]) await expect(planCard(each)).toBeVisible({timeout:20000});
+ await expect(planCard(viewer).getByRole('button')).toHaveCount(0);
+ // Two Members answer at once: the Engine holds the first until the second press was told it is taken.
+ let letThrough=()=>{}; fake.settings.teamCallGate=new Promise<void>(resolve=>{ letThrough=resolve; });
+ await pick(page,'Team');
+ await expect.poll(()=>fake.settings.teamCalls.length).toBe(before+1);
+ await pick(second,'Starter');
+ await expect(second.getByText('Another Member answered this first.')).toBeVisible({timeout:20000});
+ fake.settings.teamCallGate=null; letThrough();
+ // The first answer counted: one answer reached the Engine, with the prompt's generation, and both Members see who gave it.
+ expect(fake.settings.teamCalls.slice(before).map(call=>[call.method,call.params.answer])).toEqual([['clarify','Team']]);
+ expect(Number.isSafeInteger(fake.settings.teamCalls.at(-1)!.params.execution_generation)).toBe(true);
+ for(const each of [page,second,viewer]) await expect(each.locator('.note[data-outcome=answered-by]').first()).toHaveText('Answered by Omar',{timeout:20000});
+ // The Turn goes on to its Permission request: the choices a Team chat offers, never Always allow, and none for the Viewer.
+ await expect(publishCard(second).getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(publishCard(viewer)).toBeVisible();
+ await expect(publishCard(viewer).getByRole('button')).toHaveCount(0);
+ // The route refuses the Viewer's answer, and the Engine is asked nothing.
+ const asked=fake.settings.teamCalls.length;
+ expect((await viewer.request.post('/api/team-chat-answer',{data:{company,agent:lead,prompt:'p2083viewer',choice:'once'}})).status()).toBe(403);
+ expect((await viewer.request.post('/api/team-chat-answer',{headers:{origin:'https://other.example'},data:{company,agent:lead,prompt:'p2083viewer',choice:'once'}})).status()).toBe(403);
+ expect(fake.settings.teamCalls.length).toBe(asked);
+ await publishCard(second).getByRole('button',{name:'Allow once'}).click();
+ await expect(publishCard(second)).toContainText('Allowed once',{timeout:20000});
+ expect(fake.settings.teamCalls.slice(asked).map(call=>[call.method,call.params.choice])).toEqual([['approve','once']]);
+ for(const each of [page,second]) await expect(each.locator('.note[data-outcome=answered-by]').last()).toHaveText('Answered by Nour',{timeout:20000});
+ // The Turn went on with both answers.
+ const run=runsIn().at(-1)!;
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run.id);
+ for(const each of [page,second,viewer]) await expect(each.locator('.msg[data-author=agent] .bubble').last()).toContainText('Plan Team, publish once.',{timeout:20000});
+ // Who answered is one row each, by the Engine's id of the prompt, and keeps no words of the chat.
+ const rows=await laneRowsAsync(`select person_id from public.team_chat_answers where agent_id='${lead}' order by created_at`);
+ expect(rows.map(row=>row.person_id)).toEqual([omar,manager]);
+ await second.close(); await viewer.close();
+});
+
+// #2084 (ADR 0041 item 10): a Member's file goes with a Team chat message on the Engine, as docs/engine-probes/team-chat-file.md
+// measured; gtmworks keeps no copy.
+type Carried={name:string,type:string,text:string};
+const fire=(page:Page,type:'paste'|'drop',files:Carried[])=>page.evaluate(([type,files])=>{
+ const data=new DataTransfer();
+ for(const file of files) data.items.add(new File([file.text],file.name,{type:file.type}));
+ const event=type==='paste'?new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}):new DragEvent(type,{dataTransfer:data,bubbles:true,cancelable:true});
+ document.querySelector('.composer textarea')!.dispatchEvent(event);
+},[type,files] as const);
+const kept=async()=>(await laneRowsAsync('select (select count(*) from storage.objects)::int as objects,(select count(*) from public.conversation_attachments)::int as rows'))[0];
+
+test('a Member attaches, pastes and drops a file with a Team chat message: the Agent reads each, every Member sees it, a Viewer cannot, and gtmworks keeps no copy',async({page,browser})=>{
+ test.setTimeout(180000);
+ // The Agent answers with the words of the file the Engine read for its turn.
+ fake.settings.reply=(input:string)=>{ const read=/--- Attached Context ---[\s\S]*?```\n([^\n]*)/.exec(input)?.[1]; return read?`Read: ${read}`:'No file.'; };
+ const before=await kept();
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('Launch on Sunday 2084')}]);
+ await box.fill('When do we launch?'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
+ // The Run's words open with the line the Engine answered for the file, then the words under the sender's name.
+ expect(String(runsIn().at(-1)!.input)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.txt\n\nMessage from Omar: When do we launch\?$/);
+ await fire(page,'paste',[{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'}]);
+ await box.fill('And this one?'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
+ await fire(page,'drop',[{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'}]);
+ await box.fill('And the sheet?'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Dropped on Tuesday 2084',{timeout:30000});
+ // Every Member on the chat sees each file in its message, by its name, and never the Engine's line or what it read.
+ for(const each of [page,second]) {
+  const sent=each.locator('.msg[data-author=person]').filter({hasText:'When do we launch?'}).last();
+  await expect(sent.locator('.file-chip')).toHaveText(['brief.txt'],{timeout:20000});
+  await expect(each.locator('.msg[data-author=person]').filter({hasText:'And the sheet?'}).last().locator('.file-chip')).toHaveText(['dropped.csv'],{timeout:20000});
+  expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\/|Attached Context|Launch on Sunday/);
+ }
+ await page.reload();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'And this one?'}).last().locator('.file-chip')).toHaveText(['pasted.txt'],{timeout:20000});
+ // A send tried again with its key is the same Run: its file is not put on the Engine a second time under another name.
+ const again={company,agent:lead,message:'Once only',sendKey:randomUUID(),files:{name:'again.txt',mimeType:'text/plain',buffer:Buffer.from('Again 2084')}};
+ expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
+ const once={runs:runsIn().length,staged:fake.settings.chat.staged.size};
+ expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
+ expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual(once);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Again 2084',{timeout:30000});
+ // A Viewer has no box to attach with, and the route refuses a message with a file from a Viewer.
+ const viewer=await browser.newPage();
+ await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(viewer.locator('.composer')).toHaveCount(0);
+ const runs=runsIn().length; const staged=fake.settings.chat.staged.size;
+ const refused=await viewer.request.post('/api/team-chat',{multipart:{company,agent:lead,message:'not allowed',sendKey:randomUUID(),files:{name:'v.txt',mimeType:'text/plain',buffer:Buffer.from('viewer file')}}});
+ expect(refused.status()).toBe(403);
+ expect(runsIn().length).toBe(runs);
+ expect(fake.settings.chat.staged.size).toBe(staged);
+ // gtmworks keeps no copy: no stored object or attachment row was made, and no text column holds a file's words.
+ expect(await kept()).toEqual(before);
+ expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
+  for r in select table_name,column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying') loop
+   execute format('select count(*) from public.%I where %I::text like %L',r.table_name,r.column_name,'%on % 2084%') into n;
+   if n>0 then bad:=bad||(r.table_name||'.'||r.column_name); end if;
+  end loop;
+  if cardinality(bad)>0 then raise exception 'team chat file kept in %',bad; end if;
+ end $$`)).not.toThrow();
+ await second.close(); await viewer.close();
 });
 
 test('a turn the Agent could not answer stops saying it is writing, and says it was not answered',async({page})=>{

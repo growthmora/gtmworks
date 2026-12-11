@@ -8,8 +8,7 @@
   "teamChatEarlier": "هات الرسايل الأقدم",
   "teamChatEarlierLoading": "بيحمّل…",
   "teamChatEarlierFailed": "معرفناش نحمّلها. جرّب تاني.",
-  "teamChatNotAnswered": "الوكيل مردّش على الدور ده. تقدر تجرّب تاني من اللينك اللي تحت.",
-  "teamChatPrivate": "افتح محادثتك الخاصة مع {0}",
+  "teamChatNotAnswered": "الوكيل مردّش على الدور ده. ابعت رسالتك تاني عشان تجرّب تاني.",
   "teamChatUnread": "معرفناش نقرا شات الفريق. جرّب تاني بعد شوية.",
   "teamChatNotFound": "مفيش شات فريق هنا.",
   "teamChatNotAllowed": "مش مسموحلك تكتب في شات الفريق ده.",
@@ -23,5 +22,8 @@
   "newPrivateChatWith": "محادثة خاصة جديدة مع {0}",
   "teamChatStoppedBy": "اتوقّف بواسطة {0}",
   "teamChatStopFailed": "الدور ماتوقّفش. جرّب تاني.",
-  "teamChatNoAnswer": "دور شات الفريق بيوريك خطواته وهو شغال، لكن لو الوكيل سأل سؤال أو طلب إذن فيه مش هيتجاوب من هنا لسه."
+  "teamChatAnsweredBy": "ردّ عليه {0}",
+  "teamChatAnswerTaken": "عضو تاني ردّ عليه قبلك.",
+  "teamChatAnswerFailed": "الرد مابعتش. جرّب تاني.",
+  "teamChatFilesRefused": "محرّك الوكيل ماخدش الملفات، فالرسالة مابعتتش. جرّب تاني."
 }
