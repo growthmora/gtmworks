@@ -16,17 +16,15 @@ on:
     paths: [scripts/flaky-shape.mjs]
   workflow_dispatch:
 
-# One at a time: two closes landing together must each count the other's stamp, and must not open two design issues.
-concurrency:
-  group: flaky-shape
-  cancel-in-progress: false
-
 permissions:
   contents: read
   issues: write
 
+# The stamp has no lock: each close stamps its own issue. The count has one, and reads every stamp, because GitHub keeps one
+# pending run per group and drops the older: a dropped count loses nothing, the next one counts the same stamps. The group is on
+# the job, so a close of an issue that is no flaky issue never enters it.
 jobs:
-  count:
+  stamp:
     if: ${{ github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'flaky') && github.event.issue.state_reason == 'completed' && github.event.sender.login != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,11 +33,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: stamp the close, count the shapes, open or add to a design issue
+      - name: stamp the issue with the time its fix closed it
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: node scripts/flaky-shape.mjs closed
+        run: node scripts/flaky-shape.mjs stamp
+
+  count:
+    needs: stamp
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: flaky-shape-count
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: count the shapes, open or add to a design issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/flaky-shape.mjs count
 
   backfill:
     if: ${{ github.event_name != 'issues' }}

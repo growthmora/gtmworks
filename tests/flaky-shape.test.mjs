@@ -85,7 +85,7 @@ test('an issue closed 14 days ago still counts, one closed longer ago, one with 
 test('the design issue is p0, names its three and what the shape asks for, and the same three open no second one', () => {
   const issues = [flakyIssue(1, 'socket order', 3), flakyIssue(2, 'socket order', 2), flakyIssue(3, 'socket order', 1)];
   const made = designIssue('socket order', issues);
-  assert.deepEqual(made.labels, ['priority:p0', 'needs-triage']);
+  assert.deepEqual(made.labels, ['priority:p0']);
   assert.ok(!made.labels.includes('flaky'), 'the recorder and the sweep read the flaky label: the design issue has none');
   assert.match(made.title, /^design: fix the source of the "socket order" flaky shape/);
   for (const number of [1, 2, 3]) assert.match(made.body, new RegExp(`^- #${number} a\\.spec\\.ts › test ${number} \\(fix closed 2026-12-`, 'm'));
@@ -149,7 +149,7 @@ appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');
 const data = JSON.parse(readFileSync(process.env.DATA, 'utf8'));
 if (args.includes('-X')) {
   const label = args.find(arg => arg.startsWith('labels='));
-  const rows = label === 'labels=flaky' ? (args.includes('state=open') ? data.open : data.flaky) : label === 'labels=priority:p0' ? data.designs : [];
+  const rows = label === 'labels=flaky' ? (args.includes('state=open') ? data.open : data.flaky) : label === 'labels=priority:p0' ? data.designs : label === 'labels=priority:p1' ? data.designsP1 : [];
   for (const row of rows) console.log(JSON.stringify(row));
 } else if (args[0] === 'api' && /\\/issues\\/\\d+$/.test(args[1]) && !args.includes('--method')) {
   const number = Number(args[1].split('/').pop());
@@ -167,7 +167,7 @@ const run = (t, command, { env = {}, data = {}, event } = {}) => {
   mkdirSync(join(folder, 'bin'));
   const calls = join(folder, 'calls.jsonl');
   writeFileSync(calls, '');
-  writeFileSync(join(folder, 'data.json'), JSON.stringify({ open: [], flaky: [], designs: [], single: {}, ...data }));
+  writeFileSync(join(folder, 'data.json'), JSON.stringify({ open: [], flaky: [], designs: [], designsP1: [], single: {}, ...data }));
   writeFileSync(join(folder, 'bin', 'gh'), ghScript);
   chmodSync(join(folder, 'bin', 'gh'), 0o755);
   if (event) writeFileSync(join(folder, 'event.json'), JSON.stringify(event));
@@ -202,7 +202,7 @@ test('backfill gives each open flaky issue with no Shape line Shape: unknown, an
   assert.equal(result.status, 0, result.stderr);
   const patches = made.filter(call => call.includes('PATCH'));
   assert.equal(patches.length, 1);
-  assert.equal(patches[0][3], 'repos/o/r/issues/1');
+  assert.equal(patches[0][3], `repos/o/r/issues/${open[0].number}`);
   assert.equal(bodyOf(patches[0]), 'first\n\nShape: unknown\n\nsecond');
   assert.match(result.stdout, /1 of 3 open flaky issues were given Shape: unknown/);
   assert.equal(run(t, ['backfill'], { data: { open: [{ ...open[0], body: bodyOf(patches[0]) }, open[1], open[2]] } }).made.filter(call => call.includes('PATCH')).length, 0, 'run again, it changes nothing');
@@ -210,42 +210,47 @@ test('backfill gives each open flaky issue with no Shape line Shape: unknown, an
 
 const closeEvent = issue => ({ action: 'closed', issue: { number: issue.number, body: issue.body, closed_at: ago(0) } });
 
-test('closing the third issue of a shape stamps it and opens one p0 design issue naming the three', t => {
+test('stamp writes the time of the close into the issue as it is now, and an issue with its shape unknown is left alone', t => {
   const closing = flakyIssue(3, 'several reads');
-  const stamped = { ...closing, body: withStamp(closing.body, ago(0)) };
-  const flaky = [flakyIssue(1, 'several reads', 6), flakyIssue(2, 'several reads', 2), stamped];
-  const { result, made } = run(t, ['closed'], { event: closeEvent(closing), data: { flaky } });
+  const edited = { ...closing, body: `${closing.body}\n\nAn edit made after the event.`, state: 'open' };
+  const { result, made } = run(t, ['stamp'], { event: closeEvent(closing), data: { single: { 3: edited } } });
   assert.equal(result.status, 0, result.stderr);
-  const patch = made.find(call => call.includes('PATCH'));
-  assert.equal(patch[3], 'repos/o/r/issues/3');
-  assert.match(bodyOf(patch), /^Fix closed: /m);
-  const opened = made.find(call => call[1] === 'repos/o/r/issues' && call.some(arg => arg.startsWith('title=')));
-  assert.ok(opened, 'one design issue is opened');
-  assert.deepEqual(opened.filter(arg => arg.startsWith('labels[]=')), ['labels[]=priority:p0', 'labels[]=needs-triage']);
-  for (const number of [1, 2, 3]) assert.match(bodyOf(opened), new RegExp(`^- #${number} `, 'm'));
-  assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 1);
-});
-
-test('closing a fourth issue of the shape adds to the open design issue with one comment and opens none', t => {
-  const three = [flakyIssue(1, 'test wait', 6), flakyIssue(2, 'test wait', 4), flakyIssue(3, 'test wait', 2)];
-  const design = { number: 50, title: 'design', state: 'open', labels: ['priority:p0'], body: designIssue('test wait', three).body };
-  const closing = flakyIssue(4, 'test wait');
-  const flaky = [...three, { ...closing, body: withStamp(closing.body, ago(0)) }];
-  const { result, made } = run(t, ['closed'], { event: closeEvent(closing), data: { flaky, designs: [design] } });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'no other issue is opened');
   const patches = made.filter(call => call.includes('PATCH'));
-  assert.deepEqual(patches.map(call => call[3]), ['repos/o/r/issues/4', 'repos/o/r/issues/50']);
-  assert.match(bodyOf(patches[1]), /^- #4 /m);
-  const comment = made.find(call => call[1] === 'repos/o/r/issues/50/comments');
-  assert.match(bodyOf(comment), /#4 was closed with Shape: test wait/);
+  assert.equal(patches.length, 1);
+  assert.equal(patches[0][3], `repos/o/r/issues/${closing.number}`);
+  assert.match(bodyOf(patches[0]), /^Fix closed: /m);
+  assert.match(bodyOf(patches[0]), /An edit made after the event\./, 'the issue is read again, so a later edit is kept');
+  const unknown = flakyIssue(5, 'unknown');
+  const none = run(t, ['stamp'], { event: closeEvent(unknown), data: { single: { 5: unknown } } });
+  assert.equal(none.result.status, 0, none.result.stderr);
+  assert.equal(none.made.filter(call => call.includes('PATCH')).length, 0);
 });
 
-test('an issue closed with its shape unknown is not stamped, counted or read', t => {
-  const closing = flakyIssue(5, 'unknown');
-  const { result, made } = run(t, ['closed'], { event: closeEvent(closing) });
+test('count opens one p0 design issue naming the three issues of a shape, and none for two', t => {
+  const flaky = [flakyIssue(1, 'several reads', 6), flakyIssue(2, 'several reads', 2), flakyIssue(3, 'several reads', 0)];
+  const { result, made } = run(t, ['count'], { data: { flaky } });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(made, []);
+  const opened = made.filter(call => call[1] === 'repos/o/r/issues' && call.some(arg => arg.startsWith('title=')));
+  assert.equal(opened.length, 1, 'one design issue is opened');
+  assert.deepEqual(opened[0].filter(arg => arg.startsWith('labels[]=')), ['labels[]=priority:p0']);
+  for (const number of [1, 2, 3]) assert.match(bodyOf(opened[0]), new RegExp(`^- #${number} `, 'm'));
+  const two = run(t, ['count'], { data: { flaky: flaky.slice(1) } });
+  assert.equal(two.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0);
+});
+
+test('count adds a fourth issue to the open design issue with one comment and opens none, whichever priority triage gave it', t => {
+  const three = [flakyIssue(1, 'test wait', 6), flakyIssue(2, 'test wait', 4), flakyIssue(3, 'test wait', 2)];
+  const design = { number: 50, title: 'design', state: 'open', labels: ['priority:p1'], body: designIssue('test wait', three).body };
+  const flaky = [...three, flakyIssue(4, 'test wait', 0)];
+  for (const where of ['designs', 'designsP1']) {
+    const { result, made } = run(t, ['count'], { data: { flaky, [where]: [design] } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'no other issue is opened');
+    const patches = made.filter(call => call.includes('PATCH'));
+    assert.deepEqual(patches.map(call => call[3]), ['repos/o/r/issues/50']);
+    assert.match(bodyOf(patches[0]), /^- #4 /m);
+    assert.match(bodyOf(made.find(call => call[1] === 'repos/o/r/issues/50/comments')), /#4 was closed with Shape: test wait/);
+  }
 });
 
 test('the set command writes the shape into the issue and refuses a name that is no shape or an issue that is no flaky issue', t => {
@@ -261,12 +266,12 @@ test('the set command writes the shape into the issue and refuses a name that is
 
 const workflow = load(readFileSync('.github/workflows/flaky-shape.yml', 'utf8'));
 const condition = payload => {
-  const source = workflow.jobs.count.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace('github.event.issue.labels.*.name', 'github.event.issue.labels.map(label => label.name)');
+  const source = workflow.jobs.stamp.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace('github.event.issue.labels.*.name', 'github.event.issue.labels.map(label => label.name)');
   return new Function('github', 'contains', `return ${source};`)({ event_name: 'issues', ...payload }, (list, item) => list.includes(item));
 };
 const closed = ({ labels = ['flaky'], reason = 'completed', sender = 'omar' } = {}) => ({ event: { sender: { login: sender }, issue: { state_reason: reason, labels: labels.map(name => ({ name })) } } });
 
-test('the count runs for a flaky issue a person closed as completed, and not for a duplicate, a not-planned close, another issue or the sweep', () => {
+test('the stamp runs for a flaky issue a person closed as completed, and not for a duplicate, a not-planned close, another issue or the sweep', () => {
   assert.equal(condition(closed()), true);
   assert.equal(condition(closed({ reason: 'duplicate' })), false);
   assert.equal(condition(closed({ reason: 'not_planned' })), false);
@@ -274,9 +279,12 @@ test('the count runs for a flaky issue a person closed as completed, and not for
   assert.equal(condition(closed({ sender: 'github-actions[bot]' })), false);
 });
 
-test('the workflow runs one count at a time, the backfill on a push that changes the script and on demand, and writes issues only', () => {
+test('the workflow stamps with no lock, counts one at a time after it, runs the backfill on a push that changes the script and on demand, and writes issues only', () => {
   assert.deepEqual(workflow.permissions, { contents: 'read', issues: 'write' });
-  assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  assert.equal(workflow.concurrency, undefined, 'a workflow-level group would hold every issue close of the repository');
+  assert.equal(workflow.jobs.stamp.concurrency, undefined);
+  assert.equal(workflow.jobs.count.needs, 'stamp');
+  assert.equal(workflow.jobs.count.concurrency['cancel-in-progress'], false);
   assert.deepEqual(workflow.on.issues, { types: ['closed'] });
   assert.deepEqual(workflow.on.push, { branches: ['main'], paths: ['scripts/flaky-shape.mjs'] });
   assert.ok('workflow_dispatch' in workflow.on);

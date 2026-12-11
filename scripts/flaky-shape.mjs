@@ -8,9 +8,11 @@
 //       reads the issue, sets its `Shape:` line (the way a closing pull request sets it); needs GH_TOKEN and REPO
 //   node scripts/flaky-shape.mjs check-pr   (`check`, on a pull request) reads PR_BODY and REPO; reads each `flaky` issue the
 //                                           body closes once; fails when one leaves its shape unknown
-//   node scripts/flaky-shape.mjs closed     (flaky-shape.yml, on `issues: closed`) reads the event's payload: stamps a closed
-//                                           issue that has a shape, counts the shapes of the last 14 days and opens the
-//                                           design issue of a shape that reached 3, or adds to its open one
+//   node scripts/flaky-shape.mjs stamp      (flaky-shape.yml, on `issues: closed`) stamps the closed issue, if it has a shape, with
+//                                           the time its fix closed it
+//   node scripts/flaky-shape.mjs count      (flaky-shape.yml, after the stamp, one at a time) counts the shapes of the stamped
+//                                           issues of the last 14 days and opens the design issue of a shape that reached 3,
+//                                           or adds to its open one
 //   node scripts/flaky-shape.mjs backfill   (flaky-shape.yml) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -60,7 +62,7 @@ const CHOICES = SHAPE_NAMES.map(name => `"${name}"`).join(', ');
 /** The days a shape is counted over, how many issues of it ask for a design issue, and the label that makes it first. */
 export const WINDOW_DAYS = 14;
 export const THRESHOLD = 3;
-export const DESIGN_LABELS = ['priority:p0', 'needs-triage'];
+export const DESIGN_LABELS = ['priority:p0'];
 const DAY = 24 * 60 * 60 * 1000;
 
 const shapeLine = /^[ \t]*Shape:[ \t]*(.*?)[ \t]*$/im;
@@ -101,7 +103,7 @@ export function stampOf(body) {
 export function unknownShapes(body, issues, options) {
   const closed = new Set(closedIssues(body, options));
   return issues
-    .filter(issue => closed.has(issue.number) && !issue.pull_request && (issue.labels ?? []).map(label => label?.name ?? label).includes('flaky'))
+    .filter(issue => closed.has(issue.number) && !issue.pull_request && (issue.labels ?? []).includes('flaky'))
     .filter(issue => shapeOf(issue.body) === UNKNOWN)
     .map(issue => issue.number)
     .sort((a, b) => a - b);
@@ -132,17 +134,17 @@ export function designPlan({ flaky, designs, now }) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
     const counted = new Set(mine.flatMap(design => named(design.body)));
-    const runs = flaky
+    const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape)
       .filter(issue => { const at = stampOf(issue.body); return at !== undefined && now - at <= WINDOW_DAYS * DAY; })
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
       const held = new Set(named(open.body));
-      const fresh = runs.filter(number => !held.has(number));
+      const fresh = stamped.filter(number => !held.has(number));
       if (fresh.length > 0) plans.push({ shape, action: 'add', design: open.number, issues: fresh });
     } else {
-      const fresh = runs.filter(number => !counted.has(number));
+      const fresh = stamped.filter(number => !counted.has(number));
       if (fresh.length >= THRESHOLD) plans.push({ shape, action: 'open', issues: fresh });
     }
   }
@@ -188,9 +190,12 @@ const gh = args => {
   if (result.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${(result.stderr || result.error?.message || '').trim()}`);
   return result.stdout;
 };
-const ghJson = args => JSON.parse(gh(args));
 const ghLines = args => gh(args).split('\n').filter(Boolean).map(line => JSON.parse(line));
 const issueFields = '{number, title, body, state, labels: [.labels[].name], pull_request: (.pull_request // null)}';
+/** Sets an issue's body. */
+const patchBody = (repo, number, body) => gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${number}`, '-f', `body=${body}`, '--jq', '.number']);
+/** Every issue (never a pull request) of a listing, read as `issueFields`; `filter` is more jq, `params` the query. */
+const listIssues = (repo, params, filter = 'true') => ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, ...Object.entries({ ...params, per_page: 100 }).flatMap(([key, value]) => ['-f', `${key}=${value}`]), '--paginate', '--jq', `.[] | select(.pull_request == null and (${filter})) | ${issueFields}`]);
 
 function readIssue(repo, number) {
   const read = spawnSync('gh', ['api', `repos/${repo}/issues/${number}`, '--jq', issueFields], { encoding: 'utf8', timeout: 120_000 });
@@ -214,38 +219,50 @@ function setShape(env, [number, shape]) {
   const issue = readIssue(env.REPO, number);
   if (!issue || !issue.labels.includes('flaky')) throw new Error(`#${number} is no flaky issue`);
   const body = withShape(issue.body, shape);
-  if (body !== issue.body) gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${number}`, '-f', `body=${body}`, '--jq', '.html_url']);
+  if (body !== issue.body) patchBody(env.REPO, number, body);
   console.log(`#${number}: Shape: ${shape}`);
 }
 
 function backfill(env) {
-  const open = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`]);
+  const open = listIssues(env.REPO, { labels: 'flaky', state: 'open' });
   const missing = open.filter(issue => !shapeLine.test(issue.body ?? ''));
   for (const issue of missing) {
-    gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${issue.number}`, '-f', `body=${withShape(issue.body, UNKNOWN)}`, '--jq', '.number']);
+    patchBody(env.REPO, issue.number, withShape(issue.body, UNKNOWN));
     console.log(`#${issue.number}: Shape: ${UNKNOWN}`);
   }
   console.log(`${missing.length} of ${open.length} open flaky issues were given Shape: ${UNKNOWN}.`);
 }
 
-function closed(env) {
-  const { issue } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-  const shape = shapeOf(issue.body);
-  if (shape === UNKNOWN) { console.log(`#${issue.number} closed with its shape unknown: it counts toward no shape.`); return; }
+/** Stamps the issue of a close event with the time its fix closed it. It reads the issue again first, so an edit made since the
+ * event is kept, and it counts nothing: stamping needs no lock and a count run reads every stamp (below). */
+function stamp(env) {
+  const { issue: event } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const issue = readIssue(env.REPO, event.number);
+  if (!issue || shapeOf(issue.body) === UNKNOWN) { console.log(`#${event.number} closed with its shape unknown: it counts toward no shape.`); return; }
   // The watch (flaky-watch.yml) reopens the issue for 7 days, so GitHub's own closed time is gone by the time the next one
   // is counted: the stamp is the issue's own record of this close.
-  const stamped = withStamp(issue.body, issue.closed_at);
-  if (stamped !== issue.body) gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${issue.number}`, '-f', `body=${stamped}`, '--jq', '.number']);
+  const stamped = withStamp(issue.body, event.closed_at);
+  if (stamped !== issue.body) patchBody(env.REPO, issue.number, stamped);
+  console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}.`);
+}
+
+/** Counts the shapes of the last 14 days from every stamp and opens the design issue of a shape that reached 3, or adds to its
+ * open one. It reads no event, so a run that GitHub dropped from the queue loses nothing: the next one counts the same. */
+function count(env) {
   const now = Date.now();
   const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
-  const flaky = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`]);
-  const designs = ghLines(['api', '-X', 'GET', `repos/${env.REPO}/issues`, '-f', 'labels=priority:p0', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null and ((.body // "") | contains("<!-- flaky-shape: "))) | ${issueFields}`]);
+  const flaky = listIssues(env.REPO, { labels: 'flaky', state: 'all', since });
+  // A design issue keeps its marker, not its label: triage moves a priority, so each priority is read.
+  const marked = '(.body // "") | contains("<!-- flaky-shape: ")';
+  const designs = [...new Map(['priority:p0', 'priority:p1', 'priority:p2'].flatMap(labels => listIssues(env.REPO, { labels, state: 'all' }, marked)).map(item => [item.number, item])).values()];
   const byNumber = new Map(flaky.map(item => [item.number, item]));
-  for (const plan of designPlan({ flaky, designs, now })) {
+  const plans = designPlan({ flaky, designs, now });
+  if (plans.length === 0) console.log('No shape reached 3 issues within 14 days that no design issue names.');
+  for (const plan of plans) {
     const issues = plan.issues.map(number => byNumber.get(number));
     if (plan.action === 'add') {
       const design = designs.find(item => item.number === plan.design);
-      gh(['api', '--method', 'PATCH', `repos/${env.REPO}/issues/${plan.design}`, '-f', `body=${withDesignIssues(design.body, issues)}`, '--jq', '.number']);
+      patchBody(env.REPO, plan.design, withDesignIssues(design.body, issues));
       gh(['api', `repos/${env.REPO}/issues/${plan.design}/comments`, '-f', `body=The shape came back: ${plan.issues.map(number => `#${number}`).join(', ')} ${plan.issues.length === 1 ? 'was' : 'were'} closed with Shape: ${plan.shape}, so ${plan.issues.length === 1 ? 'it is' : 'they are'} added to the list above and no other issue is opened (#2757).`, '--jq', '.html_url']);
       console.log(`Added ${plan.issues.map(number => `#${number}`).join(', ')} to #${plan.design} (${plan.shape}).`);
     } else {
@@ -258,7 +275,7 @@ function closed(env) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...rest] = process.argv.slice(2);
-  const commands = { 'check-pr': checkPullRequest, closed, backfill, set: setShape };
+  const commands = { 'check-pr': checkPullRequest, stamp, count, backfill, set: setShape };
   if (commands[command]) commands[command](process.env, rest);
   else {
     console.error(`usage: node scripts/flaky-shape.mjs ${Object.keys(commands).join(' | ')}`);
