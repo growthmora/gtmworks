@@ -390,7 +390,7 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 
 ## Parts
 
-This file keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The rules and tokens that belong to one screen or Add-on live in a part of their own (a file, or a file per area where the screen has many), with its own front matter and its own generated output, so a ticket on that screen edits that part only and tickets on different screens never edit the same lines (ADR 0053, #2524):
+This file keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The rules and tokens that belong to one screen or Add-on live in a part of their own (a file, or a file per area where the screen has many), with its own front matter and its own generated output, so a ticket on that screen edits that part only and tickets on different screens never edit the same lines (ADR 0054, #2524):
 
 - **The Plan board** (the Trello look, its `pb-` tokens and `plan-board-` components), a part per area: `addons/plan-board/DESIGN.md` (the board, lists, cards, bars, popovers and menus, and its rules), `addons/plan-board/design/card.md` (the open card and the quick card editor), `addons/plan-board/design/home.md` (the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups) and `addons/plan-board/design/views.md` (the views, the Inbox and Planner panels and the labels). All four are written into `addons/plan-board/public/tokens.css` by `scripts/plan-board-tokens.mjs`.
 

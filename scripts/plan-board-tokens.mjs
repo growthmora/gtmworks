@@ -6,7 +6,7 @@ import { readDesign } from '../lib/design-parts.mjs';
 
 // The Plan board Add-on's design values (#1366, ADR 0045): its image holds only its own folder, so gtmworks's values are
 // written into its stylesheet here, each read by its token's name (lib/design-css.mjs) from the shared DESIGN.md and from
-// the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0053), and no value is the Add-on's own (#808). The Trello look
+// the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0054), and no value is the Add-on's own (#808). The Trello look
 // is the part's `pb-` set: #2351's board from
 // design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
 // design-reference-plan-board/c/inbox-planner.html and shared/views.css.

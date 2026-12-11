@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox and Planner · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/views-more.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board and its views.</noscript>
+<script>
+/* C7 · the split screen from the bottom bar: Inbox and Planner beside the board, each alone and both at once, and Switch boards.
+   Inbox, Planner and Board in the bottom bar each open or close their panel (one stays open); drag a panel edge to resize it.
+   Drag an Inbox card onto a list (moves it to the board) or onto a Planner day (gives it that due date).
+   States: #both (default), #inbox, #planner, #inbox-only, #planner-only, #inbox-cards (Inbox with cards),
+   #planner-day (Planner by the hour), #switch-boards (the Switch boards popover). */
+(function () {
+  GW.Views.bootSplit({
+    open: 'both',
+    states: {
+      both: { inbox: true, planner: true, board: true },
+      inbox: { inbox: true, planner: false, board: true },
+      planner: { inbox: false, planner: true, board: true },
+      'inbox-only': { inbox: true, planner: false, board: false },
+      'planner-only': { inbox: false, planner: true, board: false },
+      'inbox-cards': { inbox: true, planner: true, board: true },
+      'planner-day': { inbox: false, planner: true, board: true, plView: 'day' },
+      'switch-boards': { inbox: false, planner: false, board: true }
+    },
+    before: function (hash, V) { if (hash === 'inbox-cards') V.seedInbox(); },
+    routes: {
+      'switch-boards': function (GW) { GW.Views.openSwitch(document.querySelector('[data-nav="switch"]')); }
+    }
+  });
+})();
+</script>
+</body>
+</html>
