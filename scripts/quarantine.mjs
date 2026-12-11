@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
+import { caseDecisions, readRows } from './testing-doc.mjs';
 import { issueTitle, recordingIssue } from './flaky-record.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
@@ -72,6 +73,15 @@ export function failedTests(report) {
   return [...names];
 }
 
+/** The cases a sign-in or Company-isolation "stays" row protects, named as an entry names them: never set aside, so never
+ * quarantined (tests/set-aside.test.mjs reads the same rows). A case is `<file> › <title>` in its row, as in
+ * set-aside.json. */
+export function rowProtectedNames(rows) {
+  const names = new Set();
+  for (const row of rows) if (row.decision === 'stays' && /sign-in|isolation/i.test(row.why)) names.add(`${row.file} › ${row.title}`);
+  return names;
+}
+
 /** The pull request a queue group is for, from its branch `gh-readonly-queue/<base>/pr-<n>-<sha>`: the last one queued in the group. */
 export function pullRequestOf(branch) {
   const match = String(branch ?? '').match(/^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/);
@@ -80,9 +90,9 @@ export function pullRequestOf(branch) {
 
 /** The tests to quarantine, from the failed groups of the last 4 hours (`runs`: id, createdAt, the pull request, the tests that
  * failed in it) and the open `flaky` issues. A test is due when groups of 2 or more different pull requests failed on it
- * and it is not listed yet. One with no open `flaky` issue is `unfiled`: it never passed on a retry, so it is more likely a
+ * and it is not listed yet (`protectedNames`: the cases whose rows protect them, #2763). One with no open `flaky` issue is `unfiled`: it never passed on a retry, so it is more likely a
  * fault a change made than a flake, and the queue keeps running it. A sign-in or Company-isolation test is never due. */
-export function dueTests({ runs, entries, issues, now }) {
+export function dueTests({ runs, entries, issues, now, protectedNames = new Set() }) {
   const from = now - WINDOW_HOURS * 60 * 60 * 1000;
   const byTest = new Map();
   for (const run of runs) {
@@ -96,7 +106,7 @@ export function dueTests({ runs, entries, issues, now }) {
   for (const [test, set] of [...byTest].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))) {
     if (set.size < MIN_PULL_REQUESTS || listed.has(test)) continue;
     const prs = [...set].sort((a, b) => a - b);
-    if (isProtected(test)) { protectedTests.push({ test, prs }); continue; }
+    if (isProtected(test) || protectedNames.has(test)) { protectedTests.push({ test, prs }); continue; }
     const issue = recordingIssue(issueTitle(test), issues);
     if (issue === undefined) unfiled.push({ test, prs });
     else due.push({ test, issue, prs });
@@ -201,12 +211,13 @@ function watch(env) {
   const now = Date.now();
   const entries = readList();
   const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body}']);
-  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, now });
+  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, now, protectedNames: rowProtectedNames(caseDecisions(readRows())) });
   for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
   for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
   // A test an open quarantine pull request already adds waits for that one, whose setup is finished if a step failed.
-  const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/'));
+  // Only the workflow's own: a `quarantine/` branch of this repository into main, never a fork's or another base's (#2763).
+  const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
   const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/Quarantines #(\d+)/g)].map(match => [Number(match[1]), pull])));
   const room = LIMIT - entries.length;
   const added = [];

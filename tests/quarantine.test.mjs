@@ -9,7 +9,7 @@ import { listedSpecs } from './playwright-list.mjs';
 import { closedIssues } from '../scripts/flaky-repeat.mjs';
 import { caseDecisions, readRows } from '../scripts/testing-doc.mjs';
 import { FILE, LIMIT, grepInvert, isProtected, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
-import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, staleEntries, summary } from '../scripts/quarantine.mjs';
+import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, rowProtectedNames, staleEntries, summary } from '../scripts/quarantine.mjs';
 
 // #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
 const script = resolve('scripts/quarantine.mjs');
@@ -46,6 +46,20 @@ test('a sign-in or Company isolation test is never quarantined, by a list or by 
   const failed = ['company-sign-in.spec.ts › any case'];
   const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
+});
+
+test('a case protected only by its row is never quarantined by the watcher either (#2763)', () => {
+  const rows = [
+    { file: 'failed-reads.spec.ts', title: 'a person who is not a Member still gets not found', decision: 'stays', why: 'Company isolation through the server (#777)' },
+    { file: 'board.spec.ts', title: 'card 1', decision: 'stays', why: 'The board itself.' },
+    { file: 'failed-reads.spec.ts', title: 'a Channel reads', decision: 'removed', why: 'Company isolation, gone with Channels.' },
+  ];
+  const names = rowProtectedNames(rows);
+  assert.deepEqual([...names], ['failed-reads.spec.ts › a person who is not a Member still gets not found']);
+  const failed = [...names];
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now, protectedNames: names });
+  assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
+  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now }).due.length, 1, 'with no rows read, the file name is all there is');
 });
 
 test('an entry is stale after 7 whole days, and not before', () => {
@@ -158,7 +172,7 @@ test('the committed list is well formed, within its limit, and every entry names
     const names = new Set(listedSpecs(JSON.parse(listed.stdout)).map(({ name }) => name));
     for (const item of entries) if (!names.has(item.test)) problems.push(`${item.test}: no browser test has this name`);
     // A case whose "stays" row names sign-in or Company isolation is never set aside, so it is never quarantined (#2760).
-    const sensitive = new Set(caseDecisions(readRows()).filter(row => row.decision === 'stays' && /sign-in|isolation/i.test(row.why)).map(row => `${row.file} › ${row.title}`));
+    const sensitive = rowProtectedNames(caseDecisions(readRows()));
     for (const item of entries) if (sensitive.has(item.test)) problems.push(`${item.test}: a sign-in or Company isolation test is never quarantined`);
   }
   assert.deepEqual(problems, []);
@@ -189,7 +203,8 @@ function machine(t, { gh }) {
   const work = join(folder, 'work');
   execFileSync('git', ['clone', join(folder, 'origin.git'), work], { stdio: 'ignore' });
   git(work, 'switch', '-c', 'main');
-  mkdirSync(join(work, 'tests'));
+  // The checkout's own case rows, which the watcher reads for the cases they protect.
+  mkdirSync(join(work, 'tests', 'rows'), { recursive: true });
   writeFileSync(join(work, FILE), '[]\n');
   git(work, 'add', '.');
   git(work, 'commit', '-m', 'start');
@@ -272,7 +287,7 @@ esac`;
 
 // An open quarantine pull request that already adds the test (#2760): one that is set up is left alone, one that a failed
 // step left without its check or auto-merge is finished.
-const waitingMachine = (t, { run, autoMerge }) => {
+const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main' }) => {
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
@@ -281,7 +296,8 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500"},"auto_merge":${autoMerge},"body":"- Quarantines #500: x"}]' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: x"}]' ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
   shardZip(made.folder, 'shard', ['card 1']);
@@ -303,6 +319,15 @@ test('watch: an open quarantine pull request that has no check run and no auto-m
   assert.ok(made.includes('workflow run ci.yml --ref quarantine/2026-12-11-500 -R o/r'), made.join('\n'));
   assert.ok(made.includes('pr merge 901 --auto --squash -R o/r'), made.join('\n'));
   assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n', 'it opens no second pull request');
+});
+
+test('watch: a pull request from another repository or into another base is none of the workflow\'s own, and is neither resumed nor armed (#2763)', t => {
+  for (const other of [{ repo: 'someone/fork' }, { base: 'release' }]) {
+    const { calls, result } = waitingMachine(t, { run: 0, autoMerge: 'null', ...other });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(!calls().some(call => call.join(' ').includes('pr merge 901')), JSON.stringify(other));
+    assert.ok(calls().some(call => call.join(' ').startsWith('pr merge 900 ')), 'the workflow opens and arms its own instead');
+  }
 });
 
 test('watch: a quarantine pull request with its check run only arms auto-merge, and one already in the queue refusing it is no failure (#2760)', t => {

@@ -7,8 +7,10 @@ promise; `expire` reopens the issue of an entry older than 7 days at `priority:p
 promise; `check-pr` fails a pull request that closes a listed test's issue and keeps its entry, and one that removes an entry without closing its issue; the fix passes (#2747).
 promise; the pattern is the file and then the whole title path: a listed title does not skip the same title under a describe; an entry moved to another issue after the old one is closed, and a sign-in or Company isolation test (by file name or by its case row), are refused; the watcher leaves such a test in the queue (#2760).
 promise; an open quarantine pull request with no check run or no auto-merge is finished by the next watch, and a set-up one is left alone; `check-pr` reads the base a pull request's merge commit has as its first parent (#2760).
+promise; the watcher also leaves a case in the queue when only its "stays" row names sign-in or Company isolation, and resumes or arms only a pull request from a `quarantine/` branch of this repository into `main` (#2763).
 promise; the run summary lists each skipped test with its issue; the workflows set the queue's variable on the browser shards and the chat's open time only on a `merge_group`, and hold only the permissions they need (#2747).
 runtime: 10 s
 also guarded by: `ci-verdict.test.mjs` for `check`
 decision: new (#2747)
 decision, extended (#2760)
+decision, extended (#2763)
