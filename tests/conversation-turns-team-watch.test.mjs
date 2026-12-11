@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { watchTeamChat, watchingTeamChat, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
-import { watchGrace } from '../lib/engine/turns/watch.mjs';
+import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
 // #2081, ADR 0041 items 4 and 8: the watch of a Team chat held in this process, over the fake Engine's plugin route. A
@@ -33,7 +33,7 @@ const runState=async run=>(await (await fetch(`${fake.address}/p/${PROFILE}/v1/r
 
 test.beforeEach(async()=>{
  forgetWatches();
- watchGrace.ms=30;
+ watchGrace.ms=30; watchRetry.most=40;
  Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
  fake.settings.botChats.clear(); fake.settings.teamWatches.length=0;
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
@@ -168,11 +168,16 @@ test('a watch that dropped attaches again and reads the Turn on, each Step once;
  reader.leave();
 });
 
-test('a profile with no Bot Chat is refused by the route, and nothing is followed',async()=>{
+test('a profile with no Bot Chat is refused by the route and nothing is followed, and the route is asked again once the chat is made',async()=>{
  fake.settings.botChats.clear();
  const reader=watchTeamChat(connection,{agent,company});
  await new Promise(resolve=>setTimeout(resolve,150));
  assert.equal(fake.settings.teamWatches.length,0,'the route attached to nothing');
  assert.deepEqual(reading(),[]);
+ // The chat is made while the reader is still on the page: the next try attaches, and a Turn is followed.
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach once the chat exists');
+ await start('Message from Mona: now.\nREPLY there');
+ await until(ended,'the Turn to end');
  reader.leave();
 });

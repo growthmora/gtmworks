@@ -96,12 +96,16 @@ async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable
     if not isinstance(session, str) or not session:
         raise Refused("no_chat")
     lock = asyncio.Lock()
+    loop = asyncio.get_running_loop()
+    last = loop.time()
 
     async def send(text: str) -> None:
-        if len(text) > FRAME_LIMIT:
+        nonlocal last
+        if len(text.encode("utf-8")) > FRAME_LIMIT:
             return
         async with lock:
             await socket.send_text(text)
+            last = loop.time()
 
     async with connect(profile) as client:
         await attach(client, session, send)
@@ -109,8 +113,10 @@ async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable
         async def relay() -> None:
             # The chat's own events only: another session's frame, or the gateway's own, is not this chat's.
             while True:
+                # The beat is due `beat` seconds after the last thing sent, not after the last frame read: a gateway busy with
+                # other sessions would otherwise keep a quiet chat's connection silent past the install's read limit.
                 try:
-                    frame = await asyncio.wait_for(client.events.get(), timeout=beat)
+                    frame = await asyncio.wait_for(client.events.get(), timeout=max(0.01, beat - (loop.time() - last)))
                 except asyncio.TimeoutError:
                     await send(event("watch.beat"))
                     continue

@@ -202,6 +202,17 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('First hello');
 });
 
+test('the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const before=fake.settings.teamWatches.length;
+ // An Agent id that is no Agent of the Company, and a Company the reader is not in: neither opens a watch on the Engine.
+ expect((await page.request.get(`/api/team-chat-live?company=${company}&agent=${randomUUID()}`)).status()).toBe(404);
+ expect((await page.request.get(`/api/team-chat-live?company=${randomUUID()}&agent=${lead}`)).status()).toBeGreaterThanOrEqual(403);
+ expect((await page.request.get('/api/team-chat-live?company=x&agent=y')).status()).toBe(400);
+ expect(fake.settings.teamWatches.length).toBe(before);
+});
+
 test('a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);

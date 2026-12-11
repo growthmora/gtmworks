@@ -33,9 +33,13 @@ export async function GET(request:NextRequest) {
   if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
   const watch=target.engine.teamChat.watch({agent,company});
   const ended=new AbortController();
-  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
-  const lines=withBeat(teamChatLines(agent,ended.signal))[Symbol.asyncIterator]();
   const finish=()=>{ ended.abort(); watch.leave(); };
+  // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
+  let lines:AsyncIterator<unknown>;
+  try {
+   request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
+   lines=withBeat(teamChatLines(agent,ended.signal))[Symbol.asyncIterator]();
+  } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {
     try {
