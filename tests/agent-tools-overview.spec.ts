@@ -56,9 +56,13 @@ const toolRows=(page:Page,name:string)=>group(page,name).locator('section[aria-l
 // What the Engine lists and the install gives every Agent (lib/agent-toolsets.mjs), On first, then Off, as the fake words them.
 const on=['web','terminal','file','code_execution','vision','video','image_gen','video_gen','x_search','skills','todo','kanban','memory','session_search','connections','clarify','delegation','cronjob','computer_use'];
 const off=['browser','tts'];
-// What would switch an App or a toolset: a write to a profile's Apps or its tools (the app and its worker also write settings, and POST reads and
-// housekeeping to the Engine's plugin, which change none of them).
-const writes=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(mcp|tools)\b/.test(request.path??'')).length;
+// What would switch an App or a toolset, or add an App: an edit or a delete of an App or a tool, a write to the tools routes, or a
+// new App server. The app and its worker also write settings, POST reads and test an App's connection, which change none of them.
+const writes=()=>fake.settings.managementRequests.filter(request=>{
+ const path=(request.path??'').split('?')[0];
+ if(request.method==='GET') return false;
+ return /^\/api\/tools\b/.test(path)||(/^\/api\/mcp\b/.test(path)&&(request.method!=='POST'||path==='/api/mcp/servers'));
+}).length;
 
 test('Writer\'s page lists its Apps with their states, the Engine\'s tools On then Off, and its Skills, with no Soon and nothing to switch',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(writer));
