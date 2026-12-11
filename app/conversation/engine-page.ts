@@ -30,7 +30,7 @@ function oneQuestionEach(messages:ConversationRecord['messages']):ConversationRe
   if(!isAsked(message)||!message.cards?.some(closedBelow)) return [message];
   const {cards,...rest}=message;
   const open=cards.filter(card=>!closedBelow(card));
-  return open.length?[{...rest,cards:open}]:message.body||message.files?.length?[rest]:[];
+  return open.length?[{...rest,cards:open}]:message.body||message.files?.length||message.missed?.length?[rest]:[];
  });
 }
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
@@ -285,8 +285,14 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // A question the Agent asked (#1328) is no reply of a turn already drawn: it is carried by its own id.
     const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&turns.has(message.turn))));
     if(carried.length) {
+     // An older page whose only rows are copies of a question a stopped row draws adds nothing to see (#2373): the page keeps
+     // them, and the read goes on to the page before, as it does for a page that holds nothing to draw.
+     const drew=oneQuestionEach([...carried,...pageRef.current.messages]).length>oneQuestionEach(pageRef.current.messages).length;
      current={messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
-     pageRef.current=current; setPage(current); return true;
+     pageRef.current=current; setPage(current);
+     if(drew) return true;
+     if(!readNow.hasMore) return false;
+     continue;
     }
     current={...pageRef.current,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=current; setPage(current);
