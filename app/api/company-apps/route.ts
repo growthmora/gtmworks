@@ -1,11 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { changeCompanyApp } from '@/lib/company-apps.mjs';
 import { agentToolItems, agentToolTest, companyAppItems, companyAppTest } from '@/lib/company-app-items';
 import { getI18n } from '@/lib/i18n-server';
-import { inReadScope } from '@/lib/engine/handle.mjs';
+import { inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
+import { engineOf } from '@/lib/company-engine.mjs';
+import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
+import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
@@ -14,8 +17,16 @@ import { isUuid } from '@/lib/uuid.mjs';
 // follows or cancels that sign-in, or disconnects one for an Agent or for every Agent. The Agent is named by its id only; the database says which profile is its. lib/company-apps.mjs
 // checks the Owner on the server for every step. Nothing from the request is logged; a sign-in the Engine could not
 // start is logged once with the app and the Engine's words (#914, app_sign_in_failed), and the answer names only its reason.
+//
+// The list is kept in the web process's memory as the Settings parts are (#2498, #2477, lib/settings-part-kept.mjs): the
+// last good read of it, per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a
+// write to the Company's Engine drops it. `kept=1` asks only for that, at once, with no Engine call; each read of the
+// list writes a settings_part_read line, part `apps` (docs/production-logs.md).
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+// The kept list is no section of Settings' own: no page is drawn with it, only the browser's store asks for it.
+const keptSection='companyApps';
 export async function GET(request:NextRequest) {
+ const began=performance.now();
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'appsNotAllowed'},401);
@@ -29,8 +40,28 @@ export async function GET(request:NextRequest) {
   const test=request.nextUrl.searchParams.get('test');
   if(test!==null) { const tested=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(test)?agent?await agentToolTest(company,agent,test):await companyAppTest(company,test):null; return tested?reply(tested):reply({error:'appsFailed'},503); }
   const {language}=await getI18n();
+  if(agent) return reply(await inReadScope(async()=>({tools:await agentToolItems(company,agent,language)})));
+  // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
+  const [{data:member},seen,record]=await Promise.all([db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle(),seenAgents(db,company),engineOf(company)]);
+  const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role:String(member?.role??''),seen,part:'apps',language}):null;
+  const written=(source:'engine'|'kept',profiles:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
+  // The browser's first ask for a list it shows nothing of: what was last read, with no Engine call, or nothing kept.
+  if(request.nextUrl.searchParams.get('kept')==='1') {
+   const entry=key?keptRead(key):null;
+   if(!entry) return reply({kept:false});
+   written('kept',entry.profiles);
+   return reply({...(entry.data as object),readAt:entry.readAt,kept:true});
+  }
+  const readAt=Date.now();
   // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
-  return reply(await inReadScope(async()=>agent?{tools:await agentToolItems(company,agent,language)}:{apps:await companyAppItems(company,language)}));
+  const read=await measuredRead(()=>inReadScope(()=>companyAppItems(company,language)));
+  // A list the Engine did not give (null), or one an Engine call inside it did not answer, is no read to keep. Nor is one
+  // that names an Agent the key's view does not hold: the list read the Agents it may show itself, so a grant between the
+  // two reads must not leave a broader list under the narrower view's key.
+  const inView=appsWithin(read.value,seen);
+  if(key&&record) keepRead(key,{data:{apps:read.value},readAt,engine:record.address,profiles:read.profiles,good:read.good&&inView,company,person:user.id,section:keptSection});
+  written('engine',read.profiles);
+  return reply({apps:read.value});
  } catch { return reply({error:'appsFailed'},500); }
 }
 export async function POST(request:NextRequest) {

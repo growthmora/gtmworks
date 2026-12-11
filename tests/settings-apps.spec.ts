@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
+import { dropKept } from './drop-kept';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 
@@ -79,9 +80,19 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // The apps' requests of this page, each with when it was asked and answered, so a chip that stays "Checking…" says which
+ // test the Engine never answered (#2498).
+ const asked=Date.now(), told:string[]=[];
+ const mark=(what:string,url:string)=>{ if(url.includes('/api/company-apps')) told.push(`${Date.now()-asked} ms ${what} ${new URL(url).search.replace(/company=[^&]*&?/,'')}`); };
+ page.on('request',request=>mark('asked',request.url()));
+ page.on('response',response=>mark(`answered ${response.status()}`,response.url()));
+ page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Connect apps');
- await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected');
+ await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected').catch(async error=>{
+  const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
+  throw new Error(`${error.message}\nstill checking: ${states.join(', ')}\nthe apps' requests:\n${told.join('\n')}`);
+ });
  await expect(page.locator('.apps-tally'),'the rest are told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
  // #2513: "Connected" holds only the app that works; the two that wait for the Owner sit under "Waiting for you".
  const on=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Connected/})});
@@ -91,7 +102,8 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(card(page,'Klaviyo').locator('.app__state')).toHaveText('Connected');
  await expect(card(page,'Klaviyo').getByRole('link',{name:'Manage Klaviyo'})).toBeVisible();
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
- await expect(card(page,'Notion').getByRole('link',{name:'Sign in to Notion'})).toHaveText('Sign in');
+ await expect(card(page,'Notion').getByRole('link',{name:'Manage Notion'}),'#2516: a waiting app is managed, never asked to sign in from its card').toHaveText('Manage');
+ await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
  await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
@@ -104,7 +116,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
- await card(page,'Notion').getByRole('link',{name:'Sign in to Notion'}).click();
+ await card(page,'Notion').getByRole('link',{name:'Manage Notion'}).click();
  await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
  await expect(page.locator('.ro-note')).toHaveText('Nobody has signed in to it yet, so the agents can’t reach it. Sign in to start.');
  await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first()).toHaveText('Waits for a sign-in');
@@ -125,12 +137,12 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheet.locator('#apps-cat-analytics').click();
  await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
- await sheet.getByRole('button',{name:'Sign in to Notion'}).click();
+ await sheet.getByRole('button',{name:'Manage Notion'}).click();
  await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
  await expect(sheet.locator('#apps-back')).toBeFocused();
  await noEngineText(page,'.apps-sheet');
  await sheet.locator('#apps-back').click();
- await expect(sheet.getByRole('button',{name:'Sign in to Notion'})).toBeFocused();
+ await expect(sheet.getByRole('button',{name:'Manage Notion'})).toBeFocused();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
 
  // With only the App nobody signed in to, nothing is connected: the count says 0 and the App still waits (#1362).
@@ -151,6 +163,9 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await sheetMatches(page,await catalogueOf(page.locator('.sov')));
 
  // An Engine that does not answer: the button stays, with no count, and the sheet says the apps can't be read.
+ // The web process keeps the last list it read until a save drops it (#2498), and shows it while the Engine does not answer: a save
+ // is written first, so nothing is kept to show.
+ await dropKept(page,company,lead);
  fake.settings.managementStatus=503;
  await page.reload();
  await page.locator('#btn-apps').click();
@@ -159,6 +174,38 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.managementStatus=200;
  fake.settings.catalog.push('gamma');
 });
+
+// #2516: an App that waits for its sign-in is opened from its card to see and change who uses it. The card reads Manage and
+// says it waits; the sign-in starts only from a button on the App's page. In both languages, at a phone's and a desktop's width.
+for (const [language,width,height] of [['en',390,844],['en',1440,900],['ar',390,844],['ar',1440,900]] as const) {
+ test(`an App waiting for its sign-in opens to its Who uses it from a Manage card, in ${language} at ${width}`,async({page})=>{
+  const words=language==='en'
+   ?{waits:'Waits for a sign-in',manage:'Manage Notion',manageText:'Manage',who:'Who uses it',signIn:'Sign in'}
+   :{waits:'مستني الدخول',manage:'إدارة Notion',manageText:'إدارة',who:'مين يستخدمه',signIn:'ادخل'};
+  fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
+  query(`update public.people set language='${language}' where id='${omar}'`);
+  try {
+   await page.setViewportSize({width,height});
+   await signIn(page,'omar@example.com','/c/rs-learning/home');
+   await page.goto('/c/rs-learning/settings?section=apps');
+   const notion=card(page,'Notion');
+   await expect(notion.locator('.app__state'),'the card still says it waits').toHaveText(words.waits);
+   await expect(notion.getByRole('link',{name:words.manage})).toHaveText(words.manageText);
+   await expect(notion.getByText(words.signIn,{exact:true}),'the card offers no Sign in').toHaveCount(0);
+   await page.screenshot({path:test.info().outputPath(`waiting-card-${language}-${width}.png`)});
+   await notion.getByRole('link',{name:words.manage}).click();
+   await expect(page.locator('.sheet__meta .badge')).toHaveText(words.waits);
+   await expect(page.locator('#app-who-h')).toHaveText(words.who);
+   await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first(),'each Agent is listed, waiting').toHaveText(words.waits);
+   await expect(page.getByRole('button',{name:words.signIn,exact:true}),'the page keeps its own Sign in').toBeVisible();
+   expect(page.context().pages(),'opening the page opens no vendor window').toHaveLength(1);
+   await page.screenshot({path:test.info().outputPath(`waiting-page-${language}-${width}.png`)});
+  } finally {
+   query(`update public.people set language='en' where id='${omar}'`);
+   fake.settings.profiles.get(profile)!.config.mcp_servers={};
+  }
+ });
+}
 
 test('the Owner connects an app through the vendor\'s window and disconnects it; both are in the Activity log',async({page,context})=>{
  // The vendor's sign-in page approves at once and sends the browser back to the address it was given, as a vendor does.
@@ -353,7 +400,8 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  release();
  expect((await answer).headers()['cache-control']).toBe('no-store');
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(/^\d+ connected$/);
- expect(catalogueReads()).toBeGreaterThan(before);
+ // The count may come from what the web process kept (#2498), so the Engine's own read follows it.
+ await expect.poll(catalogueReads).toBeGreaterThan(before);
 });
 
 // #577: in the Connect apps sheet's All tab every app shows its company's logo, a file of this install that loads, and

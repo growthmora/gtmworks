@@ -324,5 +324,9 @@
   "auCreateDue": "اعمل أمر بالميعاد",
   "auCreateCardBtn": "اعمل زرار للكارت",
   "auCreateBoardBtn": "اعمل زرار للبورد",
-  "auEditRule": "عدّل القاعدة"
+  "auEditRule": "عدّل القاعدة",
+  "rulesGroupApps": "أتمتة التطبيقات",
+  "rulesViewApps": "شوف التطبيقات",
+  "rulesSuggestions": "اقتراحات",
+  "rulesFeedback": "ابعت رأيك"
 }

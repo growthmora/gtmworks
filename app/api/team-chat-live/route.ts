@@ -4,7 +4,7 @@ import { agentEngine } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
-import { teamChatLines } from '@/lib/team-chat-live.mjs';
+import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
 
 // An Agent's Team chat watched live (#2081, ADR 0041 items 4 and 8): the open Turn's Steps, thinking and words as they
 // happen, one JSON line each, in the lines a private Conversation's live read sends (app/api/conversation-live), and one Turn
@@ -40,7 +40,14 @@ export async function GET(request:NextRequest) {
    // A page gone before the stream was made never fires the event, so it is looked at too: its reader is let go at once.
    request.signal.addEventListener('abort',finish,{once:true});
    if(request.signal.aborted) { finish(); return new Response(null,{status:499}); }
-   lines=withBeat(teamChatLines(agent,ended.signal))[Symbol.asyncIterator]();
+   // The reader's access is read again while the stream stays open, with the checks that admitted it: a Member removed from
+   // the Company, or an Agent no longer shown to them, is let go with their reader on the watch (#2691).
+   const may=async()=>{
+    if(!await routeAllowed(db,'app/api/team-chat-live/route.ts','GET',company,user.id)) return false;
+    const again=await agentEngine(db,{company,agent});
+    return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
+   };
+   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may)[Symbol.asyncIterator]();
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {

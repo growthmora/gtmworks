@@ -79,6 +79,9 @@ test('two messages sent at the same moment are answered one after the other, eac
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ // A third Member only reads the chat: no Run of theirs, so the page knows an open turn only by the chat's own last message.
+ const reader=await browser.newPage();
+ await signIn(reader,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await Promise.all([send(page,'Plan the launch'),send(second,'Write the ad')]);
  // Each sender sees their own message at once, before its turn starts.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'})).toBeVisible();
@@ -93,6 +96,14 @@ test('two messages sent at the same moment are answered one after the other, eac
  // Only once the first turn ended does the second start.
  await expect.poll(()=>next.turnStarted===true,{timeout:15000}).toBe(true);
  expect(first.liveEnded).toBe(true);
+ // The second turn is still open, and the first one's reply is drawn once on every page: its live words go when the session
+ // holds the reply, whatever turn is queued behind it, so no page draws that reply twice (a bubble of the live words is
+ // marked `data-writing`).
+ const firstWords=first.input.includes('Omar')?'Got it, Omar: Plan the launch':'Got it, Nour: Write the ad';
+ for(const each of [page,second,reader]) {
+  await expect(each.locator('.msg[data-author=agent] .bubble:not([data-writing])').filter({hasText:firstWords})).toBeVisible({timeout:15000});
+  await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:firstWords})).toHaveCount(1);
+ }
  fake.settings.release(next.id);
  await expect.poll(()=>next.liveEnded===true,{timeout:15000}).toBe(true);
  // Each sender sees their own reply when its turn ended, each with its own words, and the other's message too.
@@ -108,7 +119,7 @@ test('two messages sent at the same moment are answered one after the other, eac
  await page.reload();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'}).locator('.sender--user')).toHaveText('Omar');
- await second.close();
+ await second.close(); await reader.close();
 });
 
 test('the entry is marked when another Member wrote since the reader last opened the chat, and the mark goes when they open it',async({page,browser})=>{

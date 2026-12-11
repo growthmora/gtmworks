@@ -93,7 +93,8 @@ export function watchOf(ctx) {
     delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
     done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; },
     // The turn's model call failed: its end names no reply.
-    failed:()=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed'}); chat.running=false; chat.run=null; },
+    // `more` is what a test says the end carries besides (the stream's `error_surface`, the turn's `persisted_turn`).
+    failed:(/** @type {any} */ more)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed',...(more??{})}); chat.running=false; chat.run=null; },
     // The turn was interrupted by a viewer.
     cut:()=>{
      publish(chat,'agent.print',{text:'⚡ Interrupted during API call.'});

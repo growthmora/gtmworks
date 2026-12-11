@@ -556,7 +556,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(front.locator('.card-name')).toHaveText('Launch post');
    // A sticker dragged on the front moves there, measured from the front's left edge whichever way the page reads, so it
    // stands where it was put for everyone.
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.every((one:{id:string})=>!one.id.startsWith('pending'))).toBe(true);
+   // The page's own stickers have their saved ids (a press on one still on its way moves nothing): the front is read, not the
+   // store, which never holds a pending id (#2546).
+   await expect(front.locator('img.sticker[data-sticker^="pending-"]')).toHaveCount(0);
    // The one placed last is on top, so it is the one under the pointer.
    const sticker=front.locator('img.sticker').last();
    const draggedId=await sticker.getAttribute('data-sticker');

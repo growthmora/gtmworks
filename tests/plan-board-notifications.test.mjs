@@ -197,9 +197,10 @@ test('a push message always fits one push record: the text is cut first, then th
 /**
  * The Plan board's service worker run as the browser runs it, with who the gate says is signed in to the browser (`me`:
  * the person's id, null for nobody, or an Error for a question that failed), the browser's own subscription, and whether
- * the Add-on says it forgot the row a DELETE names (`forgotten`: false once the row is another person's).
+ * the Add-on says it forgot the row a DELETE names (`forgotten`: false once the row is another person's), and how many
+ * times the browser refuses to store a notification before it does (`refusals`).
  */
-function aWorker(me,{forgotten=true,deleted=Promise.resolve()}={}) {
+function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0}={}) {
  const listeners={}, shown=[], opened=[], asked=[], dropped=[];
  const held={endpoint:'https://push.example.com/send/sent',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
  const answer=(status,body)=>({ok:status<300,status,headers:{get:name=>name.toLowerCase()==='content-type'?'application/json':null},json:async()=>body});
@@ -210,7 +211,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve()}={}) {
   if(init.method==='DELETE') { await deleted; if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
   return answer(404,{});
  };
- const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ shown.push({title,options}); },
+ const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
   pushManager:{getSubscription:async()=>held}},
   clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
  new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
@@ -237,6 +238,22 @@ test('the service worker shows a pushed notification to the person it is for, si
  await Promise.all(waits);
  assert.ok(closed);
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('a notification the browser did not store is asked for once more, and what failed is in the worker\'s console (#2101)',async()=>{
+ const logged=[];
+ const was=console.error;
+ console.error=(...line)=>{ logged.push(line.join(' ')); };
+ try {
+  const once=aWorker(sara,{refusals:1});
+  await once.push(pushed);
+  assert.equal(once.shown.length,1);
+  assert.equal(once.shown[0].title,'Content plan');
+  assert.deepEqual(logged,['showNotification failed Error: the browser did not store it']);
+  // A second refusal is the browser's: the push's wait fails, as it did before.
+  const twice=aWorker(sara,{refusals:2});
+  await assert.rejects(twice.push(pushed),/did not store it/);
+ } finally { console.error=was; }
 });
 
 test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there has the Add-on forget the first person\'s subscription (#1799)',async()=>{

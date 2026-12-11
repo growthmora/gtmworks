@@ -30,6 +30,15 @@ function dropSubscription(sent, person, made, mark) {
 /** The neutral line in the push's language, for a push that carries none (one sent before #1799). */
 const neutralLine = { en: 'New activity on the Plan board', ar: 'فيه جديد على بورد الخطة' };
 
+/** A notification the browser did not store (a rejection of its own, seen once in a run of fifty, #2101) is asked for once
+ * more, the same tag replacing the first if it was stored after all; what failed is in the worker's console. */
+async function show(title, options) {
+  try { return await self.registration.showNotification(title, options); } catch (error) {
+    console.error('showNotification failed', String(error));
+    return self.registration.showNotification(title, options);
+  }
+}
+
 // A push is shown as it was written only to the person it is for, while they are the one signed in to the browser
 // (#1799). Anyone else, or no one, sees the neutral line, with no board, card or person in it, and a click opens the Plan
 // board, where the gate asks for sign-in as usual. Another person signed in here ends the first one's subscription; a
@@ -46,14 +55,14 @@ self.addEventListener('push', event => {
     if (meant && person === meant) {
       // Only an address under the Plan board: a card's or a board's.
       const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}$/i.test(message.path) ? message.path : '';
-      return self.registration.showNotification(String(message.title ?? ''), {
+      return show(String(message.title ?? ''), {
         body: String(message.body ?? ''), tag: typeof message.tag === 'string' ? message.tag : undefined, lang, dir,
         data: { url: new URL(path, frame()).href },
       });
     }
     // The neutral line is shown first; forgetting the first person's subscription never holds it back.
     const cleared = meant && person ? dropSubscription(message.endpoint, meant, message.made, message.mark).catch(() => {}) : null;
-    await self.registration.showNotification(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
+    await show(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
       body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
     });
     await cleared;

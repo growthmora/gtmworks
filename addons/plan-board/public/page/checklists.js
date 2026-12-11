@@ -20,11 +20,14 @@ export const forgetChecklists = () => { held.addingItem = null; held.editingItem
 const hiddenKey = 'plan-board:hide-checked';
 const hidden = new Set((() => { try { const kept = JSON.parse(localStorage.getItem(hiddenKey) || '[]'); return Array.isArray(kept) ? kept : []; } catch { return []; } })());
 const keepHidden = () => { try { localStorage.setItem(hiddenKey, JSON.stringify([...hidden].slice(-500))); } catch { /* kept for this page alone */ } };
+/** The card the board holds now: a part drawn before the board was read again carries the card it was drawn from (#2546). */
+const liveCard = card => cardOf(card.id)?.card ?? card;
 /**
  * A checklist dragged and let go over `over`, an element of the open card, at the height `y`: before or after the
  * checklist it is over. Let go over itself, or over no checklist, it stays where it is.
  */
 function dropChecklistOver(card, carried, over, y) {
+  card = liveCard(card);
   // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
   const dragged = savedId(carried);
   const section = over?.closest('section.checklist');
@@ -40,6 +43,7 @@ function dropChecklistOver(card, carried, over, y) {
  * item's checklist, or at the end of a checklist let go over none of its items. Over itself, or no checklist, it stays.
  */
 function dropItemOver(card, dragged, over, y) {
+  card = liveCard(card);
   const section = over?.closest('section.checklist');
   const checklist = section && card.checklists.find(one => one.id === section.dataset.checklist);
   if (!checklist) return;
@@ -246,6 +250,7 @@ function drawItemComposer(card, checklist) {
  * found by the id it was saved with. A move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveChecklist(card, id, index) {
+  card = liveCard(card);
   const checklist = card.checklists.find(one => one.id === savedId(id));
   if (!checklist) return;
   const from = card.checklists.indexOf(checklist);
@@ -264,6 +269,7 @@ function moveChecklist(card, id, index) {
  * move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveItem(card, id, to, index) {
+  card = liveCard(card);
   const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === savedId(to));
   if (!from || !target || target.id.startsWith('pending-')) return;
   const item = from.items.find(one => one.id === id);
