@@ -1719,7 +1719,7 @@ test('through the gate, the labels a list\'s move makes on a board keep the orde
   expect(there.filter(label=>label.name===had).map(label=>label.id)).toEqual([old]);
   const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
   expect(new Set(read.labels)).toEqual(new Set(there.filter(label=>names.includes(label.name)).map(label=>label.id)));
-  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>entry.after?.name).filter(name=>name!==had).reverse()).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>(entry.after as {name:string}).name).filter(name=>name!==had).reverse()).toEqual(source.map(label=>label.name).filter(name=>name!==had));
  } finally { await context.close(); }
 });
 
