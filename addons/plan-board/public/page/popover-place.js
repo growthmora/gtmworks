@@ -7,7 +7,8 @@ import { held } from './state.js';
 /** Puts `shown`, a fixed popover, under `trigger`. */
 export function placePopover(shown, trigger, narrow = false) {
   const at = trigger.getBoundingClientRect(), height = shown.offsetHeight;
-  if (!narrow) {
+  // A narrow screen stretches a popover across the card, except the actions menu and its panels, which keep their 232 and 304 width, clamped (#2357).
+  if (!narrow || shown.matches('.card-menu-popover, .action-panel')) {
     const width = shown.offsetWidth, left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
     shown.style.left = `${Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4)}px`;
   }
@@ -15,10 +16,20 @@ export function placePopover(shown, trigger, narrow = false) {
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
+/** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
+export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];
+/** Whether the popover open is a panel the actions menu opened: `held.fromMenu` is only read for these, so a stale one never moves another popover. */
+export const fromMenu = () => Boolean(held.fromMenu) && menuPanels.includes(held.popover);
+
 /** The button a popover of the open card stands under: the part it is about, the button that opened it, or else Add. */
 const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu' };
 export function popoverTrigger(box) {
   const focus = name => box.querySelector(`[data-focus="${name}"]`);
+  // The actions menu stands under the band's ⋯, and so does each panel it opens, Move too (which stands under the list chip when the chip opened it).
+  if (!held.popover && held.actionsOpen) return focus('actions');
+  if (fromMenu()) return focus('actions');
+  // Delete asked from the archived card's banner stands under that button; from the menu it stands under the ⋯ (#2357).
+  if (held.popover === 'delete' && !held.fromMenu) return focus('delete-banner') ?? focus('actions');
   // An attachment's edit or delete popover stands under the button on its row that opened it.
   if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);

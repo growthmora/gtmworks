@@ -312,6 +312,118 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
 });
 
 
+test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at the ⋯\'s start edge, 304 wide panels with a back arrow, the archived banner\'s 32 px buttons, in English and Arabic (#2357)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card-actions.html, MEASURE.md 16-card-actions): each row of the menu
+ // is 232 x 32 at the Actions button's start edge, in a headless popover 8 px under it (Join y 112, Move 144, Copy 176,
+ // Watch 272, Share 321 and Archive 353 on a 1440 x 741 page), the two groups 17 px apart; Trello's Jira row is not drawn,
+ // and Merge, which Trello lacks, stands last. Each panel it opens is the shared 304 px popover with a back arrow to the menu.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello actions'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  const open=page.locator('.card-window.card-back');
+  const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
+  for(const language of ['en','ar'] as const) {
+   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   const rtl=language==='ar';
+   await page.goto(`${addon}/c/${card.id}`);
+   await expect(open).toBeVisible();
+   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
+   const button=await box('.card-tools [data-focus="actions"]');
+   if(!rtl) near(button.x,1172,'the Actions button is at x 1172');
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   const menu=await box('.card-menu-popover');
+   near(menu.width,232,`the menu is 232 wide in ${language}`);
+   near(menu.x,rtl?button.x+button.width-232:button.x,`the menu's start edge is the button's in ${language}`);
+   near(menu.y,button.y+button.height+8,`the menu is 8 under the button in ${language}`);
+   await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
+   const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
+   const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
+   for(const [focus,top] of Object.entries(rows)) {
+    const at=await row(focus);
+    near(at.width,232,`${focus} is 232 wide in ${language}`); near(at.height,32,`${focus} is 32 high in ${language}`);
+    near(at.y,top,`${focus} is at y ${top} in ${language}`);
+    near(at.x,menu.x,`${focus} is on the menu's start edge in ${language}`);
+   }
+   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
+   near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
+   near(menu.height,325,'the menu is 325 high');
+   // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
+   await page.locator('.card-menu-popover [data-focus="move-action"]').click();
+   const panel=await box('.card-back .popover');
+   near(panel.width,304,`Move is 304 wide in ${language}`);
+   near(panel.y,Math.min(button.y+button.height+8,741-4-panel.height),`Move is 8 under the button, or 4 above the window's foot, in ${language}`);
+   near((await box('.card-back .popover .popover-head .back')).width,32,'its back arrow is 32 wide');
+   const listBox=await box('.card-back .popover .place-row label:first-child select'), position=await box('.card-back .popover .place-row label:last-child select');
+   expect(Math.abs(listBox.y-position.y),'List and Position stand side by side').toBeLessThanOrEqual(2);
+   await page.locator('.card-back .popover .popover-head .back').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   // Narrow (Trello's one-column layout, measured at 500): the menu and its panels keep 232 and 304, clamped 4 px inside the window.
+   await page.setViewportSize({width:500,height:800});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   const narrowButton=await box('.card-tools [data-focus="actions"]'), narrowMenu=await box('.card-menu-popover');
+   near(narrowMenu.width,232,`the menu stays 232 wide at 500 in ${language}`);
+   near(narrowMenu.x,rtl?Math.max(4,narrowButton.x+narrowButton.width-232):Math.min(narrowButton.x,500-4-232),`the menu stands under the ⋯ at 500 in ${language}`);
+   await page.locator('.card-menu-popover [data-focus="copy-action"]').click();
+   const narrowPanel=await box('.card-back .popover');
+   near(narrowPanel.width,304,`Copy stays 304 wide at 500 in ${language}`);
+   expect(narrowPanel.x,'clamped inside the window').toBeGreaterThanOrEqual(3);
+   expect(narrowPanel.x+narrowPanel.width,'clamped inside the window').toBeLessThanOrEqual(497+1);
+   await page.locator('.card-back .popover .popover-head .back').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   await page.setViewportSize({width:1440,height:741});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   // Archived: the banner says so and holds Send to board and Delete as 32 px buttons.
+   const saved=()=>page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes(`/cards/${card.id}`));
+   const archiving=saved();
+   await page.locator('.card-menu-popover [data-focus="archive"]').click();
+   await expect(page.locator('.archived-note')).toBeVisible();
+   const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
+   near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
+   // The measured widths are 140 and 89 with the drawing's font and English words; the font and the language decide the
+   // words' own width, so the test holds what the page decides: 46 px of icon, gap and padding around each button's words.
+   for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
+    const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
+    near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
+    // The card redraws as the archive is saved, so the words are found again at each look.
+    await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
+   }
+   await archiving;
+   // The banner's Delete asks under its own button, and Escape gives the focus back to it.
+   await page.locator('.archived-note [data-focus="delete-banner"]').click();
+   const sure=await box('.card-back .popover');
+   near(sure.y,remove.y+remove.height+8,`Delete's question stands 8 under the banner's button in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
+   // Asked from the menu, it stands under the ⋯, and Escape gives the focus back to that.
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await page.locator('.card-menu-popover [data-focus="delete-action"]').click();
+   near((await box('.card-back .popover')).y,button.y+button.height+8,`Delete asked from the menu stands under the ⋯ in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.card-tools [data-focus="actions"]')).toBeFocused();
+   const restoring=saved();
+   await page.locator('.archived-note [data-focus="restore"]').click();
+   await expect(page.locator('.archived-note')).toHaveCount(0);
+   await restoring;
+  }
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
 test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
  // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the

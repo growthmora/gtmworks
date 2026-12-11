@@ -1,0 +1,12 @@
+{
+ "issue": 2357,
+ "date": "2026-12-11",
+ "en": {
+  "title": "The open Plan card's actions look like Trello",
+  "body": "The card's ⋯ opens Trello's menu of icon rows (Move, Copy, Mirror, Make template, Merge, Watch, Share, Archive), each panel has a back arrow to it, and an archived card's banner holds Send to board and Delete."
+ },
+ "ar": {
+  "title": "أكشنز كارت الخطة المفتوح شكلها زي Trello",
+  "body": "زرار ⋯ في الكارت بيفتح قايمة Trello بأيقونات (نقل، نسخ، مراية، قالب، دمج، متابعة، مشاركة، أرشفة)، وكل لوحة فيها سهم رجوع للقايمة، وشريط الكارت المؤرشف فيه رجّعه للبورد ومسحه."
+ }
+}

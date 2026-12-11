@@ -23,6 +23,7 @@ import { icon } from '../card-icons.js';
 import { placePopover, popoverTrigger, sideOf } from './popover-place.js';
 import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { drawCardMenu } from './card-menu.js';
 import { drawCell, endCell } from './table-cells.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
@@ -52,7 +53,7 @@ export const faceColour = person => `var(--pb-acc-${faceColours[[...String(perso
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
-Object.assign(held, { pane: true, actionsOpen: false, drawnCard: null });
+Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -273,7 +274,7 @@ export function drawCard() {
     cover?.photo ? photoCredit(cover.photo) : null,
     live
       ? el('button', { type: 'button', class: 'card-list', 'data-focus': 'list', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'move'),
-        'aria-label': t('moveFromList', list.name), onclick: () => { held.popover = held.popover === 'move' ? null : 'move'; held.actionsOpen = false; drawCard(); } },
+        'aria-label': t('moveFromList', list.name), onclick: () => { held.popover = held.popover === 'move' ? null : 'move'; held.fromMenu = false; held.actionsOpen = false; drawCard(); } },
       el('span', { class: 'card-list-name', dir: 'auto', text: list.name }), icon('chevDown', 12))
       : el('span', { class: 'card-list' }, el('span', { class: 'card-list-name', dir: 'auto', text: list.name })),
     el('div', { class: 'card-tools' },
@@ -349,23 +350,7 @@ export function drawCard() {
     addRow('join', card.members.includes(myself) ? t('leave') : t('join'), 'userPlus', () => toggleMember(card, myself)),
     !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)), 'aria-haspopup': undefined } })));
 
-  // The card's actions menu (#1379, story 53): move, copy, mirror, make template, merge, share and archive; an archived
-  // card says so and is sent back to the board or deleted. Opened by the band's ⋯ (#2355).
-  const action = (focus, name, text) => el('button', { type: 'button', 'data-focus': focus, 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name), text, onclick: () => openPopover(name) });
-  const cardMenu = el('div', { class: 'card-menu card-menu-panel', role: 'group', 'aria-label': t('actions') },
-    live && action('move-action', 'move', t('moveAction')),
-    live && card.template && action('fromTemplate-action', 'fromTemplate', t('createFromTemplate')),
-    live && action('copy-action', 'copy', t('copyAction')),
-    live && action('mirror-action', 'mirror', t('mirrorAction')),
-    live && el('button', { type: 'button', 'data-focus': 'template', 'aria-pressed': String(card.template), text: t('makeTemplate'), onclick: () => setTemplate(card) }),
-    live && action('merge-action', 'merge', t('mergeAction')),
-    !visitor && action('share-action', 'share', t('shareAction')),
-    live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) }));
-  const archivedNote = found.archived && el('div', { class: 'archived-note card-banner', role: 'note' }, el('p', { text: t('cardArchived') }),
-    canChange && el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'restore', text: t('sendToBoard'), onclick: () => restoreCard(card) }),
-      el('button', { type: 'button', class: 'danger', 'data-focus': 'delete-action', 'aria-haspopup': 'dialog', text: t('delete'), onclick: () => openPopover('delete') })));
-  const badge = card.template && el('p', { class: 'template-note card-banner is-template' }, el('span', { class: 'badge template', text: t('templateBadge') }), ' ', t('templateSaid'));
+  const { cardMenu, archivedNote, badge } = drawCardMenu(card, found, live, cardWindow);
 
   // The compact band that follows the title as the main column scrolls (#2355).
   const sticky = el('div', { class: 'card-sticky', 'aria-hidden': 'true' }, doneButton(card, live, true),
@@ -481,7 +466,7 @@ export function archiveCard(card) {
   cardWindow.querySelector('[data-focus="restore"]')?.focus();
 }
 /** An archived card sent back to its list, where its position places it. */
-function restoreCard(card) {
+export function restoreCard(card) {
   const list = listOf(card.list);
   if (!list || !held.board.archivedCards.includes(card)) return;
   held.board.archivedCards.splice(held.board.archivedCards.indexOf(card), 1);
@@ -494,7 +479,7 @@ function restoreCard(card) {
   if (held.opened === card.id) cardWindow.querySelector('[data-focus="archive"]')?.focus();
 }
 /** The card made a template, or no longer one. */
-function setTemplate(card) {
+export function setTemplate(card) {
   card.template = !card.template;
   draw();
   saveCard(card, '', 'PATCH', { template: card.template });
@@ -557,7 +542,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
   });
   listSelect.addEventListener('change', fillPlaces);
   return {
-    fields: [el('label', { class: 'field' }, t('boardLabel'), boardSelect), el('label', { class: 'field' }, t('list'), listSelect), el('label', { class: 'field' }, t('position'), placeSelect)],
+    fields: [el('label', { class: 'field' }, t('boardLabel'), boardSelect), el('div', { class: 'place-row' }, el('label', { class: 'field' }, t('list'), listSelect), el('label', { class: 'field' }, t('position'), placeSelect))],
     /** The place chosen, or null while another board's lists are still being read. */
     chosen: () => {
       const chosen = into();
@@ -567,9 +552,10 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     },
   };
 }
-/** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add. */
-export function openPopover(name, about = null, from = null) {
+/** Opens a popover, or puts it away when it is open; `from` is its own name when Add's menu opened it, so it stands under Add; `viaMenu` when the actions menu opened it, so its head has a back arrow to the menu. */
+export function openPopover(name, about = null, from = null, viaMenu = false) {
   held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.popoverFrom = held.popover ? from : null;
+  held.fromMenu = Boolean(held.popover) && viaMenu;
   held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();
