@@ -136,12 +136,12 @@ export function designPlan({ flaky, designs, now }) {
     const counted = new Set(mine.flatMap(design => named(design.body)));
     const stamped = flaky
       .filter(issue => shapeOf(issue.body) === shape)
-      .filter(issue => { const at = stampOf(issue.body); return at !== undefined && now - at <= WINDOW_DAYS * DAY; })
+      .filter(issue => { const at = stampOf(issue.body); return at !== undefined && now - at <= WINDOW_DAYS * DAY && at <= now + DAY; })
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
-      const held = new Set(named(open.body));
-      const fresh = stamped.filter(number => !held.has(number));
+      // Against every design issue of the shape, the closed ones too: an issue a finished design issue named has had its fix.
+      const fresh = stamped.filter(number => !counted.has(number));
       if (fresh.length > 0) plans.push({ shape, action: 'add', design: open.number, issues: fresh });
     } else {
       const fresh = stamped.filter(number => !counted.has(number));

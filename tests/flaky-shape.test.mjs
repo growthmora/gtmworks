@@ -14,7 +14,8 @@ import {
 // issues closed within 14 days opens one `priority:p0` design issue that a fourth adds to. The rules are pure functions here;
 // the commands run with a recording `gh` in place of GitHub.
 const DAY = 24 * 60 * 60 * 1000;
-const now = Date.parse('2026-12-11T12:00:00Z');
+// The commands read the clock themselves, so the fixtures are laid out from it rather than from a fixed day.
+const now = Date.now();
 const ago = days => new Date(now - days * DAY).toISOString();
 
 const flakyIssue = (number, shape, closedDaysAgo, extra = {}) => {
@@ -88,7 +89,7 @@ test('the design issue is p0, names its three and what the shape asks for, and t
   assert.deepEqual(made.labels, ['priority:p0']);
   assert.ok(!made.labels.includes('flaky'), 'the recorder and the sweep read the flaky label: the design issue has none');
   assert.match(made.title, /^design: fix the source of the "socket order" flaky shape/);
-  for (const number of [1, 2, 3]) assert.match(made.body, new RegExp(`^- #${number} a\\.spec\\.ts › test ${number} \\(fix closed 2026-12-`, 'm'));
+  for (const number of [1, 2, 3]) assert.match(made.body, new RegExp(`^- #${number} a\\.spec\\.ts › test ${number} \\(fix closed \\d{4}-\\d{2}-\\d{2}\\)`, 'm'));
   assert.match(made.body, /#2749/);
   assert.ok(made.body.includes(SHAPES.find(shape => shape.name === 'socket order').source));
   const design = { number: 50, state: 'open', body: made.body };
@@ -114,6 +115,16 @@ test('a design issue closed by its fix does not count its issues again; three ne
   assert.deepEqual(designPlan({ flaky: more, designs: [done], now }), [], 'two new ones are not three');
   const next = [...more, flakyIssue(6, 'render or timer', 0)];
   assert.deepEqual(designPlan({ flaky: next, designs: [done], now }), [{ shape: 'render or timer', action: 'open', issues: [4, 5, 6] }]);
+});
+
+test('an issue a closed design issue named is not added to the open one, and a stamp from the future counts for nothing', () => {
+  const old = [flakyIssue(1, 'CI', 3), flakyIssue(2, 'CI', 2), flakyIssue(3, 'CI', 1)];
+  const done = { number: 50, state: 'closed', body: designIssue('CI', old).body };
+  const fresh = [flakyIssue(4, 'CI', 0), flakyIssue(5, 'CI', 0), flakyIssue(6, 'CI', 0)];
+  const open = { number: 60, state: 'open', body: designIssue('CI', fresh.slice(0, 1)).body };
+  assert.deepEqual(designPlan({ flaky: [...old, ...fresh], designs: [done, open], now }), [{ shape: 'CI', action: 'add', design: 60, issues: [5, 6] }]);
+  const future = [flakyIssue(1, 'CI', -30), flakyIssue(2, 'CI', 1), flakyIssue(3, 'CI', 0)];
+  assert.deepEqual(designPlan({ flaky: future, designs: [], now }), []);
 });
 
 test("each shape is counted on its own: two shapes at 3 each open two issues, and a design issue of one shape never takes another's", () => {
@@ -173,7 +184,7 @@ const run = (t, command, { env = {}, data = {}, event } = {}) => {
   if (event) writeFileSync(join(folder, 'event.json'), JSON.stringify(event));
   const result = spawnSync('node', ['scripts/flaky-shape.mjs', ...command], {
     encoding: 'utf8',
-    env: { PATH: `${join(folder, 'bin')}:${process.env.PATH}`, CALLS: calls, DATA: join(folder, 'data.json'), GITHUB_EVENT_PATH: join(folder, 'event.json'), REPO: 'o/r', GH_TOKEN: 'x', ...env },
+    env: { ...process.env, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, CALLS: calls, DATA: join(folder, 'data.json'), GITHUB_EVENT_PATH: join(folder, 'event.json'), REPO: 'o/r', GH_TOKEN: 'x', ...env },
   });
   const made = readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
   return { result, made };
