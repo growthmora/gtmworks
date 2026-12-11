@@ -378,7 +378,7 @@ function drawReports(main) {
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('rulesReports') })));
   main.append(el('p', { class: 'st-lede', text: t('automationReportsSaid') }));
   for (const part of directoryParts.filter(one => one.group === 'more')) main.append(part.draw() || '');
-  const reports = (held.rules ?? []).filter(rule => rule.actions.some(action => action.do === 'report' || moreActions.find(one => one.of(action))));
+  const reports = (held.rules ?? []).filter(rule => rule.actions.some(action => action.do === 'report'));
   if (reports.length) main.append(el('section', { class: 'rule-section', 'data-section': 'reports' }, el('ul', { class: 'rules' }, reports.map(ruleItem))));
 }
 /** The directory's Activity: every run of every rule and button, or of one rule picked, each with how it went. */

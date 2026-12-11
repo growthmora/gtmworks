@@ -251,6 +251,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
 
    // A list's own rule: its sentence, and an editor that offers it a card to make.
    await panel.locator('#rule-new').click();
+   // A card rule's Add / Remove picks stay with the card rule: a list's trigger chosen after them still offers its card to make.
+   await panel.locator('.au-trigger .au-sent .go').last().click();
+   await panel.locator('#rule-add-action').click();
+   await panel.locator('[data-cat="addremove"]').click();
+   await expect(panel.locator('#pick-action-0-label')).toBeVisible();
+   await panel.locator('#rule-remove-trigger').click();
    await panel.locator('[data-cat="list"]').click();
    await panel.locator('#pick-trigger-event').selectOption('renamed');
    await panel.locator('.au-trigger .au-sent .go').last().click();

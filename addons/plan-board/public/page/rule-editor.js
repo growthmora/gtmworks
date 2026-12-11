@@ -360,7 +360,7 @@ function actionPicker(box) {
   box.append(categoryRow(actionCategories(), chosen, key => { draft.pickCat = key; redraw(); document.querySelector(`#automation-panel [data-cat="${key}"]`)?.focus(); }));
   draft.picks ??= {};
   actionsOf(chosen).forEach((action, at) => {
-    const picked = draft.picks[`a-${chosen}-${at}`] ??= action;
+    const picked = draft.picks[`a-${listRule() ? 'list-' : ''}${chosen}-${at}`] ??= action;
     const row = drawAction(picked, at, `pick-action-${at}`, 'div');
     row.append(pickButton());
     row.querySelector('.go').addEventListener('click', () => { draft.actions.push(structuredClone(picked)); held.autoPicking = null; redraw(); document.getElementById('rule-save')?.focus(); });

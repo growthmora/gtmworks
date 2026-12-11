@@ -22,6 +22,9 @@ export const nothingMatched=Symbol('nothingMatched');
  * at the top or the bottom, as a person adds one. @param {Connection} db @param {Asker} by @param {Action} action @param {string} list @param {string} board the rule's board
  */
 export async function cardMade(db,by,action,list,board) {
+ // A list moved to another board since the rule was saved is not this board's: refused before its own board is locked.
+ const [found]=await db.query('select board_id from plan_board.lists where id=$1 and company_id=$2',[list,by.company]);
+ if(!found||found.board_id!==board) throw new Refused(404,'listGone');
  return addOne(db,by,list,{name:action.name,at:action.at==='top'?'top':'end'},{onBoard:board});
 }
 

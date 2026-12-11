@@ -81,7 +81,7 @@ for (const { op, head, said } of itemOps) moreActions.push({
     insideInput(id('checklist'), t(op === 'add' ? 'ruleChecklistName' : 'ruleChecklistOptional'), action.checklist ?? '', checklist => { if (checklist || op === 'add') action.checklist = checklist; else delete action.checklist; },
       { type: 'text', maxlength: '512', dir: 'auto', ...op === 'add' ? {} : { placeholder: t('ruleAnyChecklist') } }),
     op === 'assign' ? [word(t('ruleAssignTo')), inside(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, person.name ?? '…']), person => { action.person = person; })] : null,
-    op === 'due' ? [word(t('automationDateTo')), dateChoiceFields(action, id)] : null),
+    op === 'due' ? [word(t('automationDateTo')), ...dateChoiceFields(action, id)] : null),
 });
 
 /** The Custom Fields a rule may set: the board's, while it has them on. */
