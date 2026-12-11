@@ -80,7 +80,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
   verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
   fails, naming the result still running. A code run that has registered no judged job yet is waited for the same way
-  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required `check` reads that job's answer, so its own ceiling stays short.
+  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required
+  `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,

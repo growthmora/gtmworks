@@ -104,7 +104,7 @@ test('a commit that still has no judged result when the bound runs out fails wit
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 30, everySeconds: 10, ...clock() });
   assert.equal(verdict.state, 'red');
   assert.equal(verdict.waitedOut, true);
-  assert.deepEqual(errors(verdict, 30).length, 1);
+  assert.equal(errors(verdict, 30).length, 1);
   assert.match(errors(verdict, 30)[0], /no finished code result/);
   assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
 });
