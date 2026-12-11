@@ -25,6 +25,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine's plugin routes Specify answers on.
+ fake.settings.bundledPlugin=true;
  // The Task a Manager deletes for good goes through gtmworks's delete route (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
  query(`do $$ begin
