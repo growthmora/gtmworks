@@ -37,6 +37,7 @@
 }
 /* A row's menu (#1261): Export and Delete, opened from its own button beside the archive one, below it at the row's end. */
 .gw .all-convos .cv-menu { position: relative; flex: none; }
+.gw .all-convos .cv-menu.more-menu--door { display: contents; }
 .gw .all-convos .cv-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; z-index: 2; }
 .gw .all-convos .cv-menu .cv-act[aria-expanded="true"] { opacity: 1; }
 .gw .all-convos .bsel { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; max-width: 880px; margin: 0 var(--s8) var(--s4); padding: var(--s2); padding-inline: var(--s4) var(--s2);
