@@ -26,6 +26,7 @@ promise: GPT-Live turned on or off for the Company names the engine and which wa
 promise: A Guest link reads as made by its Administrator, used by its Guest, and a Guest's removal names the Guest (#1371).
 promise: #1547: the main Agent's Routine sent to the team chat reads the same line as Settings' switch turned on, in both languages.
 promise: A value or a Routine title a row left out because it matches public.secret_like reads as Withheld in both languages, never as no value (#2020).
+promise: An Agent's name a row left out because it matches public.secret_like reads as Withheld in an act's line and in a rename's old name, never as the name stored now, in both languages (#2297).
 promise: The acts an Outside assistant makes on a running Turn (a steer, a stop, an answer to a question, a choice on a Permission request) each read as that act on the Agent named, in both languages, with no words (#2136).
 promise: A message an Outside assistant wrote in an Agent's Team chat names that Agent, in both languages (#2137).
 promise: A Task taken back from its Agent, handed to another Agent (or to none) or a running Run ended from the Task window reads as its act with the Task's title, in both languages (#2159).
@@ -43,3 +44,4 @@ decision, extended (#2136)
 decision, extended (#2159)
 decision, extended (#2138)
 decision, extended (#2161)
+decision, extended (#2297)

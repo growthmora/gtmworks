@@ -1,0 +1,6 @@
+{
+ "issue": 2452,
+ "date": "2026-12-11",
+ "en": { "title": "A Plan board Dashboard tile can be a line graph", "body": "A Dashboard tile's chart can now be a line graph beside the bar graph and the pie chart: it draws each part's count as a point along one line." },
+ "ar": { "title": "مربع الداشبورد في بورد الخطة ممكن يبقى رسم بالخطوط", "body": "رسم مربع الداشبورد ممكن دلوقتي يبقى رسم بالخطوط جنب الرسم بالأعمدة والرسم الدايري: بيرسم عدد كل جزء نقطة على خط واحد." }
+}

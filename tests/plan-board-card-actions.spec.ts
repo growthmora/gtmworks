@@ -499,7 +499,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open).toBeVisible();
    const menu=open.getByRole('group',{name:t.actions});
    await open.getByRole('button',{name:t.actions,exact:true}).click();
-   await expect(menu.getByRole('button')).toHaveText([t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.mergeAction,t.shareAction,t.archiveCard]);
+   await expect(menu.getByRole('button')).toHaveText([t.join,t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.watch,t.shareAction,t.archiveCard,t.mergeAction]);
 
    // Voting: the board has it on; the vote shows on the card and its front.
    await open.getByRole('button',{name:t.vote,exact:true}).click();
@@ -510,9 +510,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Made a template: the badge on the card and its front; a card made from it is no template.
    await open.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.makeTemplate}).click();
-   await expect(menu.getByRole('button',{name:t.makeTemplate})).toHaveAttribute('aria-pressed','true');
+   // A template's row reads Convert to card (Trello's), and Create card from template is on the card's own banner.
+   await expect(menu.getByRole('button',{name:t.convertToCard})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.template`)).toHaveText(t.templateBadge);
-   await menu.getByRole('button',{name:t.createFromTemplate}).click();
+   await expect(open.getByText(t.templateSaid)).toBeVisible();
+   await open.getByRole('button',{name:t.createFromTemplate}).click();
    const fromTemplate=open.getByRole('dialog',{name:t.createFromTemplate});
    // A card made from a template offers the same six parts, all checked, and no Dates (#1788).
    await expect(fromTemplate.getByRole('checkbox')).toHaveCount(6);
@@ -609,6 +611,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const sharing=renamed.getByRole('dialog',{name:t.shareCard});
    const link=new URL(`${frame}/c/${cards.Brief}`,page.url()).href;
    await expect(sharing.getByRole('textbox',{name:t.cardLink})).toHaveValue(link);
+   // The QR code shows when Show QR code is pressed, and Hide QR code puts it away.
+   await expect(sharing.getByRole('img',{name:t.qrCode})).toHaveCount(0);
+   await sharing.getByRole('button',{name:t.showQr}).click();
    await expect(sharing.getByRole('img',{name:t.qrCode}).locator('svg path.qr-dark')).toHaveCount(1);
    await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
    // The person's own address for the card, as the lane's install receives email (#1396): the card's id, theirs, and a mark.
@@ -663,7 +668,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(card.getByRole('textbox',{name:t.cardTitle})).toHaveCount(0);
    await expect(card.getByRole('group',{name:t.addToCard})).toHaveCount(0);
    await card.getByRole('button',{name:t.actions,exact:true}).click();
-   await expect(card.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.shareAction]);
+   await expect(card.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.shareAction,t.sendToBoard,t.delete]);
+   await page.keyboard.press('Escape');
+   await expect(card.getByRole('group',{name:t.actions})).toHaveCount(0);
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Week 1 brief']);
    await page.screenshot({path:test.info().outputPath(`plan-board-card-archived-${language}.png`)});
    await card.getByRole('button',{name:t.sendToBoard}).click();

@@ -26,8 +26,8 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 // card's address goes to sign-in or the missing page as before.
 // A Guest of the Company (#1371) has no Role there, so no Shell: no Conversations, no Agents, no settings. Every address of
 // the Plan board is the Add-on's page alone for them, which shows them the boards they are on and their cards, and nothing else.
-/** The pages of the Plan board's root a Guest opens through the frame, one path segment each (#1390, #1389, #1395, #1867). */
-const guestPages=new Set(['search','views','cards','activity','settings']);
+/** The pages of the Plan board's root a Guest opens through the frame, one path segment each (#1390, #1389, #1395, #1867), and the rest of their Personal Settings sidebar: Profile and Visibility, Help and Privacy (#2582). */
+const guestPages=new Set(['search','views','cards','activity','settings','profile','help','privacy']);
 export default async function PlanBoardPage({params,searchParams}:{params:Promise<{slug:string,path?:string[]}>,searchParams:Promise<Record<string,string|string[]|undefined>>}) {
  const {slug,path=[]}=await params;
  const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();

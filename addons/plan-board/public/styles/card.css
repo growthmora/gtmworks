@@ -356,13 +356,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .archived-note .row { margin: 0; }
 .card-back .watching-note { margin-block: 0 8px; margin-inline-start: 36px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); }
 
-/* ── the actions menu (Add's menu and every popover are card-popovers.css's, #2356) ── */
-.card-back .card-menu-panel { position: absolute; inset-block-start: 56px; inset-inline-end: 16px; z-index: 6; width: 232px; margin: 0; padding: 4px; border-radius: var(--pb-r-8);
-  background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); display: grid; }
-.card-back .card-menu-panel button { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: none; text-align: start; color: var(--pb-card-fg);
-  font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.card-back .card-menu-panel button:hover { background: var(--pb-hover); }
-.card-back .card-menu-panel button[aria-pressed="true"] { background: var(--pb-card-highlight); color: var(--pb-selected-fg); }
+/* ── the actions menu is a popover of the card, card-popovers.css's (#2357) ── */
 
 /* ── the floating bar: Power-Ups · Automations · Comments ── */
 .card-back .card-nav { position: fixed; inset-block-end: 17px; left: 50%; transform: translateX(-50%); z-index: 25; display: flex; align-items: center; gap: 6px;

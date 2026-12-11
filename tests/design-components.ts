@@ -114,6 +114,8 @@ const planBoardWorkspace = '/c/rs-learning/plan/addon/views';
 const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
 /** The open card's Add menu (#2356), opened from the action row's Add before its popover and head are read. */
 async function openCardAdd(page: Page) { await page.locator('.card-actrow [data-focus="add-action"]').click(); await page.locator('.card-back .popover').waitFor({ state: 'visible' }); }
+/** The open card's actions menu (#2357), opened from the band's ⋯ before its popover and a row are read. */
+async function openCardActions(page: Page) { await page.locator('.card-tools [data-focus="actions"]').click(); await page.locator('.card-menu-popover').waitFor({ state: 'visible' }); }
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
 async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
 // The account pages (#2362) are the Add-on's own, signed in as the same Member.
@@ -179,6 +181,9 @@ export const placements: Record<string, Placement> = {
   // The open card's popovers (#2356): the shared 304 px surface and its 48 px head, read from Add's menu.
   'plan-board-card-popover': { path: planCard, selector: '.card-back .popover', open: openCardAdd },
   'plan-board-card-popover-head': { path: planCard, selector: '.card-back .popover .popover-head', open: openCardAdd },
+  // The open card's actions menu (#2357): its 232 px popover and a 32 px row, opened from the band's ⋯.
+  'plan-board-card-menu': { path: planCard, selector: '.card-menu-popover', open: openCardActions },
+  'plan-board-card-menu-row': { path: planCard, selector: '.card-menu-popover .card-action', open: openCardActions },
   // The board menu (#2354): its popover, its 48 px header and a 36 px row, opened from the board's ⋯.
   'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
   'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },

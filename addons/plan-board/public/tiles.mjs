@@ -6,8 +6,8 @@ import { shown } from './timeline.mjs';
 
 /** What a tile counts the board's cards by: their list, their due date's state, their members, their labels. */
 export const tileData=Object.freeze(/** @type {const} */(['list','due','member','label']));
-/** How a tile draws its counts. */
-export const tileCharts=Object.freeze(/** @type {const} */(['bar','pie']));
+/** How a tile draws its counts: a bar graph, a pie chart or a line graph (#2452). */
+export const tileCharts=Object.freeze(/** @type {const} */(['bar','pie','line']));
 /** The most tiles a board's Dashboard holds. */
 export const mostTiles=12;
 /** @typedef {{id:string,data:typeof tileData[number],chart:typeof tileCharts[number]}} Tile */
