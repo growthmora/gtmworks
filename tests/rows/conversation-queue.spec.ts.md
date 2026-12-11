@@ -9,6 +9,7 @@ promise: A right-click on a queued message opens its ⋯ menu at the pointer thr
 runtime: 4 min
 also guarded by: components/conversation-queue.test.tsx (the panel and the browser's queue alone)
 decision: new (#1500)
+decision, extended (#2534)
 
 ## Cases
 

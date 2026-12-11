@@ -7,6 +7,7 @@ also guarded by: conversation-turns-react-branch-import.test.mjs and engine-chat
 also guarded by; conversation-branch-adoption.test.mjs and supabase/tests/conversation_branch.sql (the adoption and the row's rules)
 decision: new (#1491)
 decision, adoption (#1694)
+decision, extended (#2534)
 
 ## Cases
 
