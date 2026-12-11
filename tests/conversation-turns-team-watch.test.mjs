@@ -35,7 +35,7 @@ test.beforeEach(async()=>{
  forgetWatches();
  watchGrace.ms=30; watchRetry.most=40;
  Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,chatRefused:false,watchFailure:undefined,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
- fake.settings.botChats.clear(); fake.settings.teamWatches.length=0; fake.settings.teamCalls.length=0; fake.settings.teamCallDelay=0;
+ fake.settings.botChats.clear(); fake.settings.teamWatches.length=0; fake.settings.teamCalls.length=0; fake.settings.teamCallDelay=0; fake.settings.interruptIdle=false;
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  chat=(await made.json()).session.id;
  fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
@@ -358,7 +358,7 @@ test('a Stop that the Engine refuses as stale, the Turn having moved on while it
 // nothing stopped: nobody stopped it, so no one is named.
 test('a Stop that reaches the Engine after the Turn ended, which answers the session idle, is told as over',async()=>{
  fake.settings.liveHold=true;
- fake.settings.teamCallDelay=200;
+ fake.settings.teamCallDelay=200; fake.settings.interruptIdle=true;
  const reader=watchTeamChat(connection,{agent,company});
  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
  const run=await start('Message from Mona: a held one.\nREPLY held');

@@ -1002,6 +1002,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
   teamCalls:/** @type {{profile:string,method:string,params:any}[]} */([]),
   teamCallDelay:0,
+  interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")

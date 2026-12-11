@@ -130,8 +130,9 @@ export function watchOf(ctx) {
    }],
    [['session.interrupt'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
-    // The Engine's own answer to the last generation once its turn ended is the session idle, nothing stopped (#2725).
-    if(!chat.running&&params.execution_generation===chat.generation&&chat.generation>0) return ok({execution_state:'idle'}),true;
+    // The probe recorded `stale_generation` for a turn that is over (question 2). A review of #2716 says the pinned Engine
+    // answers the last generation with the session idle and stops nothing; a test sets `interruptIdle` to meet that (#2725).
+    if(settings.interruptIdle&&!chat.running&&params.execution_generation===chat.generation&&chat.generation>0) return ok({execution_state:'idle'}),true;
     if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const run=chat.run;
     run.interrupted=true; run.stopped=true;
