@@ -47,7 +47,7 @@ async function listen() {
 }
 
 for (const [name, path] of [
-  ['the board', '/c/rs-learning'],
+  ['the board', '/c/rs-learning/work/kanban'],
   ['Settings', '/c/rs-learning/settings'],
   ['Settings › Models, with its parts streaming in', '/c/rs-learning/settings?section=models'],
   ['the Plan board', '/c/rs-learning/plan'],
@@ -62,6 +62,9 @@ for (const [name, path] of [
       cut = at;
       const answer = await page.goto(`${origin}${path}`);
       expect(new URL(page.url()).origin, `cut ${at}: the page stayed on the proxy`).toBe(origin);
+      // The page asked for is the page drawn (the board's old and home addresses redirect or draw another page).
+      expect(new URL(page.url()).pathname, `cut ${at}: the page was not redirected`).toBe(new URL(path, origin).pathname);
+      await expect(page.locator('main').first(), `cut ${at}: the page is drawn`).toBeVisible();
       rows = Number(answer?.headers()['x-flight-rows'] ?? 0);
       expect(rows, `cut ${at}: the page has flight rows`).toBeGreaterThan(0);
       // A page that fell back to drawing in the browser reports #418 as its root commits, before its controls have handlers.
