@@ -3,7 +3,7 @@ import { icon } from '../card-icons.js';
 import { day, when } from './activity-words.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
-import { cardWindow, openPopover, redrawFront, reminderWords, repeatWords, saveCard } from './card.js';
+import { cardWindow, foundOf, openPopover, redrawFront, reminderWords, repeatWords, saveCard } from './card.js';
 
 // The open card's smaller parts (#2355): the title, the dates, the complete circle, the compact band and the person's
 // colour-blind switch. Kept beside the dialog (card.js) so the dialog's file stays one area of the board (#1701).
@@ -55,24 +55,33 @@ export function colourBlindSwitch() {
 /** The open card's title, written in place (#1372). */
 export function drawTitle(card) {
   const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
-  text.value = card.name;
+  // What was being typed when the card was drawn again (card.js drawCard), else the card's name; `drawn` is the name it was drawn with.
+  text.value = held.titleTyping ?? card.name;
+  text.dataset.drawn = card.name;
+  held.titleTyping = null;
   const fit = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
   queueMicrotask(fit);
   text.addEventListener('input', fit);
+  // The card the page holds now: a board read again since this title was drawn put new cards in the board's place, and a
+  // title leaves its textarea when the card is drawn anew (a removed textarea loses its focus), so what the person typed
+  // is saved on the card the board shows, not on the copy the page dropped, where nothing would show it (#2546).
+  const current = () => foundOf(card.id)?.card ?? card;
   const finish = keep => {
+    const now = current();
     const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (keep && name && name !== card.name) {
-      card.name = name;
+    // Only a title the person changed is saved: one left as drawn is not put over a name another person gave the card meanwhile.
+    if (keep && name && text.value !== text.dataset.drawn && name !== now.name) {
+      now.name = name;
       // Its front drawn again: a new name may make it a separator or a link card (#1378).
-      redrawFront(card);
+      redrawFront(now);
       // Saved without drawing the card again now: the control the person pressed to leave the title still gets the press.
-      saveCard(card, '', 'PATCH', { name }, { draw: false });
-    } else text.value = card.name;
+      saveCard(now, '', 'PATCH', { name }, { draw: false });
+    } else text.value = now.name;
   };
   text.addEventListener('keydown', event => {
     // Enter or Escape leaves the title, and the keys go on to the card: the arrows, Space and Escape work at once.
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
-    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = card.name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = current().name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
   });
   text.addEventListener('blur', () => finish(true));
   return text;

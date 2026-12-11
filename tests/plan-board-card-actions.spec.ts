@@ -17,6 +17,9 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// A person who only calls the Add-on's API, or opens one page later, signs in at gtmworks's home: the Plan board's page is of
+// no use to the test until it is opened, and each fresh context would load its 54 files through the gate (#2216, #2546).
+const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
@@ -462,8 +465,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
-  const other=await signedIn(browser,'manager@example.com');
-  const commenter=await signedIn(browser,'multi@example.com');
+  const other=await signedIn(browser,'manager@example.com',home);
+  const commenter=await signedIn(browser,'multi@example.com',home);
   try {
    const board=(await call(request,'POST','boards',{name:`Actions ${language}`,visibility:'private'})).body.id as string;
    const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere ${language}`})).body.id as string;

@@ -355,6 +355,8 @@ for(const language of ['en','ar'] as const) {
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
    const versions:Array<{registrationId:string,status:string}>=[];
+   const logged:string[]=[];
+   context.on('console',message=>{ logged.push(message.text()); });
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
    cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
@@ -365,8 +367,14 @@ for(const language of ['en','ar'] as const) {
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
-   await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])),{timeout:10000})
-    .toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
+   const shown=()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url]));
+   try {
+    await expect.poll(shown,{timeout:10000}).toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
+   } catch(error) {
+    // What the worker and the browser held when the push was not shown (#2101): a failure names them, not only its absence.
+    const held=await Promise.all(context.serviceWorkers().map(worker=>worker.evaluate(async()=>{ const own=(self as unknown as {registration:ServiceWorkerRegistration}).registration; return {scope:own.scope,permission:Notification.permission,shown:(await own.getNotifications()).length}; }).catch(failure=>String(failure))));
+    throw new Error(`${(error as Error).message}\nworkers: ${JSON.stringify(held)}\nregistrations: ${JSON.stringify(registrations)}\nversions: ${JSON.stringify(versions)}\ndelivered to: ${registration.registrationId}\nconsole: ${JSON.stringify(logged.slice(-10))}`);
+   }
    // The installed app's scope holds the card's address, so the notification opens in it.
    expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
    await page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});
@@ -520,4 +528,38 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await expect.poll(order).toEqual(['One','Two']);
   await expect(rows.locator('th')).toHaveText([/One/,/Two/]);
  } finally { await context.close(); }
+});
+
+test('on a phone a checklist held still by its head is carried although another person changes the open card while the finger is held (#2546)',async({browser})=>{
+ // The hold is 350 ms (touch-drag.js): the card is drawn again within it, so the head the finger pressed is gone from the page.
+ const context:BrowserContext=await browser.newContext(phone);
+ const page=await context.newPage();
+ const owner=await browser.newContext();
+ try {
+  await signIn(page,'manager@example.com',frame);
+  const ownerPage=await owner.newPage();
+  await signIn(ownerPage,'reviewer@example.com',frame);
+  const boss=ownerPage.request;
+  const board=(await call(boss,'POST','boards',{name:'Held while changed'})).body.id as string;
+  const list=(await call(boss,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(boss,'POST',`lists/${list}/cards`,{name:'One'})).body.id as string;
+  expect((await call(boss,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await call(boss,'POST',`cards/${card}/checklists`,{name:'Steps'});
+  await call(boss,'POST',`cards/${card}/checklists`,{name:'Later'});
+  await page.goto(`${frame}/c/${card}`);
+  const inner=page.frameLocator('iframe');
+  const open=inner.getByRole('dialog',{name:'One'});
+  const checklists=open.locator('section.checklist');
+  await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+  await expect(inner.locator('#live')).toHaveText(catalogues.en.live);
+  await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
+  const cdp=await context.newCDPSession(page);
+  const hand=finger(page,cdp,inner);
+  // The finger is on the second checklist's head; at once the other person changes the card, which the page draws again.
+  const carried=hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
+  await nextFrame(page);
+  expect((await call(boss,'PATCH',`cards/${card}`,{description:'Changed while a finger was held'})).status).toBe(200);
+  await carried;
+  await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
+ } finally { await Promise.all([context.close(),owner.close()]); }
 });

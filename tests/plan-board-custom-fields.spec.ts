@@ -212,6 +212,9 @@ test('fifty Custom Fields fill a board, a fifty-first is refused, and no two of 
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a board Admin turns on Custom Fields, Members make and use them on a card, and features that are off are offered nowhere, in ${language==='en'?'English':'Arabic'} (#1386)`,async({browser})=>{
+  // The journey takes 28 s on a quiet runner and 54 to 59 s for the first test of each lane on a cold stack, where a minute cut 3 of 50 runs short
+  // (#2546, run 48715508373, shard 10; in the first wave of four, each page open took 5 s and each sign-in 4 s).
+  test.setTimeout(120_000);
   query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const member=await signedIn(browser,'manager@example.com');
