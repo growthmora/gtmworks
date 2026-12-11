@@ -34,6 +34,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
 | An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
 | The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
+| A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
@@ -98,6 +99,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
+| A Team chat's watch: Steps live to every Member, a late joiner, no watch with nobody on the chat (#2081) | `conversation-turns-team-watch.test.mjs` |
 | A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |

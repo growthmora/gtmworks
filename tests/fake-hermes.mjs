@@ -996,6 +996,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
   // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
+  teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")
@@ -3492,6 +3494,26 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
+ // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with
+ // and, for a turn already running, the frames before it, then the chat's frames as they come; a call is refused.
+ const teamChatWatch=(/** @type {import('ws').WebSocket} */ ws,/** @type {string} */ profile)=>{
+  const refuse=(/** @type {string} */ reason)=>ws.close(4004,reason);
+  if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)) return refuse('profile');
+  const bot=settings.botChats.get(profile);
+  if(!bot||profile!=='default'&&!settings.profiles.has(profile)) return refuse('no_chat');
+  settings.teamWatches.push({profile,chat:bot.id,at:Date.now(),socket:ws});
+  let snapshot=null;
+  chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
+  if(!snapshot) return refuse('no_chat');
+  const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence):[];
+  ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id)}}}));
+  for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
+  ws.on('message',raw=>{
+   let call; try { call=JSON.parse(String(raw)); } catch { return; }
+   if(!call||typeof call!=='object'||Array.isArray(call)) return;
+   ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}}));
+  });
+ };
  management.on('upgrade',(request,socket,head)=>{
   const url=new URL(request.url||'/','http://management');
   // The dashboard's sockets (#869, #870), each opened with a ticket POST /api/auth/ws-ticket minted, used once. The
@@ -3514,6 +3536,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   }
   if(url.pathname==='/api/display/ws') { sockets.handleUpgrade(request,socket,head,ws=>displayStream(ws,url.searchParams.get('display_ticket')??'')); return; }
   if(url.pathname==='/api/plugins/kanban/events') { boardEvents(request,socket,head,url,viaGate?dashboardSocket:null); return; }
+  // gtmworks's plugin route that watches an Agent's Team chat (#2081, lib/engine/gtmworks-plugin/team_watch.py): the key is
+  // checked before the socket is accepted, the chat is the profile's own Bot Chat, and a call from the caller is refused.
+  if(url.pathname==='/api/plugins/gtmworks/team-chat-watch') {
+   if(url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+   if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
+   sockets.handleUpgrade(request,socket,head,ws=>teamChatWatch(ws,url.searchParams.get('profile')??''));
+   return;
+  }
   if(url.pathname!=='/api/ws'||url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
   // A test stops the chat socket's side of the listener (#1473: a Conversation opens with no socket to hold).
   if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
