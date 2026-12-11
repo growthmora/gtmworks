@@ -108,8 +108,8 @@ async function press(button, card = null) {
   held.pressing = null;
   const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
   say(said);
-  // A button that closes its card does so once its actions are done, and one that could not run keeps it open (#2594).
-  if (closes) { closeCard(); drawBoardButtons(); return; }
+  // A button that closes its card does so once its actions are done, and one that could not run keeps it open; a card opened since is not its card to close (#2594).
+  if (closes && card && held.opened === card.id) { closeCard(); drawBoardButtons(); return; }
   // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
   if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
   drawBoardButtons();
