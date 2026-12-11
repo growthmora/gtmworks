@@ -55,7 +55,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
-| The Engine's messages as the page reads and keeps them | `engine-page.ts` | |
+| The Engine's messages as the page reads and keeps them; a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `engine-page.ts` | |
 | The open Turn as it happens on the page | `engine-run.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
