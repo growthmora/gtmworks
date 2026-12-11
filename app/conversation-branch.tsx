@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { toast } from '@/app/toast';
 import { useSidebarRefresh } from '@/app/sidebar-live';
+import { useMoreMenu } from '@/app/more-menu';
 import { useConversationText } from '@/app/conversation/text';
 import { clockOf, useZone } from '@/app/agent-made';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -99,27 +100,27 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
 // ⋯ under a reply (design: the reply's .more-menu, and the sheet it opens as on a phone). Its one item is Branch into a
 // new Conversation. Beside a wide screen's reply it opens as the menu MoreMenu draws; on a phone as a sheet from the
 // bottom, a native dialog in the page's top layer, so the transcript's fading edge (its mask) never clips it. Escape, a
-// press outside or the item closes it and gives ⋯ the keyboard back.
+// press outside or the item closes it and gives ⋯ the keyboard back. The same menu opens by a right-click on the reply,
+// a long press on it and Shift+F10 on its focus, at the pointer, through the one opener (#2534; app/more-menu.tsx,
+// ADR 0053), and there on a phone too.
 const phone='(max-width: 767px)';
 export function ReplyMore({label,item,note,run}:{label:string,item:string,note:string,run:()=>void}) {
- const [open,setOpen]=useState<'menu'|'sheet'|null>(null); const id=useId();
- const wrap=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const sheet=useRef<HTMLDialogElement>(null);
+ const id=useId(); const [sheeted,setSheeted]=useState(false);
+ const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.turn--agent'});
+ const sheet=useRef<HTMLDialogElement>(null);
  useLayoutEffect(()=>{
-  if(open==='sheet'&&sheet.current&&!sheet.current.open) sheet.current.showModal();
-  (open==='sheet'?sheet.current:wrap.current)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  if(open!=='menu') return;
-  const outside=(event:PointerEvent)=>{ if(!wrap.current?.contains(event.target as Node)) setOpen(null); };
-  document.addEventListener('pointerdown',outside);
-  return ()=>document.removeEventListener('pointerdown',outside);
- },[open]);
- const close=()=>{ if(sheet.current?.open) sheet.current.close(); setOpen(null); button.current?.focus(); };
- const choose=()=>{ close(); run(); };
+  if(!sheeted) return;
+  if(sheet.current&&!sheet.current.open) sheet.current.showModal();
+  sheet.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+ },[sheeted]);
+ const closeSheet=()=>{ if(sheet.current?.open) sheet.current.close(); setSheeted(false); button.current?.focus(); };
+ const choose=()=>{ if(sheeted) closeSheet(); else close(); run(); };
  const choice=<button type="button" className="menu__item" role="menuitem" onClick={choose}><ShellIcon name="branch"/><span className="menu__t"><span>{item}</span><span className="menu__d">{note}</span></span></button>;
- return <div ref={wrap} className="more-menu mact-more" onKeyDown={event=>{ if(event.key==='Escape'&&open==='menu') { event.preventDefault(); event.stopPropagation(); close(); } if(event.key==='Tab'&&open==='menu') setOpen(null); }}>
-  <button ref={button} type="button" className="mact" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!open} aria-controls={open?id:undefined}
-   onClick={()=>setOpen(open?null:window.matchMedia(phone).matches?'sheet':'menu')}><ShellIcon name="dots"/></button>
-  {open==='menu'&&<div className="menu more-menu__pop" id={id} role="menu" aria-label={label}>{choice}</div>}
-  {open==='sheet'&&<dialog ref={sheet} id={id} className="psheet rsheet" aria-label={label} onClose={()=>{ setOpen(null); button.current?.focus(); }} onClick={event=>{ if(event.target===event.currentTarget) sheet.current?.close(); }}>
+ return <div ref={box} className="more-menu mact-more">
+  <button ref={button} type="button" className="mact" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under||sheeted} aria-controls={under||sheeted?id:undefined}
+   onClick={()=>{ if(sheeted) closeSheet(); else if(window.matchMedia(phone).matches) { if(open) close(); setSheeted(true); } else toggle(); }}><ShellIcon name="dots"/></button>
+  {open&&<div ref={pop} className="menu more-menu__pop" id={under?id:undefined} role="menu" aria-label={label} onKeyDown={keys}>{choice}</div>}
+  {sheeted&&<dialog ref={sheet} id={id} className="psheet rsheet" aria-label={label} onClose={()=>{ setSheeted(false); button.current?.focus(); }} onClick={event=>{ if(event.target===event.currentTarget) sheet.current?.close(); }}>
    <div className="psheet__grab" aria-hidden="true"/>
    <div className="menu__list" role="menu" aria-label={label}>{choice}</div>
   </dialog>}

@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Locator, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -396,4 +396,219 @@ test('a queued message cut off before the server is kept "Maybe sent" when anoth
  await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY said again later','REPLY said again later']);
  await expect(replies(page)).toHaveText([/first answer/,/said again later/,/said again later/],{timeout:30000});
  await expect(queued(page)).toHaveCount(0);
+});
+
+// #2534 (spec #2531, ADR 0053): a right-click on a queued message opens its ⋯ menu at the pointer, through the opener the
+// sidebar's rows use (app/more-menu.tsx): the same items, Steer with this chosen only while the Agent works, and an act
+// chosen from it is the ⋯ item's own, Delete's Undo included. The box keeps the browser's own menu; a long press at a phone's
+// size and Shift+F10 on the row open it too.
+const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({text:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
+const row=(page:Page,number:number)=>panel(page).locator('.qrow').nth(number-1);
+
+test('a right-click on a queued message opens its ⋯ menu at the pointer with the ⋯ items, Steer with this only while the Agent works, and its acts are the ⋯ items\'',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY first queued');
+ await send(page,'REPLY second queued');
+ await send(page,'REPLY third queued');
+ await opened(page);
+ await expect(queued(page)).toHaveCount(3);
+ // The ⋯ menu's items, read once.
+ await panel(page).getByRole('button',{name:'More for queued message 2'}).click();
+ const menu=panel(page).getByRole('menu',{name:'Queued message 2'});
+ await expect(menu).toBeVisible();
+ const expected=await itemsOf(menu);
+ expect(expected.map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Delete']);
+ expect(expected.map(one=>one.off)).toEqual([false,false,false,false]);
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
+ // Whether anything of the page took a right-click over: the browser's menu stays where nothing did.
+ await page.evaluate(()=>{ const log:boolean[]=[]; (window as unknown as {prevented:boolean[]}).prevented=log; document.addEventListener('contextmenu',event=>log.push(event.defaultPrevented)); });
+ const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
+ // A plain right-click on the row opens it at the pointer, inside the window, with the keyboard on its first item.
+ const place=(await row(page,2).boundingBox())!;
+ const at={x:place.x+90,y:place.y+place.height/2};
+ await page.mouse.click(at.x,at.y,{button:'right'});
+ const opens=page.getByRole('menu',{name:'Queued message 2'});
+ await expect(opens).toBeVisible();
+ await expect.poll(answered).toBe(true);
+ expect(await itemsOf(opens)).toEqual(expected);
+ const placed=(await opens.boundingBox())!;
+ expect(Math.abs(placed.x-at.x)).toBeLessThan(3);
+ const view=page.viewportSize()!;
+ expect(placed.y>=0&&placed.y+placed.height<=view.height&&placed.x+placed.width<=view.width).toBe(true);
+ await expect(opens.getByRole('menuitem').first()).toBeFocused();
+ // Escape closes it; a second right-click on another row moves it, so one menu is open.
+ await page.keyboard.press('Escape');
+ await expect(opens).toHaveCount(0);
+ await row(page,2).click({button:'right',position:{x:90,y:10}});
+ await row(page,3).click({button:'right',position:{x:90,y:10}});
+ await expect(page.getByRole('menu')).toHaveCount(1);
+ await expect(page.getByRole('menu')).toHaveAttribute('aria-label','Queued message 3');
+ await page.keyboard.press('Escape');
+ // The box keeps the browser's own menu.
+ await box(page).click({button:'right'});
+ await expect.poll(answered).toBe(false);
+ await expect(page.getByRole('menu')).toHaveCount(0);
+ // Shift+F10 on the focus inside the row opens it too.
+ await row(page,1).locator('.qrow__body').focus();
+ await page.keyboard.press('Shift+F10');
+ await expect(page.getByRole('menu',{name:'Queued message 1'})).toBeVisible();
+ await expect(page.getByRole('menu').getByRole('menuitem').first()).toBeFocused();
+ await page.keyboard.press('Escape');
+ await expect(row(page,1).locator('.qrow__body')).toBeFocused();
+ // Send next from a right-click is the ⋯ item's own: it marks the message Next and puts it first.
+ await row(page,3).click({button:'right',position:{x:90,y:10}});
+ await page.getByRole('menuitem',{name:/Send next/}).click();
+ await expect(queued(page)).toHaveText(['REPLY third queued','REPLY first queued','REPLY second queued']);
+ await expect(row(page,1)).toContainText('Next');
+ // Delete from a right-click asks nothing, and Undo puts the row back where it was.
+ await row(page,2).click({button:'right',position:{x:90,y:10}});
+ await page.getByRole('menuitem',{name:'Delete'}).click();
+ await expect(panel(page).getByText('Queued message deleted')).toBeVisible();
+ await expect(queued(page)).toHaveText(['REPLY third queued','REPLY second queued']);
+ await panel(page).getByRole('button',{name:'Undo'}).click();
+ await expect(queued(page)).toHaveText(['REPLY third queued','REPLY first queued','REPLY second queued']);
+ // Edit from a right-click is the ⋯ item's: the message opens in the box, and then its own row is the one being edited,
+ // whose Steer with this, Send next and Edit are shown and not chosen.
+ await row(page,3).click({button:'right',position:{x:90,y:10}});
+ await page.getByRole('menuitem',{name:'Edit'}).click();
+ await expect(box(page)).toHaveValue('REPLY second queued');
+ await row(page,3).click({button:'right',position:{x:90,y:10}});
+ const editing=await itemsOf(page.getByRole('menu',{name:'Queued message 3'}));
+ expect(editing.map(one=>one.off)).toEqual([true,true,true,false]);
+ await page.keyboard.press('Escape');
+ release(stored);
+ await expect(replies(page)).toHaveCount(2,{timeout:40000});
+});
+
+test('a right-click on a queued message offers Steer with this only while the Agent works, and Steer from it sends it into the Turn',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
+ await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ const stored=await storedOf(conversation);
+ await send(page,'Make it shorter.\nREPLY Shorter copy, as asked.');
+ await send(page,'REPLY later answer');
+ await expect(panel(page).locator('.queue__head')).toContainText('2 queued');
+ await opened(page);
+ await row(page,1).click({button:'right',position:{x:90,y:10}});
+ const menu=page.getByRole('menu',{name:'Queued message 1'});
+ await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toContainText('Sends it into this Turn now');
+ await expect(menu.getByRole('menuitem',{name:/Steer with this/})).not.toHaveAttribute('aria-disabled','true');
+ await menu.getByRole('menuitem',{name:/Steer with this/}).click();
+ await expect(page.locator('.steer-in')).toContainText('Make it shorter.',{timeout:20000});
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ release(stored);
+ await expect(replies(page).filter({hasText:'Shorter copy, as asked.'})).toHaveCount(1,{timeout:30000});
+ await expect(replies(page).last()).toContainText('later answer',{timeout:30000});
+});
+
+test('with no Turn running a queued message\'s right-click menu shows Steer with this and does not choose it',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY only queued');
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect.poll(()=>liveOf(stored).running).toBe(false);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ await expect(panel(page)).toContainText('Paused');
+ await opened(page);
+ await row(page,1).click({button:'right',position:{x:90,y:10}});
+ const menu=page.getByRole('menu',{name:'Queued message 1'});
+ const steer=menu.getByRole('menuitem',{name:/Steer with this/});
+ await expect(steer).toHaveAttribute('aria-disabled','true');
+ await expect(steer).toContainText('Only while Ads works');
+ await steer.click();
+ await expect(menu).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(queued(page)).toHaveText(['REPLY only queued']);
+});
+
+test('in Arabic a right-click on a queued message opens the same menu, right to left, ending at the pointer',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY first queued');
+ await send(page,'REPLY second queued');
+ query(`update public.people set language='ar' where id='${omar}'`);
+ try {
+  await page.reload();
+  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
+  const arabic=page.getByRole('region',{name:'الرسائل في الطابور'});
+  await expect(arabic).toBeVisible({timeout:20000});
+  const toggle=arabic.locator('.queue__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click();
+  const first=arabic.locator('.qrow').nth(1);
+  await arabic.getByRole('button',{name:'اختيارات أكتر للرسالة 2 في الطابور'}).click();
+  const menu=arabic.getByRole('menu',{name:'الرسالة 2 في الطابور'});
+  await expect(menu).toBeVisible();
+  const expected=await itemsOf(menu);
+  expect(expected.map(one=>one.text)).toEqual(['وجّه بيها بتبعتها جوّه الجولة دي دلوقتي','ابعتها اللي بعدها هتتبعت على طول بعد الدور ده','عدّل','امسح']);
+  await page.keyboard.press('Escape');
+  const place=(await first.boundingBox())!;
+  const at={x:place.x+place.width-90,y:place.y+place.height/2};
+  await page.mouse.click(at.x,at.y,{button:'right'});
+  const opens=page.getByRole('menu',{name:'الرسالة 2 في الطابور'});
+  await expect(opens).toBeVisible();
+  expect(await opens.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
+  expect(await itemsOf(opens)).toEqual(expected);
+  const placed=(await opens.boundingBox())!;
+  expect(Math.abs(placed.x+placed.width-at.x)).toBeLessThan(3);
+  expect(placed.x).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Escape');
+ } finally { query(`update public.people set language='en' where id='${omar}'`); release(stored); }
+});
+
+test.describe('on a phone',()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
+ // One protocol session holds a finger from its touch start to its end.
+ const finger=async(page:Page)=>{
+  const session=await page.context().newCDPSession(page);
+  const touch=(type:'touchStart'|'touchMove'|'touchEnd',x?:number,y?:number)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y:y!}]});
+  return {down:(x:number,y:number)=>touch('touchStart',x,y),move:(x:number,y:number)=>touch('touchMove',x,y),up:()=>touch('touchEnd')};
+ };
+ // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
+ const phone=async(page:Page)=>{
+  const conversation=fresh();
+  const stored=await holding(page,conversation);
+  await send(page,'REPLY first queued');
+  await send(page,'REPLY second queued');
+  await opened(page);
+  await expect(queued(page)).toHaveCount(2);
+  const place=(await row(page,2).boundingBox())!;
+  const hand=await finger(page);
+  // The page's clock stands still and its timers are the test's to run, so a half second passes at once and by no machine's speed.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+60000));
+  return {x:place.x+place.width/2,y:place.y+place.height/2,hand,stored};
+ };
+ test('a finger that moves is a scroll and opens nothing',async({page})=>{
+  test.setTimeout(150000);
+  const {x,y,hand,stored}=await phone(page);
+  await hand.down(x,y);
+  await hand.move(x,y+40);
+  await page.clock.runFor(900);
+  await hand.up();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  release(stored);
+ });
+ test('a finger that rests for half a second opens the queued message\'s menu',async({page})=>{
+  test.setTimeout(150000);
+  const {x,y,hand,stored}=await phone(page);
+  await hand.down(x,y);
+  await page.clock.runFor(400);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.clock.runFor(200);
+  const menu=page.getByRole('menu',{name:'Queued message 2'}); await expect(menu).toBeVisible();
+  await hand.up();
+  expect((await itemsOf(menu)).map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Delete']);
+  // The row's preview did not open with the lift.
+  await expect(row(page,2).locator('.qrow__text.is-open')).toHaveCount(0);
+  release(stored);
+ });
 });

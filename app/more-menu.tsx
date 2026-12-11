@@ -4,8 +4,8 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { menuPlace } from '@/lib/menu-place.mjs';
 
 // `note`: one quiet line under the label; `off`: shown but not chosen, its note saying why; `apart`: a line before it
-// (#1479; design-reference-conversation: the row's menu).
-export type MoreMenuItem={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,off?:boolean,apart?:boolean};
+// (#1479; design-reference-conversation: the row's menu); `danger`: drawn in the danger colour (a queued message's Delete, #2534).
+export type MoreMenuItem={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,off?:boolean,apart?:boolean,danger?:boolean};
 
 // Where each arrow key, Home and End move the focus, from item `index` of `count` (as the account menu's do). `across`
 // adds the sideways arrows, for a menu with a row of swatches (a project's colours).
@@ -13,6 +13,7 @@ const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=
 const acrossMoves:typeof moves={...moves,ArrowRight:moves.ArrowDown,ArrowLeft:moves.ArrowUp};
 
 type Box={top:number,bottom:number,left:number,right:number};
+const inWindow=(value:number,most:number)=>Math.max(0,Math.min(value,most));
 // How long a finger rests, and how far it may wander, for a long press (the half second of a phone's own menu).
 const holdMs=500; const wander=10;
 const itemSelector='[role^="menuitem"]';
@@ -23,7 +24,11 @@ const inField=(target:EventTarget|null)=>target instanceof Element&&!!target.clo
 // The box a menu opens beside, for a point of the pointer: a menu below the point starts at it and a menu above it ends
 // at it, as menuPlace's gap puts a menu under its button.
 const pointBox=(x:number,y:number):Box=>({top:y+4,bottom:y-4,left:x,right:x});
-const boxOf=(element:Element):Box=>{ const {top,bottom,left,right}=element.getBoundingClientRect(); return {top,bottom,left,right}; };
+// The row's box for a key, the part of it the window shows: a message taller than the window opens its menu inside it.
+const boxOf=(element:Element):Box=>{
+ const {top,bottom,left,right}=element.getBoundingClientRect();
+ return {top:inWindow(top,window.innerHeight),bottom:inWindow(bottom,window.innerHeight),left:inWindow(left,window.innerWidth),right:inWindow(right,window.innerWidth)};
+};
 
 // Where the browser's own menu stays (#2532; ADR 0053): in a text field, and over text that is selected.
 function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
@@ -123,10 +128,14 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open,opens]);
  // Opened at a point or at the row: held inside the window, as every popover (lib/menu-place.mjs), whatever it sits in.
+ // Opened there it is also in the page's top layer (the Popover API), so no ancestor's mask, clip or stacking hides or covers
+ // it (the transcript's fading edge and the box under it, #2534); opened under its ⋯ button it is the stylesheet's own.
  useLayoutEffect(()=>{
   const element=pop.current; if(!open||!element) return;
   // Moved from the pointer to the ⋯ button: the menu is the stylesheet's again, under its button.
-  if(!at) { for(const name of ['position','inset','top','left','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
+  if(!at) { for(const name of ['position','inset','top','left','margin','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
+  const layered=typeof element.showPopover==='function';
+  if(layered) { element.setAttribute('popover','manual'); element.style.margin='0'; try { element.showPopover(); } catch { /* not shown in a layer: it stays in the page */ } }
   const place=()=>{
    Object.assign(element.style,{position:'fixed',inset:'auto',maxHeight:'none',animation:'none'});
    const rtl=getComputedStyle(element).direction==='rtl';
@@ -143,7 +152,12 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
   };
   place();
   window.addEventListener('resize',place);
-  return ()=>window.removeEventListener('resize',place);
+  return ()=>{
+   window.removeEventListener('resize',place);
+   if(!layered) return;
+   try { if(element.matches(':popover-open')) element.hidePopover(); } catch { /* already gone with its row */ }
+   element.removeAttribute('popover');
+  };
  },[open,at,opens]);
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
@@ -165,14 +179,15 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
 // button opens the menu with the keyboard on the first item. Arrow Down and Up move through the items and wrap, Home and End go
 // to the ends, Escape closes it back to the button without closing the Card, Tab closes it and moves on, and a press
 // outside closes it. Choosing an item closes it, gives the button the keyboard back, then runs the item. `area` is the
-// row's right-click, long press and key door to the same menu (useMoreMenu).
-export function MoreMenu({items,label,look='circle-btn',className='more-menu',area}:{items:MoreMenuItem[],label:string,look?:string,className?:string,area?:string}) {
+// row's right-click, long press and key door to the same menu (useMoreMenu). `menuLabel` names the menu itself where it
+// has a name of its own, apart from its button's (a queued message's), and `popClass` is a class of the menu.
+export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
  return <div ref={box} className={className}>
   <button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>
-  {open&&<div ref={pop} className="menu more-menu__pop" id={id} role="menu" aria-label={named} onKeyDown={keys}>
-   {items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className="menu__item" role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
+  {open&&<div ref={pop} className={`menu more-menu__pop${popClass?` ${popClass}`:''}`} id={id} role="menu" aria-label={menuLabel} onKeyDown={keys}>
+   {items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
   </div>}
  </div>;
 }

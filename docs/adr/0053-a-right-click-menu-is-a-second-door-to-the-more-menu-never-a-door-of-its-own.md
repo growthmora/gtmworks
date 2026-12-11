@@ -36,7 +36,14 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    with Shift held, and on an empty spot, which no row answers.
 5. **A row that has its own address offers "Open in a new tab" and "Copy link" on its ⋯ menu,** so the right-click menu,
    which replaces the browser's on a link, loses nothing.
-6. **An act chosen from the right-click menu is the ⋯ item's own:** the same confirmation, the same Undo, the same Activity
+6. **A menu opened at the pointer is in the page's top layer** (the Popover API, #2534), so no ancestor's mask, clip or
+   stacking hides it: a reply's menu opened low in the transcript was cut by the transcript's fading edge and lay under
+   the box. Under its ⋯ button it stays in the page, as before.
+7. **A message and a queued message answer too** (#2534): a reply that has a ⋯ menu answers a right-click anywhere on it
+   (`.turn--agent`), and a queued message anywhere on its row (`.qrow`); a message with no ⋯ menu (a person's own) and
+   the box keep the browser's. On a phone a long press on a reply opens its menu where the finger is, and so takes the
+   place of the browser's own long press to select; Copy stays on the reply's row for the words.
+8. **An act chosen from the right-click menu is the ⋯ item's own:** the same confirmation, the same Undo, the same Activity
    log line. The door changes nothing.
 
 ## Consequences
