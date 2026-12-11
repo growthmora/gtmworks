@@ -18,6 +18,8 @@ const [company,agent,person]=['10000000-0000-0000-0000-000000000001','30000000-0
 // The route with `routeAllowed` answering `permitted`; `read` is every text it asked secretLike about, `written` every
 // field it wrote.
 function loadRoute(permitted,openKept=false) {
+ // `openKept` is true for every prompt-changing save, or names the ones whose refresh could not be asked.
+ const kept=(/** @type {string} */ field)=>openKept===true||(typeof openKept==='object'&&openKept[field]===true)?{openKept:true}:{};
  const read=[]; const written=[];
  const db={auth:{getUser:async()=>({data:{user:{id:person}}})}};
  const set=(/** @type {string} */ field)=>({state:'written',[field]:'saved'});
@@ -29,11 +31,11 @@ function loadRoute(permitted,openKept=false) {
   '@/lib/secret-text.mjs':{secretLike:(/** @type {string} */ text)=>{ read.push(text); return secretLike(text); }},
   '@/lib/agent-about.mjs':{changeAgentAbout:async()=>{ written.push('about'); return set('description'); }},
   '@/lib/agent-name.mjs':{changeAgentName:async()=>{ written.push('name'); return set('name'); },cleanAgentName:(/** @type {string} */ name)=>({state:'ok',name})},
-  '@/lib/agent-instructions.mjs':{changeAgentInstructions:async()=>{ written.push('instructions'); return {...set('instructions'),...(openKept?{openKept:true}:{})}; }},
+  '@/lib/agent-instructions.mjs':{changeAgentInstructions:async()=>{ written.push('instructions'); return {...set('instructions'),...kept('instructions')}; }},
   '@/lib/agent-voice.mjs':{changeAgentVoice:async()=>{ written.push('voice'); return set('voice'); }},
   '@/lib/agent-effort.mjs':{changeAgentEffort:async()=>{ written.push('effort'); return set('effort'); }},
   '@/lib/agent-archive.mjs':{changeAgentArchive:async()=>{ written.push('archive'); return set('archive'); },validArchive:()=>true},
-  '@/lib/company-skills.mjs':{changeCompanySkillEnabled:async()=>{ written.push('skill'); return {state:'changed',...(openKept?{openKept:true}:{})}; }},
+  '@/lib/company-skills.mjs':{changeCompanySkillEnabled:async()=>{ written.push('skill'); return {state:'changed',...kept('skill')}; }},
  };
  const {outputText}=ts.transpileModule(readFileSync('app/api/agent-page/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const real=name=>require(name.replace(/^@\//,'../'));
@@ -75,6 +77,11 @@ test('a save that changes the stored prompt says when the open Conversations cou
   assert.equal(kept.status,200);
   assert.equal((await kept.json()).openKept,true,JSON.stringify(changes));
  }
+ // Each refresh is profile-wide, so the last one asked decides: a later success covers an earlier failure, a later failure is said.
+ const covered=await post(loadRoute(true,{instructions:true}).route,{company,agent,changes:{instructions:'Be brief.','skill:recap':'on'}});
+ assert.equal((await covered.json()).openKept,undefined,'the Skill\'s refresh covered the instructions');
+ const later=await post(loadRoute(true,{skill:true}).route,{company,agent,changes:{instructions:'Be brief.','skill:recap':'on'}});
+ assert.equal((await later.json()).openKept,true,'the Skill\'s refresh failed after the instructions\'');
  const aboutOnly=await post(loadRoute(true,true).route,{company,agent,changes:{about:'Runs the ads.'}});
  assert.equal((await aboutOnly.json()).openKept,undefined,'a field that is not in the stored prompt says nothing');
 });
