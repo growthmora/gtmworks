@@ -316,8 +316,11 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
   expect(await answered()).toBe(false);
   await expect(menu).toHaveCount(0);
   // The reply's own words, away from them, still open its ⋯ menu.
-  const place=(await reply.boundingBox())!;
-  await page.mouse.click(place.x+place.width-20,place.y+10,{button:'right'});
+  // The words' own line, at its empty end away from the link (the line is as wide as the reply, its words start at one side).
+  const words=reply.locator('.bubble--agent p').first();
+  const side=await words.evaluate(element=>getComputedStyle(element).direction==='rtl'?'left':'right');
+  const place=(await words.boundingBox())!;
+  await page.mouse.click(side==='right'?place.x+place.width-10:place.x+10,place.y+place.height/2,{button:'right'});
   await expect(menu).toBeVisible();
   expect(await answered()).toBe(true);
   await page.keyboard.press('Escape');
