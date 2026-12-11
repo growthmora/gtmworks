@@ -242,7 +242,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const { folder, work, git, exec, calls } = machine(t, { gh });
@@ -273,7 +273,7 @@ case "$*" in
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
   *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) [ -n "$FAIL_PULL" ] && { echo refused >&2; exit 1; }; echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
@@ -311,7 +311,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
 esac`;
   const one = machine(t, { gh: gh([[1, 11]]) });
   shardZip(one.folder, 'shard', ['card 1']);
@@ -348,7 +348,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
-  *"repos/o/r/pulls"*"state=open"*) echo '[{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}]' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
@@ -390,6 +390,13 @@ test('watch: the issue of a test it quarantines is set to priority:p0 and ready-
   assert.ok(patch, 'the issue is patched');
   for (const label of ['priority:p0', 'ready-for-agent']) assert.ok(patch.includes(`labels[]=${label}`), patch);
   assert.ok(!patch.includes('needs-triage'), patch);
+});
+
+test('watch: a quarantine proposal beyond the first page of open pull requests is still found (#2777)', t => {
+  const { result, calls } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const lookup = calls().map(call => call.join(' ')).find(call => call.includes('repos/o/r/pulls') && call.includes('state=open'));
+  assert.match(lookup, /--paginate .*--jq \.\[\]$/, 'every page is read');
 });
 
 test('watch: an open quarantine pull request that has no check run and no auto-merge is finished, not skipped (#2760)', t => {

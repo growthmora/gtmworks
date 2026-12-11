@@ -8,9 +8,16 @@ promise; `check-pr` fails a pull request that closes a listed test's issue and k
 promise; the pattern is the file and then the whole title path: a listed title does not skip the same title under a describe; an entry moved to another issue after the old one is closed, and a sign-in or Company isolation test (by file name or by its case row), are refused; the watcher leaves such a test in the queue (#2760).
 promise; an open quarantine pull request with no check run or no auto-merge is finished by the next watch, and a set-up one is left alone; `check-pr` reads the base a pull request's merge commit has as its first parent (#2760).
 promise; the watcher also leaves a case in the queue when only its "stays" row names sign-in or Company isolation, and resumes or arms only a pull request from a `quarantine/` branch of this repository into `main` (#2763).
+promise; the issue of a test it quarantines is set to `priority:p0` and `ready-for-agent` before anything is pushed, an open pull request stands in only for the test its body names (marked for the next run, so a backtick in a title cannot hide it), and one proposal is open at a time (#2767, #2774).
+promise; two tests of one issue get two branches, and a branch left with no pull request by a failed step is written again by the next run (#2772).
+promise; the pattern keeps a separator inside a title, and the open-pull-request lookup reads every page (#2774, #2777).
 promise; the run summary lists each skipped test with its issue; the workflows set the queue's variable on the browser shards and the chat's open time only on a `merge_group`, and hold only the permissions they need (#2747).
 runtime: 10 s
 also guarded by: `ci-verdict.test.mjs` for `check`
 decision: new (#2747)
 decision, extended (#2760)
 decision, extended (#2763)
+decision, extended (#2767)
+decision, extended (#2772)
+decision, extended (#2774)
+decision, extended (#2777)

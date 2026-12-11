@@ -221,7 +221,8 @@ function watch(env) {
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
   // A test an open quarantine pull request already adds waits for that one, whose setup is finished if a step failed.
   // Only the workflow's own: a `quarantine/` branch of this repository into main, never a fork's or another base's (#2763).
-  const open = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
+  // Every page: a proposal beyond the first 100 open pull requests is still open (#2777).
+  const open = ghLines(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[]']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
   // By the test the pull request names, not by its issue: one issue can record several tests, and a pull request for one does
   // not add the others (#2767).
   const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/<!-- quarantines:(\d+):(\S+) -->/g)].map(match => [`${match[1]} ${decodeURIComponent(match[2])}`, pull])));
