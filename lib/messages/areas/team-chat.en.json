@@ -25,5 +25,6 @@
   "teamChatAnsweredBy": "Answered by {0}",
   "teamChatAnswerTaken": "Another Member answered this first.",
   "teamChatAnswerFailed": "The answer was not sent. Try again.",
-  "teamChatFilesRefused": "The Agent's engine did not take the files, so the message was not sent. Try again."
+  "teamChatFilesRefused": "The Agent's engine did not take the files, so the message was not sent. Try again.",
+  "teamChatMaybeSent": "This message may have been sent already. Check the chat before you send it again."
 }

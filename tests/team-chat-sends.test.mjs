@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { teamChatSender } from '../lib/team-chat-sends.mjs';
 
-// #2084: a Team chat send with files, tried again under its send key, is one Run. The files are put on the Engine once per
-// process, a try made while the first is still staging waits for it, and a try that lost what the first staged (a restart, or
-// more than the sender keeps) is told its message was sent already when the Engine refuses the key for other words.
+// #2084, #2842: a Team chat send with files, tried again under its send key, is one Run. The files are put on the Engine once
+// per process, a try made while the first is still staging waits for it, and a try that lost what the first staged (a
+// restart, or more than the sender keeps) is told the outcome is unresolved when the Engine refuses the key for other words,
+// as is every later try of the same files.
 const file=(name,text)=>({name,type:'text/plain',body:new TextEncoder().encode(text)});
 const brief=[file('brief.txt','Launch on Sunday')];
 
@@ -38,23 +39,36 @@ test('two tries of one send at once stage the files once and start one Run', asy
  assert.deepEqual([hermes.attached.length,hermes.runs.size],[1,1]);
 });
 
-test('a try that lost what the first staged is told its message was sent, and starts no second Run', async () => {
+test('files of the same names, types and sizes but other bytes are another message', async () => {
+ let open; const hermes=engine({attachWait:new Promise(resolve=>{ open=resolve; })}); const send=teamChatSender();
+ const both=Promise.all([brief,[file('brief.txt','Launch on Monday')]].map(files=>send({key:'a:1',files,attach:hermes.attach,start:hermes.start('1')})));
+ open();
+ assert.deepEqual(await both,[{state:'started',run:'run-1'},{state:'failed'}]);
+ assert.equal(hermes.attached.length,2);
+});
+
+test('a try that lost what the first staged is told the outcome is unresolved, every matching try after it too, and no second Run starts', async () => {
  const hermes=engine();
  await teamChatSender()({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
- // A restart: a new sender keeps nothing of the first.
- assert.deepEqual(await teamChatSender()({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')}),{state:'sentBefore'});
+ // A restart: a new sender keeps nothing of the first. Its tries at once, and one after them, all hear the same.
+ let open; const gate=new Promise(resolve=>{ open=resolve; });
+ const slow=async files=>{ await gate; return hermes.attach(files); };
+ const restarted=teamChatSender();
+ const tries=Promise.all([1,2].map(()=>restarted({key:'a:1',files:brief,attach:slow,start:hermes.start('1')})));
+ open();
+ assert.deepEqual(await tries,[{state:'unresolved'},{state:'unresolved'}]);
+ assert.deepEqual(await restarted({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')}),{state:'unresolved'});
  // More sends than the sender keeps: the first is let go.
  const send=teamChatSender({most:1});
  await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')});
  await send({key:'a:3',files:brief,attach:hermes.attach,start:hermes.start('3')});
- assert.deepEqual(await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')}),{state:'sentBefore'});
+ assert.deepEqual(await send({key:'a:2',files:brief,attach:hermes.attach,start:hermes.start('2')}),{state:'unresolved'});
  assert.equal(hermes.runs.size,3);
 });
 
-test('other files under a kept key are staged again; a refused or failed staging is not kept; no files stage nothing', async () => {
+test('other files under a kept key fail; a refused or failed staging is not kept; no files stage nothing', async () => {
  const hermes=engine(); const send=teamChatSender();
  await send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
- // Other files under the same key are other words: the Engine refuses the key, and nothing claims it was sent.
  assert.deepEqual(await send({key:'a:1',files:[file('other.txt','x')],attach:hermes.attach,start:hermes.start('1')}),{state:'failed'});
  let tries=0;
  const refused=async()=>{ tries++; return {state:'refused'}; };
