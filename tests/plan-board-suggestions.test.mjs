@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOf, ruleName, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
+import { ruleOverviewVideo } from '../addons/plan-board/public/rule-video.mjs';
 import { suggestionMade, suggestionName, suggestionsOf } from '../addons/plan-board/public/suggestions.mjs';
 
 // The Automation panel's Suggestions (#2595, spec #2350), the page's side without a browser: each is a rule the store
@@ -52,4 +53,11 @@ test('the name a suggestion makes its rule is at most 100 characters, whatever i
  const [due]=suggestionsOf([{id:lists[0].id,name:'L'.repeat(300)}],'UTC');
  assert.equal([...suggestionName(due,say)].length,100);
  assert.equal(ruleName(suggestionName(due,say)).length,100);
+});
+
+test('the video overview is linked under the install\'s own guides, and nowhere where the install tells of none',()=>{
+ assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks'),'https://example.test/someone/gtmworks/tree/main/addons/plan-board');
+ assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks/'),'https://example.test/someone/gtmworks/tree/main/addons/plan-board');
+ assert.equal(ruleOverviewVideo(''),null);
+ assert.equal(ruleOverviewVideo(undefined),null);
 });
