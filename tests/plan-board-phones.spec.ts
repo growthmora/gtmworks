@@ -365,8 +365,14 @@ for(const language of ['en','ar'] as const) {
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
-   await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])),{timeout:10000})
-    .toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
+   const shown=()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url]));
+   try {
+    await expect.poll(shown,{timeout:10000}).toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
+   } catch(error) {
+    // What the worker and the browser held when the push was not shown (#2101): a failure names them, not only its absence.
+    const held=await Promise.all(context.serviceWorkers().map(worker=>worker.evaluate(async()=>{ const own=(self as unknown as {registration:ServiceWorkerRegistration}).registration; return {scope:own.scope,permission:Notification.permission,shown:(await own.getNotifications()).length}; }).catch(failure=>String(failure))));
+    throw new Error(`${(error as Error).message}\nworkers: ${JSON.stringify(held)}\nregistrations: ${JSON.stringify(registrations)}\nversions: ${JSON.stringify(versions)}\ndelivered to: ${registration.registrationId}`);
+   }
    // The installed app's scope holds the card's address, so the notification opens in it.
    expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
    await page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});
