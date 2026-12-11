@@ -299,6 +299,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   test while its issue is open: `Minified React error #418`, a Next.js hydration race the app reports (#2392), named once
   in the fixture's `knownErrors`; a run that meets it fails no test, and every other undeclared error still does. An error
   a hook's page raised is kept for the worker, with the test before it, and fails the worker when it ends.
+- A browser test fails when a page holds two elements with the same `id` (#2554). A duplicate makes a locator by id or by
+  label match twice (a strict-mode violation that fails one run in many: `section#md-jobs` twice on Settings → Models,
+  #2504) and points `aria-labelledby` and `label for` at the wrong one. `tests/offline-browser.ts` reads every frame of
+  each page a test used after its own steps (when a context it opened is closed, which is where the test's own `page`
+  is still open, and for the contexts still open when the test ends) and fails the test naming the id, how many elements
+  held it and the page's URL, in the light stage of a pull request and in the merge queue alike, with no opt-in in a
+  spec. A test that already failed is not read, and a page that is gone or does not answer in 3 s is not a duplicate. A
+  duplicate is fixed in the page, never allowed in a test.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
