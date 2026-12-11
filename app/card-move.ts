@@ -27,12 +27,12 @@ const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefu
  * six seconds when the Engine's manual allow-list takes the Task back, so Undo asks for its old status again. A move the
  * Engine does not take leaves the Task where it was, and says why in one line. Answers whether it moved.
  */
-export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,asWindow=false,summary}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
- columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,asWindow?:boolean,summary?:string}):Promise<boolean> {
+export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,fromWindow=false,summary}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
+ columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,fromWindow?:boolean,summary?:string}):Promise<boolean> {
  if(from===to) return false;
  const board=boardChoice(company);
  // A move a Task window's act makes (the right-click menu's, #2535) is written as the window writes it: the person's name on the Task's Activity log.
- const as=asWindow?{fromWindow:true}:{};
+ const as=fromWindow?{fromWindow:true}:{};
  const answer=await changeCard(company,card,{column:to,...as,...summary?{summary}:{}},board);
  if(!answer.ok) { toast(t(refusals[answer.error??'']??'cardMoveFailed'),{icon:'x'}); return false; }
  onBoard(answer);

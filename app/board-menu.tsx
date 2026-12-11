@@ -16,8 +16,7 @@ import './board-bulk.css';
 // one of its own. A right-click, and Shift+F10 or the menu key on a focused Task, open at the pointer, through the one
 // opener (app/more-menu.tsx), the acts of the Task window that the person may do (→ Triage, → Ready, Block, Unblock,
 // Complete, Archive, Specify and Decompose in Triage, and Delete for an Administrator or a Manager, whose board passes
-// `remove`). On a Task that is part
-// of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
+// `remove`). On a Task that is part of the selection it opens the bulk bar's acts instead. Each act is the window's or the bar's own: a single Task's move is
 // written as the window writes it (the same line on the Task's Activity log), a selection's is the bar's one call, Archive
 // and Delete ask where they ask there, and Complete asks for its summary as they do. A Viewer has no menu, so the browser's
 // stays. A finger's long press on a Task is the drag's, so the menu has no long press (app/more-menu.tsx: longPress).
@@ -35,7 +34,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
  const [completing,setCompleting]=useState<{ids:string[],many:boolean}|null>(null);
  const card=cards.find(found=>found.id===of?.dataset.card);
  const many=!!card&&selected.has(card.id);
- const move=(task:BoardCard,to:string,summary?:string)=>moveCard({company,card:task.id,from:task.column,to,t,columnName,workflow,onBoard,asWindow:true,summary});
+ const move=(task:BoardCard,to:string,summary?:string)=>moveCard({company,card:task.id,from:task.column,to,t,columnName,workflow,onBoard,fromWindow:true,summary});
  const triage=async(task:BoardCard,action:'specify'|'decompose')=>{
   toast(c(action==='specify'?'cwSpecifying':'cwDecomposing'),{icon:'spark'});
   const {body,say,changed,gone}=await runTriage(company,task.id,action,c);
