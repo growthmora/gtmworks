@@ -68,7 +68,7 @@ export function sessionsOf(ctx) {
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
-  submitted:/** @type {{live:string,text:string}[]} */([]),
+  submitted:/** @type {{live:string,text:string,params:Record<string,unknown>}[]} */([]),
   // Each model switch a session was given (#2103): config.set {session_id, key: model}, as /model takes it, and whether it
   // waits for the next Turn because one ran when it came.
   modelSets:/** @type {{live:string,value:string,model:string,confirmed:boolean,deferred:boolean}[]} */([]),

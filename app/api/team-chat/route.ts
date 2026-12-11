@@ -83,7 +83,10 @@ export async function POST(request:NextRequest) {
   const {data:{session}}=await db.auth.getSession();
   const token=session?.access_token;
   const writer=token?createClient(supabaseConfig.url,supabaseConfig.anonKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:`Bearer ${token}`}}}):db;
-  if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run:sent.run}).catch(()=>{}));
-  return reply({state:'started',run:sent.run},202);
+  const run=sent.run;
+  // A try whose message an earlier try already sent has no Run of its own: that try's Run, and its writer's row, carry it.
+  if(!run) return reply({state:'started'},202);
+  if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run}).catch(()=>{}));
+  return reply({state:'started',run},202);
  } catch { return refuse('teamChatFailed',500); }
 }

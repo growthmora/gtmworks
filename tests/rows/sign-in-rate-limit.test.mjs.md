@@ -4,3 +4,4 @@ promise: (#41)
 runtime: 3.4 s
 also guarded by: rate-limit.install.ts
 decision: keep
+decision, extended (#2438)

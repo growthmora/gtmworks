@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, rows, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
@@ -38,6 +39,20 @@ test('a Turn a rate limit ended is retried at the limit\'s reset as the same mes
  assert.equal(openTurn(conversation),null);
  // The failed try is gone from the session, and the message is there once, answered.
  assert.deepEqual(rows(session),['user REPLY first','assistant first','user REPLY after the reset','assistant after the reset']);
+});
+
+test('a rate limit\'s end line carries its own Turn\'s send key, not the scheduled retry\'s (#2755)',async()=>{
+ const conversation=randomUUID(); const key=`send-${randomUUID()}`;
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY first'});
+ await ended(conversation);
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY keyed after the reset',key});
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn&&event.retry),'the limited end, its retry scheduled');
+ const lines=[]; for await(const line of turnLines(conversation,AbortSignal.timeout(10000),[],{mine:sent.turn})) { lines.push(line); if(line.end==='ended'&&line.run===sent.turn) break; }
+ const end=lines.find(line=>line.end==='ended'&&line.run===sent.turn);
+ assert.ok(end?.retry,'the end names the retry');
+ assert.equal(end.key,key);
+ await ended(conversation,2);
 });
 
 test('a rate-limited first message is retried too, the session cut to nothing before it',async()=>{

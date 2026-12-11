@@ -31,11 +31,13 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  useEffect(()=>{
   const controller=new AbortController();
   const fail=()=>setRead(was=>({...was,state:'failed'}));
-  // One of the page's Engine reads, in Settings' queue of four (#898).
-  settingsReads(()=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal}),controller.signal)
-   .then(async response=>{ const body=response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null;
-    if(body&&body.data.keys!==null) setRead({data:body.data,readAt:body.readAt,state:'read'}); else fail(); },
-   ()=>{ if(!controller.signal.aborted) fail(); });
+  // One of the page's Engine reads, in Settings' queue of four (#898), its answer's body read inside its turn. Leaving
+  // the section aborts it, even while the body is still arriving: that rejection is caught with any other (#2437), never
+  // left to the page as an unhandled one.
+  settingsReads(()=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
+   .then(async response=>response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null),controller.signal)
+   .then(body=>{ if(body&&body.data.keys!==null) setRead({data:body.data,readAt:body.readAt,state:'read'}); else fail(); })
+   .catch(()=>{ if(!controller.signal.aborted) fail(); });
   return ()=>controller.abort();
  },[company,asked]);
  const saved=useSave<CompanyVoice>(`voice:${company}`,read.data??unread,read.readAt);

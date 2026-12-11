@@ -1,9 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { useState } from 'react';
+import { act } from 'react';
 import { render } from 'vitest-browser-react';
 import { AppsSheetProvider } from '@/app/apps-sheet';
 import AppsSection from '@/app/settings-apps';
 import { useAppsReader } from '@/app/apps-sheet-open';
-import { useCompanyApps, retestApp } from '@/app/company-apps-read';
+import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps } from '@/app/company-apps-read';
 import type { AppItem } from '@/app/settings-apps-client';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { apps } from '@/lib/app-catalogue.mjs';
@@ -16,7 +18,9 @@ vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, page
 // another's never replaces the newer one.
 // The tests of one tab share Settings' queue of four: a test a case leaves unanswered is answered when the case ends.
 const open: Asked[] = [];
-afterEach(() => { for (const asked of open.splice(0)) asked.answers.splice(0).forEach(answer => answer(Response.json({}, { status: 500 }))); vi.unstubAllGlobals(); });
+// A test left unanswered is answered with a state, never a failure: a failed test is asked again after a pause, and that retry
+// would land in the next case's stub.
+afterEach(() => { for (const asked of open.splice(0)) asked.answers.splice(0).forEach(answer => answer(tested('connected'))); vi.unstubAllGlobals(); });
 const item = (key: string, state: AppItem['state']): AppItem => {
  const app = apps.find(each => each.key === key)!;
  return { key, name: app.name, mark: app.mark, category: app.category, source: app.source, state, agents: [{ id: 'a-1', name: 'Lead', connection: 'c-1', main: true, own: true, state }], use: '', can: '', words: app.name };
@@ -82,4 +86,66 @@ test('an older test that answers first does not stop the newer one from answerin
  await expect.poll(state, { timeout: 4000 }).toBe('attention');
  second(tested('connected'));
  await expect.poll(state, { timeout: 4000 }).toBe('connected');
+});
+
+// A list read the test answers itself, one at a time: `lists` holds each read's answer to give, in the order they were asked.
+function held(list: () => AppItem[]) {
+ const lists: ((apps: AppItem[]) => void)[] = []; const asked = engine(list()); const tests = vi.fn();
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('test')) { tests(); return new Promise<Response>(resolve => asked.answers.push(resolve)); }
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  return new Promise<Response>(resolve => lists.push(apps => resolve(Response.json({ apps }))));
+ });
+ return lists;
+}
+
+test('a change to an app lets go of every language\'s read still on its way, so none is given a list from before the change', async () => {
+ const lists = held(() => [item('linear', 'checking')]);
+ const company = `c-languages-${++companies}`;
+ const arabic = { company, person: '', language: 'ar' };
+ void readApps(arabic);
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
+ void appsChanged({ company, person: '', language: 'en' });
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
+ // The Arabic page asks again: that is a read of its own, not the one begun before the change.
+ void readApps(arabic);
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
+ lists.forEach(answer => answer([item('linear', 'off')]));
+});
+
+test('a list read that began under an earlier sign-in takes no place in the order of the one that follows it', async () => {
+ const lists = held(() => []);
+ const company = `c-epoch-${++companies}`;
+ const as = (person: string) => ({ company, person, language: 'en' });
+ let show = (person: string) => {};
+ function Show() {
+  const [person, setPerson] = useState('p-a'); show = setPerson; useSignedIn(person);
+  const apps = useHeldApps(as('p-a'));
+  return <p data-state>{apps?.find(each => each.key === 'linear')?.state ?? 'none'}</p>;
+ }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await vi.waitFor(() => expect(document.querySelector('[data-state]')).not.toBeNull());
+ // A's first read lands, so its later reads (after two changes) are the ones still on their way.
+ void readApps(as('p-a'));
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
+ lists[0]([item('linear', 'checking')]);
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('checking');
+ void appsChanged(as('p-a'));
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
+ void appsChanged(as('p-a'));
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
+ // A is signed out for B and back in: its ordering starts again, and A's new first read lands at once.
+ await act(async () => { show('p-b'); }); await act(async () => { show('p-a'); });
+ void readApps(as('p-a'));
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(4);
+ lists[3]([item('linear', 'connected')]);
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('connected');
+ // The read of the earlier sign-in lands late: it says nothing, and does not take the number the next read will be given.
+ lists[2]([item('linear', 'off')]);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ void appsChanged(as('p-a'));
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(5);
+ lists[4]([item('linear', 'attention')]);
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('attention');
 });
