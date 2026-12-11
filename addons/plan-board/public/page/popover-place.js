@@ -19,6 +19,8 @@ export function placePopover(shown, trigger, narrow = false) {
 const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu' };
 export function popoverTrigger(box) {
   const focus = name => box.querySelector(`[data-focus="${name}"]`);
+  // An attachment's edit or delete popover stands under the button on its row that opened it.
+  if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
   if (held.popoverFrom === held.popover) return focus('add-action');
   return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? focus('add-action');

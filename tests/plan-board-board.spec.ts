@@ -225,7 +225,7 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
   await call(request,'POST',`boards/${made.id}/labels`,{name:'Video',colour:'green'});
   const open=page.locator('.card-window.card-back');
-  const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+  const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
   const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
   for(const language of ['en','ar'] as const) {
    query(`update public.people set language='${language}' where id='${reviewer}'`);

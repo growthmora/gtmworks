@@ -119,3 +119,6 @@
   .card-back .popover { inset-inline: 12px; width: auto; max-width: none; }
   .dates-popover .popover-body > * { width: auto; }
 }
+
+/* The Location popover's map is 280 wide: its layer buttons stand one above the other, so the controls leave the map's centre free to press. */
+.card-back .popover .map-layers { flex-direction: column; }

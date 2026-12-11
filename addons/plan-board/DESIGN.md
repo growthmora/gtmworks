@@ -704,7 +704,6 @@ components:
     backgroundColor: '{colors.pb-pop-bg}'
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
-    width: 304px
     shadow: '{shadows.pb-shadow-overlay}'
     typography: '{typography.pb-body}'
   plan-board-card-popover-head:

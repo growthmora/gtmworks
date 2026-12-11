@@ -49,6 +49,8 @@ export function drawDatesPopover(card, close) {
   };
   function drawGrid() {
     const from = startOn.checked ? parsed(startDay.value) : null, to = dueOn.checked ? parsed(dueDay.value) : null;
+    // A day pressed keeps the focus through the redraw, so the card's keys (Escape) still reach it.
+    const kept = grid.contains(document.activeElement) ? document.activeElement.dataset.day : null;
     title.textContent = new Intl.DateTimeFormat(lang(), { month: 'long', year: 'numeric' }).format(month);
     const first = (month.getDay() - weekStart() + 7) % 7;
     const days = [...Array(7)].map((_, index) => el('span', { class: 'dp-week', 'aria-hidden': 'true', text: new Intl.DateTimeFormat(lang(), { weekday: lang().startsWith('ar') ? 'narrow' : 'short' }).format(new Date(2023, 0, 1 + ((weekStart() + index) % 7))) }));
@@ -60,6 +62,7 @@ export function drawDatesPopover(card, close) {
         text: new Intl.NumberFormat(lang(), { useGrouping: false }).format(day.getDate()), onclick: () => pick(target, day) });
     });
     grid.replaceChildren(...days, ...cells);
+    if (kept) grid.querySelector(`[data-day="${kept}"]:not(.outside)`)?.focus();
   }
   startOn.addEventListener('change', () => { startDay.disabled = !startOn.checked; drawGrid(); });
   dueOn.addEventListener('change', () => { for (const field of [dueDay, dueTime, repeat, reminder]) field.disabled = !dueOn.checked; drawGrid(); });
