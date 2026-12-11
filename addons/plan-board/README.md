@@ -108,4 +108,4 @@ new area named by the rule adds no row.
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
 Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
-`public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0053).
+`public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0054).
