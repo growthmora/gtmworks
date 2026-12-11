@@ -1,0 +1,6 @@
+{
+ "issue": 2512,
+ "date": "2026-12-11",
+ "en": { "title": "A long wait in a chat no longer says the connection is lost", "body": "While an agent works for a minute or more without writing anything, the line under the conversation stays “Thinking…” instead of saying “No connection. Reconnecting…” every minute." },
+ "ar": { "title": "الانتظار الطويل في المحادثة مبقاش يقول إن الاتصال قطع", "body": "لما الوكيل يشتغل دقيقة أو أكتر من غير ما يكتب حاجة، السطر اللي تحت المحادثة بيفضل «بيفكر…» بدل ما يقول «مفيش اتصال. بنحاول نوصل تاني…» كل دقيقة." }
+}

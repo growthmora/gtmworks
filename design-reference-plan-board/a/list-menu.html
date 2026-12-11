@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>List menu · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board.</noscript>
+<script>
+/* A2 · the list "⋯" menu on In Production, and each sub-panel (#copy, #move, #move-all, #sort, #color, #rule, #archive-all, #add-card, #watch, #pin). */
+(function () {
+  var LIST = 'l2';
+  function menu(GW, opts) { var a = document.querySelector('[data-list-id="' + LIST + '"] [data-list-menu]'); GW.Pop.open(a, GW.panels.listMenu(LIST, opts)); }
+  function sub(name, args) { return function (GW) { menu(GW); GW.Pop.push(GW.panels[name].apply(null, args)); }; }
+  GW.boot({
+    open: 'menu',
+    routes: {
+      menu: function (GW) { menu(GW); },
+      'add-card': function (GW) { GW.Board.openComposer(LIST, true); },
+      copy: sub('copyList', [LIST]),
+      move: sub('moveList', [LIST]),
+      'move-all': sub('moveAll', [LIST]),
+      sort: sub('sortList', [LIST]),
+      pin: function (GW) { GW.data.lists[2].pinned = true; GW.Board.render(); menu(GW); },
+      watch: function (GW) { GW.data.lists[2].watching = true; GW.Board.render(); menu(GW); },
+      color: function (GW) { menu(GW, { color: true }); },
+      rule: sub('listRule', [LIST, 'whenCardAdded', ['markComplete', 'joinCard', 'dueIn2']]),
+      'archive-all': sub('archiveAll', [LIST]),
+      archive: function (GW) { menu(GW); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

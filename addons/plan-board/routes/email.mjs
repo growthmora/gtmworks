@@ -12,7 +12,7 @@ import { bodyOf } from './requests.mjs';
 
 const boardPath=uuid.source.slice(1,-1);
 /** The domain the install receives email at, as the gate passed it; refused while it receives none. @param {import('node:http').IncomingMessage} request */
-function receivingOf(request) {
+export function receivingOf(request) {
  const domain=String(request.headers[gateHeaders.receiving]??'').toLowerCase();
  if(!mailDomain.test(domain)) throw new Refused(404,'noReceiving');
  return domain;

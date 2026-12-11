@@ -1,0 +1,6 @@
+{
+ "issue": 2537,
+ "date": "2026-12-11",
+ "en": { "title": "A Skill an agent wrote while it worked now shows as learned", "body": "Settings › Learning and the agent’s own page now list a Skill the agent wrote during a card, a Routine or a chat, with “Learned on its own” and “See the steps”, the same as one it learned in the background." },
+ "ar": { "title": "المهارة اللي الوكيل كتبها وهو شغال بقت بتظهر إنه اتعلّمها", "body": "الإعدادات › التعلّم وصفحة الوكيل بقوا بيعرضوا المهارة اللي الوكيل كتبها وهو بيشتغل على كارت أو روتين أو شات، مع «اتعلّمها لوحده» و«شوف الخطوات»، زيها زي اللي اتعلّمها في الخلفية." }
+}

@@ -19,6 +19,7 @@
   "settingsCancel": "إلغاء",
   "settingsSaveLabel": "حفظ الإعدادات",
   "settingsSaved": "اتحفظ. {0} هيمشي بالإعدادات الجديدة من الرسالة الجاية",
+  "settingsSavedOpenKept": "اتحفظ. {0} هيمشي بالإعدادات الجديدة في المحادثات الجديدة، بس المحادثات المفتوحة هتفضل على القديمة لحد ما تبدأ محادثة جديدة",
   "settingsBackSaved": "رجعنا للإعدادات المتحفظة",
   "settingsSaveFailed": "مش قدرنا نحفظ الإعدادات. جرّب تاني.",
   "settingsSkillsEmpty": "لسه مفيش مهارات. اكتب لـ {0} في الشات بيعمل إيه، وهو هيقترح المهارات اللي محتاجها.",
@@ -31,5 +32,12 @@
   "settingsSkillSeeSteps": "شوف الخطوات",
   "settingsEffort": "قد إيه يفكر قبل ما يرد",
   "settingsApplying": "بنطبّق…",
-  "settingsApplyNotWritten": "متكتبش عند {0}. طبّق تاني عشان نجرّبهم تاني."
+  "settingsApplyNotWritten": "متكتبش عند {0}. طبّق تاني عشان نجرّبهم تاني.",
+  "settingsAgentAppsNote": "التطبيقات اللي عند {0}، وهل كل واحد شغال.",
+  "settingsAgentAppsNone": "{0} لسه معندوش تطبيقات.",
+  "settingsAgentToolsNote": "الأدوات اللي المحرك بيدّيها لـ {0} عشان يشتغل بيها. بعضها محتاج مفتاح كمان، في مفاتيح الأدوات.",
+  "settingsAgentToolsUnread": "مش قادرين نقرا أدوات المحرك دلوقتي. جرّب تاني كمان دقيقة.",
+  "settingsAgentToolsNone": "المحرك مش عارض أي أدوات لـ {0}.",
+  "settingsAgentToolOn": "شغّال",
+  "settingsAgentToolOff": "مقفول"
 }

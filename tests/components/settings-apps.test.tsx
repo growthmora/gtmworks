@@ -41,13 +41,16 @@ function answers(...bodies: [number, object][]) {
   return sent;
 }
 
-test('the list groups connected and attention apps apart from the rest, and searches in either language', async () => {
+test('the list groups connected apps, apps waiting for the Owner and the rest apart, and searches in either language', async () => {
   const screen = await render(<AppsList place={settings} owner items={items} text={text}/>);
   // #1362: the count is the connected apps only; the one needing attention is told beside it.
   await expect.element(screen.getByText('1 connected')).toBeVisible();
   await expect.element(screen.getByText('1 needing attention')).toBeVisible();
+  // #2513: "Connected" holds only the app that works; the one needing attention waits for the Owner under its own group.
   const on = screen.getByRole('region', { name: /^Connected/ });
-  expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo', 'Notion']);
+  expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
+  const waits = screen.getByRole('region', { name: /^Waiting for you/ });
+  expect(waits.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
   await expect.element(screen.getByRole('link', { name: 'Manage Klaviyo' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=klaviyo');
   await expect.element(screen.getByRole('link', { name: 'Reconnect Notion' })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Connect Canva' })).toBeVisible();
@@ -173,9 +176,11 @@ test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and
   const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
   await expect.element(screen.getByText('0 connected')).toBeVisible();
   await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
-  const on = screen.getByRole('region', { name: /^Connected/ });
-  expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads']);
-  expect(on.element().querySelector('.app__state')?.textContent).toBe('Waits for a sign-in');
+  // #2513: the App that waits for its sign-in is under "Waiting for you", and nothing is under "Connected".
+  expect(screen.getByRole('region', { name: /^Connected/ }).elements()).toHaveLength(0);
+  const waits = screen.getByRole('region', { name: /^Waiting for you/ });
+  expect(waits.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads']);
+  expect(waits.element().querySelector('.app__state')?.textContent).toBe('Waits for a sign-in');
   await expect.element(screen.getByRole('link', { name: 'Sign in to Meta Ads' })).toHaveTextContent('Sign in');
   expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect/);
 });
@@ -829,4 +834,20 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
   await expect.element(screen.getByRole('alert')).toHaveTextContent('Meta Ads refused the sign-in: it doesn’t let a new app register on its own. The install owner adds this install’s own Meta Ads app ID.');
   expect(screen.getByRole('alert').element().textContent).not.toMatch(/engine/i);
   expect((opened.close as Mock).mock.calls.length).toBe(1);
+});
+
+// #2513: a working App and one waiting for its sign-in sit in two groups, and the count claims no number while a test runs.
+test('Connected holds only a working App, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
+  const settle = (keys: string[], state: AppItem['state']) => items.map(entry => keys.includes(entry.key) ? { ...entry, state, agents: entry.agents.map(each => ({ ...each, state: each.own ? state as AppAgent['state'] : each.state })) } : entry);
+  const list = settle(['notion'], 'waiting');
+  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  expect(screen.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
+  expect(screen.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
+  await expect.element(screen.getByText('1 connected')).toBeVisible();
+  await screen.unmount();
+  const running = await render(<AppsList place={settings} owner items={settle(['klaviyo'], 'checking')} text={text}/>);
+  expect(running.container.querySelector('.apps-count')?.textContent).toBe('Checking…');
+  expect(running.container.querySelector('.apps-count .num')).toBeNull();
+  expect(running.container.textContent).not.toMatch(/\d+ connected/);
+  expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
 });

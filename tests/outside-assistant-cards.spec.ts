@@ -211,3 +211,43 @@ test('a make sent again with the same key is the same Card, not a second one', a
  });
  expect(fake.settings.kanban.tasks.filter(found => found.title === 'Retried Card')).toHaveLength(1);
 });
+
+test('the Card tools take a board: the boards a Member may see are listed, a named board is read and made on, one not listed is missing, and a Viewer may not make there', async () => {
+ fake.settings.kanban.makeBoard({ slug: 'launch', name: 'Launch plan' });
+ const there = fake.settings.kanban.on('launch')!.task({ title: 'Banner for the launch', status: 'ready', assignee: profileOf(nour) }).id;
+ const writes = () => fake.settings.managed.filter(request => request.method !== 'GET' && String(request.path).startsWith('/api/plugins/kanban')).length;
+ let madeThere = '';
+ await as('contributor', async client => {
+  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('list_boards');
+  expect(await call(client, 'list_boards', { company: 'rs-learning' })).toEqual({ boards: [{ id: 'default', name: 'Default' }, { id: 'launch', name: 'Launch plan' }] });
+  // Left out, `board` is the default board, so the Task of another board is not on it.
+  expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === there)).toBe(false);
+  expect((await call(client, 'read_board', { company: 'rs-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toEqual([there]);
+  expect(await refused(client, 'read_card', { company: 'rs-learning', card: there })).toContain('list_boards');
+  expect((await call(client, 'read_card', { company: 'rs-learning', card: there, board: 'launch' })).card.id).toBe(there);
+  madeThere = (await call(client, 'make_card', { company: 'rs-learning', board: 'launch', title: 'Poster for the launch', agent: nour })).card;
+  expect(fake.settings.kanban.on('launch')!.tasks.find(found => found.id === madeThere)).toMatchObject({ title: 'Poster for the launch', assignee: profileOf(nour) });
+  expect(taskOf(madeThere)).toBeUndefined();
+  expect(read(`select board from public.kanban_cards where company_id='${company}' and task_id='${madeThere}'`)).toEqual([{ board: 'launch' }]);
+  // The other tools reach the Task on its own board.
+  await call(client, 'comment_card', { company: 'rs-learning', card: there, board: 'launch', comment: 'Use the new logo.' });
+  expect(fake.settings.kanban.on('launch')!.comments.filter(found => found.task_id === there).map(found => found.body)).toEqual(['Use the new logo.']);
+  expect(await refused(client, 'comment_card', { company: 'rs-learning', card: there, comment: 'Wrong board.' })).toContain('list_boards');
+  expect(await call(client, 'move_card', { company: 'rs-learning', card: there, board: 'launch', column: 'todo' })).toEqual({ card: there, column: 'todo' });
+  // A board the Engine does not list, or a slug it would not read, is missing, never revealed.
+  for (const board of ['nowhere', 'Not A Slug']) {
+   expect(await refused(client, 'read_board', { company: 'rs-learning', board }), board).toContain('board was not found');
+   expect(await refused(client, 'make_card', { company: 'rs-learning', board, title: 'Nowhere' }), board).toContain('board was not found');
+  }
+ });
+ await as('viewer', async client => {
+  expect((await call(client, 'list_boards', { company: 'rs-learning' })).boards.map((board: { id: string }) => board.id)).toEqual(['default', 'launch']);
+  expect((await call(client, 'read_board', { company: 'rs-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toContain(there);
+  const before = writes();
+  expect(await refused(client, 'make_card', { company: 'rs-learning', board: 'launch', title: 'A Viewer\'s Card', agent: nour })).toContain('Viewer');
+  expect(await refused(client, 'move_card', { company: 'rs-learning', board: 'launch', card: there, column: 'ready' })).toContain('Viewer');
+  expect(writes()).toBe(before);
+ });
+ // A Company this Member does not belong to has no boards to list.
+ await as('contributor', async client => { expect(await refused(client, 'list_boards', { company: 'rs-consultations' })).toContain('not a Member'); });
+});

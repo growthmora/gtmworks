@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { inReadScope } from '../lib/engine/handle.mjs';
+import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
@@ -157,4 +158,23 @@ test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go ke
   const lists=together.models.agents.map(agent=>agent.options.filter(option=>option.provider==='opencode-go').map(option=>option.model));
   assert.deepEqual(lists[0],['glm-5.3','gemini-4-argon'],'what the provider does not serve is not offered');
  } finally { await go.close(); await fake.close(); }
+});
+
+// #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:
+// the other 19 answers are kept and used, and the listener is not marked slow by the batch call.
+test(`one stalled route of a batch of ${AGENTS} Agents' Routines is a 504 beside the others, which are used without a second read`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  const alone=await parts.routines(db);
+  const stalled=people[3].profile;
+  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
+  fake.settings.batchedStall=path=>path.includes(`profile=${stalled}`);
+  const together=await inReadScope(()=>parts.routines(db));
+  assert.deepEqual(together,alone,'the part reads what it read apart, the stalled Agent\'s Routines included');
+  assert.equal(fake.settings.batches.length,1,'one batch call: the healthy answers were not dropped and asked again');
+  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/cron/jobs?profile=${stalled}`],'only the stalled route is read again, as an ordinary call; the other 19 answers are used');
+  assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
+ } finally { await fake.close(); }
 });
