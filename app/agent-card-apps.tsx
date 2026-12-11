@@ -20,7 +20,6 @@ import { useAppsReader } from '@/app/apps-sheet-open';
 import { useCardText } from '@/app/agent-card-text';
 
 // The words of the state the tool gave an App, until the Agent's profile says better.
-const none:ReadonlySet<string>=new Set();
 const givenWords:Record<MadeApp['state'],string>={working:'agentToolConnected',sign_in:'agentToolWaiting',had:'agentToolConnected'};
 
 export function MadeApps({agent}:{agent:MadeAgent}) {
@@ -35,11 +34,9 @@ function AppsRow({agent}:{agent:MadeAgent}) {
  // card names are tested, so opening a Conversation never queues a probe for an App it does not show.
  const named=agent.apps.map(one=>one.app);
  const {tools,tested,reload}=useAgentToolsRead({company,agent:agent.id,given:place?undefined:null,only:named});
- // An App taken away here holds only until the next read of the profile, which then says how it stands (an Owner may have
- // turned it on again elsewhere).
- // It is kept with the list it was taken from, and stands only while that list is the one drawn.
- const [kept,setKept]=useState<{from:unknown,apps:ReadonlySet<string>}>({from:null,apps:new Set()}); const [failed,setFailed]=useState<string|null>(null);
- const taken=kept.from===tools?kept.apps:none;
+ // An App taken away here stays so while the card is drawn: the profile read after it can be slow or answer from the list
+ // kept a minute (lib/company-app-items.ts), and the card must not offer an Undo the Owner already pressed.
+ const [taken,setTaken]=useState<ReadonlySet<string>>(()=>new Set()); const [failed,setFailed]=useState<string|null>(null);
  const [pending,setPending]=useState(false);
  // A sign-in finished in the Conversation or an App changed on the Apps screen (appsChanged) is read again here.
  const held=useHeldApps(reader); const seen=useRef(held);
@@ -52,7 +49,7 @@ function AppsRow({agent}:{agent:MadeAgent}) {
   const done=await removeAgentApp({company,agent:agent.id,app});
   setPending(false);
   if(!done) { setFailed(app); reload(); return; }
-  setKept(now=>({from:tools,apps:new Set(now.from===tools?now.apps:none).add(app)}));
+  setTaken(now=>new Set(now).add(app));
   reload();
   toast(c('madeAgentAppUndone',name,agent.name),{icon:'x'});
   void appsChanged(reader);
