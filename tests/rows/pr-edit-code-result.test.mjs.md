@@ -5,7 +5,7 @@ promise, because GitHub judges the newest check suite on the commit and the edit
 promise; the code run's own title/body failure is no evidence (that is what an edit re-reads)
 promise, and the jobs `check` does not judge (`supabase-images`, `flaky-record`, `install-measure`, `budgets`, the dispatcher's `review`, other workflows) are not read; the wait runs in a job of its own on an edit alone, before the verdict, and the required `check` reads that job's answer and keeps its short ceiling.
 promise, and a commit whose code run has registered no judged job yet is waited for the same bounded way: the empty read, then a running suite, then green passes, and only an empty commit when the bound runs out fails with the "no finished code result" line (#2567)
-promise: (#2407, #2443, #2545, #2567)
+promise: (#2407, #2443, #2545)
 runtime: 0.2 s
 also guarded by: —
 decision: new (#2407)
