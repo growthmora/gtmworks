@@ -248,13 +248,10 @@ test('a context the test closes itself', async ({ browser }) => {
  });
 });
 
-test('a page the test closes itself', async ({ browser }) => {
+test('a page the test closes itself', async ({ page }) => {
  await withServer(async base => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
   await page.goto(\`\${base}/duplicated\`);
   await page.close();
-  await context.close();
  });
 });
 
