@@ -41,6 +41,13 @@ const chatWith=(agent:string,name:string,person=omar)=>{
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','${name}',null)`);
  return conversation;
 };
+// A Conversation with Juno the person has had already, its session on the Engine with the person's first words.
+const talkedWith=(words:string)=>{
+ const conversation=chatWith(juno,'Juno'), session=`gtmworks-${conversation}`, at=Math.floor(Date.now()/1000);
+ fake.settings.sessions.set(session,{profile:junoProfile,messages:[{role:'user',content:words,timestamp:at},{role:'assistant',content:'Noted.',timestamp:at+1}]});
+ query(`update public.conversations set hermes_session_id='${session}' where id='${conversation}'`);
+ return conversation;
+};
 const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
 const personRows=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>String(message.content));
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
@@ -104,23 +111,25 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
 
 test('a row\'s menu links it in the message, and is off on the open Conversation\'s own row',async({page})=>{
  test.setTimeout(120000);
+ // Its own Conversation with Juno, so it never depends on the one the test above made (#2466).
+ const linked=talkedWith('Our spring menu goes out on Monday.');
  const here=chatWith(mira,'Mira');
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
- await expect(row(page,launch)).toBeVisible({timeout:20000});
+ await expect(row(page,linked)).toBeVisible({timeout:20000});
  // The row is drawn titled by its Agent's name ("Juno") until the list's read of the Engine session's words lands and the
  // sidebar's poll renames it (ADR 0030, #2410): a title read before that names a row, a menu and a linked tile that change
  // under the test (#2466). It is read once the row carries the first message's words.
- await expect(row(page,launch)).toHaveAttribute('title',/^Our launch subject line is Cold & Bold\./,{timeout:40000});
- const title=(await row(page,launch).getAttribute('title'))??'';
- await row(page,launch).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
+ await expect(row(page,linked)).toHaveAttribute('title',/^Our spring menu goes out on Monday\./,{timeout:40000});
+ const title=(await row(page,linked).getAttribute('title'))??'';
+ await row(page,linked).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
  await page.getByRole('menuitem',{name:/Link in the message/}).click();
  await expect(page.locator('.composer .att')).toHaveText([`${title}Conversation · linked`]);
  await expect(box(page)).toBeFocused();
  const status=page.locator('.composer [data-said=chat]');
  await expect(status).toHaveText(`“${title}” is linked in your message.`);
  // Linked once only: the same row again adds nothing, and says so.
- await row(page,launch).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
+ await row(page,linked).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
  await page.getByRole('menuitem',{name:/Link in the message/}).click();
  await expect(page.locator('.composer .att')).toHaveCount(1);
  await expect(status).toHaveText(`“${title}” is already linked in your message.`);
