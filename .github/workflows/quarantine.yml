@@ -1,0 +1,44 @@
+# A flaky test that fails the merge queue for 2 pull requests is quarantined from the queue until its fix merges (#2747).
+# When a group of the queue fails, this reads every failed group of the last 4 hours (each shard's own Playwright report, the
+# `browser-times-<n>` artifact), and for each test that failed the groups of 2 or more different pull requests and has an
+# open `flaky` issue, opens one pull request that adds it to `tests/quarantine.json` and arms auto-merge on it. The issue
+# stays `priority:p0` and `ready-for-agent`, so its fix is built first, and the fix removes the entry (`check` holds it to
+# that). Why, the limits and the rules: docs/testing.md, "The quarantine". A `workflow_run` workflow runs from the default
+# branch, so a change here takes effect on merge.
+# A pull request opened with this token starts no `pull_request` run, so `scripts/quarantine.mjs` asks for `check` with a
+# manual run of ci.yml on the branch, whose `check` shows on the pull request's head (docs/testing.md, "What runs when").
+name: Quarantine
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+# One at a time: two failed groups finishing together must not open two pull requests for one test.
+concurrency:
+  group: quarantine
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    # A failed group of the merge queue, or a person asking for the reading again.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      # The failed groups' artifacts, and the manual run of `check` on the new branch.
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: quarantine the tests that failed the groups of 2 pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/quarantine.mjs watch

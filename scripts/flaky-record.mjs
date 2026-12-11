@@ -38,6 +38,13 @@ export function flakyTests(shards) {
   return [...byName.values()];
 }
 
+/** The title of a test's issue: GitHub refuses one over 256 characters, so a longer name is cut the same way on every run
+ * and still finds its issue. The quarantine watch (scripts/quarantine.mjs, #2747) looks an issue up by it. */
+export function issueTitle(name) {
+  const title = `Flaky browser test: ${name}`;
+  return title.length > 256 ? `${title.slice(0, 255)}…` : title;
+}
+
 /** The issue a flaky test is recorded in: its title and first text, and the comment each run that met it adds. */
 export function issueOf(record, { sha, runUrl }) {
   const comment = [
@@ -50,9 +57,7 @@ export function issueOf(record, { sha, runUrl }) {
     '',
     'Nothing is set aside by itself. Triage fixes the test at its cause, or sets it aside for 7 days by the rule in docs/testing.md ("Setting a test aside"). While it is in `needs-info` and no repeat arrives, this issue closes by itself after 7 days (#2398); a later failure opens a fresh issue.',
   ].join('\n');
-  // GitHub refuses a title over 256 characters; a longer name is cut the same way on every run, so it still finds its issue.
-  const title = `Flaky browser test: ${record.name}`;
-  return { title: title.length > 256 ? `${title.slice(0, 255)}…` : title, body, comment };
+  return { title: issueTitle(record.name), body, comment };
 }
 
 /** The items of an issue's "## Also records" list, one per line as written (#2544). */

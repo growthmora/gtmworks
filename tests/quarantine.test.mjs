@@ -1,0 +1,343 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { load } from 'js-yaml';
+import { listedSpecs } from './playwright-list.mjs';
+import { closedIssues } from '../scripts/flaky-repeat.mjs';
+import { FILE, LIMIT, grepInvert, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
+import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, staleEntries, summary } from '../scripts/quarantine.mjs';
+
+// #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
+const script = resolve('scripts/quarantine.mjs');
+const entry = (n, more = {}) => ({ test: `board.spec.ts › card ${n}`, issue: 100 + n, since: '2026-12-11', ...more });
+const now = Date.parse('2026-12-11T12:00:00Z');
+const hoursAgo = hours => new Date(now - hours * 3600e3).toISOString();
+
+test('the list round-trips through the text the file keeps, one entry a line', () => {
+  const entries = [entry(1), entry(2)];
+  assert.equal(formatList([]), '[]\n');
+  assert.equal(formatList(entries).split('\n').length, 5, 'a line for each entry and the two brackets');
+  assert.deepEqual(parseList(formatList(entries)), entries);
+  assert.deepEqual(parseList(''), []);
+  assert.throws(() => parseList('{}'), /must hold a list/);
+});
+
+test('a list is wrong with more than 10 entries, an entry that names no test, issue or date, a future date, or a test twice', () => {
+  const today = '2026-12-11';
+  assert.deepEqual(entryProblems(Array.from({ length: LIMIT }, (_, n) => entry(n)), { today }), []);
+  assert.deepEqual(entryProblems(Array.from({ length: LIMIT + 1 }, (_, n) => entry(n)), { today }), [`${LIMIT + 1} entries: the list holds ${LIMIT} at most`]);
+  assert.deepEqual(entryProblems([entry(1, { test: 'the board flickers' })], { today }), ['the board flickers: not written as "<spec file> › <title>"']);
+  assert.deepEqual(entryProblems([entry(1, { test: 'board.spec.ts' })], { today }), ['board.spec.ts: not written as "<spec file> › <title>"']);
+  assert.deepEqual(entryProblems([entry(1, { issue: '#101' })], { today }), ['board.spec.ts › card 1: names no issue']);
+  assert.deepEqual(entryProblems([entry(1, { since: 'soon' })], { today }), ['board.spec.ts › card 1: no ISO date it was added']);
+  assert.deepEqual(entryProblems([entry(1, { since: '2027-01-01' })], { today }), ['board.spec.ts › card 1: added on 2027-01-01, a date still to come']);
+  assert.deepEqual(entryProblems([entry(1), entry(1)], { today }), ['board.spec.ts › card 1: listed twice']);
+});
+
+test('an entry is stale after 7 whole days, and not before', () => {
+  assert.deepEqual(staleEntries([entry(1, { since: '2026-12-04' }), entry(2, { since: '2026-12-03' }), entry(3)], now).map(item => item.issue), [102]);
+});
+
+test('the queue leaves out a listed test by its file and title, and no other test', () => {
+  const [pattern] = grepInvert([{ test: 'board.spec.ts › archive › a card (#1) is archived [x]', issue: 1, since: '2026-12-11' }]);
+  // Playwright's grep text: the project, the file, every describe title and the title, joined by spaces.
+  assert.equal(pattern.test(' functional board.spec.ts archive a card (#1) is archived [x]'), true);
+  assert.equal(pattern.test(' functional board.spec.ts archive a card (#1) is archived [x] in Arabic'), false, 'a longer title is another test');
+  assert.equal(pattern.test(' functional other.spec.ts archive a card (#1) is archived [x]'), false, 'another file with the same title is another test');
+  assert.equal(pattern.test(' functional xboard.spec.ts archive a card (#1) is archived [x]'), false);
+  assert.equal(pattern.test(' functional board.spec.ts archive another a card (#1) is archived [x]'), false);
+  const [plain] = grepInvert([entry(1)]);
+  assert.equal(plain.test(' functional board.spec.ts card 1'), true);
+  assert.equal(plain.test(' functional board.spec.ts card 10'), false);
+});
+
+test('only a group of the merge queue skips the list: any other run reads none', () => {
+  const read = () => formatList([entry(1)]);
+  assert.equal(queueGrepInvert({ GTMWORKS_QUARANTINE: 'false' }, read), undefined);
+  assert.equal(queueGrepInvert({}, read), undefined);
+  assert.equal(queueGrepInvert({ GTMWORKS_QUARANTINE: 'true' }, () => '[]'), undefined, 'an empty list leaves Playwright\'s own setting');
+  assert.equal(queueGrepInvert({ GTMWORKS_QUARANTINE: 'true' }, read).length, 1);
+});
+
+test('the tests a shard report says failed after their retry are named as flaky-record names a test', () => {
+  const run = status => ({ status });
+  const report = { suites: [{ title: 'board.spec.ts', file: 'board.spec.ts', specs: [{ title: 'fails', tests: [run('unexpected')] }, { title: 'passes', tests: [run('expected')] }, { title: 'retried', tests: [run('flaky')] }], suites: [{ title: 'archive', file: 'board.spec.ts', specs: [{ title: 'a card fails', tests: [run('unexpected'), run('unexpected')] }] }] }] };
+  assert.deepEqual(failedTests(report), ['board.spec.ts › fails', 'board.spec.ts › archive › a card fails']);
+  assert.deepEqual(failedTests({}), []);
+});
+
+test('a group is for the pull request its branch names', () => {
+  assert.equal(pullRequestOf('gh-readonly-queue/main/pr-2740-0123456789abcdef0123456789abcdef01234567'), 2740);
+  assert.equal(pullRequestOf('claude/some-branch'), undefined);
+  assert.equal(pullRequestOf(undefined), undefined);
+});
+
+const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › card 1', body: '' }];
+const run = (id, pr, failed, hours = 1) => ({ id, pr, failed, createdAt: hoursAgo(hours) });
+
+test('a test that failed the groups of 2 different pull requests inside 4 hours is due, with its open flaky issue', () => {
+  const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now });
+  assert.deepEqual(due, [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12] }]);
+  assert.deepEqual(unfiled, []);
+});
+
+test('2 failed groups of one pull request, a failure older than 4 hours, one failure, and a test already listed are not due', () => {
+  const failed = ['board.spec.ts › card 1'];
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 11, failed)], entries: [], issues, now }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed, 4.5)], entries: [], issues, now }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed)], entries: [], issues, now }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [{ test: failed[0], issue: 500, since: '2026-12-11' }], issues, now }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, undefined, failed), run(2, 12, failed)], entries: [], issues, now }).due, [], 'a group with no pull request branch counts for none');
+});
+
+test('a test with no open flaky issue is reported and not quarantined, and a merged-in issue is found through its list', () => {
+  const failed = ['board.spec.ts › card 9'];
+  const runs = [run(1, 11, failed), run(2, 12, failed)];
+  assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }] });
+  const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)' }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12] }]);
+});
+
+test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
+  const before = [entry(1), entry(2)];
+  assert.deepEqual(closureProblems({ before, after: before, closed: [] }), [], 'a pull request that touches neither');
+  assert.deepEqual(closureProblems({ before, after: [entry(2)], closed: [101] }), [], 'the fix: the issue closed and the entry removed');
+  assert.deepEqual(closureProblems({ before, after: before, closed: [101] }), [`board.spec.ts › card 1: this pull request closes #101 and leaves the test in ${FILE}; the fix removes its entry in the same change`]);
+  assert.deepEqual(closureProblems({ before, after: [entry(2)], closed: [] }), [`board.spec.ts › card 1: its entry is removed from ${FILE} and this pull request does not close #101; an entry leaves only with the fix that closes its issue`]);
+  assert.deepEqual(closureProblems({ before, after: [entry(2)], closed: [102] }).length, 2, 'closing another listed test\'s issue is not the way out');
+  assert.deepEqual(closureProblems({ before: [], after: [entry(1)], closed: [101] }).length, 1, 'a pull request that adds an entry and closes its issue');
+});
+
+test('the summary lists each skipped test with its issue, or says none is skipped', () => {
+  assert.match(summary([]), /No test is skipped/);
+  const text = summary([entry(1), entry(2, { test: 'a.spec.ts › a | b' })]);
+  assert.match(text, /2 tests are skipped/);
+  assert.match(text, /\| board\.spec\.ts › card 1 \| #101 \| 2026-12-11 \|/);
+  assert.match(text, /a\.spec\.ts › a \\\| b/, 'a pipe in a title does not break the table');
+});
+
+test('the pull request that quarantines a test says which groups it failed and never closes the issue', () => {
+  const added = [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12] }];
+  const { branch, title, body } = quarantinePullRequest(added, '2026-12-11');
+  assert.equal(branch, 'quarantine/2026-12-11-500');
+  assert.match(title, /^ci\(quarantine\): /);
+  assert.match(body, /Quarantines #500/);
+  assert.match(body, /#11, #12/);
+  assert.deepEqual(closedIssues(body), [], 'merging it must leave the issue open');
+  assert.match(quarantinePullRequest([...added, { test: 'a.spec.ts › b', issue: 501, prs: [1, 2] }], '2026-12-11').title, /2 flaky tests/);
+});
+
+// The committed list itself: wrong shape, too many entries, or an entry that names no test turns every pull request red.
+test('the committed list is well formed, within its limit, and every entry names a browser test', () => {
+  const entries = parseList(readFileSync(FILE, 'utf8'));
+  const problems = entryProblems(entries, { today: new Date().toISOString().slice(0, 10) });
+  if (entries.length > 0) {
+    const listed = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    assert.equal(listed.status, 0, listed.stderr);
+    const names = new Set(listedSpecs(JSON.parse(listed.stdout)).map(({ name }) => name));
+    for (const item of entries) if (!names.has(item.test)) problems.push(`${item.test}: no browser test has this name`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('Playwright leaves out a listed test when the queue asks and lists it for every other run', () => {
+  const [first] = listedSpecs(JSON.parse(execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json', 'activity-log.spec.ts'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })));
+  const folder = mkdtempSync(join(tmpdir(), 'gtmworks-quarantine-config-'));
+  try {
+    // The real config with another list: the config reads `tests/quarantine.json` of the folder it is run from, so the list
+    // is written beside a copy of its import and only the environment differs between the two runs.
+    const list = name => spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json', 'activity-log.spec.ts'], {
+      encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GTMWORKS_QUARANTINE: name, GTMWORKS_QUARANTINE_FILE: join(folder, 'list.json') },
+    });
+    writeFileSync(join(folder, 'list.json'), formatList([{ test: first.name, issue: 1, since: '2026-12-11' }]));
+    const names = result => listedSpecs(JSON.parse(result.stdout)).map(({ name }) => name);
+    assert.ok(names(list('true')).length > 0 && !names(list('true')).includes(first.name), 'a group of the queue does not run it');
+    assert.ok(names(list('false')).includes(first.name), 'a pull request\'s own run, and main\'s, run it');
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+// The commands, with a stand-in `gh` that answers from files and records every call, and a local git remote.
+function machine(t, { gh }) {
+  const folder = mkdtempSync(join(tmpdir(), 'gtmworks-quarantine-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  git(folder, 'init', '--bare', '-b', 'main', 'origin.git');
+  const work = join(folder, 'work');
+  execFileSync('git', ['clone', join(folder, 'origin.git'), work], { stdio: 'ignore' });
+  git(work, 'switch', '-c', 'main');
+  mkdirSync(join(work, 'tests'));
+  writeFileSync(join(work, FILE), '[]\n');
+  git(work, 'add', '.');
+  git(work, 'commit', '-m', 'start');
+  git(work, 'push', 'origin', 'main');
+  mkdirSync(join(folder, 'bin'));
+  writeFileSync(join(folder, 'bin', 'gh'), `#!/usr/bin/env bash\nprintf '%s\\n' "$(jq -cn '$ARGS.positional' --args -- "$@")" >> "$CALLS"\n${gh}\n`);
+  chmodSync(join(folder, 'bin', 'gh'), 0o755);
+  const exec = (command, env = {}) => spawnSync(process.execPath, [script, command], {
+    cwd: work, encoding: 'utf8', env: { ...process.env, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, CALLS: join(folder, 'calls.jsonl'), REPO: 'o/r', ...env },
+  });
+  const calls = () => { try { return readFileSync(join(folder, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line)); } catch { return []; } };
+  return { folder, work, git, exec, calls };
+}
+
+const shardZip = (folder, name, failing) => {
+  const report = { suites: [{ title: 'board.spec.ts', file: 'board.spec.ts', specs: failing.map(title => ({ title, tests: [{ status: 'unexpected' }] })) }] };
+  mkdirSync(join(folder, name));
+  writeFileSync(join(folder, name, 'times.json'), JSON.stringify(report));
+  execFileSync('zip', ['-q', '-j', join(folder, `${name}.zip`), join(folder, name, 'times.json')]);
+};
+
+test('watch: 2 failed groups of different pull requests open one pull request that adds the test and arms auto-merge', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const { folder, work, git, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1']);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(join(work, FILE), 'utf8').includes('"issue": 500'), true);
+  const branch = git(work, 'branch', '--show-current').trim();
+  assert.match(branch, /^quarantine\/\d{4}-\d{2}-\d{2}-500$/);
+  assert.match(git(join(folder, 'origin.git'), 'branch', '--list', 'quarantine/*'), /quarantine\//, 'the branch is pushed');
+  const made = calls().map(call => call.join(' '));
+  assert.ok(made.some(call => /^api repos\/o\/r\/pulls .*head=quarantine\/.* base=main/.test(call)), made.join('\n'));
+  assert.ok(made.some(call => call.startsWith('workflow run ci.yml --ref quarantine/')), 'asks for `check` on the branch');
+  assert.ok(made.some(call => call === 'pr merge 900 --auto --squash -R o/r'), 'arms auto-merge');
+  assert.equal(made.filter(call => /--method PATCH|\/issues\/500/.test(call)).length, 0, 'the issue is left as it is');
+});
+
+test('watch: one failed group, or a test with no flaky issue, or a full list opens nothing', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = branches => `
+case "$*" in
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' ${branches.map(([id, pr]) => `'{"id":${id},"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-${pr}-aaaa"}'`).join(' ')} ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[]' ;;
+esac`;
+  const one = machine(t, { gh: gh([[1, 11]]) });
+  shardZip(one.folder, 'shard', ['card 1']);
+  assert.equal(one.exec('watch', { ZIP: join(one.folder, 'shard.zip') }).status, 0);
+  assert.equal(one.calls().filter(call => call.includes('pr') || call[0] === 'workflow').length, 0);
+  assert.equal(readFileSync(join(one.work, FILE), 'utf8'), '[]\n');
+
+  const unfiled = machine(t, { gh: gh([[1, 11], [2, 12]]) });
+  shardZip(unfiled.folder, 'shard', ['card 7']);
+  const result = unfiled.exec('watch', { ZIP: join(unfiled.folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /no open flaky issue/);
+  assert.equal(readFileSync(join(unfiled.work, FILE), 'utf8'), '[]\n');
+
+  const full = machine(t, { gh: gh([[1, 11], [2, 12]]) });
+  writeFileSync(join(full.work, FILE), formatList(Array.from({ length: LIMIT }, (_, n) => entry(n, { test: `x.spec.ts › t${n}` }))));
+  shardZip(full.folder, 'shard', ['card 1']);
+  const crowded = full.exec('watch', { ZIP: join(full.folder, 'shard.zip') });
+  assert.equal(crowded.status, 0, crowded.stderr);
+  assert.match(crowded.stdout, /the list holds 10 tests/);
+  assert.ok(full.calls().some(call => call.join(' ').includes('issues/500/comments')), 'the issue is told why it stays in the queue');
+  assert.equal(full.calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0);
+});
+
+test('watch: a test an open quarantine pull request already adds is left to it', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"repos/o/r/pulls"*"state=open"*) echo '[{"head":{"ref":"quarantine/2026-12-11-500"},"body":"- Quarantines #500: x"}]' ;;
+esac`;
+  const { folder, work, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1']);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /already adds/);
+  assert.equal(calls().filter(call => call[0] === 'workflow' || call[0] === 'pr').length, 0);
+  assert.equal(readFileSync(join(work, FILE), 'utf8'), '[]\n');
+});
+
+test('expire: an entry older than 7 days reopens its issue at priority:p0 and fails the run; a younger list passes', t => {
+  const gh = `
+case "$*" in
+  *"--method PATCH"*|*"/comments"*) echo ok ;;
+  *"repos/o/r/issues/101"*) echo '{"state":"closed","labels":["flaky","needs-info","priority:p2"]}' ;;
+esac`;
+  const { work, exec, calls } = machine(t, { gh });
+  writeFileSync(join(work, FILE), formatList([entry(1, { since: '2026-11-01' }), entry(2)]));
+  const failed = exec('expire');
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /::error::board\.spec\.ts › card 1 \(#101\)/);
+  const made = calls().map(call => call.join(' '));
+  const patch = made.find(call => call.includes('--method PATCH'));
+  assert.ok(patch.includes('repos/o/r/issues/101') && patch.includes('state=open'), patch);
+  for (const label of ['flaky', 'priority:p0', 'ready-for-agent']) assert.ok(patch.includes(`labels[]=${label}`), `${label}: ${patch}`);
+  assert.ok(!patch.includes('needs-info') && !patch.includes('priority:p2'), patch);
+  assert.equal(made.filter(call => call.includes('/comments')).length, 1);
+  assert.equal(made.filter(call => call.includes('issues/102')).length, 0, 'a young entry is left');
+
+  writeFileSync(join(work, FILE), formatList([entry(2)]));
+  assert.equal(exec('expire').status, 0);
+});
+
+test('expire: an issue that is open at priority:p0 and ready-for-agent already is not commented on again', t => {
+  const gh = `
+case "$*" in
+  *"repos/o/r/issues/101"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
+esac`;
+  const { work, exec, calls } = machine(t, { gh });
+  writeFileSync(join(work, FILE), formatList([entry(1, { since: '2026-11-01' })]));
+  assert.equal(exec('expire').status, 1, 'the run is still red until the entry is gone');
+  assert.equal(calls().filter(call => call.includes('--method') || call.join(' ').includes('/comments')).length, 0);
+});
+
+test('check-pr: runs against the base branch\'s list, as `check` runs it', t => {
+  const { work, git, exec } = machine(t, { gh: '' });
+  writeFileSync(join(work, FILE), formatList([entry(1)]));
+  git(work, 'commit', '-am', 'quarantine card 1');
+  git(work, 'push', 'origin', 'main');
+  git(work, 'switch', '-c', 'fix');
+  const run = body => exec('check-pr', { BASE_REF: 'main', PR_BODY: body });
+
+  assert.equal(run('Nothing closed').status, 0, 'a pull request that touches the list in no way');
+  assert.equal(run('Closes #101').status, 1, 'closes the issue and keeps the entry');
+  writeFileSync(join(work, FILE), '[]\n');
+  assert.equal(run('Closes #101').status, 0, 'the fix: closes the issue and removes the entry');
+  assert.equal(run('Closes #77').status, 1, 'removes the entry and closes another issue');
+  assert.match(run('Nothing').stdout, /::error::board\.spec\.ts › card 1: its entry is removed/);
+});
+
+test('the workflows: the queue\'s run skips the list, `check` holds the rule and summarises it, and the two new workflows hold the permissions they need', () => {
+  const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const quarantineEnv = job => ci.jobs[job].steps.find(step => step.env?.GTMWORKS_QUARANTINE)?.env.GTMWORKS_QUARANTINE;
+  for (const job of ['integration', 'chat-open']) assert.equal(quarantineEnv(job), "${{ github.event_name == 'merge_group' && 'true' || 'false' }}", job);
+  const check = ci.jobs.check.steps;
+  const rule = check.find(step => step.run === 'node scripts/quarantine.mjs check-pr');
+  assert.equal(rule.if, "${{ github.event_name == 'pull_request' }}");
+  assert.deepEqual(Object.keys(rule.env).sort(), ['BASE_REF', 'PR_BODY', 'REPO']);
+  assert.equal(check.find(step => step.run === 'node scripts/quarantine.mjs summary').if, "${{ github.event_name == 'merge_group' }}");
+
+  const watch = load(readFileSync('.github/workflows/quarantine.yml', 'utf8'));
+  assert.deepEqual(watch.on.workflow_run, { workflows: ['CI'], types: ['completed'] });
+  assert.match(watch.jobs.watch.if, /merge_group/);
+  assert.match(watch.jobs.watch.if, /conclusion == 'failure'/);
+  assert.deepEqual(watch.jobs.watch.permissions, { contents: 'write', 'pull-requests': 'write', issues: 'write', actions: 'write' });
+  assert.equal(watch.concurrency['cancel-in-progress'], false);
+  assert.equal(watch.jobs.watch.steps.at(-1).run, 'node scripts/quarantine.mjs watch');
+
+  const daily = load(readFileSync('.github/workflows/quarantine-daily.yml', 'utf8'));
+  assert.equal(daily.on.schedule.length, 1);
+  assert.deepEqual(daily.jobs.expire.permissions, { contents: 'read', issues: 'write' });
+  assert.equal(daily.jobs.expire.steps.at(-1).run, 'node scripts/quarantine.mjs expire');
+});
