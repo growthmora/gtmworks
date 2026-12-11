@@ -40,15 +40,16 @@ const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({defa
 // the server's copy still waits, hidden, in that segment: two of each of its sections and ids at one moment (Settings →
 // Models drew every section twice when its reads landed first). So a part keeps the props it was drawn with until its own
 // boundary has hydrated, then takes the ones it is given; meanwhile it is the same element, which React leaves to hydrate.
+const noProps={};
 function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
- const [drawn]=useState(props);
+ const [first]=useState(props);
  const [live,setLive]=useState(false);
- const shown=live?props:drawn;
+ const shown=live?props:first;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
- return useMemo(()=><Suspense fallback={null}><Part {...shown}/><Hydrated done={setLive}/></Suspense>,[Part,shown]);
+ return useMemo(()=><Suspense fallback={null}><Part {...shown}/><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shown]);
 }
 // Inside the part's boundary: its layout effect runs once the boundary has hydrated (or mounted), before the browser paints.
-function Hydrated({done}:{done:(live:boolean)=>void}) { useLayoutEffect(()=>{ done(true); },[done]); return null; }
+function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[done]); return null; }
 export function CompanyProviders(props:ComponentProps<typeof Providers>) { return <Held part={LazyProviders} props={props}/>; }
 export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Held part={LazyKnowledge} props={props}/>; }
@@ -81,6 +82,6 @@ export function SideJobs(props:ComponentProps<typeof Jobs>) { return <Held part=
 export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Held part={LazyAgentFallback} props={props}/>; }
 export function EachAgent(props:ComponentProps<typeof Each>) { return <Held part={LazyEach} props={props}/>; }
 export function AgentModel(props:ComponentProps<typeof Model>) { return <Held part={LazyModel} props={props}/>; }
-export function DefaultEffort() { return <Held part={LazyDefaultEffort} props={{}}/>; }
+export function DefaultEffort() { return <Held part={LazyDefaultEffort} props={noProps}/>; }
 export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Held part={LazyVoiceSettings} props={props}/>; }
 export function ToolKeys(props:{company:string,asked:number}) { return <Held part={LazyToolKeys} props={props}/>; }

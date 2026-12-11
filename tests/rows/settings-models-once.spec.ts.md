@@ -5,7 +5,6 @@ runtime: 24 s
 also guarded by: settings-models-parts.spec.ts (the part's own states, one read of the page)
 also guarded by: offline-browser.ts (reads the page once at a test's end, #2554)
 decision: new (#2564)
-decision, extended (#2564, the cause: a held reveal)
 
 ## Cases
 

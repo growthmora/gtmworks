@@ -106,12 +106,13 @@ test('Settings → Models holds each id once at every change of its load, a relo
 // every Company page reads) was drawn by the browser while the server's copy still waited in its segment: every section
 // twice. Here the reveal is held until the browser's reads of the page have landed and been drawn, so that moment happens
 // on every run, and then let go.
-declare global { interface Window { __reveal?: ()=>void } }
+declare global { interface Window { __reveal?: ()=>boolean } }
 const holdReveals=()=>{
  let reveal:((batch:unknown[])=>void)|undefined; const queued=new Set<unknown[]>(); let held=true;
  Object.defineProperty(window,'$RV',{configurable:true,set:(value:(batch:unknown[])=>void)=>{ reveal=value; },
   get:()=>reveal&&((batch:unknown[])=>{ if(held) queued.add(batch); else reveal!(batch); })});
- window.__reveal=()=>{ held=false; for(const batch of queued) reveal!(batch); queued.clear(); };
+ // Whether React's reveal was there to hold: a React that names it otherwise fails the test, never passes it unheld.
+ window.__reveal=()=>{ held=false; for(const batch of queued) reveal!(batch); queued.clear(); return reveal!==undefined; };
 };
 test('Settings → Models holds each id once while its parts wait for their reveal, its reads and the Agents\' Abouts landed first',async({page,context})=>{
  test.setTimeout(3*60*1000);
@@ -131,7 +132,7 @@ test('Settings → Models holds each id once while its parts wait for their reve
  await settled(page);
  await expect(page.locator('div[hidden][id^="S:"] > section').first(),'a part waits, hidden, for its reveal').toBeAttached();
  const waiting=await take(page);
- await page.evaluate(()=>window.__reveal!());
+ expect(await page.evaluate(()=>window.__reveal!()),'React\'s reveal ($RV) was held').toBe(true);
  await expect(page.locator('div[hidden][id^="S:"]'),'every part was revealed').toHaveCount(0);
  await expect(section(page)).toBeVisible();
  await settled(page);
