@@ -55,14 +55,14 @@ function profileBody(at,{name='',username=null,bio=null}) {
   +`<p class="st-lede">${escape(t('profileSaid'))}</p>`
   +`<h2 class="prof-h">${escape(t('manageInfo'))}</h2><p>${escape(t('profileNote'))}</p>`
   +`<h2 class="prof-h">${escape(t('aboutYou'))}</h2><dl class="prof-list"><div><dt>${escape(t('profileName'))}</dt><dd>${escape(name)}</dd></div><div><dt>${escape(t('role'))}</dt><dd>${escape(role)}</dd></div></dl>`
-  +`<form class="prof-form" id="profile-form" novalidate>`
+  +`<form class="prof-form" id="profile-form" method="post" data-person="${escape(at.person)}" novalidate>`
   +field('profile-username',t('profileUsername'),`<input id="profile-username" name="username" type="text" dir="ltr" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" value="${escape(username??'')}" aria-describedby="profile-username-hint profile-username-error">`,t('profileUsernameHint'))
-  +field('profile-bio',t('profileBio'),`<textarea id="profile-bio" name="bio" dir="auto" rows="4" maxlength="500" aria-describedby="profile-bio-hint profile-bio-error">${escape(bio??'')}</textarea>`,t('profileBioHint'))
+  +field('profile-bio',t('profileBio'),`<textarea id="profile-bio" name="bio" dir="auto" rows="4" aria-describedby="profile-bio-hint profile-bio-error">${escape(bio??'')}</textarea>`,t('profileBioHint'))
   +`<p class="prof-error" id="profile-error" role="alert" hidden></p>`
   +`<div class="prof-actions"><button type="submit" class="st-btn st-btn-primary" id="profile-save">${escape(t('save'))}</button></div></form>`;
 }
 /**
- * Privacy (#2582), as Trello draws it: two paragraphs on what the people on a person's boards see of them and what their
+ * Privacy (#2582), as Trello draws it: two paragraphs on what the people in a person's Company see of them and what their
  * activity says, and the way back to Profile and Visibility. @param {import('./contract.mjs').GateAt} at
  */
 function privacyBody(at) {

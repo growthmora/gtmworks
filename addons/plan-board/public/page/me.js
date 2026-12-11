@@ -15,6 +15,8 @@ const which = mine?.dataset.page;
 // ---------- the settings frame ----------
 // Trello's sidebar collapses to a chevron at the page's edge; on a phone the page alone opens, the sidebar behind the
 // chevron. A press says which state it opens or closes, and puts the keyboard back on the chevron.
+// The skip link moves the focus to the page alone, without leaving it: its address would drop the page's query (the Search page's terms and filters).
+document.querySelector('.st-skip')?.addEventListener('click', event => { event.preventDefault(); mine?.focus(); });
 const shell = document.getElementById('st-app');
 const collapse = document.getElementById('st-collapse');
 if (shell && collapse) {
@@ -178,10 +180,12 @@ function startProfile() {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     clear();
+    // Held while the save is out, so what the response says is the whole of what the form shows (nothing typed meanwhile is lost).
+    for (const field of Object.values(fields)) field.readOnly = true;
     save.disabled = true;
     try {
       const answer = await fetch('/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-        body: JSON.stringify({ username: fields.username.value, bio: fields.bio.value }) });
+        body: JSON.stringify({ person: form.dataset.person, username: fields.username.value, bio: fields.bio.value }) });
       const sent = await answer.json().catch(() => ({}));
       if (answer.ok) {
         fields.username.value = sent.username ?? fields.username.value;
@@ -195,7 +199,10 @@ function startProfile() {
     } catch {
       failure.textContent = t('profileSaveFailed');
       failure.hidden = false;
-    } finally { save.disabled = false; }
+    } finally {
+      for (const field of Object.values(fields)) field.readOnly = false;
+      save.disabled = false;
+    }
   });
 }
 

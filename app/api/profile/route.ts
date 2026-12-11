@@ -22,7 +22,10 @@ export async function PUT(request: NextRequest) {
   if (!request.headers.get('content-type')?.startsWith('application/json') || crossSiteWrite(request.headers)) return reply({ error: 'notAllowed' }, 403);
   const raw = await request.text();
   if (raw.length > 8000) return reply({ error: 'profileSaveFailed' }, 400);
-  const checked = profileOf(JSON.parse(raw));
+  const sent = JSON.parse(raw);
+  // The form says whose profile it showed: another tab may have signed someone else in since, and its draft is not theirs.
+  if (sent?.person !== user.id) return reply({ error: 'profileOtherPerson' }, 409);
+  const checked = profileOf(sent);
   if (!checked.ok) return reply({ error: checked.error }, 400);
   const { data, error } = await db.from('people').update({ username: checked.username, bio: checked.bio }).eq('id', user.id).select('username,bio');
   if (error) return error.code === uniqueViolation ? reply({ error: 'usernameTaken' }, 409) : reply({ error: 'profileSaveFailed' }, 500);

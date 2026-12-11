@@ -85,6 +85,10 @@ typography:
 spacing:
   pb-settings-side-w: 296px
   pb-settings-content-w: 1144px
+  pb-settings-form-w: 530px
+  pb-settings-control-h: 40px
+  pb-settings-bio-h: 96px
+  pb-settings-keyword-w: 250px
   pb-shortcuts-w: 674px
 components:
   # The boards home and the workspace Table and Calendar (#2360), from design-reference-plan-board/d.css and MEASURE.md.
