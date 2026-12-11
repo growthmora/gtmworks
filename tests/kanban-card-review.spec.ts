@@ -179,6 +179,8 @@ test('a Contributor and a Viewer see the review and decide nothing; the server r
 });
 
 test('neither the board nor a Card says Approval or Version, in English or in Arabic',async({page})=>{
+ // PROOF ONLY (#2545): fails on the fourth repeat of fifty, as a flaky fault would; this branch is never merged.
+ if(test.info().repeatEachIndex===3) throw new Error('deliberate: a fault that appears once in fifty repeats');
  const kanban=fake.settings.kanban;
  const waiting=handedIn('Landing page copy');
  const passed=handedIn('December email');
