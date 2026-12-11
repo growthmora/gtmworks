@@ -104,6 +104,22 @@ async function settingsOf(db,by) {
  return {frequency:row?.frequency??'periodically',events:row?.events??[...emailEvents]};
 }
 
+/**
+ * A person's own address for emailing Plan cards into a board (or into their Drawer, #2596), made the first time it is asked
+ * for, with the place they land in (`first` for a new one), and changed as `change` says: a new token, which the old one
+ * no longer reaches, a list and a place. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board
+ * @param {{renew?:boolean,list?:unknown,position?:unknown}} change @param {'top'|'bottom'} first
+ */
+export async function addressOn(db,by,board,change,first) {
+ await db.query(`insert into plan_board.board_emails(company_id,board_id,person_id,token,position) values ($1,$2,$3,$4,$5) on conflict (board_id,person_id) do nothing`,
+  [by.company,board,by.person,newToken(),first]);
+ const [row]=await db.query(`update plan_board.board_emails set token=case when $3 then $4 else token end,
+  list_id=case when $5 then $6::uuid else list_id end,position=coalesce($7,position)
+  where board_id=$1 and person_id=$2 returning token,list_id as list,position`,
+ [board,by.person,Boolean(change.renew),newToken(),change.list!==undefined,typeof change.list==='string'?change.list.toLowerCase():null,change.position??null]);
+ return {token:row.token,list:row.list,position:row.position};
+}
+
 /** @param {StoreFrame} frame */
 export const emailStore=({inCompany,pool,mailing,mail})=>({
 
@@ -159,13 +175,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    if(change.list!==undefined&&change.list!==null&&(typeof change.list!=='string'||!uuid.test(change.list))) throw new Refused(400,'listInvalid');
    if(change.position!==undefined&&!places.includes(/** @type {any} */(change.position))) throw new Refused(400,'positionInvalid');
    if(typeof change.list==='string'&&!(await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[change.list.toLowerCase(),board.id])).length) throw new Refused(400,'listInvalid');
-   await db.query(`insert into plan_board.board_emails(company_id,board_id,person_id,token) values ($1,$2,$3,$4) on conflict (board_id,person_id) do nothing`,
-    [by.company,board.id,by.person,newToken()]);
-   const [row]=await db.query(`update plan_board.board_emails set token=case when $3 then $4 else token end,
-    list_id=case when $5 then $6::uuid else list_id end,position=coalesce($7,position)
-    where board_id=$1 and person_id=$2 returning token,list_id as list,position`,
-   [board.id,by.person,Boolean(change.renew),newToken(),change.list!==undefined,typeof change.list==='string'?change.list.toLowerCase():null,change.position??null]);
-   return {token:row.token,list:row.list,position:row.position};
+   return addressOn(db,by,board.id,change,'bottom');
   }),
 
   // ---------- email in ----------
