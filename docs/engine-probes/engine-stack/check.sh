@@ -20,23 +20,26 @@ kill -TERM "$pid" 2>/dev/null || true
 wait "$pid" || true
 echo "left after an interrupt: $(left stack-stop)"
 [ "$(left stack-stop)" = 0 ] || { echo "the interrupted stack left something behind" >&2; exit 1; }
-# Concurrent: a second stack of one name leaves the first intact, a `down` after its refusal removes nothing of the
-# first's, and a stack of another name gets a /24 of its own.
+# Concurrent (#2556): a second stack of a held name leaves the first intact, a `down` after its refusal removes nothing
+# of the first's, and a stack of another name gets a /24 of its own. A second shell stands in for the second
+# invocation: a stack left up is held by the shell that left it, a run by its own process.
 STATE_DIR=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
+REFUSED=75
+snapshot() { for what in "ps -aq" "volume ls -q" "network ls -q"; do docker $what --filter "name=^probe-$1-"; done | sort | tr '\n' ' '; }
+refused() {
+  code=$(sh -c 'sh "$0" "$@" >/dev/null 2>&1; echo $?' "$HERE/stack.sh" "$@") || true
+  [ "$code" = "$REFUSED" ] || { echo "'$*' on a held name exited $code, not $REFUSED" >&2; exit 1; }
+}
+trap 'sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1; sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1; kill "${holder:-0}" 2>/dev/null || true' EXIT
+
+# A stack left up (up) ...
 sh "$HERE/stack.sh" up stack-held >/dev/null
-trap 'sh "$HERE/stack.sh" down stack-held >/dev/null 2>&1; sh "$HERE/stack.sh" down stack-beside >/dev/null 2>&1' EXIT
-before=$(for k in "docker ps -aq --filter name=^probe-stack-held-" "docker volume ls -q --filter name=^probe-stack-held-" "docker network ls -q --filter name=^probe-stack-held-"; do $k; done | sort | tr '\n' ' ')
+before=$(snapshot stack-held)
 [ -n "$before" ] || { echo "the first stack made nothing" >&2; exit 1; }
-# A second shell stands in for the second invocation: the stack is held by the shell that left it up.
-for second in "up stack-held" "run stack-held true" "down stack-held"; do
-  # shellcheck disable=SC2086
-  if code=$(sh -c 'sh "$0" "$@" >/dev/null 2>&1; echo $?' "$HERE/stack.sh" $second); then :; fi
-  [ "$code" = 75 ] || { echo "'$second' on a held name exited $code, not 75" >&2; exit 1; }
-done
-after=$(for k in "docker ps -aq --filter name=^probe-stack-held-" "docker volume ls -q --filter name=^probe-stack-held-" "docker network ls -q --filter name=^probe-stack-held-"; do $k; done | sort | tr '\n' ' ')
-[ "$before" = "$after" ] || { echo "a refused invocation changed the first stack: $before -> $after" >&2; exit 1; }
+refused up stack-held; refused run stack-held true; refused down stack-held
+[ "$before" = "$(snapshot stack-held)" ] || { echo "a refused invocation changed the first stack" >&2; exit 1; }
 [ -f "$STATE_DIR/stack-held.env" ] || { echo "a refused invocation removed the first stack's env file" >&2; exit 1; }
-echo "a second stack of a held name was refused and the first is intact"
+echo "a second stack of a name left up was refused and the first is intact"
 sh "$HERE/stack.sh" up stack-beside >/dev/null
 a=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' probe-stack-held-net)
 b=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' probe-stack-beside-net)
@@ -44,9 +47,20 @@ b=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' probe-stack-be
 echo "two stacks side by side: $a and $b"
 sh "$HERE/stack.sh" down stack-beside >/dev/null
 [ "$(left stack-beside)" = 0 ] || { echo "down left the other stack's resources" >&2; exit 1; }
-[ "$(docker ps -aq --filter name=^probe-stack-held- | wc -l)" -gt 0 ] || { echo "down of one stack removed another's" >&2; exit 1; }
+[ "$before" = "$(snapshot stack-held)" ] || { echo "down of one stack removed another's" >&2; exit 1; }
 sh "$HERE/stack.sh" down stack-held >/dev/null
-trap - EXIT
-echo "left after down: $(left stack-held)"
 [ "$(left stack-held)" = 0 ] || { echo "down left something behind" >&2; exit 1; }
+
+# ... and a stack of a run still going.
+sh "$HERE/stack.sh" run stack-held sleep 600 >/dev/null 2>&1 &
+holder=$!
+until [ -f "$STATE_DIR/stack-held.env" ] && docker ps --format '{{.Names}}' | grep -q '^probe-stack-held-engine$'; do sleep 1; done
+before=$(snapshot stack-held)
+refused run stack-held true; refused up stack-held; refused down stack-held
+[ "$before" = "$(snapshot stack-held)" ] || { echo "a refused invocation changed the running stack" >&2; exit 1; }
+docker ps --format '{{.Names}}' | grep -q '^probe-stack-held-engine$' || { echo "the running stack's Engine is gone" >&2; exit 1; }
+echo "a second stack of a name still running was refused and the first is intact"
+kill -TERM "$holder"; wait "$holder" || true
+[ "$(left stack-held)" = 0 ] || { echo "the ended run left something behind" >&2; exit 1; }
+trap - EXIT
 echo "stack check passed"

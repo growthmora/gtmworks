@@ -21,11 +21,13 @@
 # names run side by side: each takes a /24 no other network of the daemon holds. down <name> likewise refuses a stack
 # another invocation holds (FORCE=1 removes it anyway). A wrapper that traps `down` after a refused `up` is safe: that
 # `down` is refused too. The lock is a file in STACK_STATE, so invocations that share a daemon share one STACK_STATE.
+# With STACK_PUBLISH=1 the host ports are fixed (STACK_RUN_PORT, STACK_MANAGE_PORT, STACK_MODEL_PORT): two such stacks
+# at once need different ports.
 #
 # The env file (and the environment <cmd> gets) holds ENGINE_RUN (the Run API), ENGINE_MANAGE (the management
 # listener), ENGINE_KEY (the key this command made), ENGINE_CONTAINER, ENGINE_VOLUME, ENGINE_NETWORK, ENGINE_IMAGE.
-# STACK_SUBNET picks the /24 (default: a free one, tried from a start the name gives); STACK_ENV adds `-e KEY=VALUE` lines to the Engine's start
-# (one per line), and STACK_MOUNTS adds `-v` lines, for a probe that needs a file in place before the Engine starts.
+# STACK_SUBNET picks the /24 (default: a free one, tried from a start the name gives); STACK_ENV adds `-e KEY=VALUE`
+# lines to the Engine's start (one per line), and STACK_MOUNTS adds `-v` lines, for a probe that needs a file in place before the Engine starts.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -46,7 +48,6 @@ names() {
   ENG=probe-$NAME-engine
   MODEL=probe-$NAME-model
   LOCK=$STATE/$NAME.lock
-  SUBNET_GIVEN=${GIVEN_SUBNET:+1}
   SUBNET_START=$(( $(printf '%s' "$NAME" | cksum | cut -d' ' -f1) % 200 ))
   STACK_SUBNET=${GIVEN_SUBNET:-172.29.$((SUBNET_START + 20))}
   addresses
@@ -71,7 +72,7 @@ addresses() {
 # A /24 for this stack: with none given, the first (from the name's own start) that no other network of the daemon
 # holds, so stacks of different names never share one. The daemon refuses an overlapping pool, which is the check.
 create_network() {
-  if [ -n "$SUBNET_GIVEN" ]; then
+  if [ -n "$GIVEN_SUBNET" ]; then
     # shellcheck disable=SC2086
     docker network create $NET_FLAG --subnet "$STACK_SUBNET.0/24" "$NET" >/dev/null
     return
@@ -111,17 +112,24 @@ acquire() {
   mkdir -p "$STATE"
   mine=$(mktemp "$STATE/.lock.XXXXXX")
   printf '%s\n%s\n0\n' "$$" "$PPID" > "$mine"
-  tries=5
+  tries=10
   while [ "$tries" -gt 0 ]; do
     # A hard link is the atomic create: it fails when the lock exists.
     if ln "$mine" "$LOCK" 2>/dev/null; then rm -f "$mine"; return 0; fi
     if held; then rm -f "$mine"; refuse; fi
-    # Stale: moving it away is atomic, so of several invocations only one clears it; the link above decides who takes it.
-    if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then rm -f "$LOCK.stale.$$"; fi
+    # Stale. Clearing it and taking it is one step under a mutex (mkdir is atomic), judged again inside: two invocations
+    # that both read the same stale lock cannot then each clear the other's fresh one.
+    if mkdir "$LOCK.reap" 2>/dev/null; then
+      if ! held; then rm -f "$LOCK"; fi
+      if ln "$mine" "$LOCK" 2>/dev/null; then rmdir "$LOCK.reap"; rm -f "$mine"; return 0; fi
+      rmdir "$LOCK.reap"
+    else
+      sleep 1
+    fi
     tries=$((tries - 1))
   done
   rm -f "$mine"
-  HELD_BY="another invocation starting at the same moment"
+  HELD_BY="another invocation starting at the same moment (or a killed one's $LOCK.reap, which can be removed)"
   refuse
 }
 
