@@ -19,12 +19,7 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | Route | What it does |
 | --- | --- |
 | `GET /board` | `{columns:[{name,tasks}] for triage, todo, scheduled, ready, running, blocked, review, done, tenants, assignees, latest_event_id, now}`; archived Cards are left out |
-| `GET /workflow` | `{columns:[{key,label,icon,drag_target}] in board order, manual:{status:[statuses a person may ask for]}, archived:'archived'}` (`kanban_workflow.py DEFAULT_WORKFLOW.to_dict()`): the one definition of the board's columns, their order and labels, and its manual move allow-list. `running` is never a manual destination; `review` from `ready` reopens; `blocked`/`scheduled` to `ready` unblock |
 | `GET /tasks/{id}` | `{task, comments, events, attachments, links:{parents,children}, link_tasks, child_results, runs}` |
-| `GET/PUT /orchestration` | the four knobs of `config.yaml`'s `kanban` section, with what an unset profile resolves to: `{orchestrator_profile, default_assignee, auto_decompose, auto_promote_children, resolved_orchestrator_profile, resolved_default_assignee, active_profile}`; `PUT` writes only the fields it sends, and an empty profile string clears the override (`get_orchestration_settings`, `set_orchestration_settings`) |
-| `GET /profiles` | `{profiles:[{name,is_default,model,provider,description,description_auto,skill_count}]}`, the roster the orchestrator routes by (`list_profile_roster`) |
-| `PATCH /profiles/{name}` | `{description}` written as a person wrote it, kept with `description_auto: false`; an empty string clears it (`update_profile_description`) |
-| `POST /profiles/{name}/describe-auto` | `{overwrite}`: the Engine's own describer writes the description with `description_auto: true`, and answers `{ok,profile,reason,description}` with `ok: false` for a reason it did not, never an HTTP error (`auto_describe_profile`, `hermes_cli/profile_describer.py`) |
 | `POST /tasks` | body `{title, body?, assignee?, tenant?, priority?, parents?, triage?, idempotency_key?, …}`; with an assignee and no `triage` the Card is `ready` |
 | `PATCH /tasks/{id}` | any of `{title, body, assignee ("" clears), status, priority, summary, result, metadata, block_reason}`; `status` `running` is refused (400), `archived` archives, `done` completes with `summary`, `ready` from `blocked` unblocks, `ready` from `review` reopens to the implementer |
 | `POST /tasks/{id}/comments` | `{body, author}`: `author` is free text, so gtmworks writes the person's name |
@@ -32,7 +27,7 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | `GET/POST /tasks/{id}/attachments`, `GET/DELETE /attachments/{id}` | a person's file on a Card |
 | `POST /runs/{run}/terminate`, `POST /tasks/{id}/reclaim` | stop the open Run |
 | `POST /dispatch?max=N` | one dispatcher tick now; answers what it spawned, reclaimed, crashed, blocked |
-| `DELETE /tasks/{id}` | deletes for good: the task and its links, comments, events and Runs go in one transaction, then `recompute_ready` promotes what waited for it; answers `{deleted: true, task_id}`, or 404 `task <id> not found`. Read in the pinned image on 2026-12-10 (`plugin_api.py delete_task`, `kanban_db.py delete_task`). gtmworks asks it only for an Administrator's or a Manager's delete (spec #2118, #2161; ADR 0050 item 3), once for each Task, as the Engine's own page does (it has no bulk delete) |
+| `DELETE /tasks/{id}` | deletes for good: gtmworks never calls it (spec #831) |
 | `GET /events` (WebSocket, ticket) | the board's event stream (docs/engine-probes/engine-dashboard.md) |
 
 ## 2. The lifecycle, step by step
@@ -356,23 +351,3 @@ What is left is narrower than the race it closes: the PATCH writes the Agent (`a
 (schedule_task), each in its own transaction, so a tick that claims the Card in the moment between the two would still
 be parked by it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one in the
 microseconds inside one.
-
-## 13. The boards (#2162)
-
-Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban_db_boards.py`,
-`hermes_cli/kanban_transfer.py`), unmodified:
-
-| Route | What it does |
-| --- | --- |
-| `GET /boards` | `{boards:[{slug,name,total,is_current,…}], current}`: the default board first, then every board under `<root>/kanban/boards/<slug>/` holding a `board.json`, archived ones left out; `total` counts the Tasks that are not archived |
-| `POST /boards` | `{slug,name?,…}`; idempotent under an existing slug; `switch` in the body would set the Engine's current board — gtmworks never sends it, and never calls `/boards/{slug}/switch` |
-| `PATCH /boards/{slug}` | the display metadata, its name among it; the slug never changes |
-| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived. `default` cannot be removed |
-| `POST /boards/{slug}/export` | `{output?,attachments?,logs?}`; writes a `tar.gz` and answers `{board,archive,size,counts}`. A path is exchanged, not bytes: the archive is read back through the Engine's managed files route (`GET /api/files/download?path=`) |
-| `POST /boards/import` | `{archive,slug?,switch?}`; a new board from an archive on the Engine's disk, its slug suffixed when taken; answers `{board,requested_board,name,counts,…}` |
-
-Every other board route takes `?board=<slug>` (absent: the Engine's current board), and so does the event WebSocket
-(`/events?board=`). gtmworks sends the slug a person chose on every call and never calls `/boards/{slug}/switch`; the
-person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
-(`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`); gtmworks's
-own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`lib/board-archive-limit.mjs`).

@@ -3,7 +3,6 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
-import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The one guard in front of the board's routes (spec #831, #905). A write takes a JSON body from this site, from a
@@ -14,33 +13,26 @@ import { isUuid } from '@/lib/uuid.mjs';
 // reads (`withBoard`).
 export const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 type Db=Awaited<ReturnType<typeof supabase>>;
-type Caller={db:Db,person:string,company:string,board:string};
+type Caller={db:Db,person:string,company:string};
 type Writer=Caller&{sent:Record<string,unknown>};
 /** A write's request-size refusal: the most raw body it takes and what it answers, before the body is parsed. */
 type WriteLimit={raw:number,error:string};
 /** The route's Role entry for the caller: routePermission's answer. */
 type May=(who:Caller)=>Promise<string>;
 
-/** The board a request names (#2162), `default` when it names none; null for a slug the Engine would not read. */
-function chosen(request:NextRequest) {
- const raw=request.nextUrl.searchParams.get('board');
- return raw===null||raw===''?'default':boardSlugOf(raw);
-}
-
 /** The signed-in person, their session and the Company the request names, allowed by the route; or the answer to give. */
-async function caller(company:unknown,board:string|null,may:May):Promise<Caller|{answer:NextResponse}> {
+async function caller(company:unknown,may:May):Promise<Caller|{answer:NextResponse}> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user) return {answer:reply({error:'boardNotAllowed'},401)};
  if(!isUuid(company)) return {answer:reply({error:'boardInvalid'},400)};
- if(board===null) return {answer:reply({error:'boardInvalid'},400)};
- const who={db,person:user.id,company,board};
+ const who={db,person:user.id,company};
  const refused=await notAllowed(who,await may(who));
  return refused?{answer:refused}:who;
 }
 
 /** A read: the signed-in person and the Company of the address's `company`, allowed by the route; or the answer to give. */
 export async function reading(request:NextRequest,may:May):Promise<Caller|{answer:NextResponse}> {
- return caller(request.nextUrl.searchParams.get('company'),chosen(request),may);
+ return caller(request.nextUrl.searchParams.get('company'),may);
 }
 
 /** A write: the signed-in person, their session, the Company and what they sent, allowed by the route; or the answer. */
@@ -50,7 +42,7 @@ export async function writing(request:NextRequest,may:May,limit:WriteLimit={raw:
  if(raw.length>limit.raw) return {answer:reply({error:limit.error},400)};
  let sent:Record<string,unknown>={};
  try { const parsed=JSON.parse(raw); if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)) sent=parsed; } catch { /* an empty body, refused below */ }
- const who=await caller(sent.company,chosen(request),may);
+ const who=await caller(sent.company,may);
  return 'answer' in who?who:{...who,sent};
 }
 
@@ -76,10 +68,10 @@ export async function notAllowed({db,person,company}:Caller,allowed:string,about
  return member?reply({error:words.notAllowed},403):reply({error:words.notFound},404);
 }
 
-/** A write's answer with the board as it now reads for the person who wrote, so the Task is drawn where the Engine put it. */
-export async function withBoard({db,company,person,board}:Caller,done:object) {
- const read=await readCompanyBoard(db,{company,me:person,board});
- return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,lines:read.lines,columns:read.columns,manual:read.manual}:done);
+/** A write's answer with the board as it now reads for the person who wrote, so the Card is drawn where the Engine put it. */
+export async function withBoard({db,company,person}:Caller,done:object) {
+ const read=await readCompanyBoard(db,{company,me:person});
+ return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,lines:read.lines}:done);
 }
 
 // What each refusal of a Card's write answers.

@@ -119,10 +119,10 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(tab(details,'Tasks')).toHaveAttribute('aria-selected','true');
  await expect(tab(details,'Activity')).toHaveAttribute('aria-selected','false');
  await expect(panel.locator('.dp-label')).toContainText('On the board');
- await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/kanban');
+ await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/board');
  const cards=panel.locator('a.panel-row');
  await expect(cards.locator('.panel-row__t')).toHaveText(['Retargeting ads','June campaign']);
- await expect(cards.locator('.panel-row__meta')).toHaveText(['Ready','Running']);
+ await expect(cards.locator('.panel-row__meta')).toHaveText(['Planned','In progress']);
  await expect(cards.filter({hasText:'Spring copy'}),'another Agent\'s Card is not this one\'s').toHaveCount(0);
 
  await page.keyboard.press('ArrowRight');
@@ -147,7 +147,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await tab(details,'Tasks').click();
  await cards.filter({hasText:'June campaign'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/board\\?card=${cardIds['June campaign']}$`));
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 
@@ -201,9 +201,9 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
 // Lead and SEO nothing. The Contributor and the Viewer see Copy without the waiting dot, and not SEO, hidden from them.
 const tiles=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)');
 for(const [who,email,shown] of [
- ['the Owner','omar@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Team chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Team chat with SEO · Writes the blog. · Idle','idle']]],
- ['a Contributor','reviewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],
- ['a Viewer','viewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['the Owner','omar@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Private chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Private chat with SEO · Writes the blog. · Idle','idle']]],
+ ['a Contributor','reviewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['a Viewer','viewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
 ] as const) test(`the sidebar shows ${who} each Agent's state as a dot on its face and at the end of its name`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,email,`/c/rs-learning/chat/${lead}`);

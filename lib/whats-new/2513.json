@@ -1,6 +1,0 @@
-{
- "issue": 2513,
- "date": "2026-12-11",
- "en": { "title": "Connect apps no longer lists an app waiting for its sign-in as Connected", "body": "An app that waits for its sign-in, needs attention or is still being checked now sits under “Waiting for you”, and “Connected” holds only the apps that work; the count shows no number while the check runs." },
- "ar": { "title": "ربط التطبيقات مبقاش بيحط تطبيق مستني تسجيل الدخول تحت «متوصل»", "body": "التطبيق اللي مستني تسجيل الدخول أو محتاج يتوصل تاني أو لسه بيتفحص بقى تحت «مستنيك»، و«متوصل» فيها التطبيقات الشغالة بس؛ والعدد مبيظهرش رقم لحد ما الفحص يخلص." }
-}

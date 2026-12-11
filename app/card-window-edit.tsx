@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { canMove, columnLabel, columnText, refusalKey } from '@/lib/board-columns.mjs';
+import { cardColumns, columnLabel, statusOfColumn } from '@/lib/board-columns.mjs';
 import { tickTodo } from '@/lib/card-description.mjs';
 import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card-move';
 import { CardDescription } from './card-description';
@@ -11,8 +11,8 @@ import { useKeptText } from './kept-text';
 import type { BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 
-// What a Member who may write changes in the Task window (spec #831, #837; design-reference-card: cwHeadHTML's status
-// button and title, cwDescHTML, cwSideHTML's waits-for rows, popHTML 'status' and 'waits', cwSetCol,
+// What a Member who may write changes in the Card window (spec #831, #837; design-reference-card: cwHeadHTML's status
+// button and title, cwDescHTML, cwSideHTML's date and waits-for rows, popHTML 'status' and 'waits', cwSetCol,
 // cwTitleSave). Each change is one request with one field (app/card-move.ts), and the Card is read again after it. A
 // title or description is saved only over what the person started from: one changed meanwhile by someone else keeps their
 // words, the person's own stay in the field, and the window says so. A Viewer gets none of these (app/card-window.tsx).
@@ -42,26 +42,23 @@ function useMenu() {
  return {open,setOpen,buttonRef,menuRef,id,keys,close};
 }
 
-/** The status in the head, a button that opens the Engine's own columns; a column its workflow does not allow from
- * where the Task is says why, and is not offered. */
-export function StatusMenu({company,card,column,lead,columns,manual,onBoard}:{company:string,card:string,column:string,lead:ReactNode,
- columns:import('./board-read').BoardColumn[],manual:Record<string,string[]>,onBoard:Done}) {
- const {t,language}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
- const workflow={columns,manual,archived:'archived'};
- const name=(value:string)=>columnText(workflow,value,t,language==='ar');
+/** The status in the head, a button that opens the five columns; In progress and Waiting on you are the work's own. */
+export function StatusMenu({company,card,column,lead,writer,onBoard}:{company:string,card:string,column:string,lead:ReactNode,writer:boolean,onBoard:Done}) {
+ const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
+ const name=(value:string)=>t(columnLabel(value,writer));
  async function choose(to:string) {
   close();
   if(to===column) return;
-  await moveCard({company,card,from:column,to,t,columnName:name,workflow:{columns,manual},onBoard});
+  await moveCard({company,card,from:column,to,t,columnName:name,onBoard});
  }
  return <span className="cw-menu">
-  <button ref={buttonRef} type="button" className="cw-status" id="cw-status" aria-haspopup="menu" aria-expanded={open}
+  <button ref={buttonRef} type="button" className={`cw-status${column==='waiting'?' is-wait':''}`} id="cw-status" aria-haspopup="menu" aria-expanded={open}
    aria-controls={open?id:undefined} aria-label={t('cardStatusIs',name(column))} onClick={()=>setOpen(!open)}>{lead}<span>{name(column)}</span><ShellIcon name="chevronDown"/></button>
   {open&&<div ref={menuRef} className="menu cw-pop cw-pop--start" id={id} role="menu" aria-label={t('cardStatus')} onKeyDown={keys}>
-   {columns.map(value=>{ const allowed=canMove(workflow,column,value.key);
-    return <button key={value.key} type="button" className="menu__item" role="menuitemradio" aria-checked={value.key===column} aria-disabled={!allowed&&value.key!==column||undefined}
-     title={!allowed&&value.key!==column?t(refusalKey(workflow,column,value.key),name(value.key)):undefined} onClick={()=>{ if(allowed) void choose(value.key); }}>
-     <span className="menu__t">{name(value.key)}{!allowed&&value.key!==column&&<span className="menu__d">{t(refusalKey(workflow,column,value.key),name(value.key))}</span>}</span>{value.key===column&&<ShellIcon name="check"/>}</button>; })}
+   {cardColumns.map(value=>{ const own=!statusOfColumn(value,false)&&value!==column;
+    return <button key={value} type="button" className="menu__item" role="menuitemradio" aria-checked={value===column} aria-disabled={own||undefined}
+     title={own?t(value==='progress'?'cardMoveProgress':'cardMoveWaiting'):undefined} onClick={()=>{ if(!own) void choose(value); }}>
+     <span className="menu__t">{name(value)}{own&&<span className="menu__d">{t(value==='progress'?'cardMoveProgress':'cardMoveWaiting')}</span>}</span>{value===column&&<ShellIcon name="check"/>}</button>; })}
   </div>}
  </span>;
 }
@@ -209,15 +206,45 @@ export function DescriptionEdit({company,card,body,person,readAt,ui,c,onSaved}:{
  </section>;
 }
 
+/**
+ * The publishing date (design-reference-card: cwSideHTML's #cw-date-b row and its 'cw-date' action): a quiet button with
+ * the date in the interface's language, or only the calendar symbol, that opens the browser's picker on a hidden date
+ * field. A browser that cannot open the picker gets the row's raw date field in the button's place. Cleared is none.
+ */
+export function DateRow({company,card,publishOn,c,label,onSaved}:{company:string,card:string,publishOn:string|null,c:Say,label:string,onSaved:Done}) {
+ const {locale}=useI18n();
+ const [said,setSaid]=useState(''); const [value,setValue]=useState<{card:string,on:string|null,value:string}|null>(null);
+ const [raw,setRaw]=useState(false);
+ const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
+ if(value&&(value.card!==card||value.on!==publishOn)) setValue(null);
+ useEffect(()=>{ if(raw) field.current?.focus(); },[raw]);
+ async function save(next:string) {
+  setValue({card,on:publishOn,value:next}); setSaid('');
+  const answer=await changeCard(company,card,{publishOn:next});
+  if(answer.ok) { onSaved(answer); return; }
+  setValue(null); setSaid(c('cwSaveFailed'));
+ }
+ function open() {
+  try { field.current!.showPicker(); } catch { setRaw(true); }
+ }
+ const shown=value?.value??publishOn??'';
+ const words=shown?new Date(`${shown}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}):'';
+ const change=(next:string)=>{ void save(next); if(!raw) opener.current?.focus(); };
+ return <>
+  {raw?<div className="cwp"><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name="calendar"/></span><label className="sr-only" htmlFor="cw-date">{label}</label>
+   <input ref={field} type="date" className="set-input cw-input" id="cw-date" value={shown} title={label} onChange={event=>change(event.target.value)}/></div>
+   :<div className="cwp cwp--date">
+    <button ref={opener} type="button" className={`cwp__b${shown?'':' is-empty'}`} id="cw-date-b" aria-label={c('cwDateIs',words||c('cwNone'))} title={label} onClick={open}>
+     <span className="cwp__ic"><ShellIcon name="calendar"/></span>{shown?<span className="num">{words}</span>:<span className="cwp__add">{c('cwAdd')}</span>}</button>
+    <input ref={field} type="date" className="cwp__date" id="cw-date" value={shown} tabIndex={-1} aria-hidden="true" onChange={event=>change(event.target.value)}/></div>}
+  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+ </>;
+}
+
 export type WaitChoice={id:string,title:string,column:string};
-/** The Cards this one waits for, or the Cards that wait for it: each chip with its remove button, and the add button
- * that opens the Cards it may be linked to. @param kind `parent` for the Cards this one waits for, `child` for the ones
- * that wait for it. */
-export function WaitsFor({company,card,chips,choices,c,kind='parent',onSaved}:{company:string,card:string,chips:{id:string|null,title:string|null,node:ReactNode}[],choices:WaitChoice[],c:Say,kind?:'parent'|'child',onSaved:Done}) {
+/** The Cards this one waits for: each chip with its remove button, and the add button that opens the Cards it may wait for. */
+export function WaitsFor({company,card,chips,choices,c,onSaved}:{company:string,card:string,chips:{id:string|null,title:string|null,node:ReactNode}[],choices:WaitChoice[],c:Say,onSaved:Done}) {
  const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys}=useMenu(); const [said,setSaid]=useState('');
- const word=c(kind==='parent'?'cwWaitsFor':'cwChildren');
- const addWord=c(kind==='parent'?'cwWaitFor':'cwAddChild');
- const empty=c(kind==='parent'?'cwNoWaitChoice':'cwNoChildChoice');
  async function send(change:CardChange) {
   setOpen(false); setSaid('');
   const answer=await changeCard(company,card,change);
@@ -225,121 +252,22 @@ export function WaitsFor({company,card,chips,choices,c,kind='parent',onSaved}:{c
   setSaid(answer.error==='cardWaitRefused'?t('cardWaitRefused'):c('cwSaveFailed')); onSaved({});
  }
  const add=<span className="cw-menu">
-  <button ref={buttonRef} type="button" className={chips.length?'ib ib--sm':'cwp__b is-empty'} aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
-   aria-label={addWord} title={word} onClick={()=>setOpen(!open)}>
+  <button ref={buttonRef} type="button" className={chips.length?'ib ib--sm':'cwp__b is-empty'} id="cw-waits" aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
+   aria-label={c('cwWaitFor')} title={c('cwWaitsFor')} onClick={()=>setOpen(!open)}>
    {chips.length?<ShellIcon name="plus"/>:<><span className="cwp__ic"><ShellIcon name="hourglass"/></span><span className="cwp__add">{c('cwAdd')}</span></>}</button>
-  {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={addWord} onKeyDown={keys}>
-   {choices.length?choices.map(other=><button key={other.id} type="button" className="menu__item" role="menuitem" onClick={()=>void send(kind==='parent'?{waitFor:other.id}:{child:other.id})}>
-    <span className="menu__t"><bdi dir="auto">{other.title}</bdi><span className="menu__d">{(()=>{ const key=columnLabel(other.column); return key?t(key):other.column; })()}</span></span></button>)
-    :<p className="menu__label">{empty}</p>}
+  {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={c('cwWaitFor')} onKeyDown={keys}>
+   {choices.length?choices.map(other=><button key={other.id} type="button" className="menu__item" role="menuitem" onClick={()=>void send({waitFor:other.id})}>
+    <span className="menu__t"><bdi dir="auto">{other.title}</bdi><span className="menu__d">{t(columnLabel(other.column,true))}</span></span></button>)
+    :<p className="menu__label">{c('cwNoWaitChoice')}</p>}
   </div>}
  </span>;
  return <>
-  {chips.length?<div className="cwp cwp--chips"><span className="cwp__ic" title={word} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{word}:</span>
+  {chips.length?<div className="cwp cwp--chips"><span className="cwp__ic" title={c('cwWaitsFor')} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{c('cwWaitsFor')}:</span>
    <ul className="cw-chips">{chips.map((chip,index)=><li key={chip.id??`hidden-${index}`} className="cw-chip">{chip.node}
-    {chip.id&&<button type="button" className="cw-chip__x" aria-label={c(kind==='parent'?'cwStopWaiting':'cwRemoveChild',chip.title??'')} title={c('cwRemove')}
-     onClick={()=>void send(kind==='parent'?{stopWaitingFor:chip.id!}:{stopChild:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
+    {chip.id&&<button type="button" className="cw-chip__x" aria-label={c('cwStopWaiting',chip.title??'')} title={c('cwRemove')} onClick={()=>void send({stopWaitingFor:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
    :<div className="cwp">{add}</div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
-}
-
-/** A Task's priority (#2158): a number the Engine orders its queue by, higher first. A button becomes the field; Enter
- * saves it, Escape leaves it. */
-export function PriorityEdit({company,card,priority,editable,c,onSaved}:{company:string;card:string;priority:number;editable:boolean;c:Say;onSaved:Done}) {
- const [editing,setEditing]=useState<string|null>(null); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
- const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
- const opened=editing!==null;
- useEffect(()=>{ if(opened) { field.current?.focus(); field.current?.select(); } },[opened]);
- const leave=()=>{ setEditing(null); setSaid(''); requestAnimationFrame(()=>opener.current?.focus()); };
- async function save() {
-  if(editing===null||saving) return;
-  // An empty field is not a priority: Number('') is 0, which would quietly save 0.
-  const value=editing.trim()===''?NaN:Number(editing);
-  if(!Number.isSafeInteger(value)) { setSaid(c('cwPriorityInvalid')); field.current?.focus(); return; }
-  if(value===priority) { leave(); return; }
-  setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{priority:value});
-  setSaving(false);
-  if(answer.ok) { onSaved(answer); leave(); return; }
-  setSaid(c('cwPriorityFailed')); onSaved({});
- }
- return <>
-  <div className="cwp">
-   <span className="cwp__ic" title={c('cwPriority')} aria-hidden="true"><ShellIcon name="chart"/></span>
-   <span className="sr-only">{c('cwPriority')}:</span>
-   {editable&&editing!==null?<>
-    <label className="sr-only" htmlFor="cw-priority">{c('cwPriority')}</label>
-    <input ref={field} type="number" className="set-input cw-input cw-priority-in" id="cw-priority" value={editing} disabled={saving} step="1" aria-describedby={said?'cw-priority-err':undefined} aria-invalid={!!said||undefined}
-     onChange={event=>setEditing(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); void save(); } else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } }}/>
-   </>:editable?<button ref={opener} type="button" className="cwp__b" aria-label={c('cwPriorityIs',String(priority))} title={c('cwPriority')} onClick={()=>setEditing(String(priority))}><span className="num">{priority}</span></button>
-    :<span className="cwp__s"><span className="num">{priority}</span></span>}
-  </div>
-  {said&&<p className="cw-said is-bad" id="cw-priority-err" role="alert">{said}</p>}
- </>;
-}
-
-type Provider={slug:string,label:string,models:string[]};
-/** A Task's model (#2158): the Engine's own model options, grouped by provider, with the profile default first; an
- * Engine with no options is typed. The choice is sent as the Engine's provider/model pair, or cleared. */
-export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{company:string;card:string;model:string|null;provider:string|null;editable:boolean;c:Say;onSaved:Done}) {
- const [open,setOpen]=useState(false); const [providers,setProviders]=useState<Provider[]|null>(null); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
- const button=useRef<HTMLButtonElement>(null); const select=useRef<HTMLSelectElement>(null); const input=useRef<HTMLInputElement>(null);
- useEffect(()=>{
-  if(!open||providers) return;
-  let live=true;
-  void fetch(`/api/board/card/models?company=${encodeURIComponent(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as {providers?:Provider[]}:null,()=>null)
-   .then(found=>{ if(live) setProviders(found&&Array.isArray(found.providers)?found.providers:[]); });
-  return ()=>{ live=false; };
- },[open,providers,company]);
- useEffect(()=>{ if(!open||!providers) return; if(providers.length) select.current?.focus(); else input.current?.focus(); },[open,providers]);
- const words=model?(provider?`${provider}: ${model}`:model):c('cwModelDefault');
- const choices=providers??[];
- // A model typed without a provider is drawn by a provider's own option when that catalog holds it, so the select never
- // falls back to "Default" for a model that is set.
- const currentValue=model?(provider?`${provider}::${model}`:choices.flatMap(one=>one.models.includes(model)?[`${one.slug}::${model}`]:[])[0]??model):'';
- const inCatalog=!model||choices.some(one=>one.models.includes(model)&&(!provider||one.slug===provider));
- const close=()=>{ setOpen(false); setSaid(''); requestAnimationFrame(()=>button.current?.focus()); };
- async function send(next:{provider:string,model:string}|null) {
-  setSaving(true); setSaid('');
-  const answer=await changeCard(company,card,{model:next});
-  setSaving(false);
-  if(answer.ok) { onSaved(answer); close(); return; }
-  setSaid(c('cwModelFailed')); onSaved({});
- }
- if(!editable) return <div className="cwp"><span className="cwp__ic" title={c('cwModel')} aria-hidden="true"><ShellIcon name="cpu"/></span><span className="sr-only">{c('cwModel')}:</span><span className="cwp__s"><bdi dir="auto">{words}</bdi></span></div>;
- return <div className="cwp cw-menu">
-  <span className="cwp__ic" title={c('cwModel')} aria-hidden="true"><ShellIcon name="cpu"/></span>
-  <span className="sr-only">{c('cwModel')}:</span>
-  <button ref={button} type="button" className="cwp__b" aria-haspopup="dialog" aria-expanded={open} aria-label={c('cwModelIs',words)} title={c('cwModel')} onClick={()=>setOpen(!open)}><bdi className="od-truncate">{words}</bdi></button>
-  {open&&<div className="menu cw-pop cw-model-pop" role="group" aria-label={c('cwModel')}>
-   {!providers?<p className="menu__label">{c('cwReadingModels')}</p>
-    :providers.length?<>
-     <label className="sr-only" htmlFor="cw-model">{c('cwModel')}</label>
-     <select ref={select} className="set-input cw-model-sel" id="cw-model" value={currentValue} disabled={saving}
-      onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onChange={event=>{
-      const value=event.target.value;
-      if(!value) { void send(null); return; }
-      const at=value.indexOf('::');
-      void send(at<0?{provider:'',model:value}:{provider:value.slice(0,at),model:value.slice(at+2)});
-     }}>
-      <option value="">{c('cwModelDefault')}</option>
-      {model&&!inCatalog&&<option value={provider?`${provider}::${model}`:model}>{words}</option>}
-      {providers.map(one=><optgroup key={one.slug} label={one.label}>
-       {one.models.map(name=><option key={`${one.slug}::${name}`} value={`${one.slug}::${name}`}>{name}</option>)}
-      </optgroup>)}
-     </select>
-    </>:<>
-     <label className="sr-only" htmlFor="cw-model-typed">{c('cwModel')}</label>
-     <input ref={input} className="set-input cw-input" id="cw-model-typed" dir="ltr" value={typed} disabled={saving} placeholder={c('cwModelType')}
-      onChange={event=>setTyped(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); if(typed.trim()) void send({provider:'',model:typed.trim()}); else void send(null); } else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } }}/>
-     <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>void send(null)}>{c('cwModelDefault')}</button>
-      <button type="button" className="btn btn--primary btn--sm" disabled={saving||!typed.trim()} onClick={()=>void send({provider:'',model:typed.trim()})}>{c('cwSave')}</button></div>
-    </>}
-   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
-  </div>}
- </div>;
 }
 
 /**

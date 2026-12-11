@@ -11,24 +11,19 @@ import { lane, workdirOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { upkeepSchedule } from '../lib/upkeep-schedule.mjs';
-import { lockedSkills } from '../lib/shared-skills.mjs';
-import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
-// Spec #2118 (#2157): New Task with every field Hermes's create form asks. A Member who may write presses "+" on a
-// column, and makes a Task with a title, an Agent or none, a priority, skills, a workspace and its path, a parent Task,
-// and goal mode with a turn limit; in Triage the Agent is the specifier. Each field reaches the Engine's own task as
-// Hermes's form sends it (kanban/dashboard dist/index.js InlineCreate), the Business line is one of the Company's Skills'
-// lines, and the made Task shows them in its window. The Engine decides the status: `triage` from Triage, `ready`
-// otherwise, `todo` behind an open parent. gtmworks keeps who made the Task and writes its one Activity log row under
-// their name. An Owner, a Manager and a Contributor make Tasks; a Viewer has no "+" and is refused on the server, and no
-// Task is made. The fake Engine learns only the routes this ticket calls, shaped as the pinned release answers them.
+// Spec #831 (#836): a person makes a Card from the board and gives it to an Agent, to a Member or to nobody, with a
+// publishing date. Given to an Agent, the Card is made on the Company's fake Engine with that Agent and gtmworks asks for
+// one dispatcher tick, so it is working at once. Given to a Member, it has no Agent on the Engine, so the fake dispatcher
+// never claims it, and the board shows the Member's name and face from gtmworks's own row. With nobody it waits. A Card
+// has one Assignee at most: giving it to an Agent clears the Member and starts the Agent, and the reverse takes it off
+// the dispatcher. An Owner, a Manager and a Contributor make Cards; a Viewer is refused on the server and nothing is made
+// on the Engine. A row whose task is gone from the Engine is forgotten by the worker's slow drift check, never by a page.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
-const ads=randomUUID(), hidden=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`, hiddenProfile=`ag-${hidden.replaceAll('-','')}`;
-const [owner,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}];
+const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
+const [owner,manager,contributor,viewer]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -37,224 +32,194 @@ test.beforeAll(async({},testInfo)=>{
  laneEngineRecords();
  fake=await laneHermes();
  query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${hidden}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
-    ('${ads}','${rs}','Ads','Runs the ads.',false,'${adsProfile}'),
-    ('${hidden}','${rs}','Hidden','The reader never sees it.',false,'${hiddenProfile}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
+   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${ads}','${rs}','Ads','Runs the ads.',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rs}' and removed_at is null and role not in ('owner','viewer');
+   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rs}' and removed_at is null and role<>'owner';
   end $$;`);
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
- fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
- fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
 const board=(page:Page)=>page.locator('#board-cols');
 const column=(page:Page,name:string)=>board(page).locator(`.col[data-column="${name}"]`);
+const card=(page:Page,title:string)=>board(page).getByRole('article',{name:new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`)});
 const task=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title);
-const row=(id:string)=>laneRows(`select made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0];
+const row=(id:string)=>laneRows(`select assignee,publish_on::text as publish_on,made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0];
 const kanbanWrites=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')&&request.method!=='GET');
-const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'A task',assignee:'',...body}});
-const openForm=(page:Page,columnKey:string,columnLabel:string)=>column(page,columnKey).getByRole('button',{name:`Create task in ${columnLabel}`}).click();
+const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),description:'',assignee:'',publishOn:'',...body}});
 
-// The Engine's own task holds exactly what Hermes's form sent, field by field.
-test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks, its parent linked, and its window shows them',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveCount(8);
- const parent=fake.settings.kanban.task({title:'The Ramadan plan',status:'ready'}).id;
- await openForm(page,'triage','Triage');
- const dialog=page.getByRole('dialog',{name:'New task — Triage'});
- // In Triage the Agent field is the specifier, as on Hermes.
- await expect(dialog.getByRole('button',{name:'Specifier: No one yet'})).toBeVisible();
- await dialog.getByLabel('Title').fill('December ad copy');
- await dialog.getByRole('button',{name:'Specifier: No one yet'}).click();
+test('an Owner gives a new Card to an Agent: it is made on the Engine with its date and is working at once, not at the dispatcher\'s minute',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await expect(board(page).locator('.col__name')).toHaveCount(5);
+ const ticks=fake.settings.kanban.ticks;
+ await page.getByRole('button',{name:'New card'}).click();
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByPlaceholder('Title').fill('December ad copy');
+ await dialog.getByPlaceholder('Description').fill('Three headlines\n- [ ] One for the diploma');
+ await dialog.getByRole('button',{name:'Assignee: No one yet'}).click();
  await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
- await expect(dialog.getByRole('button',{name:'Specifier: Ads'})).toBeVisible();
- await dialog.getByLabel('Priority').fill('3');
- await dialog.getByLabel(/^Skills/).fill('translation, github-code-review');
- await dialog.getByLabel('Workspace').selectOption('worktree');
- await dialog.getByLabel('Path').fill('/srv/repo');
- await dialog.getByLabel(/^Parent task/).selectOption(parent);
- await dialog.getByRole('checkbox',{name:'Goal mode'}).check();
- await dialog.getByLabel('max turns (default 20)').fill('12');
- await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
- await dialog.getByRole('menuitemradio',{name:'RS Learning'}).click();
+ await expect(dialog.getByRole('img',{name:'Ads starts on it at once'})).toBeVisible();
+ await dialog.getByLabel('Publishing date').fill('2026-12-24');
+ // New card as a person sees it, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});
- for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/new-task-${width}.png`}); }
+ for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/new-card-${width}.png`}); }
  await page.setViewportSize({width:1440,height:900});
- await dialog.getByRole('button',{name:'Add task'}).click();
+ await dialog.getByRole('button',{name:'Add card'}).click();
  await expect(dialog).toHaveCount(0);
- const made=task('December ad copy')!;
- expect([made.status,made.assignee,made.priority,made.skills,made.workspace_kind,made.workspace_path,made.goal_mode,made.goal_max_turns,made.tenant])
-  .toEqual(['triage',adsProfile,3,['translation','github-code-review'],'worktree','/srv/repo',true,12,'rs-learning']);
- expect(fake.settings.kanban.links.filter(link=>link.child_id===made.id)).toEqual([{parent_id:parent,child_id:made.id}]);
- // The Task's window reads them all back from the Engine.
- await page.goto(`/c/rs-learning/work/kanban?card=${made.id}`);
- const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});
- await expect(details.getByRole('button',{name:'Priority: 3'})).toBeVisible();
- await expect(details.locator('.cwp').filter({hasText:'Workspace'})).toContainText('worktree: /srv/repo');
- await expect(details.locator('.cwp').filter({hasText:'Skills'})).toContainText('translation, github-code-review');
- await expect(details.locator('.cwp').filter({hasText:'Goal mode'})).toContainText('On, 12 turns at most');
- await expect(details.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
- await expect(details.getByRole('link',{name:/The Ramadan plan/})).toBeVisible();
- // gtmworks kept who made it, under their name, and wrote one Activity log row saying what and where.
- expect(row(made.id)).toEqual({made_by:owner});
- await page.goto('/c/rs-learning/log');
- const logged=page.locator('.lgp-body .lg-row').filter({hasText:'created the task'}).filter({hasText:'December ad copy'});
- await expect(logged.locator('.lg-name')).toHaveText('عمر');
- await expect(logged.locator('.lg-change')).toHaveText('Triage');
+ // Working now, in In progress, with its Agent: one tick was asked for, and the Engine's own minute never came.
+ const made=card(page,'December ad copy');
+ await expect(column(page,'progress').getByRole('article',{name:/^December ad copy/})).toBeVisible();
+ await expect(made.getByRole('img',{name:'Working on it now'})).toBeVisible();
+ await expect(made.locator('.kt-face')).toHaveAttribute('title','Ads');
+ expect(fake.settings.kanban.ticks).toBe(ticks+1);
+ const onEngine=task('December ad copy');
+ expect([onEngine?.assignee,onEngine?.body,onEngine?.status]).toEqual([adsProfile,'Three headlines\n- [ ] One for the diploma','running']);
+ // gtmworks keeps the date and who made it, and no Member: the Agent is the Engine's.
+ expect(row(onEngine!.id)).toEqual({assignee:null,publish_on:'2026-12-24',made_by:owner});
 });
 
-// Hermes's form is on every column, and the Engine decides where a Task goes from it: triage from Triage, ready from
-// every other column (todo behind an open parent), as its POST /tasks does (kanban_db_graph.initial_task_state).
-test('"+" is on every column, and a Task made from Ready lands in Ready, worked by nobody',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveCount(8);
- for(const [key,label] of [['triage','Triage'],['todo','Todo'],['scheduled','Scheduled'],['ready','Ready'],['running','Running'],['blocked','Blocked'],['review','Review'],['done','Done']])
-  await expect(column(page,key).getByRole('button',{name:`Create task in ${label}`})).toBeVisible();
- await openForm(page,'ready','Ready');
- const dialog=page.getByRole('dialog',{name:'New task — Ready'});
- await expect(dialog.getByRole('button',{name:'Agent: No one yet'})).toBeVisible();
- await dialog.getByLabel('Title').fill('Ideas for Ramadan');
- await dialog.getByLabel('Title').press('Enter');
- await expect(dialog).toHaveCount(0);
- await expect(column(page,'ready').getByRole('article',{name:/^Ideas for Ramadan/})).toBeVisible();
- const made=task('Ideas for Ramadan')!;
+test('a Contributor gives a Card to themselves: it has no Agent on the Engine, the dispatcher never claims it, and it shows their name and face',async({page})=>{
+ await signIn(page,'reviewer@example.com','/c/rs-learning/work/new');
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByPlaceholder('Title').fill('Shoot the reel at the office');
+ await dialog.getByRole('button',{name:'Assignee: No one yet'}).click();
+ await dialog.getByRole('menuitemradio',{name:'Assign to me'}).click();
+ await expect(dialog.getByRole('button',{name:'Assignee: مراجع'})).toBeVisible();
+ await expect(dialog.getByRole('img',{name:/starts on it at once/})).toHaveCount(0);
+ await dialog.getByRole('button',{name:'Add card'}).click();
+ // Closing New card leaves the board at its own address.
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ const theirs=card(page,'Shoot the reel at the office');
+ await expect(column(page,'planned').getByRole('article',{name:/^Shoot the reel at the office/})).toBeVisible();
+ await expect(theirs).toHaveAccessibleName(/Assignee: مراجع/);
+ await expect(theirs.locator('.kt-face')).toHaveAttribute('title','مراجع');
+ await expect(theirs.locator('.kt-face .lg-av')).toHaveText('م');
+ const onEngine=task('Shoot the reel at the office')!;
+ expect([onEngine.assignee,onEngine.status]).toEqual([null,'ready']);
+ expect(row(onEngine.id)).toEqual({assignee:contributor,publish_on:null,made_by:contributor});
+ // The Engine's own dispatcher tick passes it by: no Agent, no claim.
  fake.settings.kanban.dispatch();
- expect([made.assignee,made.status]).toEqual([null,'ready']);
+ expect(task('Shoot the reel at the office')?.status).toBe('ready');
+ await page.reload();
+ await expect(column(page,'planned').getByRole('article',{name:/^Shoot the reel at the office/})).toBeVisible();
+ // No Agent works it: its one symbol is the hand, for the Card waits on its Member (#841).
+ await expect(theirs.getByRole('img')).toHaveCount(1);
+ await expect(theirs.getByRole('img')).toHaveAccessibleName('On you');
 });
 
-test('the Agent menu offers only the Agents the maker sees, and none of the Company\'s people',async({page,browser})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/work/kanban');
- await openForm(page,'ready','Ready');
- const dialog=page.getByRole('dialog',{name:'New task — Ready'});
- await dialog.getByRole('button',{name:'Agent: No one yet'}).click();
- const items=await dialog.getByRole('menuitemradio').allInnerTexts();
- expect(items).toEqual(['Ads','No one yet']);
- await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
- await dialog.getByLabel('Title').fill('Shoot the reel at the office');
- await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(dialog).toHaveCount(0);
- expect(task('Shoot the reel at the office')?.assignee).toBe(adsProfile);
- // The Owner sees the Agent the reader never does; the reader's own form never named it.
- const context=await browser.newContext();
- try {
-  const ownerPage=await context.newPage();
-  await signIn(ownerPage,'omar@example.com','/c/rs-learning/work/kanban');
-  await ownerPage.getByRole('button',{name:'New task'}).click();
-  await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Agent: No one yet'}).click();
-  const ownerItems=await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts();
-  expect(ownerItems).toContain('Hidden');
- } finally { await context.close(); }
-});
-
-// The Business line is chosen from the Company's Skills, never typed; a line gone meanwhile is refused on the server.
-test('the Business line offers only the Company\'s lines, and a line that is gone is refused',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await openForm(page,'ready','Ready');
- const dialog=page.getByRole('dialog',{name:'New task — Ready'});
- await expect(dialog.getByRole('button',{name:'Business line: Whole company'})).toBeVisible();
- await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
- await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Whole company']);
- await page.keyboard.press('Escape');
- const refused=await make(page,{title:'Not a line',line:'Spring launch'});
- expect(refused.status()).toBe(400);
- expect(task('Not a line')).toBeUndefined();
-});
-
-test('a Viewer has no "+" and is refused the write on the server, with nothing made on the Engine; another Company is not found',async({page})=>{
- await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveCount(8);
- for(const [key,label] of [['triage','Triage'],['ready','Ready'],['done','Done']])
-  await expect(column(page,key).getByRole('button',{name:`Create task in ${label}`})).toHaveCount(0);
- expect(await page.getByRole('button',{name:'New task'}).count()).toBe(0);
- const before=kanbanWrites().length;
- expect((await make(page,{title:'A Viewer\'s task'})).status()).toBe(403);
- expect((await page.request.get(`/api/board/cards?company=${rs}`)).status()).toBe(403);
- expect((await page.request.post('/api/board/cards',{data:{company:aleem,key:randomUUID(),title:'Not mine'}})).status()).toBe(404);
- expect(kanbanWrites().length).toBe(before);
- expect(task('A Viewer\'s task')).toBeUndefined();
-});
-
-// The form opened by its address is drawn only by the page's script: no server answer holds it, and the button cannot be
-// pressed before then (#1251). What is typed at once is kept.
-test('New task cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveCount(8);
+// #1251: New card opened by its address is drawn by the page's script, never in the server's answer. The server's copy
+// was a closed dialog that shell.css's `.gw.modal` still showed, so a title typed into it before the page was ready was
+// lost when the script drew New card again; a press on the board's New card button before then did nothing. Here the
+// page's scripts are held: the whole answer is read, holds no form to type in, and its button cannot be pressed; once
+// they run, a title, a description and a date typed at once are all on the Card made.
+test('New card cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/work/board');
+ await expect(board(page).locator('.col__name')).toHaveCount(5);
  const held:Route[]=[]; let holding=true;
  await page.route(/\/_next\/static\/.*\.js(\?|$)/,route=>{ if(holding) held.push(route); else void route.continue(); });
+ // DOMContentLoaded comes once the whole answer, streamed parts and all, is parsed; the held scripts are async.
  await page.goto('/c/rs-learning/work/new',{waitUntil:'domcontentloaded'});
  await expect(board(page)).toHaveCount(1);
- await expect(board(page).locator('.col__name')).toHaveCount(0);
- await expect(page.locator('#nc-t, #nc-pri, #nc-skills')).toHaveCount(0);
- await expect(page.getByRole('button',{name:'New task'})).toBeDisabled();
+ await expect(page.locator('#nc-t, #nc-d, #nc-date')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'New card'})).toBeDisabled();
  holding=false; for(const route of held.splice(0)) await route.continue();
- await expect(board(page).locator('.col__name')).toHaveCount(8);
- const dialog=page.getByRole('dialog',{name:'New task'});
- await dialog.getByLabel('Title').fill('Typed before the page was ready');
- await dialog.getByLabel('Priority').fill('2');
- await dialog.getByLabel(/^Skills/).fill('translation');
- await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
- await expect(column(page,'ready').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
- const made=task('Typed before the page was ready')!;
- expect([made.priority,made.skills,made.status]).toEqual([2,['translation'],'ready']);
- expect(row(made.id)).toEqual({made_by:manager});
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByPlaceholder('Title').fill('Typed before the page was ready');
+ await dialog.getByPlaceholder('Description').fill('Every word kept');
+ await dialog.getByLabel('Publishing date').fill('2026-12-30');
+ await dialog.getByRole('button',{name:'Add card'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(column(page,'planned').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
+ const onEngine=task('Typed before the page was ready')!;
+ expect(onEngine.body).toBe('Every word kept');
+ expect(row(onEngine.id)).toEqual({assignee:null,publish_on:'2026-12-30',made_by:manager});
 });
 
-test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
- await openForm(page,'ready','Ready');
- const dialog=page.getByRole('dialog',{name:'New task — Ready'});
- await dialog.getByLabel('Title').fill('Ramadan offers for the course');
- await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(dialog).toHaveCount(0);
- const made=task('Ramadan offers for the course')!;
- expect([made.assignee,made.status]).toEqual([null,'ready']);
- expect(row(made.id)).toEqual({made_by:manager});
+test('a Manager makes a Card for nobody: it waits in Planned, worked by nobody',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/work/board');
+ await page.getByRole('button',{name:'New card'}).click();
+ const dialog=page.getByRole('dialog',{name:'New card'});
+ await dialog.getByPlaceholder('Title').fill('Ideas for Ramadan');
+ await dialog.getByPlaceholder('Title').press('Enter');
+ await expect(column(page,'planned').getByRole('article',{name:/^Ideas for Ramadan/})).toHaveAccessibleName(/Assignee: No one/);
+ const onEngine=task('Ideas for Ramadan')!;
  fake.settings.kanban.dispatch();
- expect(task('Ramadan offers for the course')?.status).toBe('ready');
+ expect([onEngine.assignee,onEngine.status]).toEqual([null,'ready']);
+ expect(row(onEngine.id)).toEqual({assignee:null,publish_on:null,made_by:manager});
 });
 
-test('giving a Task to an Agent starts it; nobody may give one to a Member, and no Agent the reader does not see',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- const made=await make(page,{title:'Meta campaign for the course'});
+test('giving a Member\'s Card to an Agent removes the Member and starts the Agent; giving an Agent\'s Card to a Member takes it off the dispatcher',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ const made=await make(page,{title:'Meta campaign for the course',assignee:`member:${manager}`});
  expect(made.status()).toBe(200);
  const id=(await made.json()).made as string;
- expect(row(id)).toEqual({made_by:owner});
+ expect(row(id)?.assignee).toBe(manager);
  const toAgent=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${ads}`}});
  expect(toAgent.status()).toBe(200);
  expect([task('Meta campaign for the course')?.assignee,task('Meta campaign for the course')?.status]).toEqual([adsProfile,'running']);
- // A Member is no Task's Assignee on creation, nor on its way in through a handcrafted request, and neither is an Agent
- // the reader does not see.
- expect((await make(page,{title:'A Member\'s Task',assignee:`member:${manager}`})).status()).toBe(400);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}})).status()).toBe(400);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${randomUUID()}`}})).status()).toBe(400);
- expect(task('Meta campaign for the course')?.assignee).toBe(adsProfile);
+ expect(row(id)?.assignee).toBeNull();
+ await page.reload();
+ const started=card(page,'Meta campaign for the course');
+ await expect(started.locator('.kt-face')).toHaveAttribute('title','Ads');
+ await expect(started.getByRole('img',{name:'Working on it now'})).toBeVisible();
+ // A Card an Agent is working now keeps it, and nothing changes.
+ const busy=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}});
+ expect(busy.status()).toBe(409);
+ expect(row(id)?.assignee).toBeNull();
+ // An Agent's Card not yet started, given to a Member: the Engine has no Agent on it, and no tick claims it.
+ const waiting=fake.settings.kanban.task({title:'Google Ads numbers for October',status:'ready',assignee:adsProfile});
+ const toMember=await page.request.patch('/api/board/cards',{data:{company:rs,card:waiting.id,assignee:`member:${manager}`}});
+ expect(toMember.status()).toBe(200);
+ expect(waiting.assignee).toBeNull();
+ expect(row(waiting.id)).toEqual({assignee:manager,publish_on:null,made_by:null});
+ fake.settings.kanban.dispatch();
+ expect(waiting.status).toBe('ready');
+ await page.reload();
+ await expect(card(page,'Google Ads numbers for October').locator('.kt-face')).toHaveAttribute('title','مدير');
+ // Nobody who is not an active Member, and no Agent the reader does not see, is an Assignee.
+ expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:waiting.id,assignee:`member:${randomUUID()}`}})).status()).toBe(400);
+ expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:waiting.id,assignee:`agent:${randomUUID()}`}})).status()).toBe(400);
+ expect(row(waiting.id)?.assignee).toBe(manager);
 });
 
-// The lane's own worker runs the drift check on its own clock, a pass every five minutes (worker/index.mjs), and one that
-// landed while the Task was gone forgot the row before this test's own pass did (#1593). Here the Engine refuses the
-// worker the read the check makes, so the worker forgets nothing while this test runs: 403, a refusal, which pauses none
-// of its other upkeep of this Engine as an unreachable answer would. The pass below, from this test's own process, is
-// told apart by a header of its own.
+test('a Viewer is refused New card on the server and nothing is made on the Engine; a person of another Company finds no board',async({page})=>{
+ await signIn(page,'viewer@example.com','/c/rs-learning/work/new');
+ await expect(board(page).locator('.col__name')).toHaveCount(5);
+ await expect(page.getByRole('dialog',{name:'New card'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'New card'})).toHaveCount(0);
+ const before=kanbanWrites().length;
+ const made=await make(page,{title:'A Viewer\'s card'});
+ expect(made.status()).toBe(403);
+ expect((await page.request.get(`/api/board/cards?company=${rs}`)).status()).toBe(403);
+ const someCard=fake.settings.kanban.task({title:'Weekly report',status:'ready'}).id;
+ expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:someCard,assignee:`member:${viewer}`}})).status()).toBe(403);
+ // Another Company's board is not theirs to write on.
+ expect((await page.request.post('/api/board/cards',{data:{company:aleem,key:randomUUID(),title:'Not mine',description:'',assignee:'',publishOn:''}})).status()).toBe(404);
+ expect(kanbanWrites().length).toBe(before);
+ expect(task('A Viewer\'s card')).toBeUndefined();
+ expect(laneRows(`select 1 from public.kanban_cards where task_id='${someCard}'`)).toEqual([]);
+});
+
+// The lane's own worker runs this same drift check on its own clock, a pass every five minutes (worker/index.mjs), and
+// one that landed while the Card was gone forgot the row before this test's own pass did (#1593). Here the Engine
+// refuses the worker the read the check makes, so the worker forgets nothing while this test runs: 403, a refusal, which
+// pauses none of its other upkeep of this Engine as an unreachable answer would. The pass below, from this test's own
+// process, is told apart by a header of its own.
 const passHeader='x-spec-drift-pass';
 test('a row whose task is gone from the Engine stays through a page read and is forgotten by the slow drift check',async({page})=>{
  fake.settings.managedFail=(method,path,headers)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board?include_archived=')&&!headers[passHeader]?403:null;
  const realFetch=globalThis.fetch;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  const made=await make(page,{title:'Old webinar campaign'});
+  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+  const made=await make(page,{title:'Old webinar campaign',assignee:`member:${contributor}`,publishOn:'2026-12-01'});
   const id=(await made.json()).made as string;
   // Gone from the Engine (its own dashboard deleted it), not archived.
   fake.settings.kanban.tasks.splice(fake.settings.kanban.tasks.findIndex(found=>found.id===id),1);
   await page.reload();
-  await expect(board(page).locator('.col__name')).toHaveCount(8);
+  await expect(card(page,'December ad copy')).toBeVisible();
   await expect(board(page).getByText('Old webinar campaign')).toHaveCount(0);
-  expect(row(id)).toEqual({made_by:owner});
+  expect(row(id)?.assignee).toBe(contributor);
   const env=execFileSync('npx',['--no-install','supabase','status','-o','env',...(lane?['--workdir',workdirOf(lane)]:[])],{encoding:'utf8'});
   const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
   const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
@@ -262,8 +227,8 @@ test('a row whose task is gone from the Engine stays through a page read and is 
   globalThis.fetch=(url,init)=>String(url).startsWith(fake.managementAddress)?realFetch(url,{...init,headers:{...init?.headers as Record<string,string>,[passHeader]:'1'}}):realFetch(url,init);
   expect(await keepKanbanCards(service,{memory:{drift:0},health:upkeepSchedule()})).toEqual({forgotten:1});
   expect(row(id)).toBeUndefined();
-  // Every other row stays, and the Engine was never asked to delete a Task.
-  expect(row(task('Shoot the reel at the office')!.id)).toBeDefined();
+  // Every other row stays, and the Engine was never asked to delete a Card.
+  expect(row(task('Shoot the reel at the office')!.id)?.assignee).toBe(contributor);
   expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toEqual([]);
  } finally { globalThis.fetch=realFetch; fake.settings.managedFail=null; }
 });

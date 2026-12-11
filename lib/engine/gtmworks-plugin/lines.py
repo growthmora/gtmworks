@@ -36,8 +36,6 @@ NONE = "none"
 # A line's slug as gtmworks makes it once from the line's first name: lowercase letters and digits in parts joined by one
 # hyphen. `none` is Whole Company in the comment, so no line may take it as a slug.
 SLUG = re.compile(r"^(?!none$)[a-z0-9]+(?:-[a-z0-9]+)*$")
-# A board's slug, as Hermes normalizes it (#2162): lowercase letters, digits, hyphens and underscores.
-BOARD = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 SLUG_MAX = 64
 PERSON_MAX = 200
 # A Company's shared space, the only profile whose line Skills the plugin deletes.
@@ -66,30 +64,28 @@ def person_of(value: str) -> str:
     return _collapsed(value)[:PERSON_MAX]
 
 
-def _engine(board=None):
-    """The Engine's board, as its own Kanban route opens it (plugins/kanban/dashboard/plugin_api.py _conn): the board the
-    person chose (#2162), the default when none, made if a fresh install has none yet."""
+def _engine():
+    """The Engine's board, as its own Kanban route opens it (plugins/kanban/dashboard/plugin_api.py _conn): the default
+    board, made if a fresh install has none yet."""
     import types
     from hermes_cli import kanban_db, kanban_db_connect
 
     def connect():
-        kanban_db.init_db(board=board)
-        return kanban_db_connect.connect(board=board)
+        kanban_db.init_db()
+        return kanban_db_connect.connect()
     return types.SimpleNamespace(connect=connect, write_txn=kanban_db.write_txn, add_comment=kanban_db.add_comment,
                                  _append_event=kanban_db._append_event, notify_task_updated=kanban_db.notify_task_updated)
 
 
-def change(card: str, line, person: str, *, kanban=None, board=None) -> dict:
+def change(card: str, line, person: str, *, kanban=None) -> dict:
     """The Card's tenant set to `line` (a slug, or None for Whole Company) and the comment added, in one transaction.
     Answers the old and new line and whether anything changed."""
-    kanban = kanban or _engine(board)
+    kanban = kanban or _engine()
     who = person_of(person)
     if not who:
         raise ValueError("person is required")
     if line is not None and (len(line) > SLUG_MAX or not SLUG.match(line)):
         raise ValueError("line must be a line's slug, or null for Whole Company")
-    if board is not None and not BOARD.match(board):
-        raise ValueError("board must be a board slug")
     conn = kanban.connect()
     try:
         with kanban.write_txn(conn):

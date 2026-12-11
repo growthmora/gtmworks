@@ -1,14 +1,4 @@
-file: `provider-models.spec.ts`
-promise: On the app (#620, #939): with a Claude subscription and an Anthropic key both offering Opus and Sonnet, and the database still holding the switches an earlier version kept with Sonnet off on both, each Provider lists both models with no switch beside them; Lead's own model choice and the Fallback model each offer both once with Claude's mark, and the old switches are left as they were; a model no Provider lists is refused by the Agent's setting and the Engine is never asked to change a model; a Manager reads each Provider's models with no switch, and the route that changed one is gone.
-promise: A chat offers no model of its own (#1095).
-promise: One case per screen (#665).
-runtime: —
-also guarded by: provider-models.test.mjs (the offer and the writers)
-also guarded by; supabase/tests/provider_models.sql (the old switches' table, and Company isolation)
-also guarded by; components/company-providers.test.tsx (the list with no switch)
-decision: new
-decision, split (#665)
-decision, switches removed (#939)
+| `provider-models.spec.ts` | On the app (#620, #939): with a Claude subscription and an Anthropic key both offering Opus and Sonnet, and the database still holding the switches an earlier version kept with Sonnet off on both, each Provider lists both models with no switch beside them; Lead's own model choice and the Fallback model each offer both once with Claude's mark, and the old switches are left as they were; a model no Provider lists is refused by the Agent's setting and the Engine is never asked to change a model; a Manager reads each Provider's models with no switch, and the route that changed one is gone. A chat offers no model of its own (#1095). One case per screen (#665). | — | provider-models.test.mjs (the offer and the writers); supabase/tests/provider_models.sql (the old switches' table, and Company isolation); components/company-providers.test.tsx (the list with no switch) | new, split (#665), switches removed (#939) |
 
 ## Cases
 

@@ -77,23 +77,23 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  if(read.state==='reading'&&!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
  else if(!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsVoiceUnread')}</p></div>;
  else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="vc-none"><span>{t('settingsVoiceNoProvider')}</span> {owner&&<a className="link-btn" href={overlayHref(slug,'models')}>{t('settingsVoiceAddKey')}</a>}</p></div>;
- else body=<ul className="panel-card vc-card" aria-busy={busy}>
+ else body=<ul className="panel-card" aria-busy={busy}>
   {row('provider',t('settingsVoiceProvider'),t('settingsVoiceProviderD'),owner
-   ?<select className="set-input vsel" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" aria-describedby="vc-provider-d" onChange={event=>choose(event.target.value as Provider)}>
+   ?<select className="set-input" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" aria-describedby="vc-provider-d" onChange={event=>choose(event.target.value as Provider)}>
      {!current.provider&&<option value="">—</option>}
      {keys.map(id=><option key={id} value={id}>{providerNames[id]}</option>)}</select>
    :shown(current.provider?providerNames[current.provider]:'—'))}
   {current.provider&&current.models&&current.models.length>0&&row('model',t('settingsVoiceModel'),t('settingsVoiceModelD'),owner
-   ?<select className="set-input vsel" id="vc-model" dir="ltr" value={current.model??''} aria-labelledby="vc-model-t" aria-describedby="vc-model-d" onChange={event=>change({model:event.target.value})}>
+   ?<select className="set-input" id="vc-model" dir="ltr" value={current.model??''} aria-labelledby="vc-model-t" aria-describedby="vc-model-d" onChange={event=>change({model:event.target.value})}>
      {current.models.map(model=><option key={model} value={model}>{model}</option>)}</select>
    :<span className="panel-row__meta"><bdi dir="ltr">{current.model}</bdi></span>)}
   {current.provider&&current.language!==null&&row('language',t('settingsVoiceLanguage'),t('settingsVoiceLanguageD'),owner
-   ?<select className="set-input vsel" id="vc-language" value={current.language} aria-labelledby="vc-language-t" aria-describedby="vc-language-d" onChange={event=>change({language:event.target.value})}>
+   ?<select className="set-input" id="vc-language" value={current.language} aria-labelledby="vc-language-t" aria-describedby="vc-language-d" onChange={event=>change({language:event.target.value})}>
      {(current.languages??[]).map(value=><option key={value||'automatic'} value={value}>{languageLabel(value)}</option>)}
      {!(current.languages??[]).includes(current.language)&&<option value={current.language}>{languageLabel(current.language)}</option>}</select>
    :shown(languageLabel(current.language)))}
   {current.provider&&row('vocabulary',t('settingsVoiceVocabulary'),t('settingsVoiceVocabularyD'),owner
-   ?<span className="vc-words"><input className="set-input vc-input" id="vc-vocabulary" dir="auto" value={words} aria-labelledby="vc-vocabulary-t" aria-describedby="vc-vocabulary-d"
+   ?<span className="vc-words"><input className="set-input" id="vc-vocabulary" dir="auto" value={words} aria-labelledby="vc-vocabulary-t" aria-describedby="vc-vocabulary-d"
       onChange={event=>setVocabulary(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') saveWords(); }}/>
      {vocabulary!==null&&vocabulary!==current.prompt&&<button type="button" className="btn btn--primary btn--sm" id="vc-vocabulary-save" onClick={saveWords}>{t('settingsSave')}</button>}</span>
    :shown(current.prompt||'—'),t('settingsVoiceVocabularyTip'))}

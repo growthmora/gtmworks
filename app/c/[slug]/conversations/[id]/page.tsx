@@ -23,7 +23,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
-import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
+import { openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
@@ -81,15 +81,15 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
  </Page>;
 }
 
 // The chat, drawn from its frame: its messages are its Engine session's, read on their own request (#875), and `open`
 // (#876) says the socket this process holds follows a Turn of it (#1473), which the chat follows live from the start. The boundary is kept so the
 // page's first bytes leave before the transcript's script.
-function Loaded({frame,team,open,limited,owner}:{frame:ReturnType<typeof conversationFrame>,team:boolean,open:boolean,limited:number|null,owner:boolean}) {
+function Loaded({frame,team,open,owner}:{frame:ReturnType<typeof conversationFrame>,team:boolean,open:boolean,owner:boolean}) {
  // Everything outside this boundary is drawn by now, so the page's first bytes leave next.
  markOpen('firstByte');
- return <EngineLoaded key={frame.conversation.id} initial={frame} team={team} open={open} limited={limited===null?undefined:new Date(limited).toISOString()} owner={owner}/>;
+ return <EngineLoaded key={frame.conversation.id} initial={frame} team={team} open={open} owner={owner}/>;
 }

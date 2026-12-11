@@ -1,11 +1,4 @@
-file: `standing-permissions.spec.ts`
-promise: An Agent's standing permissions through the whole app (#166): the Owner's Always allow on an app tool's request in the chat (a Turn on the Engine's socket since #1511) puts one entry in that Agent's own profile in the fake Engine, and the row shows at the end of its Activity tab and after Tools in its settings, with who allowed it and when, and nowhere on another Agent; a Contributor and a Viewer read it with no Revoke and the route refuses them, a Manager is offered it and gets nothing for an Agent hidden from them; Revoke removes it from the Engine and both places with the toast and the focus on the panel's settings button, writes one log row read as the reference's line, and the same tool's next call asks again
-runtime: 80 s
-also guarded by: hermes-standing-permissions.test.mjs
-also guarded by, standing-permissions.test.mjs
-also guarded by, components/standing-permissions.test.tsx
-also guarded by, supabase/tests/standing_permissions.sql
-decision: new
+| `standing-permissions.spec.ts` | An Agent's standing permissions through the whole app (#166): the Owner's Always allow on an app tool's request in the chat (a Turn on the Engine's socket since #1511) puts one entry in that Agent's own profile in the fake Engine, and the row shows at the end of its Activity tab and after Tools in its settings, with who allowed it and when, and nowhere on another Agent; a Contributor and a Viewer read it with no Revoke and the route refuses them, a Manager is offered it and gets nothing for an Agent hidden from them; Revoke removes it from the Engine and both places with the toast and the focus on the panel's settings button, writes one log row read as the reference's line, and the same tool's next call asks again | 80 s | hermes-standing-permissions.test.mjs, standing-permissions.test.mjs, components/standing-permissions.test.tsx, supabase/tests/standing_permissions.sql | new |
 
 ## Cases
 | `standing-permissions.spec.ts` "after Always allow, the Agent's settings and its Activity tab show one row for the tool with who allowed it and when; another Agent shows none" | stays | Changed (#1511): the request is the Engine's approval of the Turn's tool call, played from the message's own lines, not a Run's. The Engine, the database's record of who allowed it and both pages together: only the whole app has them all. The rows' parts: `components/standing-permissions.test.tsx`. |

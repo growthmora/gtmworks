@@ -1,6 +1,0 @@
-{
- "issue": 2380,
- "date": "2026-12-11",
- "en": { "title": "A Conversation keeps following its end when the box grows after you stopped scrolling", "body": "A long answer folding and the box taking its height after the chat had settled at its end no longer stops it following: it keeps reading its newest words." },
- "ar": { "title": "المحادثة بتفضل ماشية مع آخرها لما الصندوق يكبر بعد ما وقفت تسحب", "body": "الردّ الطويل لما يتطبق والصندوق ياخد ارتفاعه بعد ما الشات استقرّ عند آخره، مابقاش يوقف المتابعة: بيفضل ماشي مع آخر كلام." }
-}

@@ -1,6 +1,0 @@
-{
- "issue": 2069,
- "date": "2026-12-09",
- "en": { "title": "Enter after a “•” line starts the next “•” line in the Company knowledge", "body": "In a Company knowledge page, pressing Enter at the end of a line that starts with “•” starts the next line with “• ”, so a new item looks like the ones above it, and Enter on the empty bullet ends the list." },
- "ar": { "title": "Enter بعد سطر «•» بيفتح سطر «•» جديد في معرفة الشركة", "body": "في صفحة معرفة الشركة، لما تدوس Enter في آخر سطر بيبدأ بـ «•»، السطر اللي بعده بيبدأ بـ «• » زي باقي النقط، ولما تدوس Enter على «•» لوحدها القايمة بتخلص وبيفضل سطر فاضي." }
-}

@@ -5,8 +5,8 @@ import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { inbox } from './lane.mjs';
 
-// "Waiting on you" (#16; ADR 0013, ADR 0050, #2154): its own page, which holds the reader's own list, never the board's
-// first column. The board's moves, places, archive and the Tasks that wait are the Engine's own board's, in the
+// "Waiting on you" (#16; ADR 0013): the Company's Engine board opened on its first column, which holds the reader's own
+// list (spec #831, #846). The board's moves, places, archive and the Cards that wait are the Engine's own board's, in the
 // kanban-*.spec.ts files; these cases are the list's other rows. The seeded accounts read English.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
@@ -29,7 +29,7 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
  query(`update public.waiting_items set created_at=now()-case when title like 'Older%' then interval '2 minutes' else interval '1 minute' end where title in ('Older ${stamp}','Newer ${stamp}')`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
-  const waiting=page.locator('.waiting-list');
+  const waiting=page.locator('.col[data-column="waiting"]');
   const entries=waiting.locator(':is(.kcard,.mcard)');
   await expect(waiting.locator('.mcard').filter({hasText:`Newer ${stamp}`})).toBeVisible();
   const total=await counted(page);
@@ -40,14 +40,14 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
   expect(at(`Newer ${stamp}`)).toBeGreaterThanOrEqual(0);
   expect(at(`For the Manager ${stamp}`)).toBe(-1);
   // The column and the sidebar count the same list.
-  await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(order.length);
+  await expect(waiting.locator('.col__count')).toHaveText(String(order.length));
   expect(total).toBe(order.length);
 
   // The Manager sees their own item and none of Omar's.
   const other=await browser.newContext(); const managerPage=await other.newPage();
   try {
    await signIn(managerPage,'manager@example.com','/c/rs-learning/approvals');
-   const theirs=managerPage.locator('.waiting-list');
+   const theirs=managerPage.locator('.col[data-column="waiting"]');
    await expect(theirs.locator('.mcard').filter({hasText:`For the Manager ${stamp}`})).toBeVisible();
    await counted(managerPage);
    await expect(theirs.getByText(`Older ${stamp}`)).toHaveCount(0);
@@ -91,18 +91,18 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   // Nothing leaves gtmworks: no mail (there are no webhooks since #341).
   expect(await mailCount()).toBe(mailBefore);
   await page.goto('/c/rs-learning/approvals');
-  const waiting=page.locator('.waiting-list');
+  const waiting=page.locator('.col[data-column="waiting"]');
   const other=waiting.locator('.mcard').filter({hasText:`A new kind ${stamp}`});
   await expect(other).toBeVisible();
   await expect(waiting.getByText(`For Omar only ${stamp}`)).toHaveCount(0);
   await counted(page);
-  const count=await waiting.locator(':is(.kcard,.mcard)').count();
+  const count=Number(await waiting.locator('.col__count').textContent());
   // The item of the new kind opens the Conversation it names; it leaves once what it waited for is done.
   await expect(other).toHaveAttribute('href',/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   query(`update public.waiting_items set resolved_at=now() where title='A new kind ${stamp}'`);
   await page.goto('/c/rs-learning/approvals');
   await expect(other).toHaveCount(0);
-  await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
+  await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
   // The Manager's message in their Conversation reaches the Engine as a Turn on its session (#1511).
   await page.goto(`/c/rs-learning/conversations/${conversation}`);
   await page.getByLabel('Message',{exact:true}).fill(`The early price ${stamp}`);
@@ -134,7 +134,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   expect(answered).toEqual(['Excel and Odoo']);
   await page.goto('/c/rs-learning/approvals');
   await expect(waiting.getByText(`Which angle first ${stamp}?`)).toHaveCount(0);
-  await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
+  await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
   await expect(sidebar).toContainText(String(count-1));
  } finally {
   query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}%'`);

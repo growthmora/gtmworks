@@ -171,8 +171,5 @@ export function tileMap({ label, onPress = null, className = '' }) {
     centre = { x: (Math.min(...placed.map(one => one.x)) + Math.max(...placed.map(one => one.x))) / 2, y: (Math.min(...placed.map(one => one.y)) + Math.max(...placed.map(one => one.y))) / 2 };
     draw();
   }
-  return { element, setPins, show, layerOf: () => layer, focus: () => viewport.focus(), shownOnce: () => shownOnce,
-    center: () => pointOf(width() / 2, height() / 2),
-    zoom: by => zoomTo(zoom + by),
-    setLayer: name => { layer = name; drawnAt = ''; tiles.replaceChildren(); draw(); } };
+  return { element, setPins, show, layerOf: () => layer, focus: () => viewport.focus(), shownOnce: () => shownOnce };
 }

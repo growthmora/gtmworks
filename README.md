@@ -355,7 +355,7 @@ install's channel.
 
 ```sh
 gtmworks update-button off                   # hide Update now; the updater ignores requests (on by default)
-gtmworks auto-update on                      # install each newer version by itself, once an hour at most, waiting while an Agent works, up to 60 minutes (off by default)
+gtmworks auto-update on                      # install each newer version by itself, once an hour at most (off by default)
 gtmworks status                              # shows both switches and how the updater runs
 ```
 

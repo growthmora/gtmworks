@@ -251,24 +251,3 @@ test('a Turn and Steps heard only in a playback after the socket dropped keep no
  assert.equal(started.length,1);
  assert.equal('at' in started[0].step,false);
 });
-
-// #2050: the lists date a Conversation's row by the last act this process heard in its Turn, so the unread dot needs no
-// session read again. Only a live act counts: a playback with no time of its own, and the model a finished Turn was
-// served by, are not new work.
-test('the row is dated by the last act heard live, never by a playback with no time or the served model',()=>{
- const chat={n:0,events:[],listeners:new Set(),readers:new Set(),detailed:0};
- add(chat,{turn:'t1',kind:'turn',at:1});
- assert.ok(chat.lastAt>0,'a Turn heard live dates the row');
- const live=chat.lastAt;
- add(chat,{turn:'t1',kind:'served',served:{provider:'custom',model:'m'}});
- assert.equal(chat.lastAt,live,'the model a finished Turn was served by is not activity');
- chat.replaying=true;
- add(chat,{turn:'t1',kind:'delta',text:'heard in the playback only'});
- assert.equal(chat.lastAt,live,'a playback with no time of its own is not activity');
- chat.heardAt=live-5000;
- add(chat,{turn:'t1',kind:'delta',text:'heard live while the missed events were asked for'});
- assert.equal(chat.lastAt,live,'a live event heard while catching up never moves the row back');
- chat.heardAt=live+5000;
- add(chat,{turn:'t1',kind:'delta',text:'heard live later'});
- assert.equal(chat.lastAt,live+5000,'a live event heard while catching up dates the row by when it was heard');
-});

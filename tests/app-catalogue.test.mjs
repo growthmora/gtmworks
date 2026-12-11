@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { apps, appByKey, appKey, appState, appsTally, appsGroups, mergedState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide, odooGuide, googleAnalyticsGuide, metaPageGuide } from '../lib/app-catalogue.mjs';
+import { apps, appByKey, appKey, appState, appsTally, mergedState, appConfig, knownApp, serverKeyOf, offeredApp, presetOf, customApp, openDesignGuide, odooGuide, googleAnalyticsGuide, metaPageGuide } from '../lib/app-catalogue.mjs';
 
 // #458: the apps a Company's Agents may use are the pinned Engine's whole catalogue, gtmworks's ready-made remote servers
 // and one card for the Owner's own server. Under ADR 0020 each app comes with every tool it lists, so the list holds no
@@ -78,13 +78,8 @@ test('an app nobody signed in to waits for its sign-in, a broken sign-in outrank
  assert.equal(mergedState([agent('waiting'),agent('attention')]),'attention');
  assert.equal(mergedState([agent('waiting'),agent('connected')]),'connected');
  assert.equal(mergedState([agent('waiting',false),agent('off')]),'off','an Agent on the main profile adds nothing of its own');
- assert.deepEqual(appsTally([{state:'waiting'}]),{connected:0,waiting:1,attention:0,checking:0});
- assert.deepEqual(appsTally([{state:'connected'},{state:'waiting'},{state:'attention'},{state:'unchecked'},{state:'checking'},{state:'off'}]),{connected:1,waiting:1,attention:1,checking:1});
- // #2513: "Connected" holds only the apps that work; every other app that is on waits; the rest are off.
- const groups=appsGroups(['connected','waiting','attention','checking','unchecked','off'].map(state=>({state})));
- assert.deepEqual(groups.connected.map(item=>item.state),['connected']);
- assert.deepEqual(groups.waiting.map(item=>item.state),['waiting','attention','checking','unchecked']);
- assert.deepEqual(groups.off.map(item=>item.state),['off']);
+ assert.deepEqual(appsTally([{state:'waiting'}]),{connected:0,waiting:1,attention:0});
+ assert.deepEqual(appsTally([{state:'connected'},{state:'waiting'},{state:'attention'},{state:'unchecked'},{state:'checking'},{state:'off'}]),{connected:1,waiting:1,attention:1});
 });
 
 test('a server key is the name’s own words, and a known app is found by its name in any case', () => {

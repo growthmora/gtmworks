@@ -1,6 +1,6 @@
 /* A Plan card's front, its quick editor and cards selected together (#1378, spec #1365 stories 32 to 36): the labels as
    bars or names, the complete box, the badges and faces, the edit button, separator and link cards, the selection and
-   its bar. gtmworks's values only (tokens.css); public/styles/ holds the rest of the board. */
+   its bar. gtmworks's values only (tokens.css); app.css holds the rest of the board. */
 
 /* Labels: bars of their colours, or chips with their names (`;`). */
 .front-labels { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -61,34 +61,22 @@
 .bulk-acts button:hover { background: var(--pb-btn2-hover); }
 .bulk-panel.popover { inset-block-start: auto; inset-block-end: calc(100% + var(--pb-space-sm)); inset-inline-end: 0; }
 
-/* The quick editor, over its card's front (#2352: Trello's dim board, the card itself at its front, the floating side
-   buttons and Save). */
-.card-backdrop.quick { display: block; padding: 0; overflow: visible; background: var(--pb-qe-overlay); }
+/* The quick editor, over its card's front. */
+.card-backdrop.quick { display: block; padding: 0; overflow: visible; }
 .card-backdrop.quick[hidden] { display: none; }
-.card-window.quick-editor { position: fixed; display: block; width: max(var(--front-width, 256px), 256px); padding: 0; background: none; box-shadow: none; }
-.quick-card { display: grid; gap: 8px; width: 100%; }
-.board .card.quick-card-front { width: 100%; cursor: default; pointer-events: none; }
-.quick-card-front .quick-name { display: block; flex: 1 1 auto; min-width: 0; width: 100%; min-height: 60px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: var(--pb-lh-20);
-  resize: none; overflow: hidden; unicode-bidi: plaintext; pointer-events: auto; user-select: text; }
-.quick-card-front .quick-name:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; border-radius: var(--pb-r-4); }
-.quick-card .primary { justify-self: start; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6);
-  background: var(--pb-primary-bg); color: var(--pb-primary-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.quick-card .primary:hover { background: var(--pb-primary-hover); }
-.quick-actions { position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 8px); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.quick-actions button { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); white-space: nowrap; background: var(--pb-qe-btn-bg); color: var(--pb-qe-btn-fg);
-  box-shadow: var(--pb-shadow-raised); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.quick-actions button:hover { background: var(--pb-qe-btn-hover); }
-.quick-editor.flip .quick-actions { inset-inline-start: auto; inset-inline-end: calc(100% + 8px); align-items: flex-end; }
-.quick-editor .popover { width: 304px; min-width: 0; max-width: calc(100vw - 8px); }
+.card-window.quick-editor { position: fixed; display: flex; align-items: flex-start; gap: var(--pb-space-sm); width: auto; padding: 0; background: none; box-shadow: none; }
+.quick-card { display: grid; gap: var(--pb-space-sm); width: max(var(--front-width, 256px), 256px); }
+.quick-name { width: 100%; min-height: 96px; padding: var(--pb-space-sm); border: 0; border-radius: var(--pb-radius-md); background: var(--pb-pane); box-shadow: var(--pb-shadow-card); resize: vertical; }
+.quick-card .primary { justify-self: start; }
+.quick-actions { display: grid; gap: 4px; align-content: start; }
+.quick-actions button { justify-self: start; background: color-mix(in srgb, var(--pb-text-1) 75%, transparent); color: var(--pb-on-primary); }
+.quick-actions button:hover { background: var(--pb-text-1); }
+.quick-editor .popover { inset-block-start: 0; inset-inline-start: calc(100% + var(--pb-space-sm)); inset-inline-end: auto; max-height: calc(100vh - var(--quick-top, 0px) - var(--pb-space-md)); }
 /* Where the window has no room beyond the editor (quick-editor.js `fit`): its popovers on its near side, or over it. */
 .quick-editor[data-popovers="near"] .popover { inset-inline-start: auto; inset-inline-end: calc(100% + var(--pb-space-sm)); }
-.quick-editor[data-popovers="over"] .popover { inset-inline-start: 0; inset-inline-end: auto; width: min(304px, calc(100vw - 2 * var(--pb-space-md))); }
-/* Trello's narrow quick editor (#2352): its acts under the card, and each popover on the page's width. */
-@media (max-width: 749px) {
-  .quick-actions { position: static; flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
-  .quick-editor .popover { position: static; width: 100%; }
-}
+.quick-editor[data-popovers="over"] .popover { inset-inline-start: 0; inset-inline-end: auto; width: min(320px, calc(100vw - 2 * var(--pb-space-md))); }
 @media (max-width: 640px) {
-  .card-window.quick-editor { inset: var(--pb-space-md) !important; width: auto; display: flex; flex-direction: column; overflow-y: auto; }
+  .card-window.quick-editor { inset: var(--pb-space-md) !important; flex-direction: column; overflow-y: auto; }
   .quick-card { width: 100%; }
+  .quick-editor .popover { position: static; width: 100%; }
 }

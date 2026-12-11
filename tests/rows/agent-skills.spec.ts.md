@@ -1,11 +1,4 @@
-file: `agent-skills.spec.ts`
-promise: An Agent's Skills are read from its own Engine profile, in the Engine's order, each with what it does and the mark for a Skill the Engine says the Agent wrote on its own; two Agents of one Company keep their own lists and an empty one is empty; the Owner and a Manager switch with the save bar, two Skills in one save being two rows of the Company log, a Contributor reads On and Off and the server refuses their change, and the Company's shared Skill and the Engine's essential one are never on the Agent's page.
-promise: (#180)
-runtime: —
-also guarded by: company-skills.test.mjs (the reader, the one profile and the essential refusal)
-also guarded by; components/agent-settings.test.tsx (the switch row and the heading count)
-also guarded by; supabase/tests/skill_writes_checked.sql (two Skills, two rows)
-decision: new
+| `agent-skills.spec.ts` | An Agent's Skills are read from its own Engine profile, in the Engine's order, each with what it does and the mark for a Skill the Engine says the Agent wrote on its own; two Agents of one Company keep their own lists and an empty one is empty; the Owner and a Manager switch with the save bar, two Skills in one save being two rows of the Company log, a Contributor reads On and Off and the server refuses their change, and the Company's shared Skill and the Engine's essential one are never on the Agent's page. (#180) | — | company-skills.test.mjs (the reader, the one profile and the essential refusal); components/agent-settings.test.tsx (the switch row and the heading count); supabase/tests/skill_writes_checked.sql (two Skills, two rows) | new |
 
 ## Cases
 

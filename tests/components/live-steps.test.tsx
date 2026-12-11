@@ -143,19 +143,6 @@ test.each<[string, () => Promise<Response>]>([
  await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
 });
 
-// #2512: the live read writes a beat while the Turn is silent, so the gateway does not cut it; the page draws nothing for it
-// and never says the connection is lost, while a read that is cut still does (the cases above).
-test('a beat on the live read draws nothing: the working line stays, and no "No connection" comes', async () => {
- const open = (...sent: unknown[]) => new Response(new ReadableStream({ start(controller) { for (const each of sent) controller.enqueue(new TextEncoder().encode(`${JSON.stringify(each)}\n`)); } }), { headers: { 'Content-Type': 'application/x-ndjson' } });
- const fake = onPage(async () => open({ beat: true }, { run: 'run_1', steps: [found], now: null }, { beat: true }), [messages([asked])]);
- await render(fake.page);
- await expect.poll(() => step()?.textContent, { message: 'the line after the beat is read' }).not.toBeUndefined();
- await new Promise(resolve => setTimeout(resolve, 300));
- expect(document.querySelector('[data-outcome="no-connection"]'), 'a beat is not a lost connection').toBeNull();
- expect(document.querySelector('.activity'), 'the working line stays').not.toBeNull();
- expect(fake.lives.mock.calls.length, 'the read stays open: it is not read again').toBe(1);
-});
-
 // #1588: the browser's own offline event shows the line at once, in the page's language, with the alert icon and a
 // warning's colour rather than the working line.
 test('an offline event says the connection is lost at once, in Arabic, with the alert icon', async () => {

@@ -247,20 +247,6 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(()=>listNames(board)).toEqual(['Ideas','Doing','Done']);
    const menuOf=async(list:string)=>{ await board.getByRole('button',{name:fill(t.listActions,list),exact:true}).click(); return board.getByRole('menu',{name:fill(t.listActions,list),exact:true}); };
 
-   // Trello's list menu (#2352): 304 px wide, its start edge on the list's "⋯" and its top 8 px below it (or moved up
-   // to stay inside the window), in either language.
-   const trigger=board.getByRole('button',{name:fill(t.listActions,'Doing'),exact:true});
-   await trigger.click();
-   const menuBox=await board.getByRole('menu',{name:fill(t.listActions,'Doing'),exact:true}).evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const triggerBox=await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const view=await board.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
-   const wantedLeft=Math.min(Math.max(4,language==='ar'?triggerBox.x+triggerBox.width-menuBox.width:triggerBox.x),view.width-menuBox.width-4);
-   expect(Math.abs(menuBox.width-304)).toBeLessThanOrEqual(2);
-   expect(Math.abs(menuBox.x-wantedLeft)).toBeLessThanOrEqual(2);
-   const below=triggerBox.y+triggerBox.height+8;
-   expect(Math.abs(menuBox.y-(below+menuBox.height<=view.height-4?below:Math.max(4,view.height-4-menuBox.height)))).toBeLessThanOrEqual(2);
-   await page.keyboard.press('Escape');
-
    // Sort by card name.
    await (await menuOf('Ideas')).getByRole('menuitem',{name:t.sortBy}).click();
    await board.getByRole('dialog',{name:t.sortBy.replace(/…$/,'')}).getByRole('button',{name:t.sortName}).click();
@@ -302,15 +288,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(done.getByText(t.overLimit)).toBeVisible();
 
    // A colour, a watch and a pin.
-   const doingMenu=await menuOf('Doing');
-   await doingMenu.getByRole('button',{name:t.listColour}).click();
-   await doingMenu.getByRole('menuitemradio',{name:t.colourTeal}).click();
+   await (await menuOf('Doing')).getByRole('menuitemradio',{name:t.colourTeal}).click();
    await expect(listOf(board,'Doing')).toHaveAttribute('data-colour','teal');
    await (await menuOf('Doing')).getByRole('menuitemcheckbox',{name:t.watchList}).click();
    await expect(listOf(board,'Doing').getByRole('img',{name:t.watching})).toBeVisible();
    await expect((await menuOf('Doing')).getByRole('menuitemcheckbox',{name:t.watchList})).toHaveAttribute('aria-checked','true');
    await page.keyboard.press('Escape');
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.pinList}).click();
+   await (await menuOf('Done')).getByRole('menuitemcheckbox',{name:t.pinList}).click();
    await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Ideas copy','Doing']);
    await expect(done.getByRole('img',{name:t.pinned})).toBeVisible();
 

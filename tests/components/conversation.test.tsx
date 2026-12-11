@@ -398,7 +398,7 @@ for (const [kept, face] of [['keeps her id', 'mona'], ['names no Agent', '']] as
 // Spec #831 (#844): a Card the Agent made in its Run with the Engine's own Kanban tool is one row under its reply, drawn
 // from the step the Engine reported (no Handover row): the Card's title and its Agent, and the row opens the Card over
 // the board. One given to no Agent of the Company names none.
-for (const [language, made, alone, open] of [['en', 'Task made for Ads · Plan the March ads', 'Task made · Plan the March ads', 'Open the task'], ['ar', 'اتعملت مهمة لـ Ads · Plan the March ads', 'اتعملت مهمة · Plan the March ads', 'افتح المهمة']] as const) test(`in ${language} a reply whose Run made a Card shows one row that names it and its Agent and opens it`, async () => {
+for (const [language, made, alone, open] of [['en', 'Card made for Ads · Plan the March ads', 'Card made · Plan the March ads', 'Open the card'], ['ar', 'اتعملت بطاقة لـ Ads · Plan the March ads', 'اتعملت بطاقة · Plan the March ads', 'افتح البطاقة']] as const) test(`in ${language} a reply whose Run made a Card shows one row that names it and its Agent and opens it`, async () => {
  const step = (card: { id: string, title: string, agent: { id: string, name: string, face: string } | null }) => ({ tool: 'kanban_create', preview: null, state: 'done' as const, card });
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'I gave Ads the March plan.', created_at: at,
   steps: { list: [step({ id: 't_1a2b3c4d', title: 'Plan the March ads', agent: { id: 'ag-1', name: 'Ads', face: 'c-ads' } }), { tool: 'web_search', preview: 'March intake', state: 'done' as const }, step({ id: 't_5e6f7a8b', title: 'Plan the March ads', agent: null })], seconds: 3 } }]);
@@ -406,7 +406,7 @@ for (const [language, made, alone, open] of [['en', 'Task made for Ads · Plan t
  await expect.element(screen.getByText('I gave Ads the March plan.')).toBeVisible();
  const rows = [...document.querySelectorAll('.turns > li')].filter(row => row.querySelector('a')?.textContent === open);
  expect(rows.map(row => row.textContent)).toEqual([`${made}${open}`, `${alone}${open}`]);
- expect(rows.map(row => row.querySelector('a')?.getAttribute('href'))).toEqual(['/c/rs-learning/work/kanban?card=t_1a2b3c4d', '/c/rs-learning/work/kanban?card=t_5e6f7a8b']);
+ expect(rows.map(row => row.querySelector('a')?.getAttribute('href'))).toEqual(['/c/rs-learning/work/board?card=t_1a2b3c4d', '/c/rs-learning/work/board?card=t_5e6f7a8b']);
  expect(document.querySelectorAll('[data-handover]')).toHaveLength(0);
 });
 
@@ -468,25 +468,25 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
  const stopped = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, stopped: true as const,
   steps: { list: [{ tool: 'kanban_create', preview: null, state: 'done' as const, card }, { tool: 'terminal', preview: 'npm test', state: 'failed' as const }], seconds: 540 } };
  const screen = await render(transcript(talk([sent, stopped])));
- await expect.element(screen.getByText('Task made for Ads · Plan the March ads')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Open the task' })).toHaveAttribute('href', '/c/rs-learning/work/kanban?card=t_f39fce89');
+ await expect.element(screen.getByText('Card made for Ads · Plan the March ads')).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: 'Open the card' })).toHaveAttribute('href', '/c/rs-learning/work/board?card=t_f39fce89');
  await expect.element(screen.getByText('Stopped. Mona stopped before replying')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
 });
 
 // #1885: a Routine the main Agent put on another Agent names that Agent, the Routine and when it runs, and its link opens
-// Settings › Routines, where the Routine is listed; one made on the speaker itself keeps "See it in details".
-test('a Routine put on another Agent names that Agent and opens Settings › Routines', async () => {
+// Settings › Recurring tasks, where the Routine is listed; one made on the speaker itself keeps "See it in details".
+test('a Routine put on another Agent names that Agent and opens Settings › Recurring tasks', async () => {
  const put = { id: 2, author: 'agent' as const, author_name: 'Lead', body: 'Done.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_add_routine', preview: null, state: 'done' as const, routine: { name: 'Weekly hooks', schedule: '0 9 * * 4', agent: { id: 'a-hooks', name: 'Thursday Hooks' } } }], seconds: 4 } };
  const screen = await render(transcript(talk([sent, put])));
  const line = screen.container.querySelector('[data-kind=routine]');
  expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
- await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(screen.getByRole('link', { name: 'See it in Recurring tasks' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
  const ar = await render(transcript(talk([sent, put]), 'ar'));
  expect(ar.container.querySelector('[data-kind=routine] span')?.textContent).toBe('اتعمل روتين لـ Thursday Hooks: Weekly hooks · كل خميس 9:00 الصبح');
- await expect.element(ar.getByRole('link', { name: 'شوفه في الروتينات' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(ar.getByRole('link', { name: 'شوفه في المهام المتكررة' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(ar.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 

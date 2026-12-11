@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { leave } from '@/lib/motion';
-import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
+import { columnLabel, type CardColumn, type CardSymbol } from '@/lib/board-columns.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { CardDescription } from './card-description';
 import { CardCallout, CommentField, RunControl } from './card-talk';
@@ -13,12 +13,10 @@ import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
 import { ownDirection } from '@/lib/bidi';
-import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
-import { StatusActions } from './card-window-actions';
-import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
+import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
-import { boardQuery, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
+import type { BoardLine } from './board-read';
 import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
@@ -26,33 +24,31 @@ import './log.css';
 import './card-window.css';
 import { counted } from '@/lib/i18n.mjs';
 
-// The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
+// The Card window (spec #831, #835; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML): one modal window over the board, two columns, full screen in one column on a
 // phone. It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
-// rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary or
-// result of a done Task above the tabs, the details (Assignee, priority, model, Business line (#1158), workspace, skills,
-// goal mode, the Tasks it waits for and those waiting for it with each child's result, who made it), Hermes's acts, and
-// the Comments, Activity, Runs and worker log tabs. The last good read stays while the window reads again, and when the
+// rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary of a
+// done Card above the tabs, the details (Assignee, Business line (#1158), the Cards it waits for and those waiting for it, who made
+// it), and the Comments, Activity and Runs tabs. The last good read stays while the window reads again, and when the
 // Engine does not answer, which the window says in one line; it lives in this browser's memory only.
 //
-// A Member who may write comments under the tabs, answers a question or lets a Task stopped after two failures go on from
+// A Member who may write comments under the tabs, answers a question or lets a Card stopped after two failures go on from
 // the callout at the top, and stops or starts its Agent at the end of the Assignee row (#838, app/card-talk.tsx); a Viewer
 // reads the Read only line there instead. For a Member who may write, the status, the title, the description with its
-// to-do items, the Tasks it waits for (#837, app/card-window-edit.tsx) and its Business line (#1162)
+// to-do items, the publishing date, the Cards it waits for (#837, app/card-window-edit.tsx) and its Business line (#1162)
 // are controls; a Viewer reads the line. Closing lets it leave first;
 // then the board's own address comes back and the keyboard is on the Card.
 
 // `at`: the moment the read of the Card shown was asked (app/card-window-edit.tsx nextMoment(), 0 before any); a save refused as changed takes the
 // Card's text only from a read asked after its refusal (#1743, app/card-window-edit.tsx).
-type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing',columns?:BoardColumn[],manual?:Record<string,string[]>};
-export type BoardCardSeen={id:string,title:string,column:string,symbol:CardSymbol|null,agent:{id:string,name:string}|null};
+type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing'};
+export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,logged?:boolean};
-type Choices={agents:{id:string,name:string}[]};
-type Tab='comments'|'activity'|'runs'|'log';
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[]};
+type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
+type Tab='comments'|'activity'|'runs';
 
-type Kept={card:CompanyCard,at:number,columns?:BoardColumn[],manual?:Record<string,string[]>};
-const kept=new Map<string,Kept>();
+const kept=new Map<string,{card:CompanyCard,at:number}>();
 // A read that failed is asked again after a pause, longer each time; a good one again when the board's live stream says
 // this Card changed on the Engine or the stream opened again (#840), when the window comes back to the page, and on the
 // board's slow timer. A change reported while a read is on its way reads again once that read has answered.
@@ -61,12 +57,11 @@ const slowRead=30000;
 const keptRead=(key:string)=>kept.get(key)??{card:null,at:0};
 
 function useCard(company:string,id:string):Read&{reread:()=>void} {
- const board=useBoardChoice(company);
- const key=`${company}:${board}:${id}`;
+ const key=`${company}:${id}`;
  // Each read is kept with the Card it is of: another Card opened in the same window starts from its own last read.
  const [read,setRead]=useState<Read&{key:string}>(()=>({key,...keptRead(key),state:'reading'}));
  const again=useRef(()=>{});
- useCardChanges(company,board,id,()=>again.current());
+ useCardChanges(company,id,()=>again.current());
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
   const controller=new AbortController();
@@ -75,12 +70,12 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
    if(stopped) return;
    if(asking) { stale=true; return; }
    asking=true; stale=false; const askedAt=nextMoment();
-   void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company)}`,{cache:'no-store',signal:controller.signal})
-    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null}))
+   void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}`,{cache:'no-store',signal:controller.signal})
+    .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard}|null}),()=>({status:0,body:null}))
     .then(({status,body})=>{
      asking=false;
      if(stopped) return;
-     if(status===200&&body?.card) { const keptCard={card:body.card,at:askedAt,...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}}; kept.set(key,keptCard); tries=0; setRead({key,...keptCard,state:'read'}); if(stale) ask(); else next(slowRead); return; }
+     if(status===200&&body?.card) { kept.set(key,{card:body.card,at:askedAt}); tries=0; setRead({key,card:body.card,at:askedAt,state:'read'}); if(stale) ask(); else next(slowRead); return; }
      if(status===404) { kept.delete(key); setRead({key,card:null,at:askedAt,state:'missing'}); return; }
      setRead({key,...keptRead(key),state:'failed'});
      next(againAfter[Math.min(tries++,againAfter.length-1)]);
@@ -91,7 +86,7 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
   ask();
   window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
   return ()=>{ again.current=()=>{}; stopped=true; clearTimeout(timer); controller.abort(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
- },[company,board,id,key]);
+ },[company,id,key]);
  const reread=()=>again.current();
  return read.key===key?{...read,reread}:{...keptRead(key),state:'reading',reread};
 }
@@ -109,60 +104,30 @@ const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',co
 // The window's leave (card-window.css, gw-modal-out).
 const leaveMs=190;
 
-type WorkerLog={exists:boolean,content:string,size:number,truncated:boolean};
-// A Task's worker log (spec #2118, #2158): the Engine's last bytes, read when its tab opens, with Refresh. A Task that
-// never spawned has none; a log whose read failed keeps the read it had and says so.
-function CardLog({company,card,c}:{company:string;card:string;c:(key:string,...values:unknown[])=>string}) {
- const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
- useEffect(()=>{
-  let live=true;
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
-   .then(found=>{ if(!live) return; if(found) { setLog(found); setState('read'); } else setState('failed'); });
-  return ()=>{ live=false; };
- },[company,card]);
- const refresh=()=>{
-  setState('reading');
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
-   .then(found=>{ if(found) { setLog(found); setState('read'); } else setState('failed'); });
- };
- return <div className="cw-log-wrap">
-  <div className="cw-log__head">
-   <h3 className="cw-log__h">{c('cwLog')}</h3>
-   <button type="button" className="btn btn--secondary btn--sm" disabled={state==='reading'} onClick={refresh}>{c('cwLogRefresh')}</button>
-  </div>
-  {state==='failed'&&<p className="cw-said is-bad" role="alert">{c('cwLogFailed')}</p>}
-  {state==='reading'&&!log&&<p className="cw-said" role="status">{c('cwLogReading')}</p>}
-  {log&&!log.exists&&<p className="panel-empty">{c('cwNoLog')}</p>}
-  {log?.exists&&<pre className="cw-log" dir="ltr">{log.content||c('cwLogEmpty')}</pre>}
-  {log?.truncated&&<p className="cw-said">{c('cwLogTruncated')}</p>}
- </div>;
-}
-
 // A person's face where the reference draws one: their first letter.
 const Letter=({name,size}:{name:string,size:number})=><span className="me__av" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true">{Array.from(name.trim())[0]||'?'}</span>;
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
-// The Assignee of a Task, for a Member who may write (#836's route; ADR 0050 item 5; design-reference-card: cwSideHTML's
-// assignee row, openCwPop 'asg', cwAssign): the row is a button that opens the menu of the Agents the reader sees, then
-// nobody. Arrow keys move and wrap, Escape closes it back to the button without closing the Task. The choice shows at
-// once and is given on the Engine (PATCH /api/board/cards); a refusal puts the Task's Assignee back and says why.
-function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,card:string,agent:{id:string,name:string}|null,
+// The Assignee of a Card, for a Member who may write (#836's route; design-reference-card: cwSideHTML's assignee row,
+// openCwPop 'asg', cwAssign): the row is a button that opens the menu, "Assign to me" first, then the Agents the reader
+// sees and the Members, then nobody. Arrow keys move and wrap, Escape closes it back to the button without closing the
+// Card. The choice shows at once and is given on the Engine and in the row (PATCH /api/board/cards); a refusal puts the
+// Card's Assignee back and says why. A Card has at most one Assignee: an Agent given it clears the Member, and the reverse.
+function AssigneeMenu({company,card,agent,person,c,onAssigned,control}:{company:string,card:string,agent:{id:string,name:string}|null,person:{id:string,name:string}|null,
  c:(key:string,...values:unknown[])=>string,onAssigned:(answer:BoardAnswer)=>void,control?:ReactNode}) {
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false); const [choices,setChoices]=useState<Choices|null>(null);
  const [chosen,setChosen]=useState<{card:string,value:string}|null>(null); const [said,setSaid]=useState('');
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
- const current=agent?`agent:${agent.id}`:'';
+ const current=agent?`agent:${agent.id}`:person?`member:${person.id}`:'';
  // A choice shows at once, until the Card's own read says the same.
  if(chosen&&(chosen.card!==card||chosen.value===current)) setChosen(null);
  const value=chosen?.card===card?chosen.value:current;
  useEffect(()=>{
   if(!open||choices) return;
   let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[open,choices,company]);
@@ -174,15 +139,16 @@ function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,
   return ()=>document.removeEventListener('pointerdown',outside);
  },[open,choices]);
  const agentOf=(id:string)=>choices?.agents.find(one=>one.id===id)??(agent?.id===id?agent:undefined);
- const nameOf=(v:string)=>v.startsWith('agent:')?agentOf(v.slice(6))?.name??'':'';
- const faceOf=(v:string,size:number)=>v.startsWith('agent:')?<AgentFace agent={v.slice(6)} size={size}/>:<NoOne size={size}/>;
+ const personOf=(id:string)=>choices?.people.find(one=>one.id===id)??(person?.id===id?person:undefined);
+ const nameOf=(v:string)=>v.startsWith('agent:')?agentOf(v.slice(6))?.name??'':v.startsWith('member:')?personOf(v.slice(7))?.name??'':'';
+ const faceOf=(v:string,size:number)=>v.startsWith('agent:')?<AgentFace agent={v.slice(6)} size={size}/>:v.startsWith('member:')?<Letter name={nameOf(v)} size={size}/>:<NoOne size={size}/>;
  const shown=nameOf(value)||c('cwNoOne');
  async function choose(next:string) {
   setOpen(false); button.current?.focus();
   if(next===value) return;
   setChosen({card,value:next}); setSaid('');
   let answer:Response|null=null;
-  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,assignee:next})}); } catch { answer=null; }
+  try { answer=await fetch('/api/board/cards',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,assignee:next})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (BoardAnswer&{error?:string})|null;
   if(answer?.ok) { if(body) onAssigned(body); return; }
   setChosen(null);
@@ -205,8 +171,11 @@ function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,
     <span className="cwp__ic">{faceOf(value,20)}</span><bdi className="od-truncate">{shown}</bdi></button>
    {control}
    {open&&<div ref={menu} className="menu cw-pop" id={menuId} role="menu" aria-label={c('cwAssignee')} onKeyDown={keys}>
+    {choices&&item(`member:${choices.me}`,t('assignToMe'),<ShellIcon name="hand"/>,false)}
     {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
     {choices?.agents.map(one=>item(`agent:${one.id}`,<bdi>{one.name}</bdi>,<AgentFace agent={one.id} size={20}/>))}
+    {!!choices?.people.length&&<div className="menu__label" role="presentation">{t('ncPeople')}</div>}
+    {choices?.people.map(one=>item(`member:${one.id}`,<><bdi>{one.name}</bdi>{one.id===choices.me&&<> <span className="menu__d">{t('ncYou')}</span></>}</>,<Letter name={one.name} size={20}/>))}
     {choices&&<div className="menu__sep" role="separator"/>}
     {item('',c('cwNoOne'),<NoOne size={20}/>)}
    </div>}
@@ -216,12 +185,11 @@ function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,
 }
 
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
-// the Card, archived and read only, and reads it again once the archive or the restore is done. `remove` is the board's
-// delete for good (#2161, app/board-delete.tsx), given to an Administrator or a Manager alone: it asks once, and the board
-// closes this window when the Task is gone. `board` is the board's Cards, which a Card may wait for (#837).
-export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],columns=[],manual={},cardHref,fileHref,showCard,onBoard,archive,restore,remove,removeLabel,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
- board?:{id:string,title:string,column:string}[],lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
- archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,remove?:(id:string,title:string)=>void,removeLabel?:string,onClose:()=>void}) {
+// the Card, archived and read only, and reads it again once the archive or the restore is done. `board` is the board's
+// Cards, which a Card may wait for (#837).
+export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
+ board?:{id:string,title:string,column:string}[],lines?:BoardLine[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
+ archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
  const text:Record<string,string>=language==='ar'?ar:en;
  const c=(key:string,...values:unknown[])=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
@@ -231,10 +199,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const [leaving,setLeaving]=useState(false);
  // A write from the window (#838): the board takes the answer's read, and the Card is read again; Stop's refusal is said
  // under the Assignee row.
- // An act of the Engine's that the Activity log could not keep a line of (#2159) is said here, not in the control that did it:
- // the control can leave the page with the act, as an ended Run's does.
- const [unlogged,setUnlogged]=useState('');
- const talked=(answer:BoardAnswer)=>{ if(answer.logged===false) setUnlogged(id); onBoard(answer); read.reread(); };
+ const talked=(answer:BoardAnswer)=>{ onBoard(answer); read.reread(); };
  const [runSaid,setRunSaid]=useState({id,text:''});
  // Another Card opened from this one (a Card it waits for) starts on its own Comments, with the keyboard on its title.
  const [shown,setShown]=useState<{id:string,tab:Tab}>({id,tab:'comments'}); const tab=shown.id===id?shown.tab:'comments';
@@ -252,12 +217,12 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const column=card?card.column:seen?.column??null;
  const symbol=card?card.symbol:seen?.symbol??null;
  const agent=card?card.agent:seen?.agent??null;
+ const person=card?card.person:seen?.person??null;
+ const waiting=column==='waiting';
  // A change saved from here (#837): the board takes its answer and the Card is read again.
  const editable=writer&&!!card&&!card.archived;
  const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
- const shownColumns=columns.length?columns:read.columns??[]; const shownManual=columns.length?manual:read.manual??{};
- const workflow={columns:shownColumns,manual:shownManual,archived:'archived'};
- const columnName=column?columnText(workflow,column,t,language==='ar'):'';
+ const columnName=column?t(columnLabel(column,writer)):'';
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'?t(...counted('symWaitsN',kind.count)):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
   return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'&&ui==='ltr'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
@@ -270,39 +235,32 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const chipOpen=(other:CompanyCard['waitsFor'][number])=>other.id==null||other.title==null
   ?<span className="cw-chip__open is-hidden"><ShellIcon name="lock"/><span>{c('cwHiddenCard')}</span></span>
   :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(other.id!); }}
-    aria-label={`${other.title} · ${other.column?columnText(workflow,other.column,t,language==='ar'):''}`} title={other.column?columnText(workflow,other.column,t,language==='ar'):undefined}>
+    aria-label={`${other.title} · ${other.column?t(columnLabel(other.column,writer)):''}`} title={other.column?t(columnLabel(other.column,writer)):undefined}>
    {other.done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi className="od-truncate" dir="auto">{other.title}</bdi></a>;
  const chip=(other:CompanyCard['waitsFor'][number],index:number)=><li key={other.id??`hidden-${index}`} className="cw-chip">{chipOpen(other)}</li>;
  // The Cards this one may wait for (design-reference-card: popHTML 'waits'): the board's other Cards not done, not already
  // waited for and not waiting for it; the Engine refuses any longer loop itself.
  const waitChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
- const childChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
  const side=<aside className="cw-side" aria-label={c('cwDetails')}><div className="cwp-list">
-  {writer&&card&&!card.archived?<AssigneeMenu company={company} card={card.id} agent={agent} c={c} onAssigned={talked}
+  {writer&&card&&!card.archived?<AssigneeMenu company={company} card={card.id} agent={agent} person={person} c={c} onAssigned={talked}
    control={<RunControl company={company} card={card} c={c} onDone={talked} onSaid={text=>setRunSaid({id,text})}/>}/>
-   :row(agent?<AgentFace agent={agent.id} size={20}/>:<NoOne size={20}/>,c('cwAssignee'),<bdi className="od-truncate">{agent?.name||c('cwNoOne')}</bdi>)}
+   :row(agent?<AgentFace agent={agent.id} size={20}/>:person?<Letter name={person.name} size={20}/>:<NoOne size={20}/>,c('cwAssignee'),<bdi className="od-truncate">{agent?.name||person?.name||c('cwNoOne')}</bdi>)}
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
-  {unlogged===id&&<p className="cw-said is-bad" role="alert">{c('cwRecoverNotLogged')}</p>}
-  {card&&!card.fieldsRead&&row(<ShellIcon name="alert"/>,c('cwDetails'),<span className="cw-said">{c('cwFieldsUnread')}</span>)}
-  {card?.fieldsRead&&<PriorityEdit key={`priority:${card.id}`} company={company} card={card.id} priority={card.priority} editable={editable} c={c} onSaved={saved}/>}
-  {card?.fieldsRead&&<ModelEdit key={`model:${card.id}`} company={company} card={card.id} model={card.modelOverride} provider={card.providerOverride} editable={editable} c={c} onSaved={saved}/>}
+  {editable&&card&&<DateRow company={company} card={card.id} publishOn={card.publishOn} c={c} label={t('publishingDate')} onSaved={saved}/>}
+  {!editable&&card?.publishOn&&row(<ShellIcon name="calendar"/>,t('publishingDate'),<span className="num">{new Date(`${card.publishOn}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</span>)}
   {editable&&card?.line&&lines.length>0?<LineMenu company={company} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
-  {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
-  {card?.fieldsRead&&card.skills.length>0&&row(<ShellIcon name="book"/>,c('cwSkills'),<span dir="auto">{card.skills.join(', ')}</span>)}
-  {card?.fieldsRead&&card.goalMode&&row(<ShellIcon name="clock"/>,c('cwGoalMode'),<span>{card.goalMaxTurns?c('cwGoalTurns',card.goalMaxTurns):c('cwGoalOn')}</span>)}
-  {editable&&card&&<WaitsFor key={`waits:${card.id}`} company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
+  {editable&&card&&<WaitsFor company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips">{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
-  {editable&&card?<WaitsFor key={`children:${card.id}`} kind="child" company={company} card={card.id} chips={card.waitedBy.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={childChoices} c={c} onSaved={saved}/>
-   :card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwChildren'))}<span className="sr-only">{c('cwChildren')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}
+  {card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwWaitedBy'))}<span className="sr-only">{c('cwWaitedBy')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}
   {card&&<CardFilesRow company={company} card={card.id} files={card.files} href={file=>fileHref(card.id,file.key)} writer={writer&&!card.archived} c={c}
-   whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread} onRemoved={read.reread}/>}
+   whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread}/>}
   {card&&<div className="cwp cwp--made"><span className="cwp__s"><span className="cwp__ic" title={c('cwMadeBy')} aria-hidden="true">{card.madeBy?'agent' in card.madeBy?<AgentFace agent={card.madeBy.agent.id} size={20}/>:<Letter name={card.madeBy.person.name} size={20}/>:null}</span>
    <span className="od-truncate"><span className="sr-only">{c('cwMadeBy')}: </span>{card.madeBy?<bdi>{'agent' in card.madeBy?card.madeBy.agent.name:card.madeBy.person.name}</bdi>:'—'}{card.createdAt!=null&&<> · <span className="num">{at(card.createdAt,{})}</span></>}</span></span>
    <span className="cwp__ic cwp__src" role="img" aria-label={c('cwFromBoard')} title={c('cwFromBoard')}><ShellIcon name="board"/></span></div>}
  </div></aside>;
  // ---- Comments, Activity, Runs ----
- const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
+ const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null]];
  const order=tabs.map(([key])=>key);
  const pick=(next:Tab)=>{ setTab(next); requestAnimationFrame(()=>document.getElementById(`cw-tab-${next}`)?.focus()); };
  const tabKeys=(event:KeyboardEvent)=>{ const now=order.indexOf(tab); const step:Record<string,number>={ArrowRight:ui==='rtl'?-1:1,ArrowLeft:ui==='rtl'?1:-1};
@@ -331,20 +289,19 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}
-   {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
+   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
-  :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} card={card.id} c={c}/>;
+  :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):runs(card.runs);
  return <dialog ref={box} className={`cw${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="cw__inner">
    <header className="cw-head"><div className="cw-head__row">
-    {column&&editable&&card?<StatusMenu company={company} card={card.id} column={column} lead={symbol&&sym(symbol)} columns={shownColumns} manual={shownManual} onBoard={saved}/>
-     :column&&<span className="cw-status is-static">{symbol&&sym(symbol)}<span>{columnName}</span></span>}
+    {column&&editable&&card?<StatusMenu company={company} card={card.id} column={column} lead={symbol&&sym(symbol)} writer={writer} onBoard={saved}/>
+     :column&&<span className={`cw-status is-static${waiting?' is-wait':''}`}>{symbol&&sym(symbol)}<span>{columnName}</span></span>}
     {card?.archived&&<span className="cw-status is-static"><ShellIcon name="archive"/><span>{t('cardArchived')}</span></span>}
     {!writer&&<span className="sym sym--mute" role="img" aria-label={c('cwReadOnly')} title={c('cwReadOnly')}><ShellIcon name="eye"/></span>}
     <span className="od-fill"/>
-    {card&&archive&&restore&&<CardMore archived={card.archived} archive={()=>archive(card.id,read.reread)} restore={()=>void restore(card.id).then(read.reread)} remove={remove&&(()=>remove(card.id,title))} removeLabel={removeLabel}/>}
+    {card&&archive&&restore&&<CardMore archived={card.archived} archive={()=>archive(card.id,read.reread)} restore={()=>void restore(card.id).then(read.reread)}/>}
     <button type="button" className="circle-btn" aria-label={c('cwClose')} title={c('cwCloseTip')} onClick={close}><ShellIcon name="x"/></button>
    </div></header>
    <div className="cw-body">
@@ -355,21 +312,10 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
-     {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
-     {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} card={card} c={c} onDone={talked}/>}
-     {editable&&card&&<TaskNotifications key={`notify:${card.id}`} company={company} card={card.id} c={c}/>}
      {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
-     {card&&card.column==='done'&&(card.result||card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
-      {card.result?<div className="cw-sum" dir={ownDirection(card.result)}><CardDescription body={card.result} ui={ui} c={c}/></div>
-       :card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}
-      <CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
-     {card&&card.childResults.length>0&&<section className="cw-sec cw-child-results" aria-labelledby="cw-h-children">
-      <h3 className="cw-h" id="cw-h-children">{c('cwChildResults')}</h3>
-      <ul className="cw-child-list">{card.childResults.map(child=><li key={child.id} className="cw-child">
-       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status,t,language==='ar')}</span></div>
-       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} ui={ui} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
-      </li>)}</ul></section>}
+     {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
+      {card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
     </div>
     {read.state!=='missing'&&side}
     {read.state!=='missing'&&<section className="cw-feed" aria-label={c('cwFeed')}>

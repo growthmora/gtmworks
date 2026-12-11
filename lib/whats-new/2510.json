@@ -1,6 +1,0 @@
-{
- "issue": 2510,
- "date": "2026-12-11",
- "en": { "title": "Claude works on any of your boards", "body": "From Claude you can now list the boards you may see, then read a board, make a Task there, and comment on, move or stop a Task on it, with the same Role rules as in the browser." },
- "ar": { "title": "Claude بيشتغل على أي بورد من بوردات الشركة", "body": "من Claude تقدر دلوقتي تشوف البوردات اللي مسموح لك بيها، وتقرا أي بورد، وتعمل مهمة عليه، وتعلّق على مهمة أو تنقلها أو توقّفها، بنفس قواعد الدور اللي في المتصفح." }
-}

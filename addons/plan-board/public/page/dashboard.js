@@ -1,25 +1,24 @@
-import { api, canChange, colourOf, el, failedWith, rtl, say, t } from './shared.js';
+import { api, canChange, colourOf, el, failedWith, say, t } from './shared.js';
 import { boardId } from './board.js';
 import { draw } from './lists.js';
 import { personOf } from './card.js';
 import { labelText } from './activity-words.js';
-import { focusNext, viewClose, viewIcon } from './views.js';
+import { focusNext } from './views.js';
 import { held } from './state.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
-// The Dashboard view (#1388, spec #1365 story 72; Trello's look from spec #2350): the board's tiles, each counting its
-// cards per list, per due date, per member (with Unassigned) or per each of the board's labels, as a bar or a pie chart. A
-// board starts with one tile of each; its Members and Admins change a tile's data or chart, remove it and add tiles
-// (store/dashboard.mjs). The tiles are read as the view opens; their counts are worked out from the board as the page
-// holds it (../tiles.mjs), so they follow every change of the board as it happens. The screen is Trello's: its sunken
-// ground, two columns of white chart tiles, the Add tile cell, and the tile's own menu and dialog.
+// The Dashboard view (#1388, spec #1365 story 72): the board's tiles, each counting its cards per list, per due date,
+// per member (with Unassigned) or per each of the board's labels, as a bar or a pie chart. A board starts with one tile of
+// each; its Members and Admins change a tile's data or chart, remove it and add tiles (store/dashboard.mjs). The tiles
+// are read as the view opens; their counts are worked out from the board as the page holds it (../tiles.mjs), so they
+// follow every change of the board as it happens.
 Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, chosen: null, opened: 0, changing: false } });
 const ns = 'http://www.w3.org/2000/svg';
 const svg = (tag, attributes) => { const made = document.createElementNS(ns, tag); for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value); return made; };
-// The colours a tile draws with (tokens.css): a due date's states as Trello's dashboard draws them, then one hue per part
+// The colours a tile draws with (tokens.css): a due date's states as its card front colours them, then one hue per part
 // in a fixed order for a pie of lists or members, and one for a bar chart's single series. A part with none (Unassigned,
 // No label, No due date) is grey.
-const stateColours = { complete: 'var(--pb-colour-green)', soon: 'var(--pb-view-soon)', later: 'var(--pb-view-later)', overdue: 'var(--pb-colour-red)', none: 'var(--pb-colour-slate)' };
+const stateColours = { complete: 'var(--pb-colour-green)', soon: 'var(--pb-colour-amber)', later: 'var(--pb-colour-blue)', overdue: 'var(--pb-colour-red)', none: 'var(--pb-colour-slate)' };
 const partColours = ['blue', 'teal', 'violet', 'amber', 'rose', 'indigo', 'sky', 'green'].map(hue => `var(--pb-colour-${hue})`);
 /** A count of cards, in words. */
 const cardsText = count => count === 1 ? t('tileCard', '1') : t('tileCards', String(count));
@@ -72,49 +71,13 @@ function emptyOf(tile, parts) {
   return !parts.some(part => part.count && part.key !== null && part.key !== 'none');
 }
 
-/** A bar chart's scale: as many steps of a round size as a chart of its numbers reads best. */
-const niceStep = max => { if (max <= 4) return 1; const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
-/** A tile's bar colour, as Trello paints its dashboard: a due date's state or a label's own, and the board's ink for the rest. */
-const barColour = (tile, part) => tile.data === 'due' || tile.data === 'label' ? part.colour : part.key === null ? 'var(--pb-colour-slate)' : 'var(--pb-list-fg)';
-
-/**
- * A bar chart, as Trello draws it: a grid with its numbers, a bar per part and the part's name under it. The same counts
- * are said to a screen reader as a table under the chart.
- */
+/** A bar chart: a row per part, its name, its bar and its count, so it reads as a table too. */
 function barChart(tile, parts) {
-  const width = 600, height = 340, left = 36, right = 8, top = 12, bottom = 84;
-  const plot = width - left - right, plotHeight = height - top - bottom;
   const most = Math.max(1, ...parts.map(part => part.count));
-  const step = niceStep(most), ceiling = Math.max(step * 4, Math.ceil(most / step) * step);
-  const x = at => rtl ? width - at : at;
-  const marks = [];
-  for (let value = 0; value <= ceiling + 1e-9; value += step) {
-    const y = top + plotHeight * (1 - value / ceiling);
-    const ticks = svg('text', { x: String(rtl ? width - left + 14 : left - 14), y: String(y + 4), 'text-anchor': rtl ? 'start' : 'end' });
-    ticks.textContent = String(+value.toFixed(1));
-    marks.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
-  }
-  const slot = plot / Math.max(parts.length, 1), barWidth = Math.min(34, slot * 0.7);
-  for (const [at, part] of parts.entries()) {
-    const barLeft = left + at * slot + (slot - barWidth) / 2, barHeight = plotHeight * part.count / ceiling, y = top + plotHeight - barHeight;
-    const middle = x(barLeft + barWidth / 2);
-    const bar = svg('rect', { class: 'bar', x: String(x(barLeft + barWidth)), y: String(y), width: String(barWidth), height: String(Math.max(barHeight, 0)), rx: '2', fill: barColour(tile, part),
-      role: 'img', 'aria-label': t('tilePart', part.name, cardsText(part.count)) });
-    const title = svg('title', {}); title.textContent = t('tilePart', part.name, cardsText(part.count)); bar.append(title);
-    const label = svg('text', { x: String(middle), y: String(top + plotHeight + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${top + plotHeight + 14})` });
-    label.textContent = part.name.length > 16 ? `${part.name.slice(0, 15)}…` : part.name;
-    marks.push(bar, label);
-  }
-  marks.push(svg('line', { class: 'axis', x1: String(x(left)), x2: String(x(width - right)), y1: String(top + plotHeight), y2: String(top + plotHeight) }));
-  const chart = svg('svg', { class: 'chart', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
-  chart.append(...marks);
-  return el('div', { class: 'tile-chart-box' }, chart, countsTable(tile, parts));
-}
-/** The counts a chart draws, as a table for a screen reader. */
-function countsTable(tile, parts) {
-  return el('table', { class: 'visually-hidden tile-bars' }, el('caption', { text: t(`tileTitle_${tile.data}`) }),
+  return el('table', { class: 'tile-bars' }, el('caption', { class: 'visually-hidden', text: t(`tileTitle_${tile.data}`) }),
     el('tbody', {}, parts.map(part => el('tr', { title: t('tilePart', part.name, cardsText(part.count)) },
       el('th', { scope: 'row' }, el('bdi', { text: part.name })),
+      el('td', { class: 'tile-bar-cell', 'aria-hidden': 'true' }, part.count > 0 && el('span', { class: 'tile-bar', style: `inline-size: ${(part.count / most) * 100}%; --part: ${tile.data === 'list' || tile.data === 'member' ? partColours[0] : part.colour}` })),
       el('td', { class: 'tile-count', text: String(part.count) })))));
 }
 /** A pie chart: its slices, with a legend of each part's name and count beside it. */
@@ -141,8 +104,8 @@ function pieChart(tile, parts) {
 }
 
 /**
- * The wizard a tile is added or edited by, as Trello's dialog: its Type (a bar graph or a pie chart), Next, then what it
- * counts, Back, and the submit that says what it makes ("Add bar graph", "Edit pie chart").
+ * The wizard a tile is added or edited by, as the reading has it: its Type (a bar graph or a pie chart), Next, then what
+ * it counts, Back, and the submit that says what it makes ("Add bar graph", "Edit pie chart").
  */
 function tileForm(tile) {
   const dashboard = held.dashboard;
@@ -169,12 +132,7 @@ function tileForm(tile) {
     dashboard.chosen = null;
     changeTiles(tile ? api('PATCH', `boards/${boardId}/dashboard/tiles/${tile.id}`, asked) : api('POST', `boards/${boardId}/dashboard/tiles`, asked));
   });
-  const dialog = el('div', { class: 'tile-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(tile ? 'tileEditTile' : 'tileAdd') },
-    el('div', { class: 'tile-dialog-head' }, el('h2', { text: t(tile ? 'tileEditTile' : 'tileAdd') }),
-      el('button', { type: 'button', class: 'view-close inline', 'aria-label': t('close'), title: t('close'), onclick: close }, viewIcon('close'))),
-    form);
-  dialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
-  return dialog;
+  return form;
 }
 function removeTile(tile) {
   const dashboard = held.dashboard;
@@ -187,16 +145,17 @@ function removeTile(tile) {
 function drawTile(tile) {
   const dashboard = held.dashboard;
   const title = t(`tileTitle_${tile.data}`);
+  if (dashboard.editing === tile.id) return el('article', { class: 'tile editing', 'aria-label': title }, el('h2', { text: t('tileEditTile') }), tileForm(tile));
   const menuOpen = dashboard.menu === tile.id;
   const head = el('div', { class: 'tile-head' }, el('h2', { text: title }),
-    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', disabled: dashboard.changing, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), title: t('tileActions', title), 'data-key': `tile-menu-${tile.id}`,
-      onclick: () => { dashboard.menu = menuOpen ? null : tile.id; if (!menuOpen) focusNext(`tile-edit-${tile.id}`); draw(); } }, viewIcon('more')) : null);
+    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', disabled: dashboard.changing, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), text: '⋯', 'data-key': `tile-menu-${tile.id}`,
+      onclick: () => { dashboard.menu = menuOpen ? null : tile.id; if (!menuOpen) focusNext(`tile-edit-${tile.id}`); draw(); } }) : null);
   const parts = partsOf(tile);
   return el('article', { class: 'tile', 'aria-label': title, 'data-tile': tile.id, 'data-data': tile.data, 'data-chart': tile.chart }, head,
     menuOpen ? el('div', { class: 'tile-menu', role: 'menu' },
       el('button', { type: 'button', role: 'menuitem', 'data-key': `tile-edit-${tile.id}`, text: t('tileEdit'), onclick: () => { dashboard.menu = null; dashboard.chosen = null; dashboard.editing = tile.id; focusNext(`tile-chart-${tile.chart}`); draw(); } }),
       el('button', { type: 'button', role: 'menuitem', class: 'danger', text: t('tileDelete'), onclick: () => removeTile(tile) })) : null,
-    emptyOf(tile, parts) ? el('p', { class: 'empty tile-empty', text: t(`tileEmpty_${tile.data}`) }) : tile.chart === 'pie' ? pieChart(tile, parts) : barChart(tile, parts),
+    emptyOf(tile, parts) ? el('p', { class: 'empty', text: t(`tileEmpty_${tile.data}`) }) : tile.chart === 'pie' ? pieChart(tile, parts) : barChart(tile, parts),
     parts.shown ? el('p', { class: 'note tile-note', text: t('tileDisplaying', String(parts.shown), String(parts.of)) }) : null);
 }
 
@@ -205,17 +164,15 @@ export function drawDashboard() {
   const dashboard = held.dashboard;
   if (!dashboard.tiles) {
     if (!dashboard.reading && !dashboard.failed) readTiles();
-    return el('div', { class: 'dashboard' }, viewClose(), el('p', { class: 'empty tile-loading', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' }));
+    return el('p', { class: 'empty', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' });
   }
-  const adding = dashboard.editing === 'new', editing = dashboard.editing && dashboard.editing !== 'new' ? dashboard.tiles.find(one => one.id === dashboard.editing) : null;
+  const adding = dashboard.editing === 'new';
   return el('div', { class: 'dashboard' },
-    viewClose(),
-    el('div', { class: 'dash-scroll' },
-      el('div', { class: 'dash-grid' }, dashboard.tiles.map(drawTile),
-        canChange && !adding && !editing && dashboard.tiles.length < mostTiles
-          ? el('button', { type: 'button', class: 'tile-add', 'data-key': 'tile-add', disabled: dashboard.changing, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; focusNext('tile-chart-bar'); draw(); } }, viewIcon('plus'), el('span', { text: t('tileAdd') })) : null),
-      dashboard.tiles.length ? null : el('p', { class: 'empty tile-none', text: t('tileNone') })),
-    adding || editing ? tileForm(editing ?? null) : null);
+    el('div', { class: 'tiles' }, dashboard.tiles.map(drawTile),
+      adding ? el('article', { class: 'tile editing', 'aria-label': t('tileAdd') }, el('h2', { text: t('tileAdd') }), tileForm(null)) : null),
+    dashboard.tiles.length ? null : el('p', { class: 'empty', text: t('tileNone') }),
+    canChange && !adding && dashboard.tiles.length < mostTiles
+      ? el('button', { type: 'button', class: 'tile-add', 'data-key': 'tile-add', disabled: dashboard.changing, text: `+ ${t('tileAdd')}`, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; focusNext('tile-chart-bar'); draw(); } }) : null);
 }
 
 // The tiles are read again each time the view opens, so another person's change of them is there then.

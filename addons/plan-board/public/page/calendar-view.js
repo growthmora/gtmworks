@@ -1,26 +1,23 @@
-import { canChange, canvas, colourOf, el, locale, rtl, say, t, visitor } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, rtl, say, t } from './shared.js';
 import { idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
-import { showPanel } from './board-menu.js';
 import { initials, localDate, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { shown } from './filter.js';
 import { held } from './state.js';
 import { scrollNearEdges, whenHeld } from './touch-drag.js';
-import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 
-// The Calendar view (#1387, spec #1365 story 70; Trello's look from spec #2350): the board's Plan cards the filter shows
-// (#1390) on the days they are due and their checklist items on theirs, by month or by week, with the month's picker,
-// Previous, Today and Next. A Member drags a card to another day, or presses Alt and an arrow on it, and its due date
-// moves there at the same time of day, its start by as much; a card opens from its day, and an item opens its card. A
-// Member adds a card on a day: named, put at the end of the list chosen, due that day at noon. Days are the person's own,
-// in their time zone, and a week starts on Sunday, in Arabic as in English. A card on its day shows its labels, name, a
-// box marking it complete and its members' faces; an item its tick box, its text, its card's name and its member. A day of
-// a month with more than three shows three, and Show all. The screen is Trello's: its white panel, its 49 px bar, its
-// 206 px days and the Add under the day's pointer.
-/** What the Calendar shows: a month or a week, the day it is shown around, the day whose every card is shown, the day a card is being added on, and the month picker open. */
-Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false, picking: null, scrollTop: 0 } });
+// The Calendar view (#1387, spec #1365 story 70): the board's Plan cards the filter shows (#1390) on the days they are
+// due and their checklist items on theirs, by month or by week, with Previous, Next and Today. A Member drags a card to
+// another day, or presses Alt and an arrow on it, and its due date moves there at the same time of day, its start by as
+// much; a card opens from its day,
+// and an item opens its card. A Member adds a card on a day: named, put at the end of the list chosen, due that day at
+// noon. Days are the person's own, in their time zone, and a week starts on Sunday, in Arabic as in English. A card on its
+// day shows its labels, name, a box marking it complete and its members' faces; an item its tick box, its text, its card's
+// name and its member. A day of a month with more than three shows three, and Show all.
+/** What the Calendar shows: a month or a week, the day it is shown around, the day whose every card is shown, and the day a card is being added on. */
+Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false } });
 /** How many entries a day of a month shows before "+ n more". */
 const shownInMonth = 3;
 /** The noon of a day, the time a card added on it is due. */
@@ -41,24 +38,16 @@ function daysShown() {
   return days;
 }
 const fullDay = at => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(at);
-const monthYear = at => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(at);
-const monthShort = at => new Intl.DateTimeFormat(locale, { month: 'short' }).format(at);
-const weekdayShort = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-/** The day the bar's month is read from: the month itself, or the Wednesday of the week shown. */
-const aroundOf = () => held.calendar.mode === 'month' ? held.calendar.around : addDays(weekStart(held.calendar.around), 3);
+function titleOf(days) {
+  if (held.calendar.mode === 'month') return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(held.calendar.around);
+  const format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  return format.formatRange ? format.formatRange(days[0], days[6]) : `${format.format(days[0])} – ${format.format(days[6])}`;
+}
 /** Shown a step earlier or later: a month or a week; or around today. */
 function step(by) {
   const { mode, around } = held.calendar;
   held.calendar.around = by === 0 ? new Date() : mode === 'month' ? new Date(around.getFullYear(), around.getMonth() + by, 1) : addDays(around, 7 * by);
   held.calendar.expanded = null;
-  held.calendar.picking = null;
-  draw();
-}
-/** The month picked in the picker: the month shown, its first day the day the Calendar is shown around. */
-function pickMonth(year, month) {
-  held.calendar.around = year === held.calendar.around.getFullYear() && month === held.calendar.around.getMonth() ? held.calendar.around : new Date(year, month, 1);
-  held.calendar.expanded = null;
-  held.calendar.picking = null;
   draw();
 }
 
@@ -129,7 +118,7 @@ function carryToDay(event, card, chip, touch, seen) {
       held.dragging = true;
       // A finger cannot scroll while it carries, so near the screen's top or bottom the view, or the page holding it, scrolls
       // to a day off the screen.
-      if (touch) stopScrolling = scrollNearEdges(() => [{ element: chip.closest('.calendar-view')?.querySelector('.calendar-scroll'), axis: 'y' }, { element: document.scrollingElement, axis: 'y' }], () => at, aim);
+      if (touch) stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'y' }, { element: document.scrollingElement, axis: 'y' }], () => at, aim);
     }
     at = { x: moved.clientX, y: moved.clientY };
     ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;
@@ -196,11 +185,11 @@ function drawComposer(key) {
   if (held.calendar.focusComposer) { held.calendar.focusComposer = false; queueMicrotask(() => name.focus()); }
   return el('form', { class: 'day-composer', onsubmit: event => { event.preventDefault(); add(); } }, name, lists,
     el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', 'data-key': `add-button-${key}`, text: t('addCardButton') }),
-      el('button', { type: 'button', class: 'day-composer-close', 'aria-label': t('cancel'), title: t('cancel'), onclick: close }, viewIcon('close'))));
+      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
 }
 
 /** A person's face, by the initials of their name. */
-const face = id => { const person = personOf(id); return el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }); };
+const face = id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); };
 /**
  * An entry of a day: a card, which opens, is marked complete and a Member moves, or a checklist item, which is ticked
  * and opens its card.
@@ -213,7 +202,7 @@ function drawEntry({ card, item }) {
         onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
       el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
         el('span', { class: 'cal-item-name', text: item.name }), el('span', { class: 'cal-of', text: card.name })),
-      item.member ? face(item.member) : null);
+      item.member ? el('ul', { class: 'faces cal-faces' }, face(item.member)) : null);
   }
   const labels = held.board.labels.filter(label => card.labels?.includes(label.id));
   const entry = el('li', { class: `cal-card${card.complete ? ' done' : ''}`, 'data-card-id': card.id, title: canChange ? t('dayMoveHint') : undefined },
@@ -229,70 +218,45 @@ function drawEntry({ card, item }) {
           const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
           const seen = { start: card.start, due: card.due };
           moveDue(card, localDate(addDays(new Date(seen.due), days)), seen);
-        } }),
-      card.members?.length ? el('span', { class: 'faces cal-faces', role: 'group', 'aria-label': t('members') }, card.members.map(face)) : null));
+        } })),
+    card.members?.length ? el('ul', { class: 'faces cal-faces', 'aria-label': t('members') }, card.members.map(face)) : null);
   if (canChange) entry.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragCard(event, card, entry); });
   return entry;
-}
-
-/** The month picker, as Trello draws it: the year between arrows, then its twelve months. */
-function drawMonthPicker() {
-  const picking = held.calendar.picking, year = picking.year;
-  const current = aroundOf();
-  const months = Array.from({ length: 12 }, (_, month) => el('button', { type: 'button', 'data-month': String(month),
-    'aria-pressed': String(year === current.getFullYear() && month === current.getMonth()), 'data-key': year === current.getFullYear() && month === current.getMonth() ? 'month-current' : undefined,
-    text: monthShort(new Date(year, month, 1)), onclick: () => pickMonth(year, month) }));
-  return el('div', { class: 'month-picker', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'month-picker-title',
-    onkeydown: event => { if (event.key !== 'Escape') return; event.preventDefault(); held.calendar.picking = null; draw(); } },
-    el('p', { class: 'month-picker-title', id: 'month-picker-title', text: t('pickMonth') }),
-    el('div', { class: 'month-picker-year' },
-      el('button', { type: 'button', class: 'view-button-ob sq', 'aria-label': t('previousMonth'), title: t('previousMonth'), onclick: () => { picking.year--; draw(); } }, viewIcon('chevronLeft')),
-      el('span', { text: String(year) }),
-      el('button', { type: 'button', class: 'view-button-ob sq', 'aria-label': t('nextMonth'), title: t('nextMonth'), onclick: () => { picking.year++; draw(); } }, viewIcon('chevronRight'))),
-    el('div', { class: 'month-picker-grid' }, months));
 }
 
 /** The board as a calendar. */
 export function drawCalendar() {
   const days = daysShown(), byDay = entriesByDay(), calendar = held.calendar;
   const today = localDate(new Date()), month = calendar.around.getMonth();
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  const modes = ['month', 'week'].map(mode => el('button', { type: 'button', 'data-key': `mode-${mode}`, 'aria-pressed': String(calendar.mode === mode),
+    text: t(mode === 'month' ? 'calendarMonth' : 'calendarWeek'), onclick: () => { calendar.mode = mode; calendar.expanded = null; draw(); } }));
   const adds = canChange && held.board.lists.length > 0;
-  const cells = days.map((at, at_index) => {
+  const cells = days.map(at => {
     const key = localDate(at), entries = byDay.get(key) ?? [];
     const all = calendar.mode === 'week' || calendar.expanded === key || entries.length <= shownInMonth;
-    const drawn = all ? entries : entries.slice(0, shownInMonth);
-    // The weekday is written over a month's first week, and over each day of a week.
-    const head = calendar.mode === 'week' || at_index < 7;
-    const dayNumber = at.getDate() === 1 ? `${at.getDate()} ${monthShort(at)}` : String(at.getDate());
-    return el('li', { class: `cal-cell${key === today ? ' today' : ''}${calendar.mode === 'month' && at.getMonth() !== month ? ' other-month' : ''}`, 'data-day': key, 'aria-label': fullDay(at) },
-      el('div', { class: 'cal-head' }, head ? el('span', { class: 'cal-dow', text: weekdayShort.format(at) }) : null,
-        el('span', { class: 'cal-number', 'aria-current': key === today ? 'date' : undefined, text: dayNumber })),
-      entries.length ? el('ul', { class: 'day-entries' }, drawn.map(drawEntry)) : null,
+    const shown = all ? entries : entries.slice(0, shownInMonth);
+    return el('li', { class: `day${key === today ? ' today' : ''}${calendar.mode === 'month' && at.getMonth() !== month ? ' other-month' : ''}`, 'data-day': key, 'aria-label': fullDay(at) },
+      el('div', { class: 'day-head' },
+        el('span', { class: 'day-number', 'aria-current': key === today ? 'date' : undefined, text: new Intl.DateTimeFormat(locale, { day: 'numeric' }).format(at) }),
+        adds && el('button', { type: 'button', class: 'day-add', 'data-key': `add-${key}`, 'aria-label': t('addOnDay', fullDay(at)), title: t('addOnDay', fullDay(at)), text: '+',
+          onclick: () => { calendar.adding = key; calendar.draft = ''; calendar.focusComposer = true; draw(); } })),
+      entries.length ? el('ul', { class: 'day-entries' }, shown.map(drawEntry)) : null,
       !all ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('showAllOnDay', String(entries.length)), onclick: () => { calendar.expanded = key; draw(); } })
         : calendar.expanded === key && calendar.mode === 'month' ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('fewerOnDay'), onclick: () => { calendar.expanded = null; draw(); } }) : null,
-      adds && el('button', { type: 'button', class: 'day-add', 'data-key': `add-${key}`, 'aria-label': t('addOnDay', fullDay(at)), title: t('addOnDay', fullDay(at)),
-        onclick: () => { calendar.adding = key; calendar.draft = ''; calendar.focusComposer = true; draw(); } }, viewIcon('plus'), el('span', { text: t('viewAdd') })),
       calendar.adding === key && adds ? drawComposer(key) : null);
   });
-  const around = aroundOf();
-  const root = el('section', { class: `calendar-view ${calendar.mode}`, 'aria-labelledby': 'calendar-title' },
-    viewBar(
-      el('button', { type: 'button', class: 'view-bar-title big', 'data-key': 'calendar-month', 'aria-haspopup': 'true', 'aria-expanded': String(Boolean(calendar.picking)), 'aria-label': t('pickMonth'),
-        onclick: () => { calendar.picking = calendar.picking ? null : { year: around.getFullYear() }; if (calendar.picking) focusNext('month-current'); draw(); } }, el('span', { id: 'calendar-title', 'aria-live': 'polite', text: monthYear(around) }), viewIcon('chevronDown')),
-      viewStep(t(calendar.mode === 'month' ? 'previousMonth' : 'previousWeek'), 'chevronLeft', () => step(-1)),
-      viewBarButton(t('plannerToday'), () => step(0)),
-      viewStep(t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), 'chevronRight', () => step(1)),
-      el('span', { class: 'sep', 'aria-hidden': 'true' }),
-      viewSelect(t('calendarShows'), calendar.mode, [['month', t('calendarMonth')], ['week', t('calendarWeek')]], mode => { calendar.mode = mode; calendar.expanded = null; draw(); }),
-      el('span', { class: 'grow' }),
-      !visitor && held.board.features?.calendarSync ? viewBarButton(t('calendarLink'), () => showPanel('calendar')) : null,
-      viewClose()),
-    calendar.picking ? drawMonthPicker() : null,
-    canChange && !held.board.lists.length ? el('p', { class: 'note view-note', text: t('addListFirst') }) : null,
+  return el('section', { class: `calendar-view ${calendar.mode}`, 'aria-labelledby': 'calendar-title' },
+    el('div', { class: 'calendar-head' },
+      el('div', { class: 'row' },
+        el('button', { type: 'button', 'data-key': 'previous', text: t(calendar.mode === 'month' ? 'previousMonth' : 'previousWeek'), onclick: () => step(-1) }),
+        el('button', { type: 'button', 'data-key': 'today', text: t('plannerToday'), onclick: () => step(0) }),
+        el('button', { type: 'button', 'data-key': 'next', text: t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), onclick: () => step(1) })),
+      el('h2', { id: 'calendar-title', 'aria-live': 'polite', text: titleOf(days) }),
+      el('div', { class: 'row calendar-modes', role: 'group', 'aria-label': t('calendarShows') }, modes)),
+    canChange && !held.board.lists.length ? el('p', { class: 'note', text: t('addListFirst') }) : null,
     // Nothing on the board has a date: the Calendar says so above its empty days.
     !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') }), el('p', { class: 'note', text: t('calendarEmptySaid') })) : null,
-    el('div', { class: 'calendar-scroll', onscroll: event => { calendar.scrollTop = event.target.scrollTop; } },
-      el('ol', { class: 'calendar-days' }, cells)));
-  queueMicrotask(() => { const scroll = root.querySelector('.calendar-scroll'); if (scroll) scroll.scrollTop = calendar.scrollTop; });
-  return root;
+    el('ol', { class: 'weekdays', 'aria-hidden': 'true' }, days.slice(0, 7).map(at => el('li', { text: weekday.format(at) }))),
+    el('ol', { class: 'calendar-days' }, cells));
 }

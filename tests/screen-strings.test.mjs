@@ -18,8 +18,8 @@ test('the terms find the reference\'s own line in both languages',()=>{
 });
 
 test('neither catalogue holds the line that an Agent never presses Publish or pays',()=>{
- const found=readdirSync('lib/messages',{recursive:true}).filter(name=>/\.(en|ar)\.json$/.test(name)).flatMap(name=>{
-  const language=/\.ar\.json$/.test(name)?'ar':'en';
+ const found=readdirSync('lib/messages').filter(name=>/\.(en|ar)\.json$|^(en|ar)\.json$/.test(name)).flatMap(name=>{
+  const language=/(^|\.)ar\.json$/.test(name)?'ar':'en';
   const catalogue=JSON.parse(readFileSync(`lib/messages/${name}`,'utf8'));
   return Object.entries(catalogue).flatMap(([key,value])=>typeof value==='string'&&said(language,value)?[`${name}: ${key}: ${value}`]:[]);
  });

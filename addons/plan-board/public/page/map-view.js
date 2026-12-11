@@ -5,18 +5,16 @@ import { openCard } from './card.js';
 import { saved } from './changes.js';
 import { shown } from './filter.js';
 import { layers, tileMap } from './map-tiles.js';
-import { viewClose, viewIcon } from './views.js';
 import { held } from './state.js';
 
-// The Map view (#1389, spec #1365 story 73; Trello's look from spec #2350): the board's open Plan cards that have a
-// location, each a pin at it on the install's map (OpenStreetMap's tiles unless the install names others, satellite where
-// it has them, map-tiles.js), the board's filter applied as on its lists. A pin opens its card. A Member presses the map,
-// or its Add, to add a card there: named, put at the end of the list chosen, its location the point, named by the place
+// The Map view (#1389, spec #1365 story 73): the board's open Plan cards that have a location, each a pin at it on the
+// install's map (OpenStreetMap's tiles unless the install names others, satellite where it has them, map-tiles.js), the
+// board's filter applied as on its lists. A pin opens its card. A Member presses a point of the map (or Enter at its
+// centre) to add a card there: named, put at the end of the list chosen, its location the point, named by the place
 // search. It is offered while the board has the Map board feature on (#1386); with the feature off, the board shows its
-// Board view. The screen is Trello's: the map fills its panel, its Map/Satellite segment at the top start, Add a card and
-// the close at the top end, full screen and the zooms at the bottom end, and the install's credit at the map's foot.
+// Board view.
 /** A card being added at a point: the point, its place once named, what is typed, and the list chosen. */
-Object.assign(held, { mapAdding: null, mapDraft: '', mapList: null, mapFull: false });
+Object.assign(held, { mapAdding: null, mapDraft: '', mapList: null });
 let map = null, fittedFor = null, pinsOf = '';
 
 /** Whether a board can show its Map view: it has the Map on, and the install's map reached the page. */
@@ -76,29 +74,12 @@ function drawComposer() {
   el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', text: t('addCard') }), el('button', { type: 'button', text: t('cancel'), onclick: cancel })));
 }
 
-/** Full screen, on and off: the panel covers the page, as Trello's map does, and Escape leaves it. */
-let fullEscape = null;
-function toggleFull() {
-  held.mapFull = !held.mapFull;
-  document.body.classList.toggle('map-fullscreen', held.mapFull);
-  if (held.mapFull && !fullEscape) {
-    fullEscape = event => { if (event.key === 'Escape') { event.preventDefault(); toggleFull(); } };
-    document.addEventListener('keydown', fullEscape);
-  } else if (!held.mapFull && fullEscape) {
-    document.removeEventListener('keydown', fullEscape);
-    fullEscape = null;
-  }
-  draw();
-  canvas.querySelector('.map-full')?.focus();
-}
-
 /** The Map view, drawn in the board's place: its map kept from one drawing to the next, with its place and zoom. */
 export function drawMap() {
   if (!map) {
     map = tileMap({ label: t('mapOfBoard'), onPress: canChange ? pressedAt : null, className: 'board-map' });
     map.element.querySelector('.map-viewport').dataset.key = 'map-viewport';
   }
-  document.body.classList.toggle('map-fullscreen', held.mapFull);
   const cards = located();
   const pins = cards.map(({ card, list }) => ({ key: card.id, lat: card.location.lat, lng: card.location.lng, label: t('mapPin', card.name, card.location.name, list.name),
     onActivate: () => openCard(card.id) }));
@@ -109,31 +90,11 @@ export function drawMap() {
   if (fittedFor !== held.board.id || (!pinsOf && now)) { fittedFor = held.board.id; requestAnimationFrame(() => map.show(pins)); }
   pinsOf = now;
   const all = held.board.lists.reduce((count, list) => count + list.cards.filter(card => !card.mirrorOf).length, 0);
-  const satellite = Boolean(layers?.satellite);
-  const layer = map.layerOf();
   return el('section', { class: 'map-view', 'aria-label': t('viewMap') },
-    map.element,
-    satellite ? el('div', { class: 'map-seg', role: 'group', 'aria-label': t('mapLayer') },
-      [['street', t('viewMap')], ['satellite', t('mapSatellite')]].map(([name, word]) => el('button', { type: 'button', class: 'map-layer', 'data-layer': name,
-        'aria-pressed': String(name === layer), text: word, onclick: () => { map.setLayer(name); draw(); } }))) : null,
-    el('div', { class: 'map-top' },
-      canChange ? el('button', { type: 'button', class: 'view-button-ob map-add', onclick: () => pressedAt(map.center()) }, viewIcon('plus'), el('span', { text: t('addCard') })) : null,
-      viewClose()),
-    el('div', { class: 'map-ctl' },
-      el('button', { type: 'button', class: 'map-full', 'aria-pressed': String(held.mapFull), 'aria-label': t('mapFull'), title: t('mapFull'), onclick: toggleFull }, viewIcon('fullscreen')),
-      el('span', { class: 'map-zoom-group' },
-        el('button', { type: 'button', 'aria-label': t('mapZoomIn'), title: t('mapZoomIn'), onclick: () => map.zoom(1) }, viewIcon('plus')),
-        el('button', { type: 'button', 'aria-label': t('mapZoomOut'), title: t('mapZoomOut'), onclick: () => map.zoom(-1) }, viewIcon('minus')))),
+    el('div', { class: 'map-head' },
+      el('p', { class: 'map-count', text: t('mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) }),
+      canChange ? el('p', { class: 'note', text: t('mapAddHint') }) : null),
     held.mapAdding ? drawComposer() : null,
-    el('p', { class: 'map-note' },
-      el('span', { class: 'map-count', text: t('mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) }),
-      cards.length ? null : el('span', { class: 'map-empty', text: t('mapEmpty') }),
-      canChange ? el('span', { class: 'map-hint', text: t('mapAddHint') }) : null));
-}
-
-/** What the Map view lets go of when the person leaves it: full screen. */
-export function leaveMap() {
-  held.mapFull = false;
-  document.body.classList.remove('map-fullscreen');
-  if (fullEscape) { document.removeEventListener('keydown', fullEscape); fullEscape = null; }
+    map.element,
+    cards.length ? null : el('p', { class: 'map-empty', text: t('mapEmpty') }));
 }

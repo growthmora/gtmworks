@@ -1,7 +1,6 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { dbContainerOf, photosHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
@@ -109,14 +108,11 @@ test('through the gate, a card\'s location is set and taken off while the board 
   expect(await call(member.request,'PUT',`boards/${board}/view`,{view:'map'})).toEqual({status:200,body:{id:board,view:'map'}});
 
   // Places are the gate's to search, in the person's language, naming gtmworks; a Company Viewer, who sets no location, is refused.
-  // The search is kept a day, and the web server outlives a repeat of this file: each run asks its own words, so the fake
-  // is really asked and a warmed answer is not what the run reads (#2364).
-  const search=`museum ${randomUUID()}`;
-  expect(await call(member.request,'GET',`places?q=${encodeURIComponent(search)}`)).toEqual({status:200,body:{places:[museum]}});
+  expect(await call(member.request,'GET','places?q=museum')).toEqual({status:200,body:{places:[museum]}});
   expect(asked.at(-1)).toMatch(/^place \/search en gtmworks/);
   expect((await call(member.request,'GET','places?lat=30.0444&lng=31.2357')).body.places[0].name).toBe(tahrir.name);
   for(const wrong of ['','lat=30','lat=x&lng=1','lat=91&lng=0','lat=1&lng=181']) expect(await call(member.request,'GET',`places?${wrong}`),wrong).toEqual({status:400,body:{error:'placeInvalid'}});
-  expect(await call(viewer.request,'GET',`places?q=${encodeURIComponent(search)}`)).toEqual({status:403,body:{error:'readOnly'}});
+  expect(await call(viewer.request,'GET','places?q=museum')).toEqual({status:403,body:{error:'readOnly'}});
 
   // Company views: every board the person reads is picked until they pick; another person's private board is never offered.
   const hidden=(await call(other.request,'POST','boards',{name:'Hidden plans',visibility:'private'})).body.id as string;
@@ -147,10 +143,6 @@ test('through the gate, a card\'s location is set and taken off while the board 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member sets a card's location, sees it on the Map view, adds a card from the map and opens Company views, in ${language==='ar'?'Arabic':'English'} (#1389)`,async({browser})=>{
   query(`update public.people set language='${language}' where id in ('${people.reviewer}')`);
-  // The place search is kept a day and the web server outlives a repeat: this run's search words are its own, and a
-  // held answer a failed run left is let go.
-  const search=`${randomUUID()}`;
-  for(const answer of slowHeld.splice(0)) answer();
   const {context,page,request}=await signedIn(browser,'reviewer@example.com');
   try {
    const board=(await call(request,'POST','boards',{name:`Map ${language}`})).body.id as string;
@@ -166,7 +158,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await open.getByRole('button',{name:t.location,exact:true}).click();
    const popover=open.getByRole('dialog',{name:t.location});
    // A search that answers after its popover was closed and opened again is let go: the popover opened afresh stays empty.
-   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} ${search}`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language}`);
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await expect.poll(()=>slowHeld.length).toBe(1);
    await open.getByRole('button',{name:t.location,exact:true}).click();
@@ -181,7 +173,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
    await expect(popover.getByRole('searchbox',{name:t.locationSearch})).toHaveValue('');
    // Closed by Escape instead, a search answering while the popover is closed says nothing either.
-   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} closed ${search}`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} closed`);
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await expect(popover.getByRole('button',{name:t.search})).toBeDisabled();
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Escape');
@@ -194,7 +186,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('#status')).toHaveText('');
    await open.getByRole('button',{name:t.location,exact:true}).click();
    await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
-   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`museum ${search}`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill('museum');
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await popover.getByRole('button',{name:new RegExp(museum.name)}).click();
    await expect(inner.locator('#status')).toHaveText(fill(t.locationSetTo,museum.name));
@@ -224,10 +216,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open).toHaveCount(0);
 
    // ---------- the Map view ----------
-   await inner.getByRole('button',{name:t.views,exact:true}).click();
-   await expect(inner.locator('.views-menu .views-item')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard,t.viewMap]);
-   await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
-   await inner.locator('.views-menu .views-item[data-view="map"]').click();
+   const switcher=inner.getByRole('group',{name:t.views});
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard,t.viewMap]);
+   await switcher.getByRole('button',{name:t.viewMap}).click();
    const map=inner.getByRole('application',{name:t.mapOfBoard});
    await expect(map).toBeVisible();
    await expect(map).toHaveAttribute('dir','ltr');
@@ -237,11 +228,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Its tiles are the install's, credited; satellite where the install has it.
    await expect(inner.locator('.board-map .map-credit')).toHaveText('© OpenStreetMap contributors');
    await expect.poll(()=>asked.some(one=>/^tile \/\d+\/\d+\/\d+\.png$/.test(one))).toBe(true);
-   const mapView=inner.locator('.map-view');
-   await mapView.getByRole('button',{name:t.mapSatellite}).click();
+   await inner.locator('.board-map').getByRole('button',{name:t.mapSatellite}).click();
    await expect(inner.locator('.board-map .map-credit')).toHaveText('Imagery © Lane fake');
    await expect.poll(()=>asked.some(one=>one.startsWith('tile /sat/'))).toBe(true);
-   await mapView.getByRole('button',{name:t.viewMap,exact:true}).click();
+   await inner.locator('.board-map').getByRole('button',{name:t.mapStreet}).click();
    // A pin opens its card.
    await pin.click();
    await expect(inner.locator('.card-window')).toBeVisible();
@@ -264,24 +254,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const dated=(await call(request,'POST',`lists/${list}/cards`,{name:'Dated reel',due:new Date().toISOString()})).body.id as string;
    await page.goto(`${frame}/views`);
    const views=page.frameLocator('iframe');
-   await expect(views.getByRole('heading',{name:t.viewTable,level:1})).toBeVisible();
-   // No billing entry appears (#2360).
-   expect(await views.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
-   // Trello's filter popover holds the boards the table and calendar show (#2360).
-   await views.getByRole('button',{name:t.filter}).click();
-   await expect(views.getByRole('dialog',{name:t.filter})).toBeVisible();
+   await expect(views.getByRole('heading',{name:t.companyViews,level:1})).toBeVisible();
    await views.getByRole('button',{name:t.companyViewsNone}).click();
    await expect(views.locator('#company-empty')).toHaveText(t.companyViewsPick);
    await views.getByRole('checkbox',{name:`Map ${language}`}).check();
-   await views.locator('#company-views-filter-close').click();
-   await expect(views.getByRole('dialog',{name:t.filter})).toBeHidden();
    const table=views.getByRole('table',{name:t.companyViewsTable});
    await expect(table.locator('tbody tr')).toHaveCount(3);
-   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.members,t.dueDate].map(word=>new RegExp(`^${word}`)));
+   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.columnBoard,t.list,t.labels,t.members,t.dueDate].map(word=>new RegExp(`^${word}`)));
    // Sorted by the card's name.
    await table.getByRole('button',{name:fill(t.sortByColumn,t.columnCard)}).click();
    await expect(table.locator('tbody th')).toHaveText(['Dated reel','Museum shoot','Square interview']);
-   await expect(table.locator(`tr[data-card="${dated}"] td`).nth(1)).toHaveText(`Map ${language}`);
+   await expect(table.locator(`tr[data-card="${dated}"] td`).first()).toHaveText(`Map ${language}`);
    // The calendar, kept for the person.
    await views.getByRole('button',{name:t.viewCalendar}).click();
    await expect(views.getByRole('link',{name:fill(t.companyViewsCardOn,'Dated reel',`Map ${language}`)})).toBeVisible();

@@ -25,13 +25,3 @@
 .gw .composer__files .file-thumb .file-chip { max-width: 180px; }
 /* A file the work sandbox cannot give now (#880) is listed, quiet, and opens nothing. */
 .gw .file-chip.is-off { color: var(--gw-text-3); cursor: default; }
-/* The images, videos and sounds an Agent made, drawn in the thread itself (#2481, app/reply-media.tsx): each at the reply's
-   width up to 480 px, whole with its own aspect ratio, its name under it; several sit in a row that wraps. */
-.gw .reply-media { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; max-width: 100%; }
-.gw .reply-media__item { display: flex; flex-direction: column; gap: 4px; flex: 0 1 480px; width: 480px; max-width: 100%; min-width: 0; margin: 0; }
-.gw .reply-media__item--audio { flex-basis: 320px; width: 320px; }
-.gw .reply-media__open { display: block; padding: 0; border: 0; background: none; border-radius: var(--gw-r-lg); cursor: zoom-in; }
-.gw .reply-media__image, .gw .reply-media__video { display: block; width: 100%; height: auto; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); }
-.gw .reply-media__image { outline: 1px solid var(--gw-border-2); outline-offset: -1px; }
-.gw .reply-media__audio { display: block; width: 100%; }
-.gw .reply-media__name { font-size: var(--gw-fs-sm); color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

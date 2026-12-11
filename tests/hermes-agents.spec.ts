@@ -67,7 +67,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   await expect(panel.getByText('Nour',{exact:true})).toBeVisible();
   const asked=new Promise<string>(resolve=>page.once('dialog',dialog=>{ resolve(dialog.message()); void dialog.accept(); }));
   await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
-  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and tasks keep its name and face.');
+  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and cards keep its name and face.');
   await expect(panel.getByText('Nour',{exact:true})).toHaveCount(0);
   expect(fake.settings.profiles.has(nourProfile)).toBe(false);
   await expect(panel.getByText('Mona',{exact:true})).toBeVisible();

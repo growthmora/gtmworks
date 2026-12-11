@@ -1,9 +1,4 @@
-file: `conversation-turn-cards.spec.ts`
-promise: In a private Conversation on the Engine's socket (#1488): a Turn that hands work to a sub-agent shows its card, whose Steps fill live with the newest three shown and the rest one press away, then Done with its result and time and what it did one press away, the Engine's own Turn answering the result read on to and its row never drawn as the person's, and the same card after a reload; a Turn that wrote two files ends with "2 files changed", folded until opened, naming each with New and its counts and opening it from the Agent's work folder, an edit is Edited and a file outside the Agent's folder is named alone and does not open, and a Turn that changed none has no card; where the Engine compacted messages with no words left one plain line says so and the rest reads as before, the Engine's summary carrier drawing nothing.
-runtime: 20 s
-also guarded by: turn-cards.test.mjs (the cards read from the rows)
-also guarded by, conversation-turns-subagents.test.mjs (the relay)
-decision: new (#1488)
+| `conversation-turn-cards.spec.ts` | In a private Conversation on the Engine's socket (#1488): a Turn that hands work to a sub-agent shows its card, whose Steps fill live with the newest three shown and the rest one press away, then Done with its result and time and what it did one press away, the Engine's own Turn answering the result read on to and its row never drawn as the person's, and the same card after a reload; a Turn that wrote two files ends with "2 files changed", folded until opened, naming each with New and its counts and opening it from the Agent's work folder, an edit is Edited and a file outside the Agent's folder is named alone and does not open, and a Turn that changed none has no card; where the Engine compacted messages with no words left one plain line says so and the rest reads as before, the Engine's summary carrier drawing nothing. | 20 s | turn-cards.test.mjs (the cards read from the rows), conversation-turns-subagents.test.mjs (the relay) | new (#1488) |
 
 ## Cases
 

@@ -58,7 +58,7 @@ export const load = () => {
     if (held.menuPanel === 'archived') readArchived();
     if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
-    else if (held.opened && !held.cell) readHistory();
+    else if (held.opened) readHistory();
   }, error => {
     // A board deleted, or no longer the person's to see, is not read again.
     if (error.status === 404 || error.status === 403) {

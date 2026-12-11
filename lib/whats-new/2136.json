@@ -1,6 +1,0 @@
-{
- "issue": 2136,
- "date": "2026-12-10",
- "en": { "title": "Carry on with an Agent’s work from Claude", "body": "From Claude you can now wait for an Agent’s reply, steer or stop its work, answer a question it asks, allow or refuse what it asks to do, and get the files it sends. Each act is written to the Activity log under your name and the assistant’s." },
- "ar": { "title": "كمّل شغل الوكيل من Claude", "body": "من Claude تقدر دلوقتي تستنى رد الوكيل، وتوجّه شغله أو توقّفه، وتجاوب على سؤاله، وتوافق على اللي بيطلبه أو ترفضه، وتاخد الملفات اللي بيبعتها. كل خطوة بتتسجل في سجل النشاط باسمك واسم المساعد." }
-}

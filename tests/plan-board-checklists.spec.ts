@@ -25,8 +25,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
 async function signedIn(browser:Browser,email:string,path=frame) {
- // Tall enough for the open card's whole column (#2355): a drag between its checklists then needs no scroll under the compact band.
- const context=await browser.newContext({viewport:{width:1280,height:1500},timezoneId:'Africa/Cairo'});
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
  const page=await context.newPage();
  await signIn(page,email,path);
  return {context,page};
@@ -552,9 +551,8 @@ test('checklist changes made while an earlier write is on its way are saved as t
    await expect(inner.locator('#status')).toHaveText(en.saveFailed);
   };
   joining();
-  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
-  await open.locator('.card-actrow').getByRole('button',{name:en.checklist,exact:true}).click();
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
   await form.getByRole('textbox',{name:en.checklistTitle}).fill('After the read');
   await refusedAndReadAgain();
   await form.getByRole('button',{name:en.addChecklistButton}).click();
@@ -562,7 +560,6 @@ test('checklist changes made while an earlier write is on its way are saved as t
   await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
   await expect.poll(async()=>(await saved()).map(one=>one.name),{timeout:15000}).toEqual(['C','A','B','Copy','After the read']);
   joining();
-  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
   await a.getByRole('button',{name:fill(en.itemDue,'z')}).click();
   const dating=open.getByRole('dialog',{name:en.itemDueTitle});

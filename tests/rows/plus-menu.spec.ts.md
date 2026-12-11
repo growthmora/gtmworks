@@ -1,21 +1,4 @@
-file: `plus-menu.spec.ts`
-promise: The composer's "+" menu through the server: in a Conversation it calls exactly the Agents this Member sees (Faye, Reach and Sage are this file's rows; #159; Nudge and Wren, a long and a middle name, #1603)
-promise, and a team's Owner gets no New channel (#922)
-promise; sent as the page sends it on the lane's fake Hermes, a new chat's first message that calls an Agent the sender sees starts the Conversation with it, a hidden one changes nothing, and an open Conversation keeps its Agent, each message on the Conversation's session as typed (#153; on the Engine since #883, a Turn on its socket since #1511).
-promise: In a Conversation its Commands are `/agent` alone, after "/" too, since no Agent has a ready-made role (#1097)
-promise, and a command typed in an Agent's own Conversation runs there as typed.
-promise: (#159)
-promise: An Agent with a long or a middle name (Nudge, Wren) has a one-line row as tall as Faye's at 390 and 1440, its name wider than its @handle, which gives way first (#1603).
-promise: In a Company of 15 Agents, "Attach a file" is the "+" menu's first item and in view when it opens at 390 and 1440 (#1608).
-runtime: —
-also guarded by: components/plus-menu.test.tsx (the menu itself)
-also guarded by; mentioned-agent.test.mjs (how a call is read)
-also guarded by; job-commands.test.mjs (the list)
-decision: new
-decision, extended (#159)
-decision; the job commands left with an Agent's template (#1097)
-decision; a long name on one line (#1603)
-decision; Attach a file first in a 15-Agent menu (#1608)
+| `plus-menu.spec.ts` | The composer's "+" menu through the server: in a Conversation it calls exactly the Agents this Member sees (Faye, Reach and Sage are this file's rows; #159; Nudge and Wren, a long and a middle name, #1603), and a team's Owner gets no New channel (#922); sent as the page sends it on the lane's fake Hermes, a new chat's first message that calls an Agent the sender sees starts the Conversation with it, a hidden one changes nothing, and an open Conversation keeps its Agent, each message on the Conversation's session as typed (#153; on the Engine since #883, a Turn on its socket since #1511). In a Conversation its Commands are `/agent` alone, after "/" too, since no Agent has a ready-made role (#1097), and a command typed in an Agent's own Conversation runs there as typed. (#159) An Agent with a long or a middle name (Nudge, Wren) has a one-line row as tall as Faye's at 390 and 1440, its name wider than its @handle, which gives way first (#1603). In a Company of 15 Agents, "Attach a file" is the "+" menu's first item and in view when it opens at 390 and 1440 (#1608). | — | components/plus-menu.test.tsx (the menu itself); mentioned-agent.test.mjs (how a call is read); job-commands.test.mjs (the list) | new, extended (#159); the job commands left with an Agent's template (#1097); a long name on one line (#1603); Attach a file first in a 15-Agent menu (#1608) |
 
 ## Cases
 

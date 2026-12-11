@@ -71,7 +71,7 @@
   },
   "kanban_cards": {
    "group": "people",
-   "why": "The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050)."
+   "why": "The row gtmworks keeps beside a Card of the Engine's board to say whose it is: its assignee, who made it and its publishing day."
   },
   "member_agent_access": {
    "group": "people",
@@ -93,10 +93,6 @@
   "member_notes": {
    "group": "people",
    "why": "A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it."
-  },
-  "outside_assistant_uses": {
-   "group": "people",
-   "why": "When an Outside assistant last acted for a person, so their account page says when (ADR 0051); the grant itself stays in Supabase Auth."
   },
   "members": {
    "group": "people",

@@ -23,14 +23,14 @@ test.beforeAll(async ({}, testInfo) => {
   // A Card made on the board has gtmworks's row beside it; with no Agent and no row only an Administrator would see it
   // (#842, lib/company-board.mjs shownWithoutAgent), and the measured paths read as a Manager.
   query(`insert into public.kanban_cards(company_id,task_id) values ('10000000-0000-0000-0000-000000000001','${measuredCard}') on conflict do nothing`);
-  engine.settings.kanban.task({ title: `مهمة قياس الوارد ${randomUUID()}`, status: 'review' });
+  engine.settings.kanban.task({ title: `بطاقة قياس الوارد ${randomUUID()}`, status: 'review' });
 });
 test.afterAll(async () => { await engine?.close(); engine = undefined; });
 
 test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'omar@example.com', '/c/rs-learning/work/board');
   // The measured Inbox step opens a non-empty Inbox from the sidebar's approvals entry. The Company layout streams the
   // count beside the page, and the pill stays empty until it comes (app/approvals-count.tsx, #789); the board's frame is
   // drawn before it since the board reads the Engine (#834). So the count is read once it has come, and it is not 0.
@@ -39,7 +39,7 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   expect(Number(await waiting.textContent())).toBeGreaterThan(0);
   const runs: Record<string, Timing[]> = Object.fromEntries(clickPath.map(step => [step.name, []]));
   for (let run = 0; run < 4; run++) {
-    await page.goto('/c/rs-learning/work/kanban');
+    await page.goto('/c/rs-learning/work/board');
     await expect(page.locator('.board')).toBeVisible();
     for (const step of clickPath) {
       const timing = await measureClick(page, step);
@@ -67,11 +67,11 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   await idle(page);
 });
 
-// The approved sidebar (#8) lists Chats, Kanban board, Numbers and Activity log, so Numbers is the entry whose page
+// The approved sidebar (#8) lists Chats, Marketing board, Numbers and Activity log, so Numbers is the entry whose page
 // this holds back: links prefetch only on intent (#771), so the press (and the hover before it) asks for the page, the
 // request is held, and the click has no prepared cache to open and must answer for itself.
 test('unprepared links answer within 50ms and clear feedback when content arrives', async ({ page }, testInfo) => {
-  await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'manager@example.com', '/c/rs-learning/work/board');
   const answers: number[] = [];
   for (let run = 0; run < 4; run++) {
     let release!: () => void;
@@ -84,7 +84,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
       await route.continue();
     });
     try {
-      await page.goto('/c/rs-learning/work/kanban');
+      await page.goto('/c/rs-learning/work/board');
       await expect(page.locator('.board')).toBeVisible();
       await page.evaluate(async () => { await document.fonts.ready; });
       await page.evaluate(() => {
@@ -127,7 +127,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
 // at a link prefetches its whole page, which the press then opens; opening and closing a Card's window over the visited
 // board (#835) asks the server for no page.
 test('links prefetch only on intent: nothing in the background, a pointed link\'s whole page, and closing reuses the visited board', async ({ page: sessionPage }) => {
-  await signIn(sessionPage, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(sessionPage, 'manager@example.com', '/c/rs-learning/work/board');
   const page = await sessionPage.context().newPage();
   const prepared = new Map<string, string>();
   await page.route('**/c/**', async route => {
@@ -141,7 +141,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
     }
     await route.fulfill({ response });
   });
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/rs-learning/work/board');
   await idle(page);
   expect([...prepared.keys()], 'no page is rendered in the background').toEqual([]);
   const numbers = page.locator('.nav a[href$="/numbers"]');
@@ -158,7 +158,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await page.locator(`#board-cols .kcard[data-card="${measuredCard}"] a`).click();
   await expect(page.locator('.cw[open]')).toBeVisible();
   await idle(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Close the task', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close the card', exact: true }).click();
   await expect(page.locator('.cw')).toHaveCount(0);
   await idle(page);
   expect(requests, 'opening a Card and returning to the board must make no company server request').toEqual([]);
@@ -166,7 +166,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
 
 test('reduced motion disables hover, veil and card animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'manager@example.com', '/c/rs-learning/work/board');
   for (const step of clickPath.slice(0, 7)) {
     const timing = await measureClick(page, step);
     expect(timing.longest).toBe(0);

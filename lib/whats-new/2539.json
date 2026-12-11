@@ -1,6 +1,0 @@
-{
- "issue": 2539,
- "date": "2026-12-11",
- "en": { "title": "A hub skill's install check no longer says it found nothing above a finding", "body": "When the skills hub's install check finds only minor things in a skill, it now says nothing serious was found and counts what it did find, instead of saying it found nothing." },
- "ar": { "title": "فحص التثبيت لمهارة من المكتبة مبقاش بيقول إنه ملقاش حاجة فوق حاجة لقاها", "body": "لما فحص التثبيت في مكتبة المهارات يلاقي حاجات بسيطة بس في مهارة، بقى يقول إنه ملقاش حاجة خطيرة ويعدّ اللي لقاه، بدل ما يقول إنه ملقاش حاجة." }
-}

@@ -3,8 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
-import { counted, localeFor } from '@/lib/i18n.mjs';
-import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
+import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
@@ -16,46 +15,27 @@ export function StopNote({said,agent,again,status=false}:{said:boolean,agent:str
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
 
-// When a limit resets or its retry is sent (#2520), in the reader's own zone: the time alone when it is today, else the
-// day with it, so a reset three days away is never read as tonight. `at` is the moment "today" is read on: a line that
-// stays on screen past midnight passes its own ticking clock.
-function useMoment(when:Date,at?:number) {
- const {language}=useI18n(); const zone=useZone();
- const [mounted]=useState(()=>new Date().toISOString());
- const now=at===undefined?mounted:new Date(at).toISOString();
- const day=dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
- return {today:dayOf(now,zone)===dayOf(when.toISOString(),zone),day,time:clockOf(when,language,zone,'2-digit'),zone};
-}
-
 // A retry at a rate limit's reset (#1493; Hermes Desktop's "Retrying at HH:mm — in 12m 03s" with Cancel): when it is sent,
 // in the reader's own clock, and a count of the time left, drawn again each second. Cancel lets the retry go: the person's
 // message stays, to send again.
 export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>void}) {
- const {c,cb}=useConversationText();
+ const {c,cb}=useConversationText(); const {language}=useI18n(); const zone=useZone();
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(tick); },[]);
  const left=Math.max(0,Math.ceil((at-now)/1000)); const minutes=Math.floor(left/60); const seconds=left%60;
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
- const when=new Date(at); const moment=useMoment(when,now);
- // A retry on another day says the allowance ran out and names the day (#2520): a count of minutes in the thousands says nothing.
- const stamp=(text:string)=><time dateTime={when.toISOString()} data-utc={moment.zone}>{text}</time>;
- return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{moment.today
-  ?cb('conversationRetryAt',agent,stamp(moment.time),<span data-left={left}>{wait}</span>)
-  :cb('conversationRetryAtLater',agent,stamp(moment.day),stamp(moment.time))}
+ const when=new Date(at);
+ return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{cb('conversationRetryAt',agent,
+  <time dateTime={when.toISOString()} data-utc={zone}>{clockOf(when,language,zone,'2-digit')}</time>,<span data-left={left}>{wait}</span>)}
   {cancel&&<> <button type="button" className="link-btn" onClick={cancel}>{c('conversationRetryCancel')}</button></>}</span></p>;
 }
-// A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again. A
-// reset on another day says the allowance ran out and names the day (#2520); one a day or more away is retried only when
-// the person presses Retry at the reset (`arm`), never on its own.
-export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
- const {c,cb}=useConversationText();
- const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date());
- const known=!!when&&!Number.isNaN(when.getTime());
- const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;
- return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.today?'conversationRateLimitedOut':'conversationRateLimited',agent)}
-  {known&&<> {moment.today?cb('conversationRateLimitResets',stamp(moment.time)):cb('conversationRateLimitResetsOn',stamp(moment.day),stamp(moment.time))}</>}
-  {arm&&<> <button type="button" className="link-btn" onClick={arm}>{c('conversationRetryArm')}</button></>}
+// A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again.
+export function LimitLine({agent,resets,again}:{agent:string,resets?:string,again?:()=>void}) {
+ const {c,cb}=useConversationText(); const {language}=useI18n(); const zone=useZone();
+ const when=resets?new Date(resets):null;
+ return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb('conversationRateLimited',agent)}
+  {when&&!Number.isNaN(when.getTime())&&<> {cb('conversationRateLimitResets',<time dateTime={when.toISOString()} data-utc={zone}>{clockOf(when,language,zone,'2-digit')}</time>)}</>}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</p>;
 }
 

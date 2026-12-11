@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -13,7 +13,7 @@ import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
-import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
+import { appsTally } from '@/lib/app-catalogue.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -63,12 +63,10 @@ function State({app,say}:{app:CompanyApp,say:Say}) {
 }
 
 // "N connected" counts only the apps connected (#1362); the apps that wait for a sign-in or need attention are told
-// beside it, each only when there is one. While an app's test has not answered the number is not final, so the chip says
-// "Checking…" and no number (#2513).
+// beside it, each only when there is one.
 function Tally({items,say}:{items:AppItem[],say:Say}) {
  const tally=appsTally(items);
- return <>{tally.checking>0?<span className="badge apps-count" role="status">{say('stateChecking')}</span>
-  :<span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>}
+ return <><span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>
   {tally.waiting>0&&<span className="badge apps-tally">{say('countWaiting',String(tally.waiting))}</span>}
   {tally.attention>0&&<span className="badge badge--warn apps-tally">{say('countAttention',String(tally.attention))}</span>}</>;
 }
@@ -80,14 +78,6 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
  const search=useRef<HTMLInputElement>(null);
  const needle=searchFold(query);
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
- // "Connected" holds only the apps that work; an app that waits for its sign-in, needs attention or is being checked sits
- // under "Waiting for you" (#2513).
- const groups=appsGroups(shown);
- // A test that answers moves its App's card to another group, which draws the card anew: the keyboard stays on the card's
- // button unless the person has moved on (#2513). `focused` is the button that held it; a click elsewhere or a Tab to
- // another control forgets it.
- const focused=useRef<string|null>(null);
- useLayoutEffect(()=>{ const id=focused.current; if(id&&document.activeElement===document.body) document.getElementById(id)?.focus(); });
  const card=(item:AppItem)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
   // An app nobody signed in to asks for its sign-in, a server the Owner added included (#1362).
@@ -100,7 +90,7 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
     {owner&&<To place={place} step={{open:item.key}} className="btn btn--secondary btn--sm" id={`app-btn-${item.key}`} aria-label={say(`${action}Label`,item.name)}>{say(action)}</To>}</div>
   </article>;
  };
- const group=(title:string,list:AppItem[],id:string,counted=true)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(card)}</div></section>;
+ const group=(title:string,list:AppItem[],id:string)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title} <span className="num muted">{list.length}</span></h4><div className="apps-grid">{list.map(card)}</div></section>;
  return <>
   <header className="apps-head">
    <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say('title')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('title')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
@@ -111,12 +101,10 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
-  <div className="apps-body" id="apps-body" aria-live="polite" onPointerDown={()=>{ focused.current=null; }}
-   onFocus={event=>{ focused.current=event.target instanceof HTMLElement&&event.target.id.startsWith('app-btn-')?event.target.id:null; }}
-   onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
+  <div className="apps-body" id="apps-body" aria-live="polite">{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
+   :shown.length?<>{group(say('groupOn'),shown.filter(item=>item.state!=='off'),'apps-h-on')}{group(say('groupOff'),shown.filter(item=>item.state==='off'),'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
  </>;

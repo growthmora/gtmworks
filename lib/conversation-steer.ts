@@ -1,9 +1,8 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
+import { agentEngine, answerTurn, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
-import { outsideAssistantMark } from './outside-assistant-mark.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Refused={error:string,status:number};
@@ -31,26 +30,12 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
  return stopped==='unreachable'?{error:'conversationEngineNotReached',status:502}:{stopped:stopped==='stopped'};
 }
 
-// Retry at the reset (#2520): a Turn a provider's rate limit ended, whose reset is a day or more away, is not retried on its
-// own. The person's press schedules it for the reset, as a near limit's is, and its name is the Conversation's open Turn
-// until it begins. Checked as a stop is: the person may write in the Company and the Conversation is theirs.
-export async function armConversationRetry(db:Database,arm:{company:string,conversation:string,reset?:number}):Promise<{retry:{run:string,in:number}}|Refused> {
- const {data:writer}=await db.rpc('conversation_can_write',{c:arm.company});
- if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await db.from('conversations').select('id').eq('id',arm.conversation).eq('company_id',arm.company).maybeSingle();
- if(!found) return {error:'conversationNotFound',status:404};
- const armed=armRetry(arm.conversation,arm.reset);
- return armed?{retry:{run:armed.turn,in:Math.max(0,armed.at-Date.now())}}:{error:'conversationFailed',status:409};
-}
-
 // Steer (#1499): the person's words sent into the Conversation's running Turn on the Engine's socket, which the Agent reads
 // after its current Step and goes on with, unstopped. Checked as a stop is: the person may write in the Company, the
 // Conversation is theirs (the row is read with their session), and the Turn named is the one it has open; the holder
 // checks again that it still runs as the words go (lib/engine/turns/steer.mjs). Nothing of it is kept here: the Engine
 // keeps the words as the person's own row where they landed.
-// `via` (#2136): an Outside assistant's name, which heads the words the Engine is sent as the mark of a message does (#2135),
-// so the Agent and the thread read who wrote them; the live line keeps the words alone.
-export async function steerConversationTurn(db:Database,steer:Steer&{text:string,via?:string}):Promise<{steered:string}|Refused> {
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
@@ -59,14 +44,12 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
- const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text});
+ const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.text});
  if(steered.state==='steered') return {steered:steered.steer};
  return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
 }
 
-// `unknown`: the request was settled before this call and the holder no longer keeps with what; `choice` is then the Engine's
-// limit's own word (not allowed), not a settlement it was seen to make.
-export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean,unknown?:true}|{state:'closed',first:false};
+export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean}|{state:'closed',first:false};
 
 // The Agent's hold for one Always allow: the time it lasts until, or the refusal. Another holder is a revoke, or another
 // Always allow of the Agent being delivered; the person tries again in a moment.
@@ -166,8 +149,8 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   // A request closed by a stop or a failure has no known outcome: closed, not refused. Past the Engine's limit it is not
   // allowed, as today.
   if(settled?.kind==='settled'&&'closed' in settled.settled) return {state:'closed',first:false};
-  if(settled?.kind==='settled'&&'choice' in settled.settled) return {state:'decided',choice:settled.settled.choice,at,first:false};
-  return {state:'decided',choice:'deny',at,first:false,unknown:true};
+  const choice=settled?.kind==='settled'&&'choice' in settled.settled?settled.settled.choice:'deny';
+  return {state:'decided',choice,at,first:false};
  };
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission});
  if(!asked) return lapsed();

@@ -71,11 +71,6 @@ export async function POST(request:NextRequest) {
  if((about!==undefined&&secretLike(about))||(instructions!==undefined&&secretLike(instructions))) return reply({error:'agentPageInvalid'},400);
  if(agentName!==undefined) { const clean=cleanAgentName(agentName); if(clean.state!=='ok') return refusedName(clean.state); }
  const saved:Record<string,unknown>={}; let sectionChars:number|undefined;
- // A save that changes the Agent's stored prompt (its instructions, a Skill on or off) asks the Conversations already open to
- // rebuild it; one that could not ask is said, so the page does not claim the next message uses it (#2538).
- // Each refresh is profile-wide and asked after its own write, so the last one asked is the one that counts: an earlier
- // failure is covered by a later success, and a later failure leaves its own write unread by the open ones.
- let openKept=false;
  // A field refused after the name was written says the name was saved, so the page draws it everywhere at once.
  const written=()=>typeof saved.name==='string'?{saved:{name:saved.name}}:{};
  try {
@@ -93,7 +88,6 @@ export async function POST(request:NextRequest) {
    const changed=await changeAgentInstructions(db,{company:body.company,agent:body.agent,instructions});
    if(changed.state!=='written') return refused(changed.state,written());
    saved.instructions=changed.instructions; sectionChars=changed.sectionChars;
-   openKept=changed.openKept===true;
   }
   if(effort!==undefined) {
    const changed=await changeAgentEffort(db,{company:body.company,agent:body.agent,effort});
@@ -114,8 +108,7 @@ export async function POST(request:NextRequest) {
    const changed=await changeCompanySkillEnabled(db,{company:body.company,agent:body.agent,name,enabled});
    if(changed.state!=='changed') return refused(changed.state,written());
    saved[`skill:${name}`]=enabled?'on':'off';
-   openKept=changed.openKept===true;
   }
-  return reply({saved,...(sectionChars===undefined?{}:{sectionChars}),...(openKept?{openKept:true}:{})});
+  return reply({saved,...(sectionChars===undefined?{}:{sectionChars})});
  } catch { return reply({error:'agentPageFailed',...written()},500); }
 }

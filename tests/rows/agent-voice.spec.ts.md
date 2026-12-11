@@ -1,14 +1,4 @@
-file: `agent-voice.spec.ts`
-promise: The Owner changes an Agent's speed in Voice (the page has no listening language, which is the Company's, #863)
-promise, saves it with the bar, and the Engine's profile holds it while the log has one row; reloaded, the page shows what the Engine kept.
-promise: Listen asks the Engine for the sample with the reader's own first name and reads Stop while it plays; the line beside it says the sample goes to Microsoft.
-promise: A Contributor and a Viewer read the rows with no control, and the server refuses their save and their Listen.
-promise: (#162)
-runtime: —
-also guarded by: agent-voice.test.mjs (the service)
-also guarded by; components/agent-voice.test.tsx (the section)
-also guarded by; hermes-voice.test.mjs (the driver)
-decision: new
+| `agent-voice.spec.ts` | The Owner changes an Agent's speed in Voice (the page has no listening language, which is the Company's, #863), saves it with the bar, and the Engine's profile holds it while the log has one row; reloaded, the page shows what the Engine kept. Listen asks the Engine for the sample with the reader's own first name and reads Stop while it plays; the line beside it says the sample goes to Microsoft. A Contributor and a Viewer read the rows with no control, and the server refuses their save and their Listen. (#162) | — | agent-voice.test.mjs (the service); components/agent-voice.test.tsx (the section); hermes-voice.test.mjs (the driver) | new |
 
 ## Cases
 

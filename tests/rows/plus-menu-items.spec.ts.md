@@ -1,11 +1,4 @@
-file: `plus-menu-items.spec.ts`
-promise: The "+" menu's Connect apps through the server (#158)
-promise, with no New channel for any Role (#922) and no Model for a Conversation (#1095): the apps count and the apps sheet over the page (#202)
-promise, each Role's menu, a Company worked alone, a Conversation that held a model of its own running on its Agent's model, and the Agent's settings setting the model of the profile its next Turn goes to (#1511).
-runtime: —
-also guarded by: components/plus-menu-items.test.tsx (the lines)
-also guarded by; conversation-socket.spec.ts (a Turn names no model)
-decision: new
+| `plus-menu-items.spec.ts` | The "+" menu's Connect apps through the server (#158), with no New channel for any Role (#922) and no Model for a Conversation (#1095): the apps count and the apps sheet over the page (#202), each Role's menu, a Company worked alone, a Conversation that held a model of its own running on its Agent's model, and the Agent's settings setting the model of the profile its next Turn goes to (#1511). | — | components/plus-menu-items.test.tsx (the lines); conversation-socket.spec.ts (a Turn names no model) | new |
 
 ## Cases
 
@@ -21,4 +14,4 @@ decision: new
 | `plus-menu-items.spec.ts` "a Conversation that held a model of its own before the update runs on its Agent's model, and its menu offers none" | stays | Changed (#1511): the messages are Turns on the Engine's socket, which take no model of their own, so the case reads both on the Conversation's session, run by the live session on Lead's profile and its model, with no Run started. The update's promise (#1095) through the server, the database and the fake Engine: the old column keeps the choice, and the Engine profile's own model is not touched. `supabase/tests/conversation_send.sql` guards the send's answer; `tests/conversation-model-off.test.mjs` keeps the column and the functions out of the product. |
 | `plus-menu-items.spec.ts` "the Agent's settings set its model, and the Conversation's next Turn names none" | stays | Changed (#1511); was "the Agent's settings set its model, and the Conversation's next Run names none". Item 4 of #1095 through the server, the fake Engine and the database: `/api/agent-settings` writes Lead's profile model, the following message is a Turn on the Conversation's session on Lead's profile, which names no model, and the profile still holds the model just set. |
 | `plus-menu-items.spec.ts` "a model the Engine refuses leaves the Conversation on its earlier model and says so in one line under the composer" | removed | A Conversation has no model of its own (#1095): its Run names none, so the Engine cannot refuse a Conversation's model, and the line and the revert are gone. |
-| `plus-menu-items.spec.ts` "an App waiting for its first sign-in is told beside the count, never inside it" | stays | The count through the server and the fake Engine (#1362; the file reads and writes the database without blocking the worker the fake answers from, #1907): an App on the Agent with no token is not counted connected by the sidebar or the "+" menu, and the menu tells it after the count. `components/settings-apps.test.tsx` covers the Apps list's count faster. |
+| `plus-menu-items.spec.ts` "an App waiting for its first sign-in is told beside the count, never inside it" | stays | The count through the server and the fake Engine (#1362): an App on the Agent with no token is not counted connected by the sidebar or the "+" menu, and the menu tells it after the count. `components/settings-apps.test.tsx` covers the Apps list's count faster. |

@@ -58,17 +58,17 @@ test('the Card an Agent is working on now is its newest In progress, a link unde
  fake.settings.kanban.task({title:`Planned ${title}`,status:'ready',assignee:profileOf(ads)});
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  const tile=(name:string)=>page.locator('.home-agents article').filter({has:page.getByRole('heading',{name,exact:true})});
- await expect(tile('Meta Ads').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${card.id}`);
+ await expect(tile('Meta Ads').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${card.id}`);
  await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  await expect(tile('Lead').locator('p')).toHaveText('Not working now');
  // Another Agent's Card, newer than all of them, is under that Agent's tile only.
  const leads=fake.settings.kanban.task({title:`Lead ${title}`,status:'running',assignee:`co-${company.replaceAll('-','')}`});
  await page.reload();
- await expect(tile('Lead').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${leads.id}`);
+ await expect(tile('Lead').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${leads.id}`);
  await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  // #1550: the Card's own link sits above the card's stretched link, so pressing it still opens the Card.
  await tile('Meta Ads').locator('.authored-title').click();
- await expect(page).toHaveURL(`/c/rs-learning/work/kanban?card=${card.id}`);
+ await expect(page).toHaveURL(`/c/rs-learning/work/board?card=${card.id}`);
 });
 
 // #1550: pressing anywhere on an Agent's card on Home opens the person's Conversation with it, the same place as its tile

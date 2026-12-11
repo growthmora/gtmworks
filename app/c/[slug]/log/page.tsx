@@ -5,13 +5,16 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
-import { logEmptyNote, parseBefore, parseWho } from '@/lib/activity-log.mjs';
-import { logPeople, readLogPage } from '@/lib/activity-log-read';
+import { logCursor, logEmptyNote, logPageSize, parseBefore, parseWho, type LogRow } from '@/lib/activity-log.mjs';
+import { agentLogFilter } from '@/lib/agent-details.mjs';
 import { LogDays, LogFilters } from './log-client';
-import { LogEntry } from './entries';
+import { LogEntry, logColumns, logPeople } from './entries';
 import { PageIcon } from './icons';
 import { LogEmpty } from './parts';
 import { counted } from '@/lib/i18n.mjs';
+
+// A page shows logPageSize rows, newest first; "Older entries" opens the next page. The count names every row that matches.
+const shown=logPageSize;
 
 // The Company's Activity log (#11, design-reference: renderLogPage): every change, newest first, filtered by who did
 // it. Read with the signed-in person's session, so the database shows only their own Company's rows.
@@ -24,12 +27,29 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  const {user,company,role}=reader;
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
- const {entries,count:n,total,older,next:olderCursor}=await readLogPage(db,company.id,who,before);
+ const matching=(head:boolean)=>{
+  let rows=db.from('company_log').select(logColumns,{count:'exact',head}).eq('company_id',company.id);
+  if(who.kind==='system') rows=rows.eq('actor_kind','system');
+  if(who.kind==='person') rows=rows.eq('actor_kind','person').eq('actor_id',who.id);
+  if(who.kind==='agent') rows=rows.or(agentLogFilter(who.id));
+  return rows;
+ };
+ // A page after the first starts below the cursor: an earlier moment, or the same moment and a smaller id.
+ const page=before?matching(false).lte('created_at',before.at).or(`created_at.lt."${before.at}",id.lt.${before.id}`):matching(false);
+ const [{data:logRows,count:left},{count},{count:total}]=await Promise.all([
+  page.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(shown),
+  before?matching(true):Promise.resolve({count:null}),
+  db.from('company_log').select('id',{count:'exact',head:true}).eq('company_id',company.id),
+ ]);
+ const entries=(logRows||[]) as LogRow[];
  const people=await logPeople(db,company.id);
  const live=people.members.filter(member=>!member.removed_at);
  const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
  const agentOptions=people.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name}));
  const whoValue=who.kind==='system'?'s':who.kind==='all'?'all':`${who.kind==='person'?'p':'a'}:${who.id}`;
+ // Every matching row is counted, whatever page is open; `left` counts this page and the rows older than it.
+ const n=(before?count:left)??entries.length;
+ const older=(left??0)>entries.length&&entries.length>0;
  const pageLink=(cursor:string|null)=>{ const next=new URLSearchParams(); if(whoValue!=='all') next.set('who',whoValue); if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
  return <Page title={t('activityLog')}>
   <main className="log-page">
@@ -42,7 +62,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
      {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
       <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>
       {before&&<Link className="btn btn--secondary btn--sm" href={pageLink(null)}>{t('logNewest')}</Link>}
-      {older&&<Link className="btn btn--secondary btn--sm lg-older" rel="next" href={pageLink(olderCursor)}>{t('logOlder')}</Link>}
+      {older&&<Link className="btn btn--secondary btn--sm lg-older" rel="next" href={pageLink(logCursor(entries[entries.length-1]))}>{t('logOlder')}</Link>}
      </nav>}
      <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p>
     </div>

@@ -51,7 +51,7 @@ async function openTeam(page:Page) {
 }
 
 test('the Owner turns a switch in the Team dialog: Settings reads it and the second Member sees that Agent in the sidebar',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const {dialog,detail}=await openTeam(page);
  expect(detail).toBe('Who works with which agents');
  await expect(dialog.getByRole('heading',{name:'Team',exact:true})).toBeVisible();
@@ -91,7 +91,7 @@ test('the Owner turns a switch in the Team dialog: Settings reads it and the sec
 // #952: the Owner adds a Person who is a Member of another Company they administer, with a Role and Agents and no link;
 // a Person from a Company they do not administer is not offered.
 test('the Owner adds a Person from another Company they administer, with a Role and an Agent and no link',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const {dialog}=await openTeam(page);
  await dialog.getByRole('button',{name:'Add someone from another company'}).click();
  const person=dialog.getByLabel('Person');

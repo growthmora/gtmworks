@@ -8,7 +8,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 vi.mock('@/app/board-live', () => ({ useCardChanges: () => {} }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -21,13 +21,12 @@ const lead = { id: 'a1', name: 'Lead' };
 let made = 0;
 const open = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
  const id = `t_${String(++made).padStart(8, '0')}`;
- const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'blocked', archived: false, symbol: { kind: 'question' }, agent: lead, question: null, line: null,
-  madeBy: { agent: lead }, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
-  skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null,
+ const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'waiting', archived: false, symbol: { kind: 'question' }, agent: lead, person: null, question: null, line: null,
+  madeBy: { agent: lead }, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments: [], review: null,
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></LanguageProvider>);
  await expect.poll(() => document.querySelector('.cw-call')).not.toBeNull();
  const activity = async () => {
@@ -54,7 +53,7 @@ test('a Card made waiting with no word of what it waits on shows no empty questi
  expect(call().textContent).toContain('Send answer');
 });
 
-test.each([['en', 'Task made', 'Made waiting on you', 'Stopped on a question'], ['ar', 'المهمة اتعملت', 'اتعملت ومستنياك', 'وقف عند سؤال']] as const)(
+test.each([['en', 'Card made', 'Made waiting on you', 'Stopped on a question'], ['ar', 'البطاقة اتعملت', 'اتعملت ومستنياك', 'وقف عند سؤال']] as const)(
  'in the %s interface its Activity reads made, then made waiting, never stopped on a question', async (language, created, waiting, asked) => {
   const { activity } = await open({}, language);
   const text = await activity();

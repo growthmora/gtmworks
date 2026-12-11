@@ -23,10 +23,10 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const company = '10000000-0000-0000-0000-000000000001';
 const role = (owner: boolean): ComposerPlace => ({ company, owner });
 // The Engine's apps (one connected), which the menu's Connect apps line reads.
-function engine(company: string, klaviyo = 'connected', notion = 'off') {
+function engine(company: string) {
  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-  if (input.startsWith(`/api/company-apps?company=${company}`)) return Response.json({ apps: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', category: 'sales', state: klaviyo, agents: [], use: '', can: '', words: 'Klaviyo' },
-   { key: 'notion', name: 'Notion', mark: 'N', category: 'content', state: notion, agents: [], use: '', can: '', words: 'Notion' }] });
+  if (input.startsWith(`/api/company-apps?company=${company}`)) return Response.json({ apps: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', category: 'sales', state: 'connected', agents: [], use: '', can: '', words: 'Klaviyo' },
+   { key: 'notion', name: 'Notion', mark: 'N', category: 'content', state: 'off', agents: [], use: '', can: '', words: 'Notion' }] });
   return new Response(null, { status: 404 });
  }));
 }
@@ -159,14 +159,4 @@ test('Connect apps closes the menu and opens the sheet with focus in its search,
  await expect.poll(() => document.querySelector('dialog.apps-sheet')).toBeNull();
  await expect.element(screen.getByRole('button', { name: /^More:/ })).toHaveFocus();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Half a thought');
-});
-
-// #2513: while an app's test has not answered the menu names no connected number.
-test('the "+" menu\'s Connect apps line names no connected number while an app is being checked', async () => {
- const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000ac' }; engine(place.company, 'checking', 'waiting');
- const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: attach, call someone' }).click();
- // The read is loaded once the waiting app is told; only then is the connected number's absence proved.
- await expect.element(screen.getByRole('menuitem', { name: /^Connect apps.*1 waiting for a sign-in/ })).toBeVisible();
- expect(screen.getByText('connected').elements()).toHaveLength(0);
 });

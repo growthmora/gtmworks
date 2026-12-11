@@ -20,22 +20,13 @@ const pricey = /--with-deps|install-deps|\bapt(?:-get)?\b|ldd/;
 
 test('the browser suite runs as ten shards, and a red shard leaves the others running', () => {
   const { integration } = workflow().jobs;
-  assert.deepEqual(integration.strategy['fail-fast'], false);
-  // #2494: no leg is a pull request's own; the queue, main and a manual `full=true` run every shard.
-  assert.deepEqual(integration.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(integration.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } });
 });
 
-test('each shard runs its tenth of the browser suite from the image the image job built', () => {
+test('each shard runs its tenth of the browser suite', () => {
   const { integration } = workflow().jobs;
   const suite = integration.steps.find(step => step.name === 'integration');
   assert.equal(suite.run, './ci.sh integration --shard=${{ matrix.shard }}/10');
-  assert.equal(suite.env.CI_IMAGE_PREBUILT, 'true');
-  // Every shard loads the image; none reads the full history a change's diff needs, and so checks out its one commit.
-  for (const name of ['download the image', 'load the image']) {
-    assert.equal(integration.steps.find(step => step.name === name).if, undefined, name);
-  }
-  const checkout = integration.steps.find(step => (step.uses ?? '').startsWith('actions/checkout@'));
-  assert.equal(checkout.with, undefined);
 });
 
 test('each shard uploads its own screenshots, report and server logs', () => {
@@ -135,11 +126,11 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   const chatOpen = jobs['chat-open'];
   assert.ok(chatOpen, 'the workflow has a chat-open job');
   assert.deepEqual(chatOpen.needs, ['changes']);
-  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
+  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
   assert.equal(chatOpen.steps.find(step => step.name === 'chat open').run, './ci.sh chat-open');
   // The `alone` project is empty where the shards run, as the measured budgets already are.
   const config = readFileSync('playwright.config.ts', 'utf8');
-  assert.match(config, /\{ name: 'alone', testMatch: hostedElsewhere \? \/\^\$\/ : \['chat-steps\.spec\.ts', 'message-drawn\.spec\.ts', 'face-frames\.spec\.ts', 'settings-engine-fanout\.spec\.ts'\], workers: 1 \}/);
+  assert.match(config, /\{ name: 'alone', testMatch: hostedElsewhere \? \/\^\$\/ : \['chat-steps\.spec\.ts', 'message-drawn\.spec\.ts', 'face-frames\.spec\.ts'\], workers: 1 \}/);
   const ci = readFileSync('ci.sh', 'utf8');
   assert.match(ci, /GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=\$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e/);
   const start = ci.indexOf('\n chat-open)');
@@ -148,20 +139,4 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   assert.match(arm, /GTMWORKS_TEST_LANES=1 npx playwright test --project=alone --no-deps/);
   assert.match(arm, /LANE=0 bash scripts\/web\.sh build/);
   assert.match(arm, /GTMWORKS_WEB_PREBUILT=true/);
-});
-
-// #2494: no workflow job runs it any more, but a session runs `./ci.sh integration --light` by hand. ci.sh reads the
-// change against the base, takes the spec files scripts/browser-shards.mjs selects (the same suite list the shards use),
-// and runs no proxy suite and no image: the app is the one scripts/web.sh builds.
-test('ci.sh integration --light selects the affected specs against the base and runs no proxy suite or image', () => {
-  const text = readFileSync('ci.sh', 'utf8');
-  const start = text.indexOf('\n integration)');
-  const arm = text.slice(start, text.indexOf('\n  ;;', start));
-  assert.match(arm, /git diff --no-ext-diff --no-renames --name-only -z "\$light\.\.\.HEAD"/);
-  assert.match(arm, /node scripts\/browser-shards\.mjs affected/);
-  assert.match(arm, /\[\[ -n \$light \]\] && proxy=false/);
-  assert.match(arm, /if \[\[ "\$\{CI:-\}" == "true" && -z \$light \]\]; then/);
-  // A change no spec imports, and a diff that cannot be read, run every spec instead of hiding a journey.
-  assert.match(arm, /Cannot read the change against \$light|every spec runs/);
-  assert.match(arm, /\[\[ -z \$list \|\| \$list == all \]\]/);
 });

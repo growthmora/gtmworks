@@ -1,13 +1,4 @@
-file: `offline.spec.ts`
-promise: The browser guard: a page's outside request is aborted and its host reported, a context from `browser.newContext()` is guarded the same way, an outside WebSocket is closed and named, a local address that redirects outside is stopped there and named, a `beforeAll`'s request fails no test but is kept for the worker, named with the test before it, and fails the worker when it ends, an outside call of the page's API client is reported, a test's own page and API requests to this machine still answer, a test that leaves one fails, and a page error or a client error nobody declares fails a real Playwright run naming the message, source and path while a declared one passes.
-promise: A page with two elements of one id fails a real Playwright run naming the id and the page, and a page of unique ids passes (#2554).
-promise: The same run fails a page the test closes itself, and a test that closed a context holding a duplicate and then failed on its own has only its own error (#2576).
-promise: (#266, #2343)
-runtime: 5 s
-also guarded by: components/offline.test.tsx (the component tests' browser)
-decision: new (#266)
-decision, extended (#2554)
-decision, extended (#2576)
+| `offline.spec.ts` | The browser guard: a page's outside request is aborted and its host reported, a context from `browser.newContext()` is guarded the same way, an outside WebSocket is closed and named, a local address that redirects outside is stopped there and named, a `beforeAll`'s request fails no test but is kept for the worker, named with the test before it, and fails the worker when it ends, an outside call of the page's API client is reported, a test's own page and API requests to this machine still answer, and a test that leaves one fails. (#266) | 0.7 s | components/offline.test.tsx (the component tests' browser) | new (#266) |
 
 ## Cases
 
@@ -21,5 +12,3 @@ decision, extended (#2576)
 | `offline.spec.ts` "a test's own requests to this machine still answer, from its page and its API requests" | stays | The offline guard itself (#266): only a real Playwright browser and its fixtures can show that a request is aborted in every context and that the test fails naming the host; `offline.test.mjs` and `components/offline.test.tsx` prove the node and component guards. |
 | `offline.spec.ts` "a hook › an outside request a beforeAll made is kept for the worker, with the test before it, and fails no test" | stays | The offline guard itself (#266): only a real Playwright browser and its fixtures can show that a request is aborted in every context and that the test fails naming the host; `offline.test.mjs` and `components/offline.test.tsx` prove the node and component guards. |
 | `offline.spec.ts` "a test that leaves an outside request fails" | stays | The offline guard itself (#266): only a real Playwright browser and its fixtures can show that a request is aborted in every context and that the test fails naming the host; `offline.test.mjs` and `components/offline.test.tsx` prove the node and component guards. |
-| `offline.spec.ts` "a page error or a client error nobody declares fails the test naming it, and a declared one passes" | stays | The client error fixture itself (#2343): only a real Playwright run can show that the shared fixture reads both the app's client error report and Chromium's page error, fails the test naming the message, source and path while every assertion passed, and passes a test that declares it. It runs in the browser suite, where Chromium is installed. |
-| `offline.spec.ts` "a page with two elements of one id fails its test naming the id and the page, and a page of unique ids passes" | stays | The duplicate id fixture itself (#2554): only a real Playwright run can show that the shared fixture reads each frame of the pages a test used, in a page left open and in a context the test closed itself, fails the test naming the id, how many elements held it and the page's URL, passes a page of unique ids and leaves a test that failed on its own with its own error. It runs in the browser suite, where Chromium is installed. |

@@ -1,10 +1,4 @@
-file: `lead-opening.spec.ts`
-promise: On the app (#434): a Company with no model shows the #422 notice and Lead opens nothing; once a key is there, the Owner opening Lead finds the first Conversation with Lead's message already in it (it manages the team, then what the Company sells, to whom and the goal now)
-promise, in English for an English Owner and in Egyptian Arabic for an Arabic one; a reload, Lead's chat again and a new sign-in open nothing more and go back to it until the Owner answers; the Owner's answer is met with the first Agent to make and the "Make it" chips, and "Make it" makes it; answered, Lead's chat is an empty chat again.
-promise: Since #883 the opened Conversation is marked on its row and the Owner's answer is its Engine session's first message, a Turn on the Engine's chat socket since #1511, which carries no opening instructions or history; making the Agent from "Make it" was the old record's tool call (spec #926 takes Lead's tools on).
-runtime: —
-also guarded by: supabase/tests/lead_opening.sql (once per Company, Owner only, into first run's Conversation)
-decision: new (#434)
+| `lead-opening.spec.ts` | On the app (#434): a Company with no model shows the #422 notice and Lead opens nothing; once a key is there, the Owner opening Lead finds the first Conversation with Lead's message already in it (it manages the team, then what the Company sells, to whom and the goal now), in English for an English Owner and in Egyptian Arabic for an Arabic one; a reload, Lead's chat again and a new sign-in open nothing more and go back to it until the Owner answers; the Owner's answer is met with the first Agent to make and the "Make it" chips, and "Make it" makes it; answered, Lead's chat is an empty chat again. Since #883 the opened Conversation is marked on its row and the Owner's answer is its Engine session's first message, a Turn on the Engine's chat socket since #1511, which carries no opening instructions or history; making the Agent from "Make it" was the old record's tool call (spec #926 takes Lead's tools on). | — | supabase/tests/lead_opening.sql (once per Company, Owner only, into first run's Conversation) | new (#434) |
 
 ## Cases
 

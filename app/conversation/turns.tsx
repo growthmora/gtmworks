@@ -98,8 +98,8 @@ const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',acce
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,wait?:string,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
- retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string,arm?:()=>void},
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+ retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string},
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
  sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
@@ -115,8 +115,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
- // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
- // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
+ // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill.
  const [knowledgePages,setKnowledgePages]=useState<string[]>([]);
  useEffect(()=>{
   let gone=false;
@@ -290,8 +289,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
     :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
-   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
-   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}
    {/* The Agent's own reaction to the person's message (#1492), with its face. */}
    <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
@@ -312,8 +309,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}
-    knowledge={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
+   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
@@ -349,8 +345,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
+  {/* The Company knowledge the Agent is given (#2064), once for the Conversation and after its turns: current knowledge,
+      never a claim about what a finished reply used. It says nothing with no reply there or no page that holds text. */}
+  {knowledgeLine&&messages.some(message=>message.author==='agent'&&!isAsked(message))&&
+   <p className="bnote" data-kind="knowledge"><ShellIcon name="book"/><span>{cb('conversationKnowledge',conversation.agent_name,knowledgeLine)}</span></p>}
   <p className="sr-only" aria-live="polite">{said}</p>
-  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} wait={engineLive?.wait} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
+  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so
@@ -360,7 +360,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied.
    // Once the transcript holds the stopped turn, its own note says it (#1330), and this line is not drawn twice.
    // A provider's rate limit (#1493): not a model the Owner must fix, and the same words may be sent again.
-   :engineLive?.ending&&engineLive.limit?<LimitLine agent={conversation.agent_name} resets={engineLive.limit.resets} arm={writer?engineLive.limit.arm:undefined} again={writer?engineLive.again:undefined}/>
+   :engineLive?.ending&&engineLive.limit?<LimitLine agent={conversation.agent_name} resets={engineLive.limit.resets} again={writer?engineLive.again:undefined}/>
    :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
    // A Run that did not finish after steps is a cut turn once the session is read again (#1408): its own note says it.
    :engineLive?.ending&&messages.at(-1)?.cut?null

@@ -1,6 +1,6 @@
 'use client';
 import './command-search.css';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
@@ -29,6 +29,7 @@ import { holdLeave } from './settings-draft';
 // whose overlay makes the workspace inert; a question that holds the whole Shell (first run) keeps the key.
 
 const opens=new Set<()=>void>();
+const subscribe=()=>()=>{};
 // The sidebar's search button opens the same box.
 const openSearchBox=()=>opens.forEach(open=>open());
 export function SearchBoxButton() {
@@ -63,7 +64,7 @@ export function CommandSearch(who:Who) {
  const recentKey=`gw-search-recent:${person}:${company}`;
 
  const show=useCallback(()=>{
-  if(open) return;
+  const dialog=box.current; if(!dialog||dialog.open) return;
   if(anchor.current?.closest('[inert]:not([data-workspace])')) return;
   // Another dialog holds the page (the Apps sheet, a Card, Paperclip's Update ready or What's new): nothing is opened
   // under it, as "N" waits for it too. The Settings overlay (.sov) and the phone drawer (#sidebar) are the two the box
@@ -73,12 +74,12 @@ export function CommandSearch(who:Who) {
   setQuery(''); setSelected(0); setConversations(undefined); setMessages(null);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
-  setOpen(true);
+  dialog.showModal(); setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
   const opening=++openings.current;
   readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
- },[company,open,recentKey,readConversations]);
- const hide=useCallback(()=>{ const dialog=box.current; if(dialog?.open) dialog.close(); else setOpen(false); },[]);
+ },[company,recentKey,readConversations]);
+ const hide=useCallback(()=>{ box.current?.close(); },[]);
 
  useEffect(()=>{
   opens.add(show);
@@ -92,9 +93,6 @@ export function CommandSearch(who:Who) {
   return ()=>{ opens.delete(show); document.removeEventListener('keydown',keys); };
  },[show,hide]);
 
- // The box is put in the page only when it is opened (#2392): a box of its own at every page load was inserted into
- // the body as the page hydrated and could be taken for a node React did not draw. It opens once it is drawn.
- useEffect(()=>{ const dialog=box.current; if(open&&dialog&&!dialog.open) dialog.showModal(); },[open]);
  // The field is drawn once the box is open, and takes the focus then.
  useEffect(()=>{ if(open) field.current?.focus(); },[open]);
 
@@ -205,6 +203,7 @@ export function CommandSearch(who:Who) {
   else if(event.key==='Home'&&items.length&&!query) { event.preventDefault(); setSelected(0); }
   else if(event.key==='Enter'&&items[current]) { event.preventDefault(); go(items[current]); }
  };
+ const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
  // Esc closes the box alone: a layer under it that closes on Escape (the settings overlay) never sees the key.
  const dialog=<dialog ref={box} className="gw pal" aria-label={t('search')}
   onKeyDown={event=>{ if(event.key!=='Escape'||event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); hide(); }}
@@ -240,5 +239,5 @@ export function CommandSearch(who:Who) {
    </div>
   </div>}
  </dialog>;
- return <span ref={anchor} hidden>{open&&createPortal(dialog,document.body)}</span>;
+ return <span ref={anchor} hidden>{browser&&createPortal(dialog,document.body)}</span>;
 }

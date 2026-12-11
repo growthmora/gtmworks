@@ -6,7 +6,7 @@ import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { SetCount } from './settings-count';
-import { knowledgeCharacters, knowledgeEnter, knowledgeLimit } from '@/lib/company-knowledge.mjs';
+import { knowledgeCharacters, knowledgeLimit } from '@/lib/company-knowledge.mjs';
 import { saveCompanyKnowledge } from './company-knowledge-actions';
 import { useKeptText } from './kept-text';
 import { toast } from './toast';
@@ -86,22 +86,12 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
   // By the key's place, not its letter, so Ctrl+S also saves on an Arabic keyboard (where that key types «س»).
   else if((event.ctrlKey||event.metaKey)&&event.code==='KeyS') { event.preventDefault(); save(); }
  };
- // #2069: Enter at the end of a "•" line starts the next "• " line, and Enter on the empty bullet ends the list. The edit
- // is made natively, so one Ctrl+Z takes the "• " back; every other Enter is the browser's own.
- const enter=(event:KeyboardEvent<HTMLTextAreaElement>)=>{
-  if(busy||event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229) return;
-  const box=event.currentTarget; if(box.selectionStart!==box.selectionEnd) return;
-  const edit=knowledgeEnter(box.value,box.selectionStart); if(!edit) return;
-  event.preventDefault();
-  box.setSelectionRange(edit.from,edit.to);
-  if(edit.insert) document.execCommand('insertText',false,edit.insert); else document.execCommand('delete');
- };
  return <article className="know-page" aria-labelledby={editing?'know-edit-l':'know-h'} aria-busy={busy||undefined} onKeyDown={editing?keys:undefined}>
   {editing?<>
    <div className="set-field"><span className="set-label-row"><label className="set-label" htmlFor="know-edit" id="know-edit-l">{t('knowEditPart',title)}</label>
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
     <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
-     value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); kept.write(event.target.value,opened); }} onKeyDown={enter}/>
+     value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); kept.write(event.target.value,opened); }}/>
     <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={knowledgeCharacters(draft)} limit={knowledgeLimit}/></div>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}
    </div>

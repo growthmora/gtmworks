@@ -1,34 +1,13 @@
-import { api, el, locale, saveSettings, say, t } from './shared.js';
+import { api, el, locale, say, t } from './shared.js';
 import { sentenceOf } from './activity-words.js';
 import { chip, datesBadge } from './front-parts.js';
-import { emailPanel } from './email-notifications.js';
 
-// A person's own pages (#1395, #2362): their Profile and Visibility, their cards and their activity, read from the
-// Add-on's API and drawn here, each showing only what the person may see (store/home.mjs); and their settings' Theme,
-// Language and Accessibility, colour-blind friendly mode saved for them alone, the email notifications they choose, and
-// the keyboard shortcuts list. Their cards' filters and sort are kept in the page's address, so a link or a reload keeps
-// them. The pages are drawn in Trello's settings frame, whose sidebar collapses to the page alone.
+// A person's own pages (#1395): their cards and their activity, read from the Add-on's API and drawn here, each showing
+// only what the person may see (store/home.mjs); and their settings' Accessibility, colour-blind friendly mode, saved for
+// them alone. Their cards' filters and sort are kept in the page's address, so a link or a reload keeps them.
 const mine = document.getElementById('mine');
 const body = document.getElementById('mine-body');
 const which = mine?.dataset.page;
-
-// ---------- the settings frame ----------
-// Trello's sidebar collapses to a chevron at the page's edge; on a phone the page alone opens, the sidebar behind the
-// chevron. A press says which state it opens or closes, and puts the keyboard back on the chevron.
-const shell = document.getElementById('st-app');
-const collapse = document.getElementById('st-collapse');
-if (shell && collapse) {
-  const phone = () => matchMedia('(max-width: 749px)').matches;
-  const setCollapsed = value => {
-    shell.classList.toggle('is-collapsed', value);
-    collapse.setAttribute('aria-expanded', String(!value));
-    const label = value ? collapse.dataset.expand : collapse.dataset.collapse;
-    collapse.setAttribute('aria-label', label);
-    collapse.setAttribute('title', label);
-  };
-  if (phone()) setCollapsed(true);
-  collapse.addEventListener('click', () => { setCollapsed(!shell.classList.contains('is-collapsed')); collapse.focus(); });
-}
 /** A Plan card's address, or a board's, under the Add-on. */
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
 /** A board as a person sees it named: their Drawer in their own words. */
@@ -115,54 +94,34 @@ async function readMine(next = false) {
   drawMine();
   if (next) { say(t('activityUpdated')); (document.getElementById('activity-more') ?? document.querySelector('#my-activity li:last-child a'))?.focus(); }
 }
-const dayKey = at => { const day = new Date(at); return `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`; };
-/** Today, Yesterday or the full date, as the activity's list heads each day (#2362, Trello's account page). */
-function dayWord(at) {
-  const day = new Date(at), now = new Date();
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterday = new Date(midnight); yesterday.setDate(midnight.getDate() - 1);
-  if (day >= midnight) return t('today');
-  if (day >= yesterday) return t('yesterday');
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(day);
-}
 function drawMine() {
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   if (!entries.length) return body.replaceChildren(el('p', { class: 'empty', id: 'activity-empty', text: t('noMyActivity') }));
   // Each entry ends with where it was: its board, or the person's Drawer.
   const where = entry => entry.board.drawer ? el('a', { href: boardHref(entry.board.id), text: t('onDrawer') })
     : el('span', {}, ...t('onBoard', '\u0000').split('\u0000').flatMap((piece, index) => index ? [el('a', { href: boardHref(entry.board.id) }, el('bdi', { text: entry.board.name })), piece] : [piece]));
-  // The entries are grouped under the day they happened, as Trello draws its account activity (#2362).
-  const items = entries.flatMap((entry, index) => [
-    index === 0 || dayKey(entry.at) !== dayKey(entries[index - 1].at)
-      ? el('li', { class: 'acc-day', 'aria-hidden': 'true', text: dayWord(entry.at) }) : null,
-    el('li', { 'data-kind': entry.kind },
-      el('p', {}, el('span', { dir: 'auto', text: sentenceOf(entry) }), ' • ', where(entry)),
-      el('time', { datetime: entry.at, text: time.format(new Date(entry.at)) }))]);
-  const list = el('ol', { class: 'activity my-activity', id: 'my-activity' }, items);
+  const list = el('ol', { class: 'activity my-activity', id: 'my-activity' }, entries.map(entry => el('li', { 'data-kind': entry.kind },
+    el('p', {}, el('span', { dir: 'auto', text: sentenceOf(entry) }), ' • ', where(entry)),
+    el('time', { datetime: entry.at, text: time.format(new Date(entry.at)) }))));
   body.replaceChildren(list, more ? el('button', { type: 'button', id: 'activity-more', text: t('loadMoreActivity'), onclick: () => readMine(true) }) : '');
 }
 
 // ---------- their settings ----------
-/** Colour-blind friendly mode, turned on or off from Accessibility, for the person alone (#1395, #2362). */
+/** Colour-blind friendly mode turned on or off from Accessibility, for the person alone, on every board. */
 function startSettings() {
   const box = document.getElementById('colour-blind-setting');
   if (!box) return;
-  box.addEventListener('change', () => {
+  let saved = Promise.resolve();
+  const save = () => {
     const value = box.checked;
     mine.classList.toggle('colour-blind', value);
-    saveSettings({ colourBlind: value });
-  });
+    saved = saved.then(() => api('PUT', 'me/settings', { colourBlind: value })).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); });
+  };
+  box.addEventListener('change', save);
   // Changed before this script started: saved now.
-  if (box.checked !== box.defaultChecked) box.dispatchEvent(new Event('change'));
+  if (box.checked !== box.defaultChecked) save();
 }
 
 if (which === 'cards') readCards();
 else if (which === 'activity') readMine();
-else if (which === 'settings') {
-  startSettings();
-  // The email notifications, as the bell's panel draws them (#1396): the same choices, read where Trello's account
-  // Settings page shows them. Offered only while the install sends email, so the whole section goes when it is not.
-  const place = document.getElementById('settings-email');
-  if (place) void emailPanel(place, { frequency: 'settings-email-frequency', event: event => `settings-email-event-${event}`, said: 'settings-email-said', title: 'settings-email-title' }).read()
-    .then(() => { const section = document.getElementById('settings-notifications'); if (section) section.hidden = !place.childElementCount; });
-}
+else if (which === 'settings') startSettings();

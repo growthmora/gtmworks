@@ -66,8 +66,7 @@ export const stickersStore=({inCompany})=>({
    * Its file is listed for gtmworks's worker to delete from storage. @param {Asker} by @param {string} id @returns {Promise<{id:string}>}
    */
   deleteSticker:(by,id)=>inCompany(by,async db=>{
-   // Held first, so a copy placing it meanwhile holds it too, and this deletion sees every board it was placed on (#1788).
-   const [upload]=await db.query('select id,file from plan_board.sticker_uploads where id=$1 and company_id=$2 and person_id=$3 for update',[idOf(id),by.company,by.person]);
+   const [upload]=await db.query('select id,file from plan_board.sticker_uploads where id=$1 and company_id=$2 and person_id=$3',[idOf(id),by.company,by.person]);
    if(!upload) throw notFound();
    const placed=await db.query('select distinct board_id as board from plan_board.card_stickers where upload=$1 order by 1',[upload.id]);
    // Each board it is on locked, in order, so its removal from each is in that board's line of changes.

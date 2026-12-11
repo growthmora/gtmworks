@@ -241,8 +241,6 @@ export function turnsOf(ctx) {
   }
   const thinks=lines=>{ for(const piece of lines.join('').match(/\S+\s*/g)??[]) emit(chat,'reasoning.delta',{text:piece}); };
   thinks(plan.think[0]);
-  // The Engine's explained provider waits (a `WAIT <line>` of the message), as its status line sends them before a held turn goes on.
-  for(const line of plan.waits??[]) emit(chat,'thinking.delta',{text:line});
   // The reasoning rides on the first assistant row the turn writes.
   const said=plan.think.flat().join('').trimEnd();
   let reasoning=plan.kept&&said?said:null;
@@ -260,8 +258,7 @@ export function turnsOf(ctx) {
   if(!chat.interrupted) thinks(plan.think[1]);
   let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
-   // A `QUIET` message sends no spinner frame, so a wait before it is ended by the Turn's own progress alone.
-   if(!plan.quiet) emit(chat,'thinking.delta',{text:'thinking…'});
+   emit(chat,'thinking.delta',{text:'thinking…'});
    for(const call of plan.calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
     // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).

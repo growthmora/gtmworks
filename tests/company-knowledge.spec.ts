@@ -5,7 +5,6 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
 // The Company knowledge (#27) in the settings overlay: a Manager fills an empty part and clears it again, every edit is
@@ -132,29 +131,6 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(entries.filter({hasText:'cleared “Audience” in the company knowledge'})).toHaveCount(1);
 });
 
-// #2069: Enter at the end of a "•" line starts the next "• " line, so the new item is saved inside the page's one list,
-// not as a paragraph under it.
-test('Enter after a "•" line starts the next "• " line, and the saved page holds one list of one more item',async({page})=>{
- // Signing in keeps section but not part (app/c/[slug]/[[...section]]/page.tsx), so the part is opened after the sign-in.
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=knowledge&part=products');
- const overlay=page.getByRole('dialog',{name:'Settings'});
- const part=overlay.locator('.know-page');
- const field=part.getByLabel('Edit “Products and prices”');
- await openEditor(part);
- await field.fill('• Course A: 1,000 EGP');
- await field.press('Enter');
- await expect(field).toHaveValue('• Course A: 1,000 EGP\n• ');
- await page.keyboard.type('Course B: 2,000 EGP');
- await expect(field).toHaveValue('• Course A: 1,000 EGP\n• Course B: 2,000 EGP');
- await part.getByRole('button',{name:'Save',exact:true}).click();
- await expect(page.locator('.toast')).toHaveText('“Products and prices” is saved. Every agent reads the new version from its next job.');
- await expect(part.locator('.know-ul li')).toHaveText(['Course A: 1,000 EGP','Course B: 2,000 EGP']);
- await expect(part.locator('.know-body > p')).toHaveCount(0);
- expect(skill()).toBe(knowledgeSkill({voice,products:'• Course A: 1,000 EGP\n• Course B: 2,000 EGP'}));
- expect(lastEditor('products')).toBe(manager);
-});
-
 // #2062: Company knowledge is a main sidebar entry after Activity log, for every Role that may open its Settings
 // section; pressing it opens that section, the entry is marked current there and on no other section, and a Viewer is
 // shown no entry.
@@ -216,15 +192,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
 
 // #630: an Engine that does not answer leaves Settings standing. The part says it cannot be read, with no editor that
 // could save over text nobody saw, and the other sections still open from the same overlay.
-test('when the Engine does not answer, the part says it cannot be read, with no Edit button, and Settings stay open',async({page,browser})=>{
- // The Manager read this part earlier in the file, so the web process holds its last good read (#2477); an Owner's save
- // drops it, and this open is then a first read with none kept.
- const owner=await browser.newContext(); const ownerPage=await owner.newPage();
- try {
-  await signIn(ownerPage,'omar@example.com','/c/rs-learning/home');
-  const [lead]=rows(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`);
-  await dropKept(ownerPage,rsLearning,String(lead.id));
- } finally { await owner.close(); }
+test('when the Engine does not answer, the part says it cannot be read, with no Edit button, and Settings stay open',async({page})=>{
  fake.settings.managementStatus=503;
  try {
   await signIn(page,'manager@example.com','/c/rs-learning/settings?section=knowledge');

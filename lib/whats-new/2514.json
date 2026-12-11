@@ -1,6 +1,0 @@
-{
- "issue": 2514,
- "date": "2026-12-11",
- "en": { "title": "One place on an Agent’s page says everything it can use", "body": "Settings › Agents › an Agent › Tools and skills now lists its Apps with their state, the Engine’s own tools it runs with, On first and then Off, and its Skills." },
- "ar": { "title": "مكان واحد في صفحة الوكيل بيقول كل اللي يقدر يستخدمه", "body": "في الإعدادات › الوكلاء › الوكيل › الأدوات والمهارات بقى فيه تطبيقاته وحالة كل واحد، وأدوات المحرك اللي بيشتغل بيها، الشغّال الأول وبعده المقفول، ومهاراته." }
-}

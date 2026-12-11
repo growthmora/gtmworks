@@ -52,17 +52,6 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira · Earlier']);
 });
 
-// #2392: the box lives in the page only while it is open. A box of its own at every page load was put into the body as
-// the page hydrated, and React could take it for a node it did not draw.
-test('the box is not in the page until it is opened, and leaves it when it closes', async () => {
- const screen = await drawn('contributor', true);
- await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
- await userEvent.keyboard('{Control>}k{/Control}');
- await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
- await userEvent.keyboard('{Escape}');
- await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-});
-
 // #1551: a hit inside a message is listed under "In messages", with the Engine's snippet, after the Conversations, in
 // today's title and Agent; one whose Conversation the names already list is not shown twice.
 test('a word inside a message is listed under "In messages", but a Conversation found by its name is not shown twice', async () => {

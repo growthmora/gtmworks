@@ -20,18 +20,17 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function OpenCard({ card }: { card: string }) {
  const [reads, setReads] = useState(0);
- useCardChanges(company, 'default', card, () => setReads(n => n + 1));
+ useCardChanges(company, card, () => setReads(n => n + 1));
  return <p data-testid="reads">{reads}</p>;
 }
 
 test('an open Card is read again when the stream opens and when it changes, never for another Card, on the board\'s own socket', async () => {
  const board = vi.fn();
- const unfollow = followBoard(company, 'default', { changed: board });
+ const unfollow = followBoard(company, { changed: board });
  const screen = await render(<OpenCard card="t_0000aaaa"/>);
  expect(Socket.opened).toHaveLength(1);
  expect(new URL(Socket.opened[0].url).pathname).toBe('/api/board/events');
  expect(new URL(Socket.opened[0].url).searchParams.get('company')).toBe(company);
- expect(new URL(Socket.opened[0].url).searchParams.get('board')).toBe('default');
  const socket = Socket.opened[0];
  socket.say({ stream: 'open' });
  await expect.element(screen.getByTestId('reads')).toHaveTextContent('1');
@@ -49,7 +48,7 @@ test('an open Card is read again when the stream opens and when it changes, neve
 test('a socket that drops opens again after a pause and says the stream is down meanwhile; one closed for a person no longer a Member does not', async () => {
  vi.useFakeTimers();
  const live: boolean[] = []; const changed = vi.fn();
- const unfollow = followBoard(company, 'default', { changed, live: on => live.push(on) });
+ const unfollow = followBoard(company, { changed, live: on => live.push(on) });
  Socket.opened[0].say({ stream: 'open' });
  Socket.opened[0].end(1006);
  expect(live).toEqual([true, false]);

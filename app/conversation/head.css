@@ -36,6 +36,3 @@
 .gw .corner-pill .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--gw-idle-dot); }
 .gw .corner-pill .dot--waiting { background: var(--gw-wait); }
 .gw .corner-pill.is-new { animation: gw-nudge 520ms var(--gw-ease-out); }
-/* The Team chat's pen (#2080, ADR 0041 item 2): beside the Agent's name, outside its pill, opening a new private Conversation. */
-.gw .head-pen { flex: none; width: 36px; height: 36px; margin-inline-start: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--gw-bg-pane); color: var(--gw-text-1); }
-@media (hover: hover) { .gw .head-pen:hover { background: var(--gw-bg-elevated-hover); } }

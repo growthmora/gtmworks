@@ -2,7 +2,6 @@ import { api, el, failedWith, rtl, say, t } from './shared.js';
 import { held } from './state.js';
 import { drawerChanged, readDrawer, startDrawer } from './drawer.js';
 import { readPlanner, startPlanner } from './planner.js';
-import { icon } from './plan-icons.js';
 
 // The split screen (#1394, spec #1365 story 85): the Drawer, the Planner and the page's own (a board, or the Company's
 // boards) side by side. A bar at the foot of the page opens and closes each one, the last one open staying open; the
@@ -23,8 +22,7 @@ const phone = window.matchMedia('(max-width: 640px)');
 const left = JSON.parse(document.getElementById('layout')?.textContent || 'null');
 const layout = {
   open: (left?.open ?? ['board']).filter(panel => panels.includes(panel)),
-  // The Inbox and the Planner at the widths Trello draws them (#2359) until the person chooses their own.
-  widths: { drawer: left?.widths?.drawer ?? 274, planner: left?.widths?.planner ?? 402 },
+  widths: { drawer: left?.widths?.drawer ?? 320, planner: left?.widths?.planner ?? 360 },
 };
 if (!layout.open.length) layout.open = ['board'];
 // A Plan card's own address (a card opened from the Drawer or the Planner) shows its board, whatever was left closed.
@@ -40,21 +38,9 @@ const edge = panel => el('div', { class: 'split-edge', role: 'separator', tabind
   'aria-label': t('splitResize', names[panel]), 'aria-valuemin': String(narrowest), 'aria-valuemax': String(widest), 'data-panel': panel, hidden: true });
 const edges = { drawer: hasDrawer ? edge('drawer') : null, planner: edge('planner') };
 const split = el('div', { class: 'split', id: 'split' }, drawerPanel, edges.drawer, plannerPanel, edges.planner, mainPanel);
-const buttons = Object.fromEntries(panels.map(panel => [panel, el('button', { type: 'button', class: 'split-toggle', 'data-panel': panel, 'aria-controls': `${panel}-panel`, 'aria-label': names[panel],
-  onclick: () => toggle(panel) }, icon(panel === 'drawer' ? 'inbox' : panel), el('span', { class: 'lbl', text: names[panel] }))]));
-const bar = el('nav', { class: 'split-bar panel-nav', id: 'split-bar', 'aria-label': t('split') }, panels.map(panel => buttons[panel]));
-// On a board, the bar's last control opens the person's boards (#2351), as Trello's "Switch boards" does.
-if (onBoard && !drawerBoardGuard()) bar.append(el('span', { class: 'vsep', 'aria-hidden': 'true' }),
-  el('button', { type: 'button', class: 'split-toggle split-switch', 'aria-controls': 'switcher', 'aria-label': t('switchBoards'), onclick: openSwitcher }, icon('boards'), el('span', { class: 'lbl', text: t('switchBoards') })));
-/** Opens the board switcher above the bar, which the board menu draws (#2359). */
-function openSwitcher() {
-  const button = document.getElementById('switcher-button');
-  if (!button) return;
-  button.dataset.openFrom = 'bar';
-  button.click();
-  delete button.dataset.openFrom;
-}
-function drawerBoardGuard() { return main.dataset.drawer === 'true'; }
+const buttons = Object.fromEntries(panels.map(panel => [panel, el('button', { type: 'button', class: 'split-toggle', 'data-panel': panel, 'aria-controls': `${panel}-panel`,
+  text: names[panel], onclick: () => toggle(panel) })]));
+const bar = el('nav', { class: 'split-bar', id: 'split-bar', 'aria-label': t('split') }, panels.map(panel => buttons[panel]));
 
 main.before(split);
 mainPanel.append(main);
@@ -84,15 +70,6 @@ function lay() {
       if (open && wasHidden) (panel === 'drawer' ? readDrawer : readPlanner)();
     }
   }
-  // The last panel shown takes the room the closed ones leave, as Trello's Inbox and Planner do (#2359): the Drawer when
-  // neither the Planner nor the board is open, the Planner when the board is not.
-  drawerPanel?.classList.toggle('is-last', !shown.includes('planner') && !shown.includes('board'));
-  plannerPanel.classList.toggle('is-last', !shown.includes('board'));
-  // Trello's split frame (#2359): panels and the board beside them on the page's own surface, with 16 px around them;
-  // only the board open is the board's own full-bleed page, and only then the top bar takes the board's colours.
-  const solo = shown.length === 1 && shown[0] === 'board';
-  split.classList.toggle('is-solo', solo);
-  document.body.classList.toggle('split-on', onBoard && !solo);
 }
 
 /** The layout saved for the person, a moment after the last change, so a drag saves once; one save at a time, each the

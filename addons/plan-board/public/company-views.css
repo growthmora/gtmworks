@@ -1,97 +1,13 @@
-/* The workspace's Table and Calendar (#2360): Trello's full-width pages under their own head, with the filter popover and
-   the way back. Values are tokens.css's, from DESIGN.md's `pb-` set (#808); logical properties keep them mirrored in
-   Arabic. The boards home's buttons, popover head and tiles are home.css's. */
-html body:has(#company-views) { padding: 0; background: var(--pb-page-bg); color: var(--pb-page-text); }
-body:has(#company-views) > .status, body:has(#company-views) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-body:has(#company-views) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); }
-.wv { position: relative; min-height: calc(100dvh - var(--pb-topbar-h)); padding: 44px 121px 64px 68px; padding-inline: 68px 121px; }
-.wv-head { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
-.wv-title { flex: 1; margin: 0; font-size: var(--pb-fs-20); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); font-style: italic; color: var(--pb-page-text-subtle); }
-.wv-tools { display: flex; align-items: center; gap: 4px; }
-.wv-close { position: absolute; top: 16px; inset-inline-end: 41px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--pb-divider); background: var(--pb-page-bg); color: var(--pb-page-text-subtle); text-decoration: none; font-size: 22px; line-height: 1; z-index: 6; }
-.wv-close:hover { background: var(--pb-page-hover); }
-.wv-filter { width: 32px; height: 32px; padding: 0; border-radius: 3px; border: 1px solid var(--pb-divider); display: grid; place-items: center; background: transparent; color: var(--pb-page-text-subtle); cursor: pointer; }
-.wv-filter:hover, .wv-filter[aria-expanded="true"] { background: var(--pb-hover); }
-.wv .view-switch { display: inline-flex; gap: 2px; }
-.wv .view-button { height: 32px; }
-.wv-filter-panel { position: absolute; top: 40px; inset-inline-end: 0; z-index: 30; width: 304px; max-height: calc(100vh - 160px); overflow-y: auto; border-radius: 8px; background: var(--pb-card-bg); color: var(--pb-page-text); box-shadow: var(--pb-shadow-overlay); }
-.wv-filter-body { padding: 0 12px 12px; }
-.wv-filter-panel .company-boards { border: 0; margin: 0; padding: 0; }
-.wv-filter-panel .company-boards legend { padding: 0 0 8px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-page-text-subtle); }
-.wv-filter-panel .company-board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.wv-filter-panel .company-board-list label { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px; border-radius: 4px; cursor: pointer; }
-.wv-filter-panel .company-board-list label:hover { background: var(--pb-page-hover); }
-.wv-filter-panel .company-board-list input { width: auto; margin: 0; accent-color: var(--pb-primary-bg); }
-.wv-board-swatch { width: 24px; height: 20px; border-radius: 3px; background: var(--pb-board-bg); flex: none; }
-.wv-filter-panel .row { display: flex; gap: 8px; margin-block-start: 8px; }
-.wv-filter-panel .row button { height: 32px; padding: 0 12px; border: 1px solid var(--pb-divider); border-radius: 4px; background: transparent; color: var(--pb-page-text-subtle); font: inherit; cursor: pointer; }
-.wv-filter-panel .row button:hover { background: var(--pb-page-hover); }
-.wv-filter-panel .empty { margin: 8px 0; color: var(--pb-page-text-subtle); }
-.wv .note { color: var(--pb-page-text-subtle); }
-
-/* the table: Trello's columns, 12 px heads and 8 px cells */
-.table-scroll { overflow-x: auto; }
-.wt { width: 100%; border-collapse: collapse; }
-.wt th { text-align: start; padding: 8px; border-block-end: 1px solid var(--pb-divider); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-page-text-subtle); white-space: nowrap; }
-.wt th button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-.wt th button:hover { text-decoration: underline; }
-.wt td { padding: 8px; border-block-end: 1px solid var(--pb-divider); vertical-align: middle; }
-.wt td a { color: var(--pb-page-text); text-decoration: none; }
-.wt td a:hover { text-decoration: underline; }
-.wt .my-card-name { font-weight: var(--pb-fw-400); }
-.wt tr.complete .my-card-name { color: var(--pb-page-text-subtle); text-decoration: line-through; }
-.wt .front-labels { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 0; }
-.wt .front-labels .chip { height: 16px; min-width: 40px; }
-.wt .faces { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.wt .face { width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-agent-slate); color: var(--pb-on-primary); font-size: 10px; font-weight: var(--pb-fw-600); }
-.wt .dates-badge { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 4px; background: var(--pb-hover); color: var(--pb-page-text-subtle); font-size: var(--pb-fs-12); line-height: 24px; font-weight: var(--pb-fw-500); }
-.wt .dates-badge.soon { background: var(--pb-due-soon-bg); color: var(--pb-due-soon-fg); }
-.wt .dates-badge.overdue { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }
-.wt .dates-badge.done { background: var(--pb-due-done-bg); color: var(--pb-due-done-fg); }
-.wt .dates-badge .clock { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: var(--pb-r-full); }
-.wt tr[data-card]:hover { background: var(--pb-hover); }
-.wv-count { margin: 0 0 8px; color: var(--pb-page-text-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
-.table-empty { padding: 40px 8px; color: var(--pb-page-text-subtle); }
-
-/* the calendar: seven day columns, 440 px in a week and 112 px in a month */
-.wv-bar { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; margin-inline-start: -12px; flex-wrap: wrap; }
-.wv-month { margin: 0 12px 0 0; margin-inline: 0 12px; min-width: 112px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); color: var(--pb-page-text); }
-.wv-bar .vsep { width: 1px; height: 20px; background: var(--pb-divider); margin: 0 8px; }
-.wv-bar .btn-line { border-radius: 3px; color: var(--pb-page-text); }
-.wv-bar .btn-line.sq { width: 32px; padding: 0; justify-content: center; }
-.wv-bar .calendar-modes { display: inline-flex; gap: 2px; }
-.wv-bar .calendar-modes button[aria-pressed="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); border-color: var(--pb-border-selected); }
-.cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-inline-start: -12px; border-block-end: 1px solid var(--pb-divider); }
-.cal-weekdays span { padding: 4px; text-align: center; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-page-text-subtle); }
-.cal { margin-inline-start: -12px; border-block: 1px solid var(--pb-divider); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cal .day { min-height: 440px; border-inline-start: 1px solid var(--pb-divider); padding: 8px 4px; display: flex; flex-direction: column; gap: 4px; }
-.cal .day:nth-child(7n+1) { border-inline-start: 0; }
-.cal .day.weekend { background: var(--pb-page-sunken); }
-.cal .day.today { background: var(--pb-selected-bg); box-shadow: inset 0 2px 0 var(--pb-border-selected); }
-.cal.month .day { min-height: 112px; padding: 4px; }
-.cal .dh { text-align: center; margin-bottom: 8px; }
-.cal .dh span { display: block; font-size: var(--pb-fs-12); line-height: 14px; font-weight: var(--pb-fw-653); color: var(--pb-page-text); }
-.cal .dh b { display: block; font-size: var(--pb-fs-16); line-height: 18px; font-weight: var(--pb-fw-653); color: var(--pb-page-text); }
-.cal.month .dh { text-align: start; padding: 0 4px; margin-bottom: 4px; }
-.cal.month .dh b { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
-.cal .today .dh span, .cal .today .dh b { color: var(--pb-selected-fg); }
-.cal.month .day.out .dh b { color: var(--pb-page-text-subtlest); }
-.day-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.wv .cal-card { display: block; padding: 4px 8px; border-radius: 4px; background: var(--pb-card-bg); box-shadow: var(--pb-shadow-raised); color: var(--pb-page-text); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
-.wv .cal-card:hover { background: var(--pb-page-hover); }
-.cal-open { display: grid; gap: 2px; color: inherit; text-decoration: none; }
-.cal-open:hover { text-decoration: underline; }
-.cal-name { overflow-wrap: anywhere; }
-.cal-of { display: block; color: var(--pb-page-text-subtle); }
-.cal-labels { display: flex; gap: 2px; margin-bottom: 2px; }
-.cal-label { width: 24px; height: 4px; border-radius: 2px; background: var(--label); }
-.calendar-empty { padding: 40px 8px; color: var(--pb-page-text-subtle); }
-.calendar-empty-title { margin: 0 0 4px; color: var(--pb-page-text); }
-.calendar-empty .note { margin: 0; }
-
-@media (max-width: 900px) {
-  .wv { padding: 24px 16px 48px; padding-inline: 16px; }
-  .wv-close { top: 12px; inset-inline-end: 12px; }
-  .cal .day { min-height: 280px; }
-  .wv-filter-panel { width: min(304px, calc(100vw - 32px)); }
-}
+/* Company views (#1389, spec #1365 story 74): the boards a person picks, the switch between the table and the calendar,
+   and the cards of those boards, drawn with the board views' own table and calendar (views.css). gtmworks's values only
+   (tokens.css), with logical properties so the page reads right to left in Arabic. */
+.company-views-tools { display: flex; flex-wrap: wrap; gap: var(--pb-space-md); align-items: flex-start; justify-content: space-between; margin-block-end: var(--pb-space-md); }
+.company-boards { display: grid; gap: var(--pb-space-sm); min-width: 0; flex: 1 1 20em; margin: 0; padding: var(--pb-space-sm) var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); }
+.company-boards legend { padding-inline: var(--pb-space-xs); font-weight: var(--pb-fw-semibold); }
+.company-board-list { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs) var(--pb-space-md); margin: 0; padding: 0; list-style: none; }
+.company-board-list li { flex: 0 0 auto; max-width: 100%; }
+.company-board-list label { display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
+.company-boards .row { display: flex; gap: var(--pb-space-xs); }
+.company-table .row-faces { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.company-views .calendar-view .cal-open { display: grid; text-decoration: none; color: inherit; }
+.company-views .calendar-view .cal-open:hover { text-decoration: underline; }

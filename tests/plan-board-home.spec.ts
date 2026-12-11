@@ -40,7 +40,7 @@ const view=async(request:APIRequestContext,path:string)=>expect((await request.g
 /** The names of Home's recently viewed boards, in order, from its page. */
 async function recentOf(request:APIRequestContext) {
  const html=await (await request.get(`${addon}/`)).text();
- const row=/<section[^>]*class="[^"]*home-row recent[^"]*"[^]*?<\/section>/.exec(html)?.[0]??'';
+ const row=/<section class="home-row recent"[^]*?<\/section>/.exec(html)?.[0]??'';
  return [...row.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map(found=>found[1]);
 }
 type Mine={filters:Record<string,unknown>,boards:Array<{id:string,name:string}>,cards:Array<{id:string,name:string,due:string|null,complete:boolean,board:{id:string,name:string},list:{id:string,name:string},labels:Array<{name:string,colour:string}>}>};
@@ -76,9 +76,9 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
   // A tile on a library photo carries the photo's credit, outside the link that opens the board, as the board does (#1382).
   query(`update plan_board.boards set background_photo='{"id":"sea2","by":"Karim Saad","image":"https://photos.test/i/sea2.png","thumb":"https://photos.test/t/sea2.png","link":"https://photos.test/photos/sea2?utm_source=gtmworks&utm_medium=referral","byLink":"https://photos.test/@karim?utm_source=gtmworks&utm_medium=referral"}' where id='${beta}'`);
-  const tile=/<section[^>]*class="[^"]*home-row recent[^"]*"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
+  const tile=/<section class="home-row recent"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
   expect(tile).toContain('data-ground="image" style="--board-image:url(&#34;https://photos.test/t/sea2.png&#34;)"');
-  expect(tile).toMatch(/<\/a><\/div><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
+  expect(tile).toMatch(/<\/a><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
 
   // Their cards: every open card they are a member of, the soonest due first and the undated last.
@@ -178,9 +178,9 @@ test('a visitor has no pages of their own, and a Member has theirs (#1395)',asyn
  try {
   // Without a person the gate passes nothing of these to the Add-on; the Add-on answers its own missing page too.
   const outside=await browser.newContext();
-  for(const path of ['cards','activity','settings','profile','api/me/cards','api/me/activity']) expect((await outside.request.get(`${addon}/${path}`,{maxRedirects:0})).status(),path).not.toBe(200);
+  for(const path of ['cards','activity','settings','api/me/cards','api/me/activity']) expect((await outside.request.get(`${addon}/${path}`,{maxRedirects:0})).status(),path).not.toBe(200);
   await outside.close();
-  for(const path of ['cards','activity','settings','profile']) expect((await member.request.get(`${addon}/${path}`)).status(),path).toBe(200);
+  for(const path of ['cards','activity','settings']) expect((await member.request.get(`${addon}/${path}`)).status(),path).toBe(200);
  } finally { await member.context.close(); }
 });
 
@@ -212,57 +212,28 @@ for(const language of ['en','ar'] as const) {
    const label=((await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(one=>one.colour==='green')!.id;
    expect((await call(request,'POST',`cards/${late}/labels`,{label})).status).toBe(200);
 
-   // Home (the boards home, #2360): its left navigation, the starred and recently viewed boards, and the Company's boards
-   // among its tiles. The theme is gtmworks's: dark, though the browser asks for light.
+   // Home: the board opened is recently viewed, the starred one in Starred boards, both among the Company's boards.
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
    await expect(inner.locator('#canvas .card',{hasText:`Reel ${language}`})).toBeVisible();
-   await page.setViewportSize({width:1440,height:741});
    await page.goto(frame);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const pagesNav=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.settingsTab]);
-   const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
-   await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
-   await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
-   await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
+   const nav=inner.getByRole('navigation',{name:t.yourPages});
+   await expect(nav.getByRole('link')).toHaveText([t.homeTab,t.myCards,t.myActivity,t.companyViews,t.settingsTab]);
+   await expect(nav.getByRole('link',{name:t.homeTab})).toHaveAttribute('aria-current','page');
    const recent=inner.getByRole('region',{name:t.recentlyViewed});
-   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
+   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toHaveAttribute('data-ground','ocean');
    await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events ${language}`)})).toBeVisible();
-   await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
+   await expect(inner.getByRole('heading',{name:t.companyBoards})).toBeVisible();
    await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toBeVisible();
+   // gtmworks's theme, not the browser's: dark, though the browser asks for light.
    await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
-   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(31, 31, 33)');
-   // No billing entry appears (#2360).
-   expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
-   // Trello's measured sizes (#19-boards-home): the top bar 48, the left navigation 288 with its 256 × 36 items, a board's
-   // tile 220 × 108 and Create new board's the same, each within 2 px.
-   const measure=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
-   expect(Math.abs((await measure('.top-bar')).height-48)).toBeLessThanOrEqual(2);
-   expect(Math.abs((await measure('.hm-side')).width-288)).toBeLessThanOrEqual(2);
-   const navItem=await measure(`nav[aria-label="${t.navBoards}"] li a`);
-   expect(Math.abs(navItem.width-256)).toBeLessThanOrEqual(2);
-   expect(Math.abs(navItem.height-36)).toBeLessThanOrEqual(2);
-   const tile=await measure('.btile'); expect(Math.abs(tile.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(tile.height-108)).toBeLessThanOrEqual(2);
-   const create=await measure('.btile-create'); expect(Math.abs(create.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(create.height-108)).toBeLessThanOrEqual(2);
-   // The Create new board popover, opened beside its tile, its title its own; Escape closes it.
-   await inner.locator('.btile-create').click();
-   const createPop=inner.getByRole('dialog',{name:t.copyBoardButton});
-   await expect(createPop).toBeVisible();
-   await expect(createPop.getByLabel(t.boardTitle)).toBeVisible();
-   await expect(createPop.getByLabel(t.workspaceLabel)).toHaveValue('RS Learning');
-   await page.keyboard.press('Escape');
-   await expect(createPop).toBeHidden();
+   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(22, 22, 22)');
    await page.screenshot({path:test.info().outputPath(`home-${language}.png`)});
 
    // Their cards: a table with the reading's columns, the soonest due first and the undated last.
-   await pagesNav.getByRole('link',{name:t.myCards}).click();
+   await nav.getByRole('link',{name:t.myCards}).click();
    await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
-   // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
-   // they are on marked, beside the page.
-   const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab]);
-   await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
    const table=inner.locator('#my-cards');
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
    await expect(table.locator('tbody th')).toHaveText([`Late post ${language}`,`Reel ${language}`,`Podcast ${language}`]);
@@ -290,8 +261,8 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
 
    // Settings: the theme is gtmworks's; colour-blind friendly mode is turned on in Accessibility, for every board.
-   await personal.getByRole('link',{name:t.settingsTab}).click();
-   await expect(inner.getByRole('heading',{name:t.theme})).toBeVisible();
+   await nav.getByRole('link',{name:t.settingsTab}).click();
+   await expect(inner.getByRole('heading',{name:t.appearance})).toBeVisible();
    await expect(inner.getByText(t.themeSaid)).toBeVisible();
    await expect(inner.getByRole('heading',{name:t.accessibility})).toBeVisible();
    const box=inner.getByRole('checkbox',{name:t.colourBlind});
@@ -300,18 +271,16 @@ for(const language of ['en','ar'] as const) {
    await box.check();
    await expect(inner.locator('#status')).toHaveText(t.settingSaved);
    expect(laneRows(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`)).toEqual([{on:true}]);
-   await personal.getByRole('link',{name:t.myCards}).click();
+   await nav.getByRole('link',{name:t.myCards}).click();
    await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
    await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
    await page.goto(`${frame}/b/${board}`);
    await expect(inner.locator('main.board')).toHaveClass(/colour-blind/);
 
-   // Their activity: what they did, the newest first, each ending with its board, under the day it happened; Load more
-   // activity is offered past 50.
+   // Their activity: what they did, the newest first, each ending with its board; Load more activity is offered past 50.
    await page.goto(`${frame}/activity`);
    await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
-   const entries=inner.locator('#my-activity > li[data-kind]');
-   await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
+   const entries=inner.locator('#my-activity > li');
    await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
    await expect(entries.first()).toContainText(`Late post ${language}`);
    await expect(entries.first().getByRole('link',{name:`Launch ${language}`})).toHaveAttribute('href',`b/${board}`);

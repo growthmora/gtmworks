@@ -1,6 +1,0 @@
-{
- "issue": 2119,
- "date": "2026-12-09",
- "en": { "title": "An automatic update waits while an agent is working", "body": "When an automatic update is due, gtmworks waits while any Agent is working, up to 60 minutes, so a long piece of work is not cut in half. Update now never waits." },
- "ar": { "title": "التحديث التلقائي بيستنى لما الوكيل يكون شغال", "body": "لما يحين معاد تحديث تلقائي، gtmworks بيستنى لحد ما مفيش وكيل شغال، لمدة 60 دقيقة كحد أقصى، عشان شغل طويل ميتقطعش في النص. أما التحديث دلوقتي فمش بيستنى." }
-}

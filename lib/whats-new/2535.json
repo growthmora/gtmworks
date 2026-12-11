@@ -1,6 +1,0 @@
-{
- "issue": 2535,
- "date": "2026-12-11",
- "en": { "title": "Right-click a Task on the Kanban board for its acts", "body": "A right-click, or Shift+F10 on a focused Task, opens the acts of its Task window at your pointer: move, Block, Complete, Archive and, for an Administrator or a Manager, Delete. On a Task you have chosen it opens the bulk bar's acts for all of them." },
- "ar": { "title": "كليك يمين على مهمة في الكانبان بورد بيفتح أوامرها", "body": "كليك يمين، أو Shift+F10 على المهمة، بيفتح أوامر شباكها عند المؤشر: انقلها، وقّفها، خلّصها، أرشفها، ولو أنت أدمن أو مدير تمسحها. وعلى مهمة مختارة بيفتح أوامر الشريط على كل المختارين." }
-}

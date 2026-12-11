@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { dropKept } from './drop-kept';
 import { serverLogOf } from './lane.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { engineDeadline } from '../lib/engine/transport.mjs';
@@ -88,7 +87,7 @@ function holdReads() {
 // The most Engine-backed reads of Settings open at once in one page load: a load drops what the page before it left open.
 function countOpen(page:Page) {
  const open=new Set<unknown>(); const seen={most:0};
- const part=(url:string)=>(url.includes('/api/settings-parts?')&&!url.endsWith('&kept=1'))||/\/api\/company-apps\?.*test=/.test(url)||/\/api\/(voice-settings|agent-memory|agent-advanced-settings)\?/.test(url);
+ const part=(url:string)=>url.includes('/api/settings-parts?')||/\/api\/company-apps\?.*test=/.test(url)||/\/api\/(voice-settings|agent-memory|agent-advanced-settings)\?/.test(url);
  page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) open.clear(); });
  page.on('request',request=>{ if(part(request.url())) { open.add(request); seen.most=Math.max(seen.most,open.size); } });
  const done=(request:unknown)=>{ open.delete(request); };
@@ -134,9 +133,6 @@ test('with every management read held until the page has drawn, each Settings pa
  const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
-  // A save written to the Engine drops what the web process kept of this Company's parts (#2477, lib/settings-part-kept.mjs),
-  // so each page below reads its parts from the Engine again, as a first open does.
-  await dropKept(page,company,lead);
   holding=holdReads();
   const {ms,began}=await firstByte(page,each.address);
   expect(ms,`${each.name}: first byte`).toBeLessThan(500);

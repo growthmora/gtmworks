@@ -1,4 +1,4 @@
-import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -211,8 +211,7 @@ function copied(event) {
   say(t(cut ? 'cardCut' : 'cardCopied'));
 }
 function pasted(event) {
-  // A Table cell's popover (table-cells.js) has no card open behind it to paste a link to.
-  if (!held.board || !canChange || held.cell || typing(event.target)) return;
+  if (!held.board || !canChange || typing(event.target)) return;
   const text = event.clipboardData?.getData('text/plain')?.trim();
   if (!text) return;
   // On the open card, a link is attached to it (its files are attachments.js's own).
@@ -243,7 +242,7 @@ function pasted(event) {
         const now = keptCard();
         if (moved && now?.cut && now.link === card.link) try { localStorage.removeItem(clipboardKey); } catch {}
       });
-    } else asAnyone('POST', `cards/${card.card}/copy`, { name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers'] }, t('cardPasted'));
+    } else asAnyone('POST', `cards/${card.card}/copy`, { name: card.name, board: boardId, ...end(), keep: ['labels', 'members', 'dates', 'checklists'] }, t('cardPasted'));
     return;
   }
   // Text or a link copied elsewhere: a card named by it, its lines joined, at the end of the list.
@@ -267,7 +266,7 @@ export function start() {
     if (together) { event.preventDefault(); together.focus(); }
   });
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target) || !shortcutsOn()) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target)) return;
     const key = keyOf(event);
     // Z and Shift+Z, with a card open or not, and from a button that has the focus.
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }

@@ -1,6 +1,0 @@
-{
- "issue": 2642,
- "date": "2026-12-11",
- "en": { "title": "Done on another board now finishes that board’s Task", "body": "Moving a Task to Done on a board other than the default one now completes that Task, in the browser and from Claude, and no longer looks for it on the default board." },
- "ar": { "title": "تخلّص المهمة على أي بورد بقت بتخلّص مهمة نفس البورد", "body": "نقل مهمة إلى تم على بورد غير البورد الأساسي بقى بيخلّص المهمة دي فعلاً، من المتصفح ومن Claude، ومبقاش بيدوّر عليها في البورد الأساسي." }
-}

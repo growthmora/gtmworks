@@ -11,7 +11,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
-import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
+import { keepsEnd, type Asked } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -58,9 +58,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 
 // `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457). Anyone else
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
-// `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
-// for the person's press, so a page opened after it says so as the page that saw it end did.
-export function EngineLoaded({initial,team,open=false,limited,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean}) {
+export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
  const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
@@ -91,7 +89,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  };
  // The Turn that first message started, followed by its name (#1511).
  const [handedTurn]=useState(()=>sentTurn(conversation.id));
- const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited);
+ const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
@@ -167,7 +165,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  // with the Owner's way to fix it. A last message of the person's with no Run open is #877's no reply, below.
  // A retry waiting for a rate limit's reset (#1493) says so itself; a Turn a rate limit ended is no model to fix.
  const ending=run.working||run.retry||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
- const rateLimited=run.unfinished?.cause==='rateLimit';
+ const limited=run.unfinished?.cause==='rateLimit';
  const cause=ending&&run.unfinished?.cause!=='rateLimit'?run.unfinished?.cause:undefined;
  // The Runs Try again started (#980): each repeats the words already drawn, stamped with its own Run id, and the page
  // hides that row. The Engine keeps the words twice; the Conversation holds them once, and this tab keeps the ids so a
@@ -204,7 +202,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
   return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
-   ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
  },[record.messages,drawnPage,run.sends,run.view,run.begun]);
@@ -398,10 +395,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
  // scroll leaves the end (#1574).
  const asked=useRef<Asked|null>(null);
- // The place and size the page last saw, at every follow, size change and scroll: a size change moves the place itself and
- // its scroll event comes later, so a place the last seen size explains is not the person's (#2380).
- const known=useRef<Seen|null>(null);
- const noted=(view:HTMLElement)=>{ const now={scrollTop:view.scrollTop,scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; known.current=now; return now; };
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -416,7 +409,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
    preserve.current=null;
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   } else if(stick.current) toEnd(view,asked);
-  noted(view);
  },[shown.messages.length,oldest,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
@@ -441,7 +433,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  const placeholder=!engine.page&&engine.mode==='reading';
  useEffect(()=>{
   const view=box.current; if(!view) return;
-  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); noted(view); });
+  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); });
   watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
   return ()=>watch.disconnect();
  },[placeholder]);
@@ -540,16 +532,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
  // sent; its end on the live read then says the limit, under the person's message, with Try again.
- // Retry at the reset (#2520): a limit a day or more away schedules nothing on its own; the press schedules the retry for
- // the reset, and the Turn it is is followed from here, its line saying when it is sent.
- const armRetry=async()=>{
-  // The reset the person saw goes with the press, so a limit a newer Turn ended on is not armed in its place.
-  const reset=run.unfinished?.resetsAt?Date.parse(run.unfinished.resetsAt):NaN;
-  const {failure,answer}=await postMessageAnswer({company,conversation:conversation.id,intent:'arm',...(Number.isFinite(reset)?{resetsAt:reset}:{})});
-  if(failure) toast(t(failure),{icon:'alert'});
-  // The retry is followed by its name, so one that fails at once is told by its own end and cause.
-  else run.follow(false,true,(answer as {retry?:{run?:string}}|null)?.retry?.run??null);
- };
  const cancelRetry=async()=>{
   if(!run.retry) return;
   const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
@@ -569,10 +551,9 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  };
  return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; const wanted=asked.current; asked.current=null;
-  const was=known.current; const now=noted(view);
   // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed
-  // before its event came: only a scroll that neither it nor the size last seen explains moves them (#1574, #2325, #2380).
-  stick.current=keepsEnd(wanted,was,now,stick.current);
+  // before its event came: only a scroll that neither explains moves them (#1574, #2325).
+  stick.current=keepsEnd(wanted,view);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
@@ -580,10 +561,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,
+  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,working:run.working,noConnection:run.noConnection,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
-   ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
+   ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
+   ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}

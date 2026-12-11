@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { affectedSpecs, browserSpecs, measuredTimes, shardFiles, shardSeconds, shardTimes } from '../scripts/browser-shards.mjs';
+import { readFileSync } from 'node:fs';
+import { measuredTimes, shardFiles, shardSeconds } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -70,61 +68,4 @@ test('the measured times name only spec files the suite has', () => {
     assert.doesNotThrow(() => readFileSync(`tests/${file}`), `tests/${file} exists`);
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${file}: whole seconds`);
   }
-});
-
-// #2364: a pull request's light check runs one browser job on the specs the change touches or that import a changed file,
-// directly or through another module: the suite list is the same one the shards use, so no second map exists.
-test('a changed spec runs alone, and a changed helper runs the specs that import it, directly or through another module', () => {
-  const specs = ['board.spec.ts', 'password.spec.ts', 'password-link.spec.ts', 'app.spec.ts'];
-  assert.deepEqual(affectedSpecs(['tests/board.spec.ts'], specs), ['board.spec.ts']);
-  // tests/totp.ts is imported by the two password specs alone.
-  assert.deepEqual(affectedSpecs(['tests/totp.ts'], specs), ['password-link.spec.ts', 'password.spec.ts']);
-  // tests/fresh-seed.ts imports the repository module, and every spec reads the seed through it.
-  assert.ok(affectedSpecs(['lib/repository.mjs'], specs).includes('board.spec.ts'));
-});
-
-test('a changed browser-area file no spec imports runs every spec, and so does an empty list; a file outside the area runs none', () => {
-  const specs = ['board.spec.ts'];
-  // A route handler, the motion table and the seed are the journeys' area but no spec imports them: nothing says which
-  // of them a spec drives, so the whole suite runs.
-  for (const path of ['app/api/health/route.ts', 'tests/motion-table.mjs', 'supabase/seed.sql']) assert.equal(affectedSpecs([path], specs), null, path);
-  assert.equal(affectedSpecs([], specs), null);
-  // A component or a document starts no browser spec, and is not the light check's to place.
-  assert.deepEqual(affectedSpecs(['docs/testing.md', 'components/shell/sidebar.tsx'], specs), []);
-});
-
-// The changes job asks this with no dependency installed, so it lists the suite by name; Playwright lists the same files
-// where the shards run, with the `alone` and `measured` projects empty (playwright.config.ts, ci.sh integration).
-test('the suite the changes job counts from names alone is the one Playwright gives the shards', () => {
-  const env = { ...process.env, GTMWORKS_HOSTED_ELSEWHERE: 'true' };
-  delete env.PLAYWRIGHT_JSON_OUTPUT_FILE;
-  const listed = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], {
-    encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env,
-  });
-  const files = new Set();
-  const walk = suite => {
-    for (const spec of suite.specs ?? []) files.add(spec.file.replace(/^.*\//, ''));
-    for (const child of suite.suites ?? []) walk(child);
-  };
-  for (const suite of JSON.parse(listed).suites ?? []) walk(suite);
-  assert.deepEqual(browserSpecs(), [...files].sort());
-});
-
-// A change that deletes or breaks tests/browser-shard-times.json is promoted by the estimator (it imports no spec), so
-// every shard must still select its files: no measured time counts as the middle one, as a file absent from the split.
-test('a missing or broken times file counts as no measured times, and the shards still select their files', t => {
-  assert.deepEqual(shardTimes(), JSON.parse(readFileSync('tests/browser-shard-times.json', 'utf8')));
-  assert.deepEqual(shardTimes('tests/no-such-times.json'), {});
-  mkdirSync('test-results', { recursive: true });
-  const dir = mkdtempSync(join('test-results', 'shard-times-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const broken = join(dir, 'times.json');
-  writeFileSync(broken, '{"board.spec.ts": ');
-  assert.deepEqual(shardTimes(broken), {});
-});
-
-test('a change under addons/plan-board runs the Add-on\'s browser specs, not the whole suite (#2402)', () => {
-  const specs = ['addons.spec.ts', 'board.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'];
-  for (const path of ['addons/plan-board/public/styles/card.css', 'addons/plan-board/pages.mjs', 'addons/plan-board/messages/card.en.json'])
-    assert.deepEqual(affectedSpecs([path], specs), ['addons.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'], path);
 });

@@ -8,7 +8,6 @@ import { ownDirection } from '@/lib/bidi';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { CardDescription } from './card-description';
 import { useKeptText } from './kept-text';
-import { boardQuery } from './board-read';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -49,7 +48,7 @@ export function ReviewCallout({company,card,reviewer,person,ui,c,sym,label,onDon
   setBusy(true); setSaid('');
   let sent:{ok:boolean,body:(BoardAnswer&{error?:string})|null};
   try {
-   const response=await fetch(`/api/board/card/review?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action,...action==='sendBack'?{reason}:{}})});
+   const response=await fetch('/api/board/card/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action,...action==='sendBack'?{reason}:{}})});
    sent={ok:response.ok,body:await response.json().catch(()=>null)};
   } catch { sent={ok:false,body:null}; }
   setBusy(false);

@@ -1,9 +1,4 @@
-file: `engine-unreachable.spec.ts`
-promise: A Company whose Engine is not running says so once in Settings with no sign-in action that would fail, and a message in a Conversation stays in the box, not sent, with Try again, starting no Turn (#877, on the Engine since #883, a Turn on its chat socket since #1511; formerly stored as "Not sent", #764)
-promise; Try again sends it, with no reload, once the Engine answers (#387).
-runtime: 8 s
-also guarded by: engine-unreachable.test.mjs (the same state and refusal, without a browser)
-decision: new
+| `engine-unreachable.spec.ts` | A Company whose Engine is not running says so once in Settings with no sign-in action that would fail, and a message in a Conversation stays in the box, not sent, with Try again, starting no Turn (#877, on the Engine since #883, a Turn on its chat socket since #1511; formerly stored as "Not sent", #764); Try again sends it, with no reload, once the Engine answers (#387). | 8 s | engine-unreachable.test.mjs (the same state and refusal, without a browser) | new |
 
 ## Cases
 

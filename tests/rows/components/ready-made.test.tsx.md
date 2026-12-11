@@ -1,8 +1,1 @@
-file: `components/ready-made.test.tsx`
-promise: "Add it" in the ready-made gallery opens the Conversation once Lead got the message, and a send still on its way when the gallery closes never moves the page that took its place (#14)
-promise; a second press or a retry asks once; the Owner's "Add it" and "Start from scratch", in the foot and in an empty search, return to Lead's chat; nothing in the gallery says "Ask for it" or "prepares a proposal", in English or Arabic, since the gallery is the Owner's alone (#1012).
-promise: A pick sends the role's id, never its words; the message the server builds from it carries each role's instructions with the Company's name filled in, within the make tool's instructions limit, the roles hold no limits, and the cards the browser gets hold no instructions.
-promise: (#993)
-runtime: 0.8 s
-also guarded by: ready-made-roles.spec.ts (the whole journey with fake Hermes)
-decision: new (#189)
+| `components/ready-made.test.tsx` | "Add it" in the ready-made gallery opens the Conversation once Lead got the message, and a send still on its way when the gallery closes never moves the page that took its place (#14); a second press or a retry asks once; the Owner's "Add it" and "Start from scratch", in the foot and in an empty search, return to Lead's chat; nothing in the gallery says "Ask for it" or "prepares a proposal", in English or Arabic, since the gallery is the Owner's alone (#1012). A pick sends the role's id, never its words; the message the server builds from it carries each role's instructions with the Company's name filled in, within the make tool's instructions limit, the roles hold no limits, and the cards the browser gets hold no instructions. (#993) | 0.8 s | ready-made-roles.spec.ts (the whole journey with fake Hermes) | new (#189) |

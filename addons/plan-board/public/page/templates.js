@@ -37,7 +37,6 @@ async function setTemplate(template) {
 let draft = null;
 let making = false;
 function drawFromTemplate(body) {
-  body.classList.add('board-template');
   draft ??= { name: held.board.name, visibility: 'company', cards: true };
   const name = el('input', { type: 'text', id: 'from-template-name', dir: 'auto', maxlength: '200', value: draft.name, oninput: () => { draft.name = name.value; } });
   const seen = el('select', { id: 'from-template-visibility', onchange: () => { draft.visibility = seen.value; } },

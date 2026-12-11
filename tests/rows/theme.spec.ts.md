@@ -1,10 +1,4 @@
-file: `theme.spec.ts`
-promise: The device theme by default, and the saved choice across sessions and devices.
-runtime: —
-also guarded by: sidebar.test.mjs (the menu entries)
-also guarded by, components/account-menu.test.tsx (the sun/moon button)
-decision: keep 1 of its 2 cases
-decision; 1 moved (#218, case by case above)
+| `theme.spec.ts` | The device theme by default, and the saved choice across sessions and devices. | — | sidebar.test.mjs (the menu entries), components/account-menu.test.tsx (the sun/moon button) | keep 1 of its 2 cases; 1 moved (#218, case by case above) |
 
 ## Cases
 

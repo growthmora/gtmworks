@@ -1,21 +1,4 @@
-file: `agent-details.spec.ts`
-promise: An Agent's details show its state, what it is doing on the reader's own request (or a teammate's, unnamed)
-promise, this week's activity, its Cards on the Company's Engine board in column order with their column (read in the browser, #846)
-promise, and its log with the link to the filtered Activity log; a Viewer gets no settings button.
-promise: (#20)
-promise: A Conversation's files are its Engine session's, opened in the Conversation (#880)
-promise, and the files it handed over in a channel left with Channels, so the Files tab lists none of them, even to a Member of that channel (#715, #922).
-promise: Each sidebar tile and each Agent in Settings carries the reader's own state of its Agent as a dot and as words: working, waiting on the Owner only, idle, and nothing waits on a Viewer.
-promise: (#184)
-promise: What an Agent works on is its Conversation's open Engine Run, held on the row (#883).
-runtime: —
-also guarded by: agent-details.test.mjs (the rules without a browser)
-also guarded by; supabase/tests/agent_details.sql (what an open run tells whom)
-also guarded by; supabase/tests/agent_states.sql (every Agent's state in one call, for its reader only)
-also guarded by; supabase/tests/conversation_files.sql (whose Conversation files each Role reads)
-also guarded by; components/agent-details.test.tsx (the asleep screen and the empty states)
-decision: keep 5 of its 7 cases
-decision; 2 moved (#218, case by case above)
+| `agent-details.spec.ts` | An Agent's details show its state, what it is doing on the reader's own request (or a teammate's, unnamed), this week's activity, its Cards on the Company's Engine board in column order with their column (read in the browser, #846), and its log with the link to the filtered Activity log; a Viewer gets no settings button. (#20) A Conversation's files are its Engine session's, opened in the Conversation (#880), and the files it handed over in a channel left with Channels, so the Files tab lists none of them, even to a Member of that channel (#715, #922). Each sidebar tile and each Agent in Settings carries the reader's own state of its Agent as a dot and as words: working, waiting on the Owner only, idle, and nothing waits on a Viewer. (#184) What an Agent works on is its Conversation's open Engine Run, held on the row (#883). | — | agent-details.test.mjs (the rules without a browser); supabase/tests/agent_details.sql (what an open run tells whom); supabase/tests/agent_states.sql (every Agent's state in one call, for its reader only); supabase/tests/conversation_files.sql (whose Conversation files each Role reads); components/agent-details.test.tsx (the asleep screen and the empty states) | keep 5 of its 7 cases; 2 moved (#218, case by case above) |
 
 ## Cases
 

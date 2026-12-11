@@ -5,7 +5,6 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
 import { commentLimit } from '../lib/company-card-talk.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Spec #831 (#839): a Card that needs review is passed or sent back, by an Agent as Hermes does it or by a person, on the
 // Company's fake Engine through the Engine handle (docs/engine-probes/kanban-board.md). A person's pass completes the
@@ -43,7 +42,7 @@ test('a Card its Agent handed in waits on a review, with what the Agent handed i
  try {
   const id=handedIn(fake.settings.kanban);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(card.column,'review');
+  assert.equal(card.column,'waiting');
   assert.deepEqual(card.symbol,{kind:'review'});
   assert.deepEqual(card.review,{state:'requested',by:{agent:Ads},text:'Wrote the article, 1,850 words.',at:card.review.at});
  } finally { await fake.close(); }
@@ -80,7 +79,7 @@ test('a Card the Company\'s own Agent (the seeded Lead) hands in with kanban_req
   kanban.dispatch();
   kanban.requestReview(id,'Draft post is ready: check the price before it goes out.');
   const {card:waiting}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(waiting.column,'review');
+  assert.equal(waiting.column,'waiting');
   assert.deepEqual(waiting.symbol,{kind:'review'});
   assert.deepEqual(waiting.review.by,{agent:Lead});
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
@@ -163,7 +162,7 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
   kanban.claimReview(id,companyProfile);
   kanban.reviewerReturns(id,'The price in paragraph two is wrong.');
   let {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(card.column,'ready');
+  assert.equal(card.column,'planned');
   assert.deepEqual(card.symbol,{kind:'sentBack'});
   assert.deepEqual(card.review,{state:'sentBack',by:{agent:Lead},text:'The price in paragraph two is wrong.',at:card.review.at});
   assert.deepEqual(card.agent,Ads);
@@ -182,21 +181,6 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
   const passed=card.activity.at(-1);
   assert.deepEqual([passed.kind,passed.agent,passed.by??null],['passed',Lead,null]);
   assert.deepEqual(card.runs.at(-1).state,'passed');
- } finally { await fake.close(); }
-});
-
-test('a return whose reason was saved but whose Card left its review meanwhile says so, and the comment stays', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const id=handedIn(kanban);
-  // The Card is reopened and made to wait for another just after this return reads it, so the move back is refused.
-  const racing=reader();
-  const from=racing.from;
-  racing.from=table=>{ if(table==='people') if(!kanban.links.length) { kanban.move(id,'ready'); kanban.link(kanban.task({title:'Pricing page',status:'todo',assignee:profileOf(ads)}).id,id); } return from(table); };
-  const answer=await sendBackCard(racing,{company,person:omar,card:id,reason:'Shorter headline.'});
-  assert.deepEqual(answer,{state:'notInReview',commented:true});
-  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
  } finally { await fake.close(); }
 });
 
@@ -228,7 +212,7 @@ test('no word of the Card window\'s catalogues, or of a board symbol\'s name, sa
  const words={en:/approv|version/i,ar:/موافق|وافق|نسخة|نسخه|النسخ/};
  for(const language of ['en','ar']) {
   const card=JSON.parse(await readFile(new URL(`../lib/messages/card-window.${language}.json`,import.meta.url),'utf8'));
-  const shell=appMessages[language];
+  const shell=JSON.parse(await readFile(new URL(`../lib/messages/${language}.json`,import.meta.url),'utf8'));
   const symbols=Object.entries(shell).filter(([key])=>/^sym[A-Z]/.test(key));
   assert.ok(symbols.some(([key])=>key==='symPassed'));
   for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),words[language],`${language} ${key}`);

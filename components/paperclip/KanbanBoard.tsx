@@ -3,7 +3,6 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
 import { BoardIcon } from '@/components/board-icon';
-import { ShellIcon } from '@/components/shell-icon';
 import { prefersReducedMotion } from '@/lib/motion';
 import { inEdgeBand, placeChanges, scrollAxes } from '@/lib/board-columns.mjs';
 import '@/app/board.css';
@@ -18,33 +17,32 @@ const nowhere:DropPlace={column:null,before:null};
 const edge=72;
 // The board tells its columns and Cards where the carried Card would land, so the line shows before that Card or at the
 // column's end (design-reference: dragMove, .is-drop-before, .is-drop-end).
-// `along` holds the other Tasks carried with it while several chosen Tasks are dragged together (#2160).
-const DropMark=createContext<{place:DropPlace,carrying:boolean,returning:Id|null,along:ReadonlySet<Id>|null}>({place:nowhere,carrying:false,returning:null,along:null});
+const DropMark=createContext<{place:DropPlace,carrying:boolean,returning:Id|null}>({place:nowhere,carrying:false,returning:null});
 
 // The approved design's board (design-reference: #board-cols, .col, .kcard). A card is carried anywhere with the mouse or
 // a finger, and lands above the Card it is dropped on, or at the column's end; the keyboard places it with Shift and the
 // arrows (handled by the card's page).
-export function KanbanColumn({column,name,count,waiting=false,lead,head,children,...props}:{column:string,name:string,count:number|string,waiting?:boolean,lead?:ReactNode,head?:ReactNode,children:ReactNode}&ComponentProps<'section'>) {
+export function KanbanColumn({column,name,count,waiting=false,head,children,...props}:{column:string,name:string,count:number|string,waiting?:boolean,head?:ReactNode,children:ReactNode}&ComponentProps<'section'>) {
  const {setNodeRef,isOver,active}=useDroppable({id:`column:${column}`});
  const {place,carrying}=useContext(DropMark);
  const blocked=isOver&&active?.data.current?.blocked?.(column);
  const dropEnd=carrying&&place.column===column&&place.before===null&&!blocked;
  return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col${waiting?' col--waiting':''}${isOver?(blocked?' is-blocked':' is-over'):''}`}>
-  <div className="col__head">{lead}{waiting&&<span className="dot dot--waiting" aria-hidden="true"/>}<h2 className="col__name" id={`col-${column}`}>{name}</h2><span className={`col__count num${waiting?' approval-count':''}`}>{count}</span>{head}</div>
+  <div className="col__head">{waiting&&<span className="dot dot--waiting" aria-hidden="true"/>}<h2 className="col__name" id={`col-${column}`}>{name}</h2><span className={`col__count num${waiting?' approval-count':''}`}>{count}</span>{head}</div>
   <div className={`col__body${dropEnd?' is-drop-end':''}`}>{children}</div>
  </section>;
 }
 
 export function KanbanCard({children,id,column,isOverlay=false,disabled=false,blocked,className='',...props}:Omit<ComponentProps<'div'>,'id'>&{id:Id,column:string,isOverlay?:boolean,disabled?:boolean,blocked?:(to:string)=>boolean}) {
  const {attributes,listeners,setNodeRef,isDragging}=useDraggable({id,disabled:disabled||isOverlay,data:{column,blocked}});
- const {place,carrying,returning,along}=useContext(DropMark);
+ const {place,carrying,returning}=useContext(DropMark);
  // The card's link is the one stop for the keyboard; the draggable box itself is not a second one. A Card that cannot be
- // carried is still pressed (a Viewer's link, a Task's box, #2160), so the box does not call it disabled.
+ // carried is still pressed (a Viewer's link, select mode's toggle, #672), so the box does not call it disabled.
  const {role:_role,tabIndex:_tab,'aria-describedby':_hint,'aria-roledescription':_kind,'aria-disabled':_off,...rest}=attributes;
  void _role; void _tab; void _hint; void _kind; void _off;
  const before=carrying&&!isOverlay&&place.before===id;
  return <div {...props} ref={isOverlay?undefined:setNodeRef} {...(isOverlay?{}:rest)} {...(isOverlay?{}:listeners)} data-card-id={isOverlay?undefined:id} aria-hidden={isOverlay||undefined}
-  className={`kcard card ${className}${(isDragging||returning===id||carrying&&along?.has(id))&&!isOverlay?' is-drag-src':''}${before?' is-drop-before':''}${isOverlay?' kcard--ghost':''}`}>{children}</div>;
+  className={`kcard card ${className}${(isDragging||returning===id)&&!isOverlay?' is-drag-src':''}${before?' is-drop-before':''}${isOverlay?' kcard--ghost':''}`}>{children}</div>;
 }
 
 // The Card lands where it was put (design-reference: land): it springs from where it was carried into its place and is
@@ -61,19 +59,7 @@ export function land(el:HTMLElement|null,from:{left:number,top:number}|null=null
  window.setTimeout(()=>{ el.style.transition=''; el.classList.remove('is-landing'); },380);
 }
 
-/** Whether a point of the page is on the Trash zone (#2161). */
-const onTrashNow=(x:number,y:number)=>!!document.elementFromPoint(x,y)?.closest('[data-board-trash]');
-// The Trash zone under the columns (#2161; the Engine's own page: TrashDropZone): a Task carried onto it is asked to be deleted for good,
-// and stays where it is until that is confirmed. `over` is whether the pointer is on it now.
-function KanbanTrash({label,hint,drop,over,carrying}:{label:string,hint:string,drop:string,over:boolean,carrying:boolean}) {
- return <div id="board-trash" data-board-trash className={`board-trash${carrying?' is-active':''}${over?' is-over':''}`} title={hint} role="note">
-  <ShellIcon name="trash"/><span className="board-trash__t">{over?drop:label}</span><span className="sr-only">{hint}</span>
- </div>;
-}
-
-export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,onTrash,trash,renderOverlay,carried,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
- onTrash?:(card:I)=>void,trash?:{label:string,hint:string,drop:string},
- carried?:(id:I)=>ReadonlySet<I>|null,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number}|true)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
+export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,renderOverlay,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number}|true)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const [activeId,setActiveId]=useState<I|null>(null);
  // The Card a dragged id or a drawn Card's data-card-id names (#837: the old board's ids are numbers, the Engine's
@@ -83,10 +69,6 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  const [place,setPlace]=useState<DropPlace>(nowhere);
  // The Card flying back to its place: it stays dimmed there until the carried copy arrives (design-reference: dragEnd).
  const [returning,setReturning]=useState<I|null>(null);
- // Chosen Tasks dragged together (#2160): the set the carried Task takes with it, from its start to its drop.
- const [along,setAlong]=useState<ReadonlySet<I>|null>(null);
- // Whether the pointer is on the Trash zone now (#2161), read with the place under it.
- const [overTrash,setOverTrash]=useState(false); const trashHere=useRef(false);
  const flyBack=useRef<I|null>(null);
  // The bars grow in when the board opens; the class that does it is gone 900ms later (design-reference: boardEnter). It
  // is drawn once and taken off the element itself, as the reference does: the board's class never changes in a render, so
@@ -124,7 +106,6 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   // The place under the pointer, read again on every move of the mouse or the finger, and when the board or a column
   // scrolls under a resting pointer: the Cards move without a pointer move, and the line and the drop follow them.
   const read=()=>{ const at=finger.current; if(carrying.current===null||!at) return;
-   const trashed=onTrashNow(at.x,at.y); if(trashed!==trashHere.current) { trashHere.current=trashed; setOverTrash(trashed); }
    const next=placeAt(at.x,at.y,carrying.current);
    if(next.column===shown.current.column&&next.before===shown.current.before) return;
    shown.current=next; dropped.current=next; setPlace(next);
@@ -164,7 +145,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   return inEdgeBand(box,finger.current,axes);
  };
  const columnFor=(id:string|number|undefined)=>id===undefined?undefined:String(id).startsWith('column:')?String(id).slice(7):cards.find(card=>card.id===idOf(id))?.column;
- const putAway=()=>{ swallowUntil.current=performance.now()+60; carrying.current=null; dropped.current=nowhere; shown.current=nowhere; trashHere.current=false; setActiveId(null); setPlace(nowhere); setAlong(null); setOverTrash(false); };
+ const putAway=()=>{ swallowUntil.current=performance.now()+60; carrying.current=null; dropped.current=nowhere; shown.current=nowhere; setActiveId(null); setPlace(nowhere); };
  // A Card let go over nothing, over its own place, or cancelled with Escape flies back to its place over 220ms and is
  // removed when it arrives; with reduced motion it is gone at once. A Card that moves is removed at once and lands.
  // dnd-kit skips the drop animation when it cannot measure the Card's place (a refresh drew it away), so the dimmed
@@ -183,27 +164,22 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
   ghost.style.transform=`translate(${active.rect.left-from.left}px, ${active.rect.top-from.top}px)`;
   return new Promise<void>(done=>window.setTimeout(()=>{ setReturning(current=>current===id?null:current); done(); },230));
  };
- return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); const id=idOf(active.id); setAlong(id===null?null:carried?.(id)??null); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active,over})=>{
+ return <DndContext id="work-board" sensors={sensors} autoScroll={{canScroll}} onDragStart={({active})=>{ flyBack.current=null; setReturning(null); carrying.current=idOf(active.id); setActiveId(idOf(active.id)); }} onDragCancel={({active})=>{ const id=idOf(active.id); if(id!==null) returnHome(id); putAway(); }} onDragEnd={({active,over})=>{
   const id=idOf(active.id); if(id===null) { putAway(); return; }
-  const card=cards.find(item=>item.id===id); const was=active.rect.current.translated; const together=carried?.(id)!=null;
+  const card=cards.find(item=>item.id===id); const was=active.rect.current.translated;
   // The place under the pointer now, not the one the last pointer move named: a column or the board may have scrolled
   // since, moving the Cards under a resting finger (design-reference: dragEnd's card under the pointer).
   const at=finger.current?placeAt(finger.current.x,finger.current.y,id):dropped.current;
-  // A drop on the Trash zone (#2161) moves nothing: the Task flies back to its place, and the page asks whether to delete it.
-  const trashed=!!onTrash&&!!card&&!!finger.current&&onTrashNow(finger.current.x,finger.current.y);
   putAway();
-  if(trashed) { returnHome(id); onTrash?.(id); return; }
   if(!card||!over||!at.column) { returnHome(id); return; }
   // A drop on the Card's own place changes nothing (design-reference: dragEnd's sameSpot).
-  // Several chosen Tasks dropped on the column move all of them whichever place the carried one took (#2160).
-  if(!together&&!placeChanges(cards.filter(item=>item.column===at.column).map(item=>item.id),id,at.before)) { returnHome(id); return; }
+  if(!placeChanges(cards.filter(item=>item.column===at.column).map(item=>item.id),id,at.before)) { returnHome(id); return; }
   // The page lands the Card from where it was let go once the server took the place and the Card is drawn there: a
   // refused move stays where it is, with no motion to say it went.
   void onMove(id,at.column,at.before as I|null,was?{left:was.left,top:was.top}:true);
  }} accessibility={{screenReaderInstructions:{draggable:t('boardDragHint')},announcements:{onDragStart:({active})=>t('dragStarted',cards.find(card=>card.id===idOf(active.id))?.title),onDragOver:({over})=>over?t('dragOver',columnName(columnFor(over.id)||'')):t('dragCancelled'),onDragEnd:({over})=>over?t('dragEnded',columnName(columnFor(over.id)||'')):t('dragCancelled'),onDragCancel:()=>t('dragCancelled')}}}>
-  <DropMark.Provider value={{place,carrying:activeId!==null,returning,along}}>
+  <DropMark.Provider value={{place,carrying:activeId!==null,returning}}>
    <div ref={columns} className="board board-cols board--enter" id="board-cols" aria-label={label} aria-busy={busy}>{children}</div>
-   {onTrash&&trash&&<KanbanTrash label={trash.label} hint={trash.hint} drop={trash.drop} over={overTrash} carrying={activeId!==null}/>}
    {/* The carried Card follows the pointer and never catches it, so the Card under the pointer is the one read (#174). */}
    <DragOverlay dropAnimation={returning===null?null:dropAnimation} style={{pointerEvents:'none'}}>{activeId!==null?renderOverlay(activeId):null}</DragOverlay>
   </DropMark.Provider>

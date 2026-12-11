@@ -37,7 +37,6 @@ import { cache } from 'react';
 import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
-import { approvalQueue } from '@/lib/approval-queue';
 import { addonCatalogue } from '@/lib/addons.mjs';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
@@ -51,17 +50,12 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?recentChats(db,id):[],
   id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
   companyLooks(db,id),
-  // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
+  // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
   // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise.
   id?db.rpc('addons_on',{c:id}).then(({data})=>Array.isArray(data)?data as string[]:[]):[] as string[],
  ]);
 });
-// The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
-// a number: a Promise handed to a client component is drawn as its fallback while the page hydrates, and the server's
-// pill already holds the count (#2392).
-const waitingCount=cache(async(id:string|undefined,person:string)=>
- id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
 type Company = {id:string,slug:string,name:string};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
@@ -72,14 +66,15 @@ type Company = {id:string,slug:string,name:string};
 // #917).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
+// `approvalCount` may still be on its way (app/approvals-count.tsx).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
-export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,theme,language}=await getI18n();
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[[agents,states],chats,workMode,looks,team,addonsOn],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const [[agents,states],chats,workMode,looks,team,addonsOn]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
@@ -101,14 +96,14 @@ export default async function Shell({company,companies,personId,personName,role,
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
    <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
-    <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
-    {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
+    <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
+    {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div>)}</div>
-   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>
-   {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the Agents and their
+   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} team={team??{}}/>
+   {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the team chats and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
    {writer&&<SidebarProjects slug={slug} chats={chats}/>}
   <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>

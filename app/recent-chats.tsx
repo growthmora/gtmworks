@@ -13,7 +13,6 @@ import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useGroupedConversations } from './projects';
-import { useConversationAddress } from './conversation-address';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
 export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
@@ -109,7 +108,6 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  useEffect(()=>{ shownNow.current=over; },[over]);
  const mark=useCallback((ids:string[],change:Omit<Marked,'over'>)=>setMarked(was=>{ const now=shownNow.current; return {...was,...Object.fromEntries(ids.map(id=>[id,{...(was[id]?.over===now?was[id]:{}),...change,over:now}]))}; }),[]);
  const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; return {...chat,pinned:held?.pinned??!!chat.pinned,unread:chat.id!==current&&(held?.unread??!!chat.unread)}; });
- const address=useConversationAddress(slug);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
@@ -147,7 +145,6 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
     chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
      :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)},
     {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
-    ...address(chat),
     {key:'archive',icon:'archive',label:t('conversationArchive'),apart:true,run:()=>void archive([{id:chat.id,title:chat.title}])}]}/>
  </>; };
  return {chats,mark,change,undo,row,dialogs:<>{confirm}{dialog}</>};

@@ -19,7 +19,7 @@ function pageAnswers(page: Page) {
 
 test('moving between a Company\'s pages draws no sidebar: the Shell stays and its marks follow the page', async ({ page }) => {
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+ await signIn(page, 'manager@example.com', '/c/rs-learning/work/board');
  await expect(page.locator('.board')).toBeVisible();
  // The first open draws the sidebar with the page.
  const html = await (await page.request.get('/c/rs-learning/log')).text();
@@ -44,7 +44,7 @@ test('moving between a Company\'s pages draws no sidebar: the Shell stays and it
 
 test('a press paints the page\'s loading frame inside the Shell before its data arrives, and the page fills it', async ({ page }) => {
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+ await signIn(page, 'manager@example.com', '/c/rs-learning/work/board');
  await expect(page.locator('.board')).toBeVisible();
  await idle(page);
  // Every request for the Activity log (the intent's prefetch and the press) waits until the test lets it go.

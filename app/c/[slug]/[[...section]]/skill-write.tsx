@@ -4,7 +4,7 @@ import { writeSkill } from './skill-actions';
 import type { SkillAnswer } from './skill-answer';
 
 // As drawn: a saved Skill also names the Agent it was saved for, as chosen when it was saved.
-type Shown=null|Exclude<SkillAnswer,{state:'written'}>|{state:'written',name:string,agent:string,openKept?:true};
+type Shown=null|Exclude<SkillAnswer,{state:'written'}>|{state:'written',name:string,agent:string};
 // The header a new Skill starts from: the SKILL.md fields the Engine reads. What it takes in them is the Engine's to say.
 const starter='---\nname: \ndescription: \n---\n\n';
 
@@ -20,7 +20,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
  // arrives would be lost, and so would text typed during a save that then succeeds and starts the box again.
  const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false);
  const why=answer?.state==='rejected'?<li dir="auto">{answer.reason}</li>:answer?.state==='problem'&&Object.hasOwn(words,answer.problem)?<li>{s(answer.problem)}</li>:null;
- const notice=answer===null?null:answer.state==='written'?<p className="agent-notice" role="status">{s(answer.openKept?'skillSavedOpenKept':'skillSaved',answer.name,answer.agent)}</p>
+ const notice=answer===null?null:answer.state==='written'?<p className="agent-notice" role="status">{s('skillSaved',answer.name,answer.agent)}</p>
   :<section className="panel agent-notice" role="alert">{why?<><p>{s('skillNotInstalled')}</p><ul>{why}</ul>{answer.state==='rejected'&&<p>{s('skillEngineRefused')}</p>}</>:<p>{s('skillCouldNotBeChanged')}</p>}</section>;
  return <>
   <form action={write} className={file?'agent-create-form':'agent-webhook-form'}>

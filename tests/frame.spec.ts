@@ -13,14 +13,15 @@ const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
 // The approved reference's sidebar (#284): four entries, then the Agents with Lead first, then recent chats. The seed
 // has the Plan board Add-on on for RS Learning, so its entry follows them for every Role (#1367).
-const labels=["Chats","Kanban board","Numbers","Activity log","Plan board"];
+const labels=["Chats","Marketing board","Numbers","Activity log","Plan board"];
 async function navLabels(page:import('@playwright/test').Page) {
  await openNavigation(page);
  return page.locator('.sidebar .sb-nav .sb-item').allInnerTexts();
 }
 
 // Every button under the shell either is a part that moves (its row in tests/motion-table.mjs, whose own motion
-// tests/components/motion.test.tsx checks) or swaps at once; none takes app/globals.css's 160ms fade (#128, #271).
+// tests/components/motion.test.tsx checks) or swaps at once; none takes app/globals.css's 160ms fade (#128, #271). The
+// board's own view tabs are the one exception.
 // A time as milliseconds: `0.15s` and `150ms` both read 150.
 const milliseconds=(time:string)=>Math.round(parseFloat(time)*(time.trim().endsWith('ms')?1:1000));
 // Every time the product's stylesheets write outside app/globals.css (the motion tokens in app/tokens.css included).
@@ -31,7 +32,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
  const parts=[...new Set(motionTable.map(row=>row.built.replace(/::(?:before|after)$/,'')))];
  const sweep=async(where:string)=>{
   await idle(page);
-  const buttons=await page.locator('.gw').first().evaluate((_,parts)=>[...document.querySelectorAll('.gw :is(button, .button)')].map(button=>({
+  const buttons=await page.locator('.gw').first().evaluate((_,parts)=>[...document.querySelectorAll('.gw :is(button, .button)')].filter(button=>!button.matches('.work-toolbar .tabs .button')).map(button=>({
    button:`${button.tagName.toLowerCase()}.${String(button.className).trim().replaceAll(/\s+/g,'.')}[${button.getAttribute('aria-label')??button.textContent?.trim().slice(0,24)}]`,
    listed:parts.some(part=>button.matches(part)),
    transitionDuration:getComputedStyle(button).transitionDuration,
@@ -62,7 +63,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
   await page.locator('.sidebar #btn-me').click();
   await expect(page.getByRole('menu')).toBeVisible();
   await sweep('the Conversation');
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/rs-learning/work/board');
   await expect(page.locator('.board-view')).toBeVisible();
   await sweep('the board');
   await page.goto('/c/rs-learning/settings');
@@ -102,7 +103,7 @@ test('an old Card\'s address leads to the board, and a settings page\'s trail le
  await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
  await page.goto('/c/rs-learning/work/board/1');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
  await page.goto('/c/rs-learning/settings/work');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  // The old Members page is Settings › Members (#1351): its address opens there.
@@ -126,8 +127,8 @@ test('Viewer has the same navigation, New chat included, without new card on eve
    expect(await navLabels(page),path).toEqual(labels);
    await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   }
-  await expect(page.locator('.sidebar').getByText("New task",{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:"+ New task",exact:true})).toHaveCount(0);
+  await expect(page.locator('.sidebar').getByText("New card",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:"+ New card",exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Message',{exact:true})).toHaveCount(0);
  }
 });
@@ -137,10 +138,10 @@ test('Home has three parts in order and every figure shows its number or why it 
  expect(await page.locator('.home-dashboard > section').evaluateAll(parts=>parts.map(part=>part.getAttribute('aria-label')))).toEqual(["Agents","Work figures","Latest updates"]);
  // Home lists the Company's real Agents: Aleem has none, so its Agents section stays and is simply empty.
  await expect(page.locator('.home-agents article')).toHaveCount(0);
- await expect(page.locator('.stats .label')).toHaveText(["Waiting on you","Published this week","Bookings this week","Stopped tasks"]);
+ await expect(page.locator('.stats .label')).toHaveText(["Waiting on you","Published this week","Bookings this week","Stopped cards"]);
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
  await expect(page.locator('.home-charts')).toHaveCount(0);
- await expect(page.locator('.home-recent h2')).toHaveText(["Recent tasks"]);
+ await expect(page.locator('.home-recent h2')).toHaveText(["Recent cards"]);
  const figures=page.locator('.stats .stat:nth-child(n+2)');
  const missing=figures.locator('strong');
  await expect(missing).toHaveCount(3);
@@ -155,15 +156,15 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  // The seed gives RS Learning no real Agents, so Home has none.
  await expect(page.locator('.home-agents article')).toHaveCount(0);
- // The Inbox count sits on the Kanban board entry and opens the Inbox.
+ // The Inbox count sits on the Marketing board entry and opens the Inbox.
  await page.goto('/c/rs-learning/approvals');
- await expect(page.locator('.waiting-view')).toBeVisible();
+ await expect(page.locator('.approvals')).toBeVisible();
  // The entry shows its count, zero too, so the Inbox is always one click away; Home counts the same.
  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
  await expect(badge).toHaveText(/^\d+$/);
  const count=Number(await badge.textContent());
  await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
- await page.goto('/c/rs-learning/work/kanban');
+ await page.goto('/c/rs-learning/work/board');
  await openNavigation(page);
  await badge.click();
  await expect(page).toHaveURL(/\/approvals$/);
@@ -172,10 +173,10 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(page.locator('.stats strong').first()).toHaveText(String(count));
 });
 
-// Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows on their Task, and an old
-// role key in the members' change log reads as the plain text it was stored with. The Task window reads the Company's
-// Engine's board (#2155): its Task, on the fake Engine, names the Member who made it in gtmworks's row beside it.
-test('Settings › Members offers no agent role, the Task window follows a rename, and an old role key reads as stored',async({page})=>{
+// Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows in the work list, and an old role key
+// in the members' change log reads as the plain text it was stored with. The work list reads the Company's Engine's
+// board (#845): its Card, on the fake Engine, is given to the Member in gtmworks's row beside it.
+test('Settings › Members offers no agent role, the work list follows a rename, and an old role key reads as stored',async({page})=>{
  const fake=await laneHermes();
  const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'ready'}).id;
  const person=randomUUID();
@@ -185,26 +186,29 @@ test('Settings › Members offers no agent role, the Task window follows a renam
  const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
  const [writer]=JSON.parse(query("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='rs-learning' and p.name='وكيل المحتوى'"));
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/rs-learning/work/list');
   query(`do $$ begin
    insert into auth.users(id) values (${quote(person)});
    insert into public.people(id,name) values (${quote(person)},${quote(initialName)});
    insert into public.members(company_id,person_id,role) values (${quote(writer.company_id)},${quote(person)},'contributor');
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action,before_data,after_data) values (${quote(writer.company_id)},'20000000-0000-0000-0000-000000000001','Omar',${quote(person)},${quote(initialName)},'UPDATE','{"role":"contributor","agent_role":null}','{"role":"contributor","agent_role":"writer"}');
-   insert into public.kanban_cards(company_id,task_id,made_by) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
+   insert into public.kanban_cards(company_id,task_id,assignee) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
   await page.goto('/c/rs-learning/settings?section=members');
   const settings=page.getByRole('dialog',{name:'Settings'});
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
-  // The Task window names who made it: a Task is given to an Agent only (#2155), so a person's name there is the maker's.
-  await page.goto(`/c/rs-learning/work/kanban?card=${card}`);
-  const madeBy=page.getByRole('dialog').getByRole('complementary',{name:'Task details'}).locator('.cwp--made bdi');
-  await expect(madeBy).toHaveText(initialName);
+  await page.goto('/c/rs-learning/work/list');
+  const assigned=page.locator('.table tbody tr').filter({has:page.getByRole('link',{name:'Weekly report for the team',exact:true})});
+  // The Assignee's name, beside its first letter as a person's.
+  const assignee=assigned.locator('td').nth(2);
+  const assigneeName=assignee.locator('bdi');
+  await expect(assignee.locator('.avatar')).toHaveText(Array.from(initialName)[0]);
+  await expect(assigneeName).toHaveText(initialName);
   expect(query(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
   await page.reload();
-  await expect(madeBy).toHaveText(renamed);
+  await expect(assigneeName).toHaveText(renamed);
   await page.goto('/c/rs-learning/settings?section=members');
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
@@ -233,7 +237,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
  await expect(badge).not.toBeEmpty();
  const count=Number(await badge.textContent());
  await page.goto('/c/rs-learning/approvals');
- await expect(page.locator('.waiting-view')).toBeVisible();
+ await expect(page.locator('.approvals')).toBeVisible();
  expect(await page.locator('.approval-card').count()).toBe(count);
  await page.goto('/c/rs-learning/home');
  await openNavigation(page);
@@ -249,14 +253,14 @@ test('an account menu opened while the next page is still arriving stays open wh
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
  let arrived!:()=>void; const asked=new Promise<void>(resolve=>{arrived=resolve;});
- const board=(url:URL)=>url.pathname==='/c/rs-learning/work/kanban';
+ const board=(url:URL)=>url.pathname==='/c/rs-learning/work/board';
  const hold=async(route:import('@playwright/test').Route)=>{ const headers=route.request().headers(); if(headers['rsc']==='1'&&!headers['next-router-prefetch']) { arrived(); await held; } await route.continue(); };
  await page.route(board,hold);
  try {
   const shell=await page.locator('.shell').elementHandle();
   // Pressed once hydrated (#1952): pressed before, the browser loads the board as a whole new document, which
   // the hold above never sees, and the test waits out its time.
-  const boardLink=page.locator('.sidebar a[href="/c/rs-learning/work/kanban"]').first();
+  const boardLink=page.locator('.sidebar a[href="/c/rs-learning/work/board"]').first();
   await hydrated(boardLink);
   await boardLink.click();
   await asked;
@@ -266,7 +270,7 @@ test('an account menu opened while the next page is still arriving stays open wh
   const menu=page.getByRole('menu');
   await expect(menu).toBeVisible();
   release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
   // The page landed in the same Shell, which the Company's layout keeps (#789), and the menu is still open on it.
   expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(menu).toBeVisible();
@@ -285,7 +289,7 @@ test('an account menu opened while the next page is still arriving stays open wh
 // over 150ms and nothing else. With reduced motion the menu is simply there.
 test('the account menu rises as it opens and is gone at once when it closes, and the account row fades its background alone',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  await idle(page);
  const button=page.locator('.sidebar #btn-me'), menu=page.locator('#me-menu');
  await expect(button).toHaveCSS('transition','background-color 0.15s cubic-bezier(0.2, 0, 0, 1)');
@@ -323,7 +327,7 @@ test('the account menu rises as it opens and is gone at once when it closes, and
 
 test('an open account menu closes when the keyboard takes the person to another company',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  await idle(page);
  await page.locator('.sidebar #btn-me').click();
  await expect(page.getByRole('menu')).toBeVisible();
@@ -342,19 +346,19 @@ test('a menu open while its own page lands keeps the item that had focus',async(
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
  let arrived!:()=>void; const asked=new Promise<void>(resolve=>{arrived=resolve;});
- const board=(url:URL)=>url.pathname==='/c/rs-learning/work/kanban';
+ const board=(url:URL)=>url.pathname==='/c/rs-learning/work/board';
  const hold=async(route:import('@playwright/test').Route)=>{ const headers=route.request().headers(); if(headers['rsc']==='1'&&!headers['next-router-prefetch']) { arrived(); await held; } await route.continue(); };
  await page.route(board,hold);
  try {
   const shell=await page.locator('.shell').elementHandle();
-  await page.locator('.sidebar a[href="/c/rs-learning/work/kanban"]').first().click();
+  await page.locator('.sidebar a[href="/c/rs-learning/work/board"]').first().click();
   await asked;
   await page.locator('.sidebar #btn-me').click();
   const menu=page.getByRole('menu');
   await menu.getByRole('menuitemradio',{name:'Dark'}).focus();
   await expect(menu.getByRole('menuitemradio',{name:'Dark'})).toBeFocused();
   release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
   // The Shell stays as the board lands (#789).
   expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(menu).toBeVisible();
@@ -373,7 +377,7 @@ test('an open account menu closes when the keyboard opens another page of the sa
  const hold=async(route:import('@playwright/test').Route)=>{ if(route.request().headers()['rsc']==='1') { arrived(); await held; } await route.continue(); };
  await page.route(numbers,hold);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
   // A link prepares its page when the person points at it (lib/link.tsx): Numbers is pointed at first.
   await page.locator('.sidebar .nav a[href$="/numbers"]').hover();
   await asked;
@@ -397,8 +401,8 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Lead')`);
  try {
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  for(const path of ['/c/rs-learning/work/kanban','/c/rs-learning/numbers','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
+  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+  for(const path of ['/c/rs-learning/work/board','/c/rs-learning/numbers','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
    await page.goto(path);
    await idle(page);
    await page.keyboard.press('KeyN');
@@ -406,11 +410,11 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
    await expect(page.getByRole('textbox',{name:'Message',exact:true}),path).toBeFocused();
   }
   await page.context().clearCookies();
-  await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'viewer@example.com','/c/rs-learning/work/board');
   await idle(page);
   await page.keyboard.press('KeyN');
   await idle(page);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
  } finally {
   query(`delete from public.conversations where id='${conversation}'`);
   query(`delete from public.hermes_agents where id='${agent}'`);

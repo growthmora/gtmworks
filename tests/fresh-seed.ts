@@ -42,13 +42,6 @@ export async function laneRowsAsync<T = Record<string, unknown>>(sql: string): P
   return JSON.parse(stdout);
 }
 
-/** A statement that changes the lane's database, run without blocking this process (#1907): the same reason as
- * `laneRowsAsync`. A spec whose page is open writes with this, never with the Supabase CLI through `execFileSync`, which
- * took 3 to 6 s a call on a loaded runner, all of it with the fake Engine unable to answer. */
-export async function laneRunAsync(sql: string): Promise<void> {
-  await execFileAsync('docker', ['exec', dbContainerOf(), 'psql', ...psqlAs, '-q', '-At', '-c', sql], { encoding: 'utf8', timeout: 30_000 });
-}
-
 // The lane's seed is restored for this run's file and repeat, and, for a beforeAll (`worker`), in this worker. `again`
 // restores even when it already was.
 function seed(info: TestInfo, { worker, again = false }: { worker: boolean, again?: boolean }) {

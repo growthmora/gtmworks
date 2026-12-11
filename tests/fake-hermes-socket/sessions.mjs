@@ -76,9 +76,6 @@ export function sessionsOf(ctx) {
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
   // How many session.interrupt calls the Engine answered: a test knows a rerun sent no stop.
   interrupts:0,
-  // The Bot Chat's watch (#2079, tests/fake-hermes-socket/watch.mjs): who is attached to a chat, the frames of its latest turn,
-  // and the turn a Run of it plays. Set by the socket's parts.
-  watch:/** @type {any} */(null),
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),

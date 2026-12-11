@@ -1,14 +1,4 @@
-file: `agent-rename.spec.ts`
-promise: A Manager renames an Agent on its page in Settings and saves with the bar: the Agent's own Engine profile keeps its id and shows the new name, gtmworks's own list follows, and after a reload the page, its heading, the sidebar, the chat's title, the "+" menu and the "@" list say the new name; the Activity log has one line naming the Manager, the old name and the new one.
-promise: An empty, secret-like or taken name is refused on the bar with its message, a name over 64 characters by the server, and a refused name beside a good About saves neither.
-promise: A Contributor and a Viewer read Name as a row, and the server refuses their rename; so does a Manager for an Agent still on the Company's shared profile.
-promise: A name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved.
-promise: (#1569)
-runtime: —
-also guarded by: agent-name.test.mjs (the service)
-also guarded by; plugin-agent-rename.test.mjs (the plugin's route)
-also guarded by; supabase/tests/agent_rename.sql (each Role and the log row)
-decision: new
+| `agent-rename.spec.ts` | A Manager renames an Agent on its page in Settings and saves with the bar: the Agent's own Engine profile keeps its id and shows the new name, gtmworks's own list follows, and after a reload the page, its heading, the sidebar, the chat's title, the "+" menu and the "@" list say the new name; the Activity log has one line naming the Manager, the old name and the new one. An empty, secret-like or taken name is refused on the bar with its message, a name over 64 characters by the server, and a refused name beside a good About saves neither. A Contributor and a Viewer read Name as a row, and the server refuses their rename; so does a Manager for an Agent still on the Company's shared profile. A name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved. (#1569) | — | agent-name.test.mjs (the service); plugin-agent-rename.test.mjs (the plugin's route); supabase/tests/agent_rename.sql (each Role and the log row) | new |
 
 ## Cases
 

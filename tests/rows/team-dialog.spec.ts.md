@@ -1,12 +1,4 @@
-file: `team-dialog.spec.ts`
-promise: "Team" in the account menu opens the Team dialog over the page for an Owner and a Manager: the same Member × Agent table as Settings, Company, a switch turned there read by Settings and by the second Member's sidebar, a Manager with no way to make an Invite link and no add, the Owner's add of a Person from another Company they administer with a Role and Agents and no link, a Person outside the Administrator's Companies not offered, and a Company worked alone's narrower dialog with the Owner's row, the Invite link button and the note.
-promise: (#187, #950, #952)
-runtime: —
-also guarded by: components/account-menu.test.tsx (the item per Role, the focus in and back, Done, the x, Escape and a press outside)
-also guarded by; components/add-member-section.test.tsx (the add form)
-also guarded by; supabase/tests/member_agent_visibility.sql and add_company_members.sql (the table's rows for every Role, and the add's rows and refusals)
-also guarded by; route-permissions.test.mjs (the actions' Roles)
-decision: new
+| `team-dialog.spec.ts` | "Team" in the account menu opens the Team dialog over the page for an Owner and a Manager: the same Member × Agent table as Settings, Company, a switch turned there read by Settings and by the second Member's sidebar, a Manager with no way to make an Invite link and no add, the Owner's add of a Person from another Company they administer with a Role and Agents and no link, a Person outside the Administrator's Companies not offered, and a Company worked alone's narrower dialog with the Owner's row, the Invite link button and the note. (#187, #950, #952) | — | components/account-menu.test.tsx (the item per Role, the focus in and back, Done, the x, Escape and a press outside); components/add-member-section.test.tsx (the add form); supabase/tests/member_agent_visibility.sql and add_company_members.sql (the table's rows for every Role, and the add's rows and refusals); route-permissions.test.mjs (the actions' Roles) | new |
 
 ## Cases
 

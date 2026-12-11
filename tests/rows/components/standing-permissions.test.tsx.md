@@ -1,5 +1,1 @@
-file: `components/standing-permissions.test.tsx`
-promise: The Standing permissions section (#166; design-reference: permsHTML): one row per entry, the app and the tool then who allowed it and when, one line for an entry with no record, no section for an empty list, no Revoke for a reader, the Arabic words; Revoke sending the entry once, dropping the row with the toast and the focus on the next Revoke, then the settings tab, or the details panel's settings button; a refused revoke keeping the row with its error line.
-runtime: 2 s
-also guarded by: standing-permissions.spec.ts
-decision: new
+| `components/standing-permissions.test.tsx` | The Standing permissions section (#166; design-reference: permsHTML): one row per entry, the app and the tool then who allowed it and when, one line for an entry with no record, no section for an empty list, no Revoke for a reader, the Arabic words; Revoke sending the entry once, dropping the row with the toast and the focus on the next Revoke, then the settings tab, or the details panel's settings button; a refused revoke keeping the row with its error line. | 2 s | standing-permissions.spec.ts | new |

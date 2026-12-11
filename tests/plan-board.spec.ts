@@ -88,11 +88,7 @@ for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phon
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
    for(let presses=0;presses<60&&await page.evaluate(()=>document.activeElement?.tagName)!=='IFRAME';presses++) await page.keyboard.press('Tab');
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
-   // The page's first stop is its top bar's apps link (#2351); the search box follows it, where a key is typed, not a
-   // shortcut; the next stop is past it.
-   await expect(inside(page).locator('.top-bar .tb-icon').first()).toBeFocused();
-   await page.keyboard.press('Tab');
-   await page.keyboard.press('Tab');
+   // The page's first stop is its search box (#1390), where a key is typed, not a shortcut; the next is past it.
    await expect(inside(page).locator('#search-q')).toBeFocused();
    await page.keyboard.press('Tab');
    await expect(inside(page).locator('#search-q')).not.toBeFocused();
@@ -247,9 +243,6 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   await page.keyboard.press('?');
   await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
   await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});
-  // The dialog is modal now, with a blanket over the page (#2362): Escape closes it, and the page is reachable again.
-  await page.keyboard.press('Escape');
-  await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeHidden();
   await inside(page).getByRole('link',{name:'كل بوردات الخطة'}).click();
   await expect(page).toHaveURL(frame);
   await expect(inside(page).getByRole('heading',{name:'بوردات الخطة'})).toBeVisible();

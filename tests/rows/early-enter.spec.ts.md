@@ -1,10 +1,4 @@
-file: `early-enter.spec.ts`
-promise: An Enter pressed in the Message box before its code has loaded (#1417, lib/early-enter)
-promise, with the page's scripts held back: a plain Enter adds no line and sends the message once the code is there, once, and the box is empty; words typed after it stay in the box as the next message's start, and the next Enter sends them, in a new chat in the box of the Conversation it opens; a send whose answer was lost goes back alone with its send key, and the words after it wait until it is sent; one too large to send stays in the box and says why (components/message-box.test.tsx, as the browser cannot lay out a 10 MB line in time)
-promise; Shift+Enter stays a new line and sends nothing; an Enter on an empty box sends nothing afterwards; in both, the next Enter is the only send.
-runtime: —
-also guarded by: main-agent-makes-agent.spec.ts and conversation-send.spec.ts (a press after the code has loaded)
-decision: new (#1417)
+| `early-enter.spec.ts` | An Enter pressed in the Message box before its code has loaded (#1417, lib/early-enter), with the page's scripts held back: a plain Enter adds no line and sends the message once the code is there, once, and the box is empty; words typed after it stay in the box as the next message's start, and the next Enter sends them, in a new chat in the box of the Conversation it opens; a send whose answer was lost goes back alone with its send key, and the words after it wait until it is sent; one too large to send stays in the box and says why (components/message-box.test.tsx, as the browser cannot lay out a 10 MB line in time); Shift+Enter stays a new line and sends nothing; an Enter on an empty box sends nothing afterwards; in both, the next Enter is the only send. | — | main-agent-makes-agent.spec.ts and conversation-send.spec.ts (a press after the code has loaded) | new (#1417) |
 
 ## Cases
 

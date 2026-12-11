@@ -5,7 +5,6 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { changeCompanyApp } from '@/lib/company-apps.mjs';
 import { agentToolItems, agentToolTest, companyAppItems, companyAppTest } from '@/lib/company-app-items';
 import { getI18n } from '@/lib/i18n-server';
-import { inReadScope } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
@@ -29,8 +28,7 @@ export async function GET(request:NextRequest) {
   const test=request.nextUrl.searchParams.get('test');
   if(test!==null) { const tested=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(test)?agent?await agentToolTest(company,agent,test):await companyAppTest(company,test):null; return tested?reply(tested):reply({error:'appsFailed'},503); }
   const {language}=await getI18n();
-  // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
-  return reply(await inReadScope(async()=>agent?{tools:await agentToolItems(company,agent,language)}:{apps:await companyAppItems(company,language)}));
+  return reply(agent?{tools:await agentToolItems(company,agent,language)}:{apps:await companyAppItems(company,language)});
  } catch { return reply({error:'appsFailed'},500); }
 }
 export async function POST(request:NextRequest) {

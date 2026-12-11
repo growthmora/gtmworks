@@ -2,9 +2,8 @@ import { test, expect } from './fresh-seed';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { execFileSync } from 'node:child_process';
-import { messages as appMessages } from '../lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+import en from '../lib/messages/en.json' with { type: 'json' };
+import ar from '../lib/messages/ar.json' with { type: 'json' };
 
 // #614: Settings rows stay short. A page or a section names itself with no paragraph under it, a row carries at most one
 // short grey line, and the longer help waits behind an "i" that a mouse, the keyboard or a tap opens and closes.

@@ -241,8 +241,8 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
 });
 
 // #1885: Lead puts a Routine on Ads with gtmworks's routine tool. The line under Lead's reply names Ads, the Routine and
-// when it runs, and its link opens Settings › Routines, where the Routine is listed under Ads.
-test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Routines with it listed',async({page})=>{
+// when it runs, and its link opens Settings › Recurring tasks, where the Routine is listed under Ads.
+test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Recurring tasks with it listed',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-12-07T10:12:00Z')/1000;
  query(`do $$ begin
@@ -259,10 +259,10 @@ test('under a reply in which Lead put a Routine on another Agent the line names 
  jobs(ads).push(job('dd00000000d1','Cost per click','0 9 * * 1'));
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const line=page.locator('.turns .note[data-kind="routine"]');
- await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Routines');
+ await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Recurring tasks');
  await expect(line.getByRole('button')).toHaveCount(0);
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-line.png')});
- await line.getByRole('link',{name:'See it in Routines'}).click();
+ await line.getByRole('link',{name:'See it in Recurring tasks'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  await expect(page.locator(`section[aria-labelledby="rt-h-${ads}"]`).getByText('Cost per click',{exact:true})).toBeVisible();
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-settings.png')});

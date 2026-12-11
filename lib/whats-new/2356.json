@@ -1,6 +1,0 @@
-{
- "issue": 2356,
- "date": "2026-12-11",
- "en": { "title": "The open Plan card's popovers look like Trello", "body": "Add, Labels (with the colour grid), Dates (with a calendar), Checklist, Members, Attachment, Cover and Custom Fields open as Trello draws them: 304 wide under their button, with a back arrow and close in the head, in both languages and themes." },
- "ar": { "title": "نوافذ كارت الخطة المفتوح شكلها زي Trello", "body": "ضيف والليبلز (بشبكة الألوان) والمواعيد (بتقويم) والتشيك ليست والأعضاء والمرفقات والغلاف والحقول المخصصة بتفتح زي ما Trello بيرسمها: عرضها ٣٠٤ تحت زرارها، وفي الراس سهم رجوع وزرار قفل، بالعربي والإنجليزي وفي الفاتح والغامق." }
-}

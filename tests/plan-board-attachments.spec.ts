@@ -502,7 +502,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The viewer is modal: Tab goes round its own controls, and the card behind it is out of reach.
    for(let press=0;press<6;press++) await page.keyboard.press('Tab');
    expect(await viewer.evaluate(box=>box.contains(document.activeElement))).toBe(true);
-   await expect(inner.locator('.card-window > .card-body')).toHaveJSProperty('inert',true);
+   await expect(inner.locator('.card-window > .card-actions')).toHaveJSProperty('inert',true);
    await viewer.getByRole('button',{name:t.previous}).click();
    const pdfViewer=inner.getByRole('dialog',{name:'brief.pdf'});
    await expect(pdfViewer.locator('iframe')).toBeVisible();
@@ -530,7 +530,6 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('Escape');
 
    // Stickers: one of gtmworks's own placed, turned, and an upload placed.
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await open.getByRole('button',{name:t.stickers,exact:true}).click();
    const stickers=open.getByRole('dialog',{name:t.stickers});
    await stickers.getByRole('button',{name:fill(t.placeSticker,t.stickerStar)}).click();

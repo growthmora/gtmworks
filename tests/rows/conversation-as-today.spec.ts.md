@@ -1,10 +1,4 @@
-file: `conversation-as-today.spec.ts`
-promise: What a person already used in a Conversation behaves as before on one whose messages are the Engine's (#882): on a new Company the main Agent opens the first Conversation with its own words and no person's message before them, keeps no copy of them, goes back to it until the Owner answers, and stays first after a reload; dictation fills the composer and sends as a typed message does.
-promise: Each message is a Turn on the Engine's socket (#1511).
-runtime: 90 s
-also guarded by: supabase/tests/engine_first_conversation.sql (the opening's mark and the opening a send answers, the face's work)
-also guarded by, supabase/tests/conversation_send.sql (who may send, and a send that names no model)
-decision: new (#882)
+| `conversation-as-today.spec.ts` | What a person already used in a Conversation behaves as before on one whose messages are the Engine's (#882): on a new Company the main Agent opens the first Conversation with its own words and no person's message before them, keeps no copy of them, goes back to it until the Owner answers, and stays first after a reload; dictation fills the composer and sends as a typed message does. Each message is a Turn on the Engine's socket (#1511). | 90 s | supabase/tests/engine_first_conversation.sql (the opening's mark and the opening a send answers, the face's work), supabase/tests/conversation_send.sql (who may send, and a send that names no model) | new (#882) |
 
 ## Cases
 

@@ -1,6 +1,0 @@
-{
- "issue": 2164,
- "date": "2026-12-09",
- "en": { "title": "Routines, on every screen", "body": "Settings, an Agent’s details, the team chat and the Activity log now call a scheduled job a Routine, and the sidebar’s entry opens the same page, so “Task” means only a Task on the Kanban board." },
- "ar": { "title": "الروتينات على كل الشاشات", "body": "الإعدادات وتفاصيل الوكيل وشات الفريق وسجل النشاط بقوا بيقولوا «روتين» على الشغل اللي بيتكرر، ومدخل القايمة الجانبية بيفتح نفس الصفحة، فـ«مهمة» بقت بس للمهمة اللي على الكانبان بورد." }
-}

@@ -14,8 +14,5 @@
   "drawerMoveBottom": "Bottom of the list",
   "drawerMoved": "Moved {0} to {1}.",
   "drawerNoBoards": "No Plan board you can change yet.",
-  "drawerNoLists": "This board has no list yet.",
-  "inboxPrivate": "Your Drawer is only visible to you",
-  "inboxHasDue": "Has a due date",
-  "inboxNoDue": "No due date"
+  "drawerNoLists": "This board has no list yet."
 }

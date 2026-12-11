@@ -1,27 +1,4 @@
-file: `conversations.spec.ts`
-promise: The Owner's private Conversation as a journey: opened from the board and from Home's New chat, its reply arrives without a reload, each message is a Turn on its Agent's profile (#1511)
-promise, and no response carries the Hermes key; another member and another Company get not found, by page and by the API; a send after a lost run gets its reply; a Contributor's path to a reply that nobody else reads, and a Viewer with no composer whose message the server refuses; Connect apps opens its sheet from the sidebar and from the account menu and each way out gives the keyboard back to its opener (#201).
-promise: A Contributor writes from the sheet of an Ideas Card with an Agent and no chat: the reply shows in the sheet and the same chat on its page through "Open in Chats", with one Conversation and one Card, now In progress with the move's log row; the Owner, another Contributor and a Viewer get the sheet on Log, the lock with "Open the log" and no message of the chat, and a Viewer gets no composer and the view-only line on the empty state.
-promise: (#145)
-promise: A Conversation whose record is slow, opened from the sidebar, shows the busy placeholder "Loading the chat" under its title and over its composer, with the sidebar in place; its twelve messages then take its place without moving the transcript or the composer, scrolled to the newest.
-promise: Arriving whole, opened, reloaded or reached from the sidebar in the Owner's journey, it never shows the placeholder.
-promise: (#172)
-promise: On the Engine since #883: each message is on the Conversation's own session, a Turn on the Engine's chat socket since #1511, a slow session read shows the placeholder, and a Run that did not finish is `conversation-return.spec.ts`'s.
-runtime: —
-also guarded by: supabase/tests/conversations.sql
-also guarded by, supabase/tests/conversation_roles.sql (the same isolation in the database)
-also guarded by; supabase/tests/card_chats.sql (who may start a Card's chat, in the database)
-also guarded by; components/card-sheet.test.tsx (the Chat tab's states)
-also guarded by; hermes-runs.test.mjs (driver logic without a browser)
-decision: keep 5 of its 12 cases
-decision; 4 moved and 3 removed (#218, case by case above)
-decision; extended (#145, #172)
-decision, its case of a chat ready at once folded into the Owner's journey (#172)
-decision; extended (#201)
-decision; extended (#133)
-decision; its tests run in parallel mode
-decision, each on its own Agents
-decision, so the file no longer holds one worker of its shard (#653)
+| `conversations.spec.ts` | The Owner's private Conversation as a journey: opened from the board and from Home's New chat, its reply arrives without a reload, each message is a Turn on its Agent's profile (#1511), and no response carries the Hermes key; another member and another Company get not found, by page and by the API; a send after a lost run gets its reply; a Contributor's path to a reply that nobody else reads, and a Viewer with no composer whose message the server refuses; Connect apps opens its sheet from the sidebar and from the account menu and each way out gives the keyboard back to its opener (#201). A Contributor writes from the sheet of an Ideas Card with an Agent and no chat: the reply shows in the sheet and the same chat on its page through "Open in Chats", with one Conversation and one Card, now In progress with the move's log row; the Owner, another Contributor and a Viewer get the sheet on Log, the lock with "Open the log" and no message of the chat, and a Viewer gets no composer and the view-only line on the empty state. (#145) A Conversation whose record is slow, opened from the sidebar, shows the busy placeholder "Loading the chat" under its title and over its composer, with the sidebar in place; its twelve messages then take its place without moving the transcript or the composer, scrolled to the newest. Arriving whole, opened, reloaded or reached from the sidebar in the Owner's journey, it never shows the placeholder. (#172) On the Engine since #883: each message is on the Conversation's own session, a Turn on the Engine's chat socket since #1511, a slow session read shows the placeholder, and a Run that did not finish is `conversation-return.spec.ts`'s. | — | supabase/tests/conversations.sql, supabase/tests/conversation_roles.sql (the same isolation in the database); supabase/tests/card_chats.sql (who may start a Card's chat, in the database); components/card-sheet.test.tsx (the Chat tab's states); hermes-runs.test.mjs (driver logic without a browser) | keep 5 of its 12 cases; 4 moved and 3 removed (#218, case by case above); extended (#145, #172), its case of a chat ready at once folded into the Owner's journey (#172); extended (#201); extended (#133); its tests run in parallel mode, each on its own Agents, so the file no longer holds one worker of its shard (#653) |
 
 ## Cases
 

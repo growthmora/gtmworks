@@ -41,8 +41,7 @@ test('the right email and password reach the Company home; a wrong password and 
 
 // A password sign-in opens a first-level (aal1) session. With a verified authenticator the auth service itself refuses a
 // password change from it, whatever a client sends; the set-password form asks for the code first.
-test('with a verified authenticator the password changes only after the second step in that session',async({page,context,clientErrors})=>{
- clientErrors.expect({source:'password'}); // the wrong verification code below
+test('with a verified authenticator the password changes only after the second step in that session',async({page,context})=>{
  const value=status();
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),options);

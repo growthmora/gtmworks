@@ -1,6 +1,0 @@
-{
- "issue": 2596,
- "date": "2026-12-11",
- "en": { "title": "Mail a card into your Plan board Drawer", "body": "Your Drawer has its own private email address: mail sent to it from your own email becomes a card at the top of it. Its More menu also lists your archived cards to send back, adds a web page as a card, and an empty Drawer shows where cards can come from." },
- "ar": { "title": "ابعت كارت لدرج بورد الخطة بالإيميل", "body": "الدرج بتاعك بقى له عنوان إيميل خاص بيك: أي إيميل تبعته له من إيميلك بيبقى كارت فوق في الدرج. وقايمة المزيد فيه بتعرض اللي أرشفته عشان ترجّعه، وبتضيف صفحة ويب ككارت، والدرج الفاضي بيوريك الكارت ممكن يجي منين." }
-}

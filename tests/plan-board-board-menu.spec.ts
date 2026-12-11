@@ -432,8 +432,6 @@ test('the archive shows, chooses and confirms only the current search\'s results
 
 /** The board's menu opened at one of its panels. */
 async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
- // Power-Ups is a dialog of its own over the board (#2361): it is closed before the board's menu is opened.
- if(await inner.locator('#power-ups-backdrop').isVisible()) await inner.locator('#power-ups-close').click();
  if(!await inner.locator('#board-menu').isVisible()) await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
  else if(await inner.locator('#board-menu-back').isVisible()) await inner.locator('#board-menu-back').click();
  await inner.locator(`#menu-${item}`).click();
@@ -523,7 +521,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
    await openPanel(inner,t,'features');
    await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
+   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-checked','true');
    await openPanel(inner,t,'settings');
    await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
    // Its style chosen in Settings: wear, then fade again, each an entry.
@@ -594,20 +592,9 @@ for(const language of ['en','ar'] as const) {
    await expect(card('Finished')).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`plan-board-menu-${language}.png`)});
    if(language==='ar') {
-    // Right to left, the menu opens 12 px in from the board's end side: the left, its back arrow on the right and its
-    // close on the left, each 8 px in from the menu's own side.
-    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(box.x-page.x-12)).toBeLessThan(2);
-    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
-    expect(Math.abs(box.x+box.width-(back.x+back.width)-8)).toBeLessThan(2);
-    expect(Math.abs(close.x-box.x-8)).toBeLessThan(2);
-   } else {
-    // Left to right, its back arrow on the left and its close on the right, each 8 px in from the menu's own side.
-    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
-    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
-    expect(Math.abs(back.x-box.x-8)).toBeLessThan(2);
-    expect(Math.abs(box.x+box.width-(close.x+close.width)-8)).toBeLessThan(2);
+    // Right to left, the drawer opens on the board's end side: the left.
+    const box=await inner.locator('#board-menu').boundingBox();
+    expect(box!.x).toBeLessThan(10);
    }
 
    // Copied without its cards: the copy opens, with the lists and none of the cards.

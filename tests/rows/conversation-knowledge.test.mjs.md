@@ -1,6 +1,1 @@
-file: `conversation-knowledge.test.mjs`
-promise: The Conversation's knowledge-pages part, read from the Company's Engine as the pages that hold text in the pages' order (#2064)
-promise; it is in the knowledge section, so a Contributor reads it and a Viewer is refused, and a read that failed names no page, so no line claims knowledge gtmworks could not read.
-runtime: 0.2 s
-also guarded by: components/reply-knowledge.test.tsx (the line in the newest reply's steps fold)
-decision: new (#2064)
+| `conversation-knowledge.test.mjs` | The Conversation's knowledge-pages part, read from the Company's Engine as the pages that hold text in the pages' order (#2064); it is in the knowledge section, so a Contributor reads it and a Viewer is refused, and a read that failed names no page, so no line claims knowledge gtmworks could not read. | 0.2 s | components/reply-knowledge.test.tsx (the line after the thread) | new (#2064) |

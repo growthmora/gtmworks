@@ -3,6 +3,10 @@
 # images the run's `image` job made (#608), loaded into that machine under the tags a source install names.
 name: Install machine
 description: Start the isolated Docker machine an install area runs on and load the run's images into it.
+inputs:
+  sandbox-key:
+    description: The Actions cache key of the work sandbox image, the image job's `sandbox-key` output.
+    required: true
 runs:
   using: composite
   steps:
@@ -17,13 +21,17 @@ runs:
       with:
         name: gtmworks-image
         path: ${{ runner.temp }}
-    # The work sandbox image (#392) the image job uploaded for this run (#2485). It travels as an artifact, as the app
-    # image does, and not through the Actions cache, whose entries can be evicted between the image job and this area.
-    - name: download the work sandbox image
-      uses: actions/download-artifact@v4
+    # The work sandbox image (#392), kept in the Actions cache under its files' hash by the image job (#608): the cache
+    # restores it several times faster than an artifact of its size downloads, and the image job builds it only when
+    # those files change. It is there whenever the image job succeeded: the job looked it up or saved it moments before,
+    # so the cache's least-recently-used eviction does not reach it. A miss fails the area rather than building the image
+    # in it; running the image job again saves it once more.
+    - name: restore the work sandbox image
+      uses: actions/cache/restore@v4
       with:
-        name: gtmworks-sandbox-image
-        path: ${{ runner.temp }}
+        path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
+        key: ${{ inputs.sandbox-key }}
+        fail-on-cache-miss: true
     # The app image under the tag the compose file's `web` service names (#411), read from it, so a tag change there is
     # the one place to make it: a hard-coded tag would leave the install building its own image silently. The work
     # sandbox image keeps the tag a source install's work sandbox names (scripts/install.sh work_sandbox_tag), so the

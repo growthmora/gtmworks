@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 93 |
+| Tables | 92 |
 |---|---|
-| people | 30 |
+| people | 29 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (30)
+## Tables: people (29)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -63,12 +63,11 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `company_log` | The Activity log: every change in a Company, by a Member, an Agent or gtmworks, with who and when (#11). |  |
 | `company_owner_links` | The first-Administrator link of a Company made with no named Owner (ADR 0019): an invitation, held by its hash. |  |
 | `conversation_archives` | Each archive and restore of a Conversation, with who did it: the source of its Activity log row. |  |
-| `kanban_cards` | The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050). |  |
+| `kanban_cards` | The row gtmworks keeps beside a Card of the Engine's board to say whose it is: its assignee, who made it and its publishing day. |  |
 | `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |  |
 | `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |  |
 | `member_invitations` | An invitation to a Company by email, with the Role the person will have. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |  |
-| `outside_assistant_uses` | When an Outside assistant last acted for a person, so their account page says when (ADR 0051); the grant itself stays in Supabase Auth. |  |
 | `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `people` | Each person who signs in: their name, their language and their account. |  |
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |

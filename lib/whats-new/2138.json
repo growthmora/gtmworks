@@ -1,6 +1,0 @@
-{
- "issue": 2138,
- "date": "2026-12-10",
- "en": { "title": "Work the Kanban board from Claude", "body": "From Claude you can now read the board and a Task, make one for an Agent, move or change it, comment under your name, stop or continue it, and pass it in review or send it back, with your Role and each act in the Activity log." },
- "ar": { "title": "اشتغل على الكانبان بورد من Claude", "body": "من Claude تقدر دلوقتي تقرا البورد والمهمة، وتعمل مهمة لوكيل، وتنقلها أو تعدّلها، وتعلّق باسمك، وتوقّفها أو تكمّلها، وتوافق عليها في المراجعة أو ترجّعها، بدورك إنت، وكل خطوة بتتسجل في سجل النشاط." }
-}

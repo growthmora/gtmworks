@@ -1,9 +1,4 @@
-file: `engine-handle-roles.spec.ts`
-promise: A Conversation's Run and session reads through the Engine handle, per Role (#782): the Owner, a Manager, a Contributor and a Viewer each read their Conversation's messages and usage from its Agent's session and ask for its live Run while the Agent is shown to them; once it is hidden, both answer not found and the Engine is not asked, but the Owner still sees every Agent.
-promise: Every Conversation is its Agent's Engine session since #883.
-runtime: 10 s
-also guarded by: company-apps.test.mjs (the handle's notSeen on the wire fake)
-decision: new (#782)
+| `engine-handle-roles.spec.ts` | A Conversation's Run and session reads through the Engine handle, per Role (#782): the Owner, a Manager, a Contributor and a Viewer each read their Conversation's messages and usage from its Agent's session and ask for its live Run while the Agent is shown to them; once it is hidden, both answer not found and the Engine is not asked, but the Owner still sees every Agent. Every Conversation is its Agent's Engine session since #883. | 10 s | company-apps.test.mjs (the handle's notSeen on the wire fake) | new (#782) |
 
 ## Cases
 

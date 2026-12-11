@@ -1,9 +1,4 @@
-file: `settings-help.spec.ts`
-promise: Optional help in Settings (#614): every section the Owner opens, in Arabic and English, names itself with no paragraph or banner under its name, no explanation shown until its "i" is opened, and at most one short line per row; a resting mouse, the keyboard and a click open the help, moving away, a second click and Escape close it, and Escape there leaves Settings open; on an Arabic phone a tap opens it inside the screen with no sideways scroll and a tap elsewhere closes it.
-runtime: 25 s
-also guarded by: components/settings-info.test.tsx (the control alone)
-also guarded by, company-knowledge.spec.ts (Company knowledge's head, which needs an Engine)
-decision: new (#614)
+| `settings-help.spec.ts` | Optional help in Settings (#614): every section the Owner opens, in Arabic and English, names itself with no paragraph or banner under its name, no explanation shown until its "i" is opened, and at most one short line per row; a resting mouse, the keyboard and a click open the help, moving away, a second click and Escape close it, and Escape there leaves Settings open; on an Arabic phone a tap opens it inside the screen with no sideways scroll and a tap elsewhere closes it. | 25 s | components/settings-info.test.tsx (the control alone), company-knowledge.spec.ts (Company knowledge's head, which needs an Engine) | new (#614) |
 
 ## Cases
 | `settings-help.spec.ts` "every Settings page names itself without a paragraph under it, in English and in Arabic" | stays | Each section is drawn by the server from its own reads in each language (#614): only the whole app shows every real page, per language, with its help put away. |

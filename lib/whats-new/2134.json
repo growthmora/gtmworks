@@ -1,6 +1,0 @@
-{
- "issue": 2134,
- "date": "2026-12-09",
- "en": { "title": "Claude works in gtmworks as you", "body": "Add this install’s /mcp address to Claude, sign in and approve once: it can list your Companies and the Agents picked for you, and your account page shows it under Assistants with access, with Revoke." },
- "ar": { "title": "Claude بيشتغل في gtmworks بدالك", "body": "ضيف عنوان /mcp بتاع التركيب ده عند Claude، وسجّل دخول ووافق مرة واحدة: يقدر يجيب شركاتك والوكلاء اللي متختارين لك، وحسابك بيوريه تحت «المساعدين اللي ليهم وصول»، ومعاه سحب الوصول." }
-}

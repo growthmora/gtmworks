@@ -2,7 +2,6 @@
   "planner": "Planner",
   "splitBoard": "Board",
   "splitBoards": "Boards",
-  "switchBoards": "Switch boards",
   "splitResize": "Resize {0}",
   "splitLastPanel": "Keep one part of the screen open."
 }

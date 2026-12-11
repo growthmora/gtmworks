@@ -443,10 +443,7 @@ test('after an app is changed, each app that is on reads checking again until it
  await appsChanged({ company: 'c-changed', person: 'p-owner', language: 'en' });
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
- // #2513: while a test has not answered, no connected number is told: the sidebar says none, the sheet says "Checking…".
- expect(appsButton().textContent).toBe('Connect apps');
- expect(dialog().querySelector('.apps-count')?.textContent).toBe(text.stateChecking);
- expect(dialog().querySelector('.apps-count .num')).toBeNull();
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
 
 test('a change made in one language keeps no state in the copy read in another', async () => {
@@ -482,7 +479,7 @@ test('a test that never answers leaves its app checking, not the state the last 
  } finally { vi.useRealTimers(); }
  expect(seen.tests).toHaveLength(14);
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
- expect(appsButton().textContent).toBe('Connect apps');
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
 
 // #458: a card that needs a token or a declared field opens the sheet at that app's page.

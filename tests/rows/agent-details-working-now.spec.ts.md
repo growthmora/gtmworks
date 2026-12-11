@@ -1,8 +1,4 @@
-file: `agent-details-working-now.spec.ts`
-promise: An Agent's details beside or over a Conversation say "Working now" in Activity only while the Agent works, following the same live state as their head: when the Run ends and the head turns Idle, the row leaves with no reload, beside the chat at 1440 and over it at 390 (#1606).
-runtime: —
-also guarded by: components/agent-activity.test.tsx (the row against the sidebar's poll alone)
-decision: new (#1606)
+| `agent-details-working-now.spec.ts` | An Agent's details beside or over a Conversation say "Working now" in Activity only while the Agent works, following the same live state as their head: when the Run ends and the head turns Idle, the row leaves with no reload, beside the chat at 1440 and over it at 390 (#1606). | — | components/agent-activity.test.tsx (the row against the sidebar's poll alone) | new (#1606) |
 
 ## Cases
 

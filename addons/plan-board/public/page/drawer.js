@@ -1,26 +1,16 @@
-import { api, between, colourOf, colourWords, el, failedWith, say, t } from './shared.js';
-import { datesBadge } from './front-parts.js';
-import { icon } from './plan-icons.js';
-import { nameOf, sourcesRing, startMore } from './inbox.js';
+import { api, between, colourOf, colourWords, el, failedWith, locale, say, t } from './shared.js';
 
-// The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
-// that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
-// adding it and keeping the composer open for the next; the cards are filtered by a word of their name or of a label's and
-// by whether they have a due date, from the filter popover; and a card is moved to a board and a list the person may
-// change, at the top or the bottom of the list. A card's name opens it at its own address, as any Plan card opens. Its
-// owner alone sees it (store/drawer.mjs). Its "More" menu (email to the Drawer, archived cards, a web page) and the empty
-// Drawer's sources are inbox.js's (#2596); dragging a card to a board is #2446's, not drawn.
+// The Drawer (#1394, spec #1365 story 83): the person's own private place for Plan cards that have no board yet, a panel
+// of the split screen (split.js). A card is added at its top from the composer, Enter adding it and keeping the composer
+// open for the next; the cards are filtered by a word of their name or of a label's; and a card is moved to a board and a
+// list the person may change, at the top or the bottom of the list. A card's name opens it at its own address, as any
+// Plan card opens. Its owner alone sees it (store/drawer.mjs).
 
 /** The Drawer as last read: its list, its cards and its labels. */
 let held = null;
 let panel = null;
 /** The card whose move form is open, and the filter typed. */
-let moving = null;
-const filter = { keyword: '', due: new Set() };
-/** Whether the composer is open, whether the filter popover is, and its button. */
-let composing = false, filtering = false, filterButton = null, filterBox = null;
-/** What the composer holds: kept while it is closed or its textarea is drawn again, and put back after a failed add. */
-let draft = '';
+let moving = null, filter = '';
 /** The read a change of the Drawer asked for, and whether one waits for a move form to close. */
 let changed = null, afterMove = false;
 /** The boards a card may be moved to, read when a move form opens. */
@@ -29,13 +19,20 @@ let boards = null;
 let reading = null, reads = 0;
 
 // A label as the board draws it: its colour, and its name or, unnamed, its colour's words for a screen reader.
-const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
-const matches = card => {
-  const words = filter.keyword.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const said = [nameOf(card) ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
-  if (!words.every(word => said.includes(word))) return false;
-  return !filter.due.size || filter.due.has(card.due ? 'has' : 'none');
+const chipOf = label => {
+  const colour = colourOf(label.colour);
+  return el('span', { class: `chip label pattern-${colour?.hue}`, dir: 'auto', style: colour ? `--label: ${colour.value}; --ink: ${colour.ink}` : undefined, title: label.name || undefined },
+    label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
 };
+const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
+/** A card's name as the board shows it: a mirror's is its card's, or that its card is hidden (lists.js). */
+const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
+const matches = card => {
+  const words = filter.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const said = [nameOf(card) ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
+  return words.every(word => said.includes(word));
+};
+const dueOf = due => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(due));
 
 /** The Drawer read again and drawn. */
 export function readDrawer() {
@@ -71,49 +68,21 @@ function moveClosed() {
 
 function draw() {
   const shown = held.cards.filter(matches);
-  const count = panel.querySelector('.drawer-shown');
-  count.textContent = filter.keyword.trim() || filter.due.size ? t('drawerShown', String(shown.length), String(held.cards.length)) : '';
-  panel.querySelector('.drawer-cards').replaceChildren(!held.cards.length ? emptyState()
+  const count = panel.querySelector('.drawer-count');
+  count.textContent = filter.trim() ? t('drawerShown', String(shown.length), String(held.cards.length)) : '';
+  panel.querySelector('.drawer-cards').replaceChildren(!held.cards.length ? el('p', { class: 'empty', text: t('drawerEmpty') })
     : !shown.length ? el('p', { class: 'empty', text: t('drawerNoMatch') })
       : el('ul', { class: 'drawer-list', 'aria-label': t('drawerTitle') }, shown.map(drawCard)));
 }
 
-/** The empty Drawer: its title and purpose, and the ways to put a card in it (inbox.js sourcesRing, #2596). */
-function emptyState() {
-  return el('div', { class: 'drawer-empty' }, el('h3', { text: t('drawerEmpty') }), el('p', { text: t('drawerSaid') }), sourcesRing());
-}
-
-/** A label as a card front's bar: its colour, named for a screen reader when it has a name. */
-function labelBar(label) {
-  const colour = colourOf(label.colour);
-  return el('li', {}, el('span', { class: `label-bar pattern-${colour.hue}`, role: 'img', title: label.name || undefined,
-    'aria-label': label.name || colourWords(label.colour), style: colour ? `--label: ${colour.value}` : undefined }));
-}
-
-/** A card front's badge: its icon and, in the words of its own label, what it counts. */
-const badge = (label, iconName, count) => el('span', { class: 'badge', role: 'img', 'aria-label': label, title: label },
-  icon(iconName), count === undefined ? null : el('span', { 'aria-hidden': 'true', text: String(count) }));
-
-/** A card's front as Trello's Inbox draws it: its labels, its name, its due date, its badges and the pencil to a board. */
 function drawCard(card) {
   const labels = card.labels.map(id => held.labels.find(label => label.id === id)).filter(Boolean);
-  const due = datesBadge({ start: card.start, due: card.due, complete: card.complete });
-  const items = (card.checklists ?? []).flatMap(checklist => checklist.items);
-  const done = items.filter(item => item.checked).length;
-  const badges = [
-    due,
-    card.description ? badge(t('hasDescription'), 'lines') : null,
-    card.comments > 0 ? badge(t('commentsBadge', String(card.comments)), 'chat', card.comments) : null,
-    card.attachments?.length ? badge(t('attachmentsBadge', String(card.attachments.length)), 'clip', card.attachments.length) : null,
-    items.length ? badge(t('checklistBadge', String(done), String(items.length)), 'listCheck', `${done}/${items.length}`) : null,
-  ].filter(Boolean);
-  const name = nameOf(card);
   const item = el('li', { class: 'drawer-card', 'data-card': card.id },
-    labels.length ? el('ul', { class: 'drawer-labels' }, labels.map(labelBar)) : null,
-    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', text: name }),
-    badges.length ? el('span', { class: 'drawer-badges' }, badges) : null,
-    el('button', { type: 'button', class: 'drawer-card-move', 'aria-label': t('drawerMoveNamed', name), 'aria-expanded': String(moving === card.id), title: t('drawerMove'),
-      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); else moveClosed(); } }, icon('move')));
+    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', text: nameOf(card) }),
+    labels.length ? el('span', { class: 'drawer-labels' }, labels.map(chipOf)) : null,
+    card.due ? el('span', { class: 'drawer-due', text: dueOf(card.due) }) : null,
+    el('button', { type: 'button', class: 'drawer-move-button', 'aria-label': t('drawerMoveNamed', nameOf(card)), 'aria-expanded': String(moving === card.id), text: t('drawerMove'),
+      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); else moveClosed(); } }));
   if (moving === card.id) item.append(moveForm(card));
   return item;
 }
@@ -164,103 +133,35 @@ function moveForm(card) {
       afterMove = false;
       say(t('drawerMoved', nameOf(card), boards.find(board => board.id === boardSelect.value)?.name ?? ''));
       await readDrawer();
-      // The composer's textarea if it is open, or the button that opens it: focus always has a place to land.
-      (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
+      panel.querySelector('.drawer-composer input')?.focus();
     } catch (error) { note.textContent = failedWith(error); submit.disabled = false; }
   } },
   el('label', { for: boardSelect.id, text: t('drawerMoveBoard') }), boardSelect,
   el('label', { for: listSelect.id, text: t('list') }), listSelect,
   el('label', { for: where.id, text: t('position') }), where,
-  el('div', { class: 'row' }, submit, el('button', { type: 'button', class: 'cancel', text: t('cancel'), onclick: () => { moving = null; draw(); moveClosed(); } })), note);
+  el('div', { class: 'row' }, submit, el('button', { type: 'button', text: t('cancel'), onclick: () => { moving = null; draw(); moveClosed(); } })), note);
   return form;
-}
-
-/** The composer: Trello's "Add a card" button, and the textarea it becomes. */
-function drawComposer() {
-  const area = panel.querySelector('.drawer-add');
-  if (!composing) {
-    area.replaceChildren(el('button', { type: 'button', text: t('addCard'), onclick: openComposer }));
-    return;
-  }
-  const input = el('textarea', { id: 'drawer-new', dir: 'auto', maxlength: '16384', required: true, 'aria-label': t('drawerAdd') });
-  input.value = draft;
-  input.addEventListener('input', () => { draft = input.value; });
-  const ok = async () => {
-    const name = input.value.trim();
-    if (!name) { input.focus(); return; }
-    if (!held) await reading;
-    if (!held) return;
-    input.value = '';
-    draft = '';
-    try { await api('POST', `lists/${held.list}/cards`, { name, at: 'top' }); await readDrawer(); }
-    // A card that could not be added is put back to try again in whatever composer is open now, unless the next one is
-    // being typed; a composer closed and opened again shows it too (its textarea was drawn from the draft).
-    catch (error) {
-      draft = name;
-      const current = panel.querySelector('.drawer-add textarea');
-      if (current && !current.value) current.value = name;
-      if (current) draft = current.value;
-      say(failedWith(error));
-    }
-    (panel.querySelector('.drawer-add textarea') ?? input).focus();
-  };
-  const form = el('form', { class: 'composer', onsubmit: event => { event.preventDefault(); ok(); } },
-    input, el('div', { class: 'composer-actions' }, el('button', { type: 'submit', class: 'primary', text: t('drawerAddButton') }),
-      el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('cancel'), onclick: closeComposer }, icon('close'))));
-  input.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ok(); }
-    if (event.key === 'Escape') { event.stopPropagation(); closeComposer(); }
-  });
-  area.replaceChildren(form);
-  input.focus();
-}
-function openComposer() { composing = true; drawComposer(); }
-function closeComposer() {
-  draft = panel.querySelector('.drawer-add textarea')?.value ?? draft;
-  composing = false;
-  drawComposer();
-  panel.querySelector('.drawer-add button')?.focus();
-}
-
-/** The filter popover: a word of a name or a label, and whether a card has a due date. */
-function drawFilter() {
-  filterBox.hidden = !filtering;
-  filterButton.setAttribute('aria-expanded', String(filtering));
-  if (filtering) filterBox.querySelector('input[type="search"]')?.focus();
-}
-function startFilter() {
-  const keyword = el('input', { id: 'drawer-keyword', type: 'search', dir: 'auto', autocomplete: 'off', value: filter.keyword });
-  keyword.addEventListener('input', () => { filter.keyword = keyword.value; if (held) draw(); });
-  const check = (value, label) => {
-    const box = el('input', { type: 'checkbox', checked: filter.due.has(value), onchange: () => { if (box.checked) filter.due.add(value); else filter.due.delete(value); if (held) draw(); } });
-    return el('label', { class: 'check' }, box, el('span', { text: label }));
-  };
-  filterBox.append(
-    el('div', { class: 'inbox-filter-head' }, el('h3', { text: t('filterTitle') }),
-      el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('close'), onclick: () => { filtering = false; drawFilter(); filterButton.focus(); } }, icon('close'))),
-    el('div', { class: 'field' }, el('label', { for: keyword.id, class: 'field-label', text: t('drawerFilter') }), keyword),
-    check('has', t('inboxHasDue')), check('none', t('inboxNoDue')));
-  filterButton.addEventListener('click', event => { event.stopPropagation(); filtering = !filtering; drawFilter(); });
-  document.addEventListener('pointerdown', event => { if (filtering && !filterBox.contains(event.target) && !filterButton.contains(event.target)) { filtering = false; drawFilter(); } });
-  filterBox.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); filtering = false; drawFilter(); filterButton.focus(); } });
 }
 
 /** The Drawer's panel, drawn into `into`, and read whenever the panel is opened. */
 export function startDrawer(into) {
   panel = into;
-  filterButton = el('button', { type: 'button', class: 'pane-icon', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('filterTitle'), title: t('filterTitle') }, icon('filter'));
-  filterBox = el('div', { class: 'inbox-filter', role: 'dialog', 'aria-label': t('filterTitle'), hidden: true });
-  const cards = el('div', { class: 'drawer-cards' }, el('p', { class: 'empty', text: '…' }));
-  const head = el('div', { class: 'pane-head' }, el('h2', { id: 'drawer-title' }, icon('inbox'), el('span', { text: t('drawerTitle') })), filterButton);
-  panel.append(
-    head,
-    filterBox,
-    el('div', { class: 'drawer-add' }),
-    el('p', { class: 'drawer-shown', 'aria-live': 'polite' }),
-    cards,
-    el('p', { class: 'drawer-foot' }, icon('lock'), el('span', { text: t('inboxPrivate') })));
-  startFilter();
-  // Its list as the "Add a web page" panel adds to it: waits for the first read.
-  startMore(panel, head, { read: readDrawer, list: async () => { if (!held) await reading; if (!held) throw new Error('loadFailed'); return held.list; } });
-  drawComposer();
+  const input = el('input', { id: 'drawer-new', type: 'text', dir: 'auto', maxlength: '16384', autocomplete: 'off', required: true });
+  const composer = el('form', { class: 'drawer-composer', onsubmit: async event => {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    if (!held) await reading;
+    if (!held) return;
+    input.value = '';
+    try { await api('POST', `lists/${held.list}/cards`, { name, at: 'top' }); await readDrawer(); }
+    // A card that could not be added is put back to try again, unless the next one is being typed.
+    catch (error) { if (!input.value) input.value = name; say(failedWith(error)); }
+    input.focus();
+  } }, el('label', { for: input.id, text: t('drawerAdd') }), el('div', { class: 'row' }, input, el('button', { type: 'submit', text: t('drawerAddButton') })));
+  const search = el('input', { id: 'drawer-filter', type: 'search', dir: 'auto', autocomplete: 'off',
+    oninput: () => { filter = search.value; if (held) draw(); } });
+  panel.append(el('h2', { id: 'drawer-title', text: t('drawerTitle') }), el('p', { class: 'note', text: t('drawerSaid') }), composer,
+    el('label', { for: search.id, text: t('drawerFilter') }), search, el('p', { class: 'note drawer-count', 'aria-live': 'polite' }),
+    el('div', { class: 'drawer-cards' }, el('p', { class: 'empty', text: '…' })));
 }

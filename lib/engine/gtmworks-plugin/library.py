@@ -6,9 +6,8 @@ already exists (hermes_cli/ssh_workspace_fs.py). The plugin adds the three write
 workspace the Engine's `/api/fs/*` routes use for that profile (hermes_cli.web_routers.files._fs_backend): the write
 happens in the sandbox, as the profile's own ssh user, and never on the Engine's disk.
 
-- `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT (`limit` when a caller's own copy
-  needs more), sent as it arrives into a hidden file beside the target and linked to its name only once every byte is
-  there, so a cut upload leaves nothing; with
+- `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT, sent as it arrives into a hidden
+  file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing; with
   `replace`, a file already of that name is replaced by renaming the hidden file onto it (a project's IDEA.md, #1497),
   never a name that is a link or a folder; with `expect` too (the SHA-256 of the file the writer read, or `none` for no
   file), only while the file is still that one, checked in the same script just before the rename, so a write that
@@ -26,13 +25,9 @@ does not move it. A name that is itself a link is never written through, nor del
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import secrets
 import shlex
-import signal
-import threading
-import time
 
 # A Company's main Agent or an Agent, by its profile (lib/agent-toolsets.mjs).
 TARGET = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
@@ -108,28 +103,9 @@ def _command(backend) -> list[str]:
     return list(backend._env._build_ssh_command())
 
 
-async def _dial(target: str, timeout: float | None = None) -> list[str]:
-    """The ssh command line for the profile, off the event loop: an uncached workspace dials the sandbox first. With
-    `timeout`, the dial runs on a daemon thread joined for that long: a workspace that never answers cannot outlast the
-    caller's deadline, and `asyncio.run` never waits for that thread on its way out."""
-    if timeout is None:
-        return await asyncio.to_thread(lambda: _command(_engine(target)))
-    box = {}
-
-    def runner():
-        try:
-            box["value"] = _command(_engine(target))
-        except BaseException as error:  # noqa: BLE001 - given back to the caller, as a thread's exception is
-            box["error"] = error
-
-    thread = threading.Thread(target=runner, daemon=True)
-    thread.start()
-    thread.join(timeout)
-    if thread.is_alive():
-        raise Unavailable("the sandbox did not answer in time")
-    if "error" in box:
-        raise box["error"]
-    return box["value"]
+async def _dial(target: str) -> list[str]:
+    """The ssh command line for the profile, off the event loop: an uncached workspace dials the sandbox first."""
+    return await asyncio.to_thread(lambda: _command(_engine(target)))
 
 
 def _enter(work: str, target: str, folder: str, make_root: bool = False) -> str:
@@ -221,50 +197,12 @@ def _answer(said: str):
     return said.split(":", 1)[1] if ":" in said else ""
 
 
-async def _stop(process, end: float) -> None:
-    """Ends a script's whole session, and waits for it inside what is left of the script's own deadline."""
-    if process.returncode is None:
-        # The script is its own session, so its whole tree dies: a bash child left behind would hold the pipe and
-        # keep the callback waiting after Hermes stopped reading it.
-        try:
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            try:
-                process.kill()
-            except ProcessLookupError:
-                pass
-        # Cleanup stays inside what is left of this script's own deadline (at most a second), so a caller with a
-        # tiny hook budget can still return its failure line.
-        left = min(1.0, max(0.0, end - time.monotonic()))
-        if left:
-            try:
-                await asyncio.wait_for(process.wait(), timeout=left)
-            except (asyncio.TimeoutError, TimeoutError):
-                pass
-        if process.returncode is None:
-            try:
-                process._transport.close()
-            except Exception:  # noqa: BLE001 - the killed process is reaped by its watcher thread either way
-                pass
-
-
 async def _run(command: list[str], script: str, chunks=None, *, timeout: float = 120):
     """Runs one script in the sandbox, its standard input the chunks given (none: nothing), and answers what it said. A
     sandbox that stops reading early (a name already there) still says why."""
-    end = time.monotonic() + timeout
-    # The start is shielded: a deadline that lands while the process is being started would make asyncio close only the
-    # shell it started, and the script's own children, in their own session, would run on after the caller was told the
-    # copy failed (#2472). The start finishes, and then the whole session is stopped.
-    starting = asyncio.ensure_future(asyncio.create_subprocess_exec(
-        *command, f"bash -c {shlex.quote(script)}", start_new_session=True,
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL))
-    try:
-        process = await asyncio.shield(starting)
-    except BaseException:
-        await asyncio.wait({starting})
-        if not starting.cancelled() and starting.exception() is None:
-            await _stop(starting.result(), end)
-        raise
+    process = await asyncio.create_subprocess_exec(
+        *command, f"bash -c {shlex.quote(script)}",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
 
     # The chunks are read in this task and nowhere else: a request's body, read from another task under the dashboard's
     # middleware, arrives empty (docs/engine-probes/library-writes.md, section 3). The sandbox's answer is read beside it.
@@ -284,7 +222,9 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
             await process.wait()
     except BaseException as error:
         answer.cancel()
-        await _stop(process, end)
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
         if isinstance(error, asyncio.TimeoutError):
             raise Unavailable("the sandbox did not answer in time") from error
         raise
@@ -292,13 +232,13 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
 
 
 async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False,
-                 expect: str | None = None, limit: int = LIMIT, timeout: float = 120) -> dict:
+                 expect: str | None = None) -> dict:
     """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
-    `limit` (the Library's download limit unless a caller's own copy needs more), before a byte is read."""
+    LIMIT, before a byte is read."""
     target, folder, name = place(target, folder, name)
     if not isinstance(size, int) or size < 0:
         raise ValueError("size must be the file's length in bytes")
-    if size > limit:
+    if size > LIMIT:
         raise TooLarge()
     if expect is not None and (not replace or not EXPECT.match(expect)):
         raise ValueError("expect is a replaced file's SHA-256, or none")
@@ -320,20 +260,20 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
     if replace:
         lock = _replacing.setdefault((target, folder, name), asyncio.Lock())
         async with lock:
-            said = await _run(command, script, counted(), timeout=timeout)
+            said = await _run(command, script, counted())
     else:
-        said = await _run(command, script, counted(), timeout=timeout)
+        said = await _run(command, script, counted())
     if stopped:
         raise Cut()
     written = _answer(said)
     return {"path": f"{folder}/{name}" if folder else name, "size": int(written or 0)}
 
 
-async def make(target: str, folder: str, name: str, *, command=None, work: str = WORK, timeout: float = 120) -> dict:
+async def make(target: str, folder: str, name: str, *, command=None, work: str = WORK) -> dict:
     """One folder in the folder; a folder that would be deeper than the Library opens is refused."""
     target, folder, name = place(target, folder, name, depth=DEPTH - 1)
     command = command if command is not None else await _dial(target)
-    _answer(await _run(command, make_script(work, target, folder, name), timeout=timeout))
+    _answer(await _run(command, make_script(work, target, folder, name)))
     return {"path": f"{folder}/{name}" if folder else name}
 
 

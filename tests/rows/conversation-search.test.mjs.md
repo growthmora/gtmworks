@@ -1,7 +1,1 @@
-file: `conversation-search.test.mjs`
-promise: The one search box's "In messages" (#1551): the Engine's own full-text search is read with its snippet and the marks taken out, the query sent as typed (Arabic too)
-promise, and cut to the person's own Conversations — another person's Conversation on the same Agent is never listed, an archived one is left out, one hit for each Conversation by its lineage root, two groups' worth at most (the four names can hide and four still show) — and every profile that did not answer is said, before or after the answer is full.
-runtime: 0.2 s
-also guarded by: command-search.spec.ts (the box through the server and the page)
-also guarded by, components/command-search.test.tsx (the cap after the names are dropped)
-decision: new (#1551)
+| `conversation-search.test.mjs` | The one search box's "In messages" (#1551): the Engine's own full-text search is read with its snippet and the marks taken out, the query sent as typed (Arabic too), and cut to the person's own Conversations — another person's Conversation on the same Agent is never listed, an archived one is left out, one hit for each Conversation by its lineage root, two groups' worth at most (the four names can hide and four still show) — and every profile that did not answer is said, before or after the answer is full. | 0.2 s | command-search.spec.ts (the box through the server and the page), components/command-search.test.tsx (the cap after the names are dropped) | new (#1551) |

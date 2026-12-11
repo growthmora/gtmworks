@@ -1,13 +1,4 @@
-file: `settings-models-parts.spec.ts`
-promise: Settings → Models opens at once with the Engine's sign-in read held ten seconds: speech-to-text fills in, the Providers list and the model choices (whose offers read the same accounts) say «Reading…» until the read lands, in English and Arabic at 1440 and 390 (each picture of the loading part is attached to the report)
-promise; a part whose read then fails keeps its last good read and says it is being read again, and with no good read shows its own line while the others stay (#791, ADR 0030).
-promise: The image backend (#1131) shows the Engine's ChatGPT sign-in row, applies it to every Agent, and says what would add one when the Company has none.
-promise: The side jobs (#1262) are the ones the Engine describes, a made-up one too: an Administrator applies a model to one, the profile holds it read back after a reload, the others stay the Engine's and unwritten, the Activity log holds the Administrator and each key's value before and after, the route refuses a side job's key and address both as a side job and as an Advanced setting, and a Manager reads it with no control and is refused by the route.
-runtime: 65 s
-also guarded by: components/settings-models-parts.test.tsx (each part's states)
-also guarded by, image-provider.test.mjs (the Engine route and the apply)
-also guarded by, side-jobs.test.mjs (the side jobs' apply)
-decision: new
+| `settings-models-parts.spec.ts` | Settings → Models opens at once with the Engine's sign-in read held ten seconds: speech-to-text fills in, the Providers list and the model choices (whose offers read the same accounts) say «Reading…» until the read lands, in English and Arabic at 1440 and 390 (each picture of the loading part is attached to the report); a part whose read then fails keeps its last good read and says it is being read again, and with no good read shows its own line while the others stay (#791, ADR 0030). The image backend (#1131) shows the Engine's ChatGPT sign-in row, applies it to every Agent, and says what would add one when the Company has none. The side jobs (#1262) are the ones the Engine describes, a made-up one too: an Administrator applies a model to one, the profile holds it read back after a reload, the others stay the Engine's and unwritten, the Activity log holds the Administrator and each key's value before and after, the route refuses a side job's key and address both as a side job and as an Advanced setting, and a Manager reads it with no control and is refused by the route. | 65 s | components/settings-models-parts.test.tsx (each part's states), image-provider.test.mjs (the Engine route and the apply), side-jobs.test.mjs (the side jobs' apply) | new |
 
 ## Cases
 

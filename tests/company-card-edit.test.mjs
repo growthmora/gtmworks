@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
+import { engineServing } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
+import { dateCompanyCard } from '../lib/company-board-cards.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
-// Spec #831 (#837): a person changes a Task after it is made, on the Company's Engine's own board: its title and its
-// description, one to-do of it ticked, its column and the Task it waits for.
+// Spec #831 (#837): a person changes a Card after it is made, on the Company's Engine's own board: its title and its
+// description, one to-do of it ticked, its column, the Card it waits for, and its publishing date in gtmworks's row.
 // Each change writes only its own field, and a title or description changed by someone else since the person read it is
-// not overwritten. A drop the Engine does not take leaves the Task where it was, with why.
+// not overwritten. A drop the Engine does not take leaves the Card where it was, with why.
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
@@ -96,46 +97,34 @@ test('ticking a to-do changes only that line, even after another person changed 
  } finally { await fake.close(); }
 });
 
-test('a drop asks the Engine for its own column: leaving Review reopens, Blocked or Scheduled to Ready unblocks, and In progress is never asked', async () => {
+test('a drop into Ideas, Planned or Done moves the Card on the Engine; In progress and Waiting on you are the work\'s, and a Card waiting is not done', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
   const db=reader();
   const id=kanban.task({title:'December ads',status:'todo'}).id;
-  assert.deepEqual(await change(db,id,{column:'triage'}),{state:'changed'});
+  assert.deepEqual(await change(db,id,{column:'ideas'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'triage');
-  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
-  assert.equal(kanban.tasks[0].status,'ready');
-  // A Task is completed with a line of evidence, which names the person who moved it.
   assert.deepEqual(await change(db,id,{column:'done'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'done');
+  // The Engine completes an Idea only from ready, and with a line of evidence: the line names the person who moved it.
   assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo');
-  // A done Task goes back to Ready, which the Engine takes.
-  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
+  assert.deepEqual(await change(db,id,{column:'planned'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'ready');
-  // The Engine sets Running itself: the workflow takes no person's move there, and the Engine is not asked.
-  const patches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH').length;
-  const before=patches();
-  assert.deepEqual(await change(db,id,{column:'running'}),{state:'refused',why:'engine'});
-  assert.equal(patches(),before);
-  assert.deepEqual(await change(db,id,{column:'archived'}),{state:'invalid'});
-  // The Engine's own refusal: a Task that waits for an open Task is not ready, and stays where it was.
+  // The Engine sets In progress itself and refuses `running`; Waiting on you is a question or a review, asked by the work.
+  assert.deepEqual(await change(db,id,{column:'progress'}),{state:'refused',why:'progress'});
+  assert.deepEqual(await change(db,id,{column:'waiting'}),{state:'refused',why:'waiting'});
+  assert.equal(kanban.tasks[0].status,'ready');
+  // The Engine's own refusal: a Card that waits for an open Card is not done, and stays where it was.
   const first=kanban.task({title:'Course page',status:'todo'}).id;
   const then=kanban.task({title:'Launch email',status:'todo'}).id;
   kanban.link(first,then);
-  assert.deepEqual(await change(db,then,{column:'ready'}),{state:'refused',why:'waits'});
+  assert.deepEqual(await change(db,then,{column:'done'}),{state:'refused',why:'waits'});
   assert.equal(kanban.tasks.find(task=>task.id===then).status,'todo');
-  // A move the workflow does take stays the Engine's: Blocked to Ready unblocks.
-  const lonely=kanban.task({title:'Blocked report',status:'blocked'}).id;
-  assert.deepEqual(await change(db,lonely,{column:'ready'}),{state:'changed'});
-  assert.equal(kanban.tasks.find(task=>task.id===lonely).status,'ready');
-  const parked=kanban.task({title:'Parked report',status:'scheduled'}).id;
-  assert.deepEqual(await change(db,parked,{column:'ready'}),{state:'changed'});
-  assert.equal(kanban.tasks.find(task=>task.id===parked).status,'ready');
-  // Leaving Review reopens it, as Hermes does.
-  kanban.move(id,'review');
-  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
-  assert.equal(kanban.tasks.find(task=>task.id===id).status,'ready');
+  // Into Planned it waits there (todo), not ready, until the first is done.
+  assert.deepEqual(await change(db,then,{column:'ideas'}),{state:'changed'});
+  assert.deepEqual(await change(db,then,{column:'planned'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===then).status,'todo');
   // The Engine's delete is never asked for.
   assert.ok(!fake.settings.managementRequests.some(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks')));
  } finally { await fake.close(); }
@@ -174,19 +163,68 @@ test('a Card with no Agent the board would not show the reader is not theirs to 
  try {
   const kanban=fake.settings.kanban;
   const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
-  const kept=kanban.task({title:'Made by Mona',status:'todo'}).id;
+  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
   const member=reader({role:'contributor'});
   member.rows.push({company_id:company,task_id:kept});
   const as=(db,who,card,what)=>changeCompanyCard(db,{company,person:who,card,change:what});
   assert.deepEqual(await as(member,mona,bare,{title:'Renamed',was:'Held by a restore'}),{state:'missing'});
   assert.deepEqual(await as(member,mona,bare,{column:'done'}),{state:'missing'});
+  assert.deepEqual(await as(member,mona,bare,{publishOn:'2026-12-24'}),{state:'missing'});
   assert.deepEqual(await as(member,mona,kept,{waitFor:bare}),{state:'missing'});
   assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Held by a restore');
   assert.deepEqual(kanban.links,[]);
   assert.ok(!member.rows.some(row=>row.task_id===bare));
-  assert.deepEqual(await as(member,mona,kept,{title:'Mine now',was:'Made by Mona'}),{state:'changed'});
+  assert.deepEqual(await as(member,mona,kept,{title:'Mine now',was:'Given to Mona'}),{state:'changed'});
   assert.deepEqual(await as(reader(),omar,bare,{title:'Renamed',was:'Held by a restore'}),{state:'changed'});
   assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Renamed');
+ } finally { await fake.close(); }
+});
+
+test('a publishing date is kept in gtmworks\'s row beside the Card, made with it when the Card has none', async () => {
+ const fake=await engineServing(company);
+ try {
+  const id=fake.settings.kanban.task({title:'December ads',status:'todo'}).id;
+  const db=reader();
+  assert.deepEqual(await change(db,id,{publishOn:'2026-12-03'}),{state:'changed'});
+  assert.deepEqual(db.rows,[{company_id:company,task_id:id,publish_on:'2026-12-03'}]);
+  assert.deepEqual(await change(db,id,{publishOn:''}),{state:'changed'});
+  assert.equal(db.rows[0].publish_on,null);
+  assert.deepEqual(await change(db,id,{publishOn:'2026-02-30'}),{state:'invalid'});
+  // A Card of an Agent hidden from the reader is not theirs to change.
+  const hidden=fake.settings.kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
+  assert.deepEqual(await change(db,hidden,{title:'Mine now',was:'Seo keywords'}),{state:'missing'});
+  assert.equal(fake.settings.kanban.tasks[1].title,'Seo keywords');
+ } finally { await fake.close(); }
+});
+
+// #906: the list and the calendar (dateCompanyCard) and the Card window (changeCompanyCard) set a Card's publishing date
+// through one writer, so each keeps the same row the same way, with the same refusals.
+test('the list, the calendar and the Card window keep a publishing date the same way', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const fromList=kanban.task({title:'December ads',status:'todo'}).id;
+  const fromWindow=kanban.task({title:'January ads',status:'todo'}).id;
+  const db=reader();
+  const date=(card,publishOn)=>dateCompanyCard(db,{company,me:omar,card,publishOn});
+  assert.deepEqual(await date(fromList,'2026-12-03'),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-03'}),{state:'changed'});
+  assert.deepEqual(db.rows,[{company_id:company,task_id:fromList,publish_on:'2026-12-03'},{company_id:company,task_id:fromWindow,publish_on:'2026-12-03'}]);
+  // Each changes the row it made, and clears it.
+  assert.deepEqual(await date(fromList,'2026-12-10'),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-10'}),{state:'changed'});
+  assert.deepEqual(db.rows.map(row=>row.publish_on),['2026-12-10','2026-12-10']);
+  assert.deepEqual(await date(fromList,''),{state:'dated'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:null}),{state:'changed'});
+  assert.deepEqual(db.rows.map(row=>row.publish_on),[null,null]);
+  // A day that is not on the calendar, or a Card hidden from the reader, is refused by both, and nothing is written.
+  assert.deepEqual(await date(fromList,'2026-02-30'),{state:'invalid'});
+  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-02-30'}),{state:'invalid'});
+  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await date(hidden,'2026-12-03'),{state:'missing'});
+  assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
+  assert.equal(db.rows.length,2);
  } finally { await fake.close(); }
 });
 
@@ -215,8 +253,8 @@ test('a Card\'s line changes to another line and to Whole Company, each change o
   assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
   assert.equal(kanban.tasks[0].tenant,null);
   assert.deepEqual(comments(),[['gtmworks','Line changed: rs-learning -> courses, by Omar Abdo'],['gtmworks','Line changed: courses -> none, by Omar Abdo']]);
-  // The line the Card already has changes nothing and leaves no comment, and says it changed nothing (#2138).
-  assert.deepEqual(await change(db,id,{line:null}),{state:'changed',same:true});
+  // The line the Card already has changes nothing and leaves no comment.
+  assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
   assert.equal(comments().length,2);
   // The Engine logs each change as an edit of the Card.
   assert.equal(kanban.events.filter(event=>event.task_id===id&&event.kind==='edited').length,2);
@@ -241,97 +279,5 @@ test('a Card under a name that is not a line is moved under a line, and a typed 
   assert.deepEqual(await change(db,hidden,{line:'courses'}),{state:'missing'});
   assert.equal(kanban.tasks.find(task=>task.id===hidden).tenant,null);
   assert.equal(kanban.comments.length,1);
- } finally { await fake.close(); }
-});
-
-// #2158: the Task window changes what Hermes's drawer lets a person change. Its priority and model override are the
-// Engine's own fields, one write each; a child link is the Engine's link, and Complete sends the summary the Engine keeps
-// as the Task's result. A Task of an Agent hidden from the reader is not theirs to change, as any other field is not.
-test('a Task\'s priority and model are changed on the Engine, each on its own', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const id=kanban.task({title:'December ads',status:'todo'}).id;
-  const db=reader();
-  assert.deepEqual(await change(db,id,{priority:5}),{state:'changed'});
-  assert.equal(kanban.tasks[0].priority,5);
-  assert.deepEqual(await change(db,id,{priority:-2}),{state:'changed'});
-  assert.equal(kanban.tasks[0].priority,-2);
-  assert.deepEqual(await change(db,id,{priority:1.5}),{state:'invalid'});
-  assert.deepEqual(await change(db,id,{priority:'high'}),{state:'invalid'});
-  assert.equal(kanban.tasks[0].priority,-2);
-  // The model is the Engine's provider/model pair, and clearing it is the Engine's own clear.
-  assert.deepEqual(await change(db,id,{model:{provider:'openrouter',model:'fake-model'}}),{state:'changed'});
-  assert.deepEqual([kanban.tasks[0].model_override,kanban.tasks[0].provider_override],['fake-model','openrouter']);
-  assert.deepEqual(await change(db,id,{model:null}),{state:'changed'});
-  assert.deepEqual([kanban.tasks[0].model_override,kanban.tasks[0].provider_override],[null,null]);
-  assert.deepEqual(await change(db,id,{model:{provider:'openrouter',model:''}}),{state:'invalid'});
-  // Each write is attributed to the person in the Task's comments, as a comment and a review are.
-  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo','Priority changed to 5 by Omar Abdo'],['Omar Abdo','Priority changed to -2 by Omar Abdo'],
-   ['Omar Abdo','Model changed to openrouter: fake-model by Omar Abdo'],['Omar Abdo','Model cleared by Omar Abdo']]);
-  // Each write sends one field only, and its Engine event names it.
-  const sent=fake.settings.managementRequests.filter(request=>request.method==='PATCH').map(request=>Object.keys(request.body).sort());
-  assert.deepEqual(sent,[['priority'],['priority'],['model_override','provider_override'],['clear_model_override']]);
-  assert.deepEqual(kanban.events.filter(event=>event.task_id===id&&event.kind==='reprioritized').map(event=>event.payload.priority),[5,-2]);
-  assert.ok(kanban.events.some(event=>event.task_id===id&&event.kind==='model_override_set'));
- } finally { await fake.close(); }
-});
-
-test('a child link is added and removed on the Engine, and a Task of an Agent hidden from the reader is not theirs to change', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const parent=kanban.task({title:'Launch the course',status:'ready'}).id;
-  const child=kanban.task({title:'Write the email',status:'todo'}).id;
-  const db=reader();
-  assert.deepEqual(await change(db,parent,{child}),{state:'changed'});
-  assert.deepEqual(kanban.links,[{parent_id:parent,child_id:child}]);
-  assert.equal(kanban.tasks.find(task=>task.id===child).status,'todo');
-  assert.deepEqual(await change(db,parent,{stopChild:child}),{state:'changed'});
-  assert.deepEqual(kanban.links,[]);
-  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===parent).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo',`Child linked: ${child} by Omar Abdo`],['Omar Abdo',`Child unlinked: ${child} by Omar Abdo`]]);
-  assert.deepEqual(await change(db,parent,{child:parent}),{state:'invalid'});
-  const hidden=kanban.task({title:'Seo keywords',status:'todo',assignee:profileOf(seo)}).id;
-  assert.deepEqual(await change(db,parent,{child:hidden}),{state:'missing'});
-  assert.deepEqual(await change(db,hidden,{priority:3}),{state:'missing'});
-  assert.deepEqual(await change(db,hidden,{model:{provider:'openrouter',model:'fake-model'}}),{state:'missing'});
-  assert.deepEqual(kanban.links,[]);
- } finally { await fake.close(); }
-});
-
-test('Complete sends the person\'s completion summary, which the Engine keeps as the Task\'s result', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const id=kanban.task({title:'Course launch',status:'ready',assignee:profileOf(ads)}).id;
-  assert.deepEqual(await change(reader(),id,{column:'done',summary:'Launched the course, 42 sign-ups.'}),{state:'changed'});
-  assert.equal(kanban.tasks[0].status,'done');
-  assert.equal(kanban.tasks[0].result,'Launched the course, 42 sign-ups.');
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo\n\nLaunched the course, 42 sign-ups.');
-  // An empty summary still completes with the line naming the person, as a drop does.
-  const other=kanban.task({title:'Weekly report',status:'ready'}).id;
-  assert.deepEqual(await change(reader(),other,{column:'done'}),{state:'changed'});
-  assert.equal(kanban.runs.filter(run=>run.task_id===other).at(-1)?.summary,'Moved to Done by Omar Abdo');
- } finally { await fake.close(); }
-});
-
-// #2158: a status the Task window's action row asks for names the person in the Task's comments; a board drop keeps its
-// own, as it did before the window's acts.
-test('a status the Task window moves is attributed to the person, and a board drop is not', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const id=kanban.task({title:'Launch the course',status:'ready'}).id;
-  const db=reader();
-  assert.deepEqual(await change(db,id,{column:'blocked',fromWindow:true}),{state:'changed'});
-  assert.equal(kanban.tasks[0].status,'blocked');
-  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo','Status changed to blocked by Omar Abdo']]);
-  const dropped=kanban.task({title:'Dropped by the board',status:'ready'}).id;
-  assert.deepEqual(await change(db,dropped,{column:'triage'}),{state:'changed'});
-  assert.equal(kanban.tasks.find(task=>task.id===dropped).status,'triage');
-  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===dropped),[]);
  } finally { await fake.close(); }
 });

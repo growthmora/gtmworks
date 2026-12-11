@@ -1,11 +1,9 @@
 import { guest } from '../contract.mjs';
 import { nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { actionsOf, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { actionsOf, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
 import { boardFor, idOf, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { valueOf } from './custom-fields.mjs';
-import { refuseOff } from './features.mjs';
 import { iso } from './rows.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66, 78 and 81): made, changed, turned on and off and deleted
@@ -46,20 +44,13 @@ async function checked(db,by,board,trigger,actions) {
  const open=new Set((await db.query(`select board_id||':'||id as list from plan_board.lists where archived_at is null and board_id=any($1::uuid[]) and id=any($2::uuid[])`,
   [[...new Set(lists.map(([on])=>on))],lists.map(([,list])=>list)])).map(row=>row.list));
  if(lists.some(([on,list])=>!open.has(`${on}:${list}`))) throw new Refused(400,'listInvalid');
- const labels=[...did.flatMap(action=>action.label?[action.label]:[]),...kept.kind==='card'&&kept.label?[kept.label]:[]];
+ const labels=did.flatMap(action=>action.label?[action.label]:[]);
  const theirs=new Set((await db.query('select id from plan_board.labels where board_id=$1 and id=any($2::uuid[])',[board,labels])).map(row=>row.id));
  if(labels.some(label=>!theirs.has(label))) throw new Refused(400,'labelInvalid');
- const people=[...did.flatMap(action=>action.person?[action.person]:[]),...kept.kind==='card'&&kept.person?[kept.person]:[]];
- for(const person of people) if(!await personReads(db,by.company,board,person)) throw new Refused(400,'personInvalid');
- if((kept.kind==='card'&&fieldEvents.includes(kept.event))||did.some(action=>fieldActions.includes(action.do))) await refuseOff(db,board,'customFields');
- const fields=[...did.flatMap(action=>[action.field,action.then?.field].filter(Boolean)),...kept.kind==='card'&&kept.field?[kept.field]:[]];
+ for(const action of did) if(action.person&&!await personReads(db,by.company,board,action.person)) throw new Refused(400,'personInvalid');
+ const fields=did.flatMap(action=>[action.field,action.then?.field].filter(Boolean));
  const ours=new Set((await db.query('select id from plan_board.custom_fields where board_id=$1 and id=any($2::uuid[])',[board,fields])).map(row=>row.id));
  if(fields.some(field=>!ours.has(field))) throw new Refused(400,'fieldInvalid');
- // A value a rule sets is one its field takes: a text, a number, a date, a tick, or an option of a dropdown.
- for(const action of did) if(action.do==='setField') {
-  const [field]=await db.query('select id,kind from plan_board.custom_fields where id=$1',[action.field]);
-  await valueOf(db,field,action.value);
- }
  const agents=did.flatMap(action=>action.agent?[action.agent]:[]);
  const picked=new Set(agents.length&&by.role!==guest?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by.person,agents])).map(row=>row.agent_id):[]);
  if(agents.some(agent=>!picked.has(agent))) throw new Refused(400,'agentInvalid');

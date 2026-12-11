@@ -12,11 +12,10 @@ import { load } from 'js-yaml';
 // every pull request behind it as long (#1635).
 const hangCeiling = 30;
 const githubLimit = 360;
-// What the full check runs, and the edit-alone job the required check reads when a title or body is edited alone (#2443).
-// `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
+// What the full check runs. `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
-const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'specs', 'flaky-repeat', 'chat-open', 'cloud-verify', 'install', 'check', 'edit-code-result'];
+const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install', 'check'];
 
 const text = readFileSync('.github/workflows/ci.yml', 'utf8');
 const { jobs } = load(text);
@@ -63,10 +62,7 @@ test('the Supabase images cache job is no part of the full check: it never fails
 // beside the run it was measured on. The places that describe CI copy no time limit and no shard count.
 test('no document that describes CI copies a time limit or the shard count the workflow sets', () => {
   const docs = ['docs/testing.md', 'docs/agents/checks.md', 'docs/agents/cloud-verify.md', 'AGENTS.md'];
-  // The matrix is the array of the shards a full check runs (#2494: a pull request has none of its own).
-  const full = jobs.integration.strategy.matrix.shard;
-  assert.ok(Array.isArray(full) && full.length > 0, 'the integration matrix names its full-check shards');
-  const shards = full.length;
+  const shards = jobs.integration.strategy.matrix.shard.length;
   const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   for (const path of docs) {
     const doc = readFileSync(path, 'utf8');

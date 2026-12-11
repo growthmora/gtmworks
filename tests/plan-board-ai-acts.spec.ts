@@ -400,31 +400,3 @@ for(const language of ['en','ar'] as const) {
   } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
  });
 }
-
-// #2326: a card drawn again while a popover is open (an act's answer landing, a live change) must leave the focus on the
-// control in hand. The search box of a popover used to take it back on every redraw, wherever the person was: a control
-// they had just pressed lost its focus, and a word being put into another field went into the search box instead.
-test('a redraw while a popover is open keeps the focus on the control in hand, never on its search box (#2326)',async({browser})=>{
- const author=await signedIn(browser,'reviewer@example.com');
- try {
-  const board=(await call(author.request,'POST','boards',{name:'Focus'})).body.id as string;
-  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Focus card'})).body.id as string;
-  expect((await call(author.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'green'})).status).toBe(201);
-  await author.page.goto(`${frame}/c/${card}`);
-  const page=inside(author.page);
-  const open=page.getByRole('dialog',{name:'Focus card'});
-  await expect(open).toBeVisible();
-  await open.locator('[data-focus="labels-action"]').click();
-  const labels=open.getByRole('dialog',{name:en.labels});
-  const search=labels.getByRole('searchbox',{name:en.searchLabels});
-  await search.fill('vid');
-  const checkbox=labels.getByRole('checkbox',{name:'Video'});
-  await search.press('Tab');
-  await expect(checkbox).toBeFocused();
-  // Putting the label on the card draws the card again: the checkbox keeps the focus, and the search box does not take it.
-  await author.page.keyboard.press('Space');
-  await expect(labels.getByRole('checkbox',{name:'Video'})).toBeFocused();
-  await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
- } finally { await author.context.close(); }
-});

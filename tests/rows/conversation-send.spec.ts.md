@@ -1,13 +1,4 @@
-file: `conversation-send.spec.ts`
-promise: A sent message becomes a Turn on the Conversation's Engine session (a Run until #1511) and its reply arrives live (#876): a message in an open Conversation is drawn the moment it is sent, its Turn runs on the Conversation's own session, and one sent while it works waits in the queue above the box and follows it as its own Turn; a Viewer, another Member's Conversation and an Agent the sender may not talk to are refused on the server with no Turn started; no message, reply or Step is written to the database, counted on every table of the old record; a double press sends one message; a last message of the person's with no Turn open says no reply, and Try again runs it again, the words drawn once and again after a reload, and found past a page of tool calls; a double press on Try again starts one Turn; with the Engine stopped the text stays in the box and nothing is drawn as sent (#877, #980).
-runtime: 90 s
-also guarded by: conversation-turns-*.test.mjs (the Turn on the wire fake)
-also guarded by, conversation-queue.spec.ts (messages sent while a Turn runs)
-also guarded by, supabase/tests/conversation_send.sql (who may send)
-decision: new (#876)
-decision, grown by #877
-decision, #980
-decision; on the socket (#1511)
+| `conversation-send.spec.ts` | A sent message becomes a Turn on the Conversation's Engine session (a Run until #1511) and its reply arrives live (#876): a message in an open Conversation is drawn the moment it is sent, its Turn runs on the Conversation's own session, and one sent while it works waits in the queue above the box and follows it as its own Turn; a Viewer, another Member's Conversation and an Agent the sender may not talk to are refused on the server with no Turn started; no message, reply or Step is written to the database, counted on every table of the old record; a double press sends one message; a last message of the person's with no Turn open says no reply, and Try again runs it again, the words drawn once and again after a reload, and found past a page of tool calls; a double press on Try again starts one Turn; with the Engine stopped the text stays in the box and nothing is drawn as sent (#877, #980). | 90 s | conversation-turns-*.test.mjs (the Turn on the wire fake), conversation-queue.spec.ts (messages sent while a Turn runs), supabase/tests/conversation_send.sql (who may send) | new (#876), grown by #877, #980; on the socket (#1511) |
 
 ## Cases
 

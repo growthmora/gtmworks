@@ -60,7 +60,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await signIn(old,'viewer@example.com','/c/rs-learning/home');
  await expect(old).toHaveURL(/\/c\/rs-learning\/home$/);
 
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/rs-learning/work/board');
  const dialog=await openTeam(page);
  // A Manager gets no password link for an Administrator, nor for themself.
  await expect(dialog.getByRole('button',{name:'Make a password link for مراجع'})).toBeVisible();
@@ -137,7 +137,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
 });
 
 test('an Administrator makes a password link for a Manager; an ended link and one replaced by a newer link are refused with the clear page',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make a password link for مدير'}).click();
  const first=await dialog.getByRole('textbox',{name:'Password link for مدير'}).inputValue();
@@ -169,8 +169,7 @@ test('an Administrator makes a password link for a Manager; an ended link and on
 // #954, Omar's decision on the review: a password link never goes around the second step. For an account with a
 // verified authenticator the page asks for its code, and the password is set only with a valid one; a refused code says
 // in one line how a Member who lost the authenticator too gets back in (the server command, #955).
-test('a password link for an account with a verified authenticator sets the password only with a valid code',async({page,browser,clientErrors})=>{
- clientErrors.expect({source:'password'}); // the wrong verification code below
+test('a password link for an account with a verified authenticator sets the password only with a valid code',async({page,browser})=>{
  const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
  const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  const options={auth:{persistSession:false,autoRefreshToken:false}};
@@ -189,7 +188,7 @@ test('a password link for an account with a verified authenticator sets the pass
  expect((await own.auth.mfa.challengeAndVerify({factorId:factor!.id,code:totp(factor!.totp.secret)})).error).toBeNull();
  const signsIn=async(password:string)=>!(await createClient(value('API_URL'),value('ANON_KEY'),options).auth.signInWithPassword({email,password})).error;
 
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make a password link for Two-step Member'}).click();
  const link=await dialog.getByRole('textbox',{name:'Password link for Two-step Member'}).inputValue();

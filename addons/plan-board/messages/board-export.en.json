@@ -1,7 +1,5 @@
 {
-  "printExport": "Print, export, and share",
-  "showQr": "Show QR code",
-  "qrCodeTitle": "QR code",
+  "printExport": "Print, export and share",
   "printBoard": "Print",
   "exportCsv": "Export CSV",
   "exportSaid": "An export holds what you can see on this board.",

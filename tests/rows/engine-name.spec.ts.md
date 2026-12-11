@@ -1,9 +1,4 @@
-file: `engine-name.spec.ts`
-promise: No page names the Engine, in English or Arabic, and the settings overlay shows no file path; no page and no Conversation read holds a shared space's name (#122).
-runtime: 16 s
-also guarded by: engine-name.test.mjs (catalogues and What's new entries only, not rendered pages)
-decision: keep
-decision, extended (#218, case by case above)
+| `engine-name.spec.ts` | No page names the Engine, in English or Arabic, and the settings overlay shows no file path; no page and no Conversation read holds a shared space's name (#122). | 16 s | engine-name.test.mjs (catalogues and What's new entries only, not rendered pages) | keep, extended (#218, case by case above) |
 
 ## Cases
 

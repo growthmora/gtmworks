@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
@@ -256,25 +256,6 @@ test('the database keeps each Company to its own notifications and browsers (row
  expect(()=>asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).toThrow(/row-level security/);
 });
 
-/**
- * The reader's service worker, with the calls it makes to show a notification noted as they settle. Chrome writes a
- * notification to its database and then displays it; a read of the registration's notifications that arrives in between
- * makes Chrome treat the notification as obsolete and delete it, so no later read finds it (#1833). Chrome's own promise
- * settles with the display, so a read made after it is safe.
- */
-async function watchingShown(context:BrowserContext,scope:string) {
- const worker=context.serviceWorkers().find(one=>one.url().endsWith(`${scope}/sw.js`));
- if(!worker) throw new Error('The Plan board\'s service worker is not running.');
- await worker.evaluate(()=>{
-  const shown:{at:number,error:string|null}=((self as unknown as {shown?:{at:number,error:string|null}}).shown={at:0,error:null});
-  const real=ServiceWorkerRegistration.prototype.showNotification;
-  ServiceWorkerRegistration.prototype.showNotification=function(this:ServiceWorkerRegistration,...args:Parameters<ServiceWorkerRegistration['showNotification']>) {
-   return real.apply(this,args).then(made=>{ shown.at=Date.now(); return made; },(error:unknown)=>{ shown.error=String(error); throw error; });
-  };
- });
- return () => worker.evaluate(()=>(self as unknown as {shown:{at:number,error:string|null}}).shown);
-}
-
 /** The browser's push, as headless Chromium has no push service: a subscription with its own keys, as one gives it. */
 const pushService=()=>{
  const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -374,14 +355,10 @@ for(const language of ['en','ar'] as const) {
    await cdp.send('ServiceWorker.enable');
    await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
-   // The notification is read once the worker's own showNotification has settled: a read before the browser has displayed
-   // it makes Chrome delete it, and then no read finds it (#1833, watchingShown).
-   const shown=await watchingShown(reader.context,addon);
    const said=fill(t.noteCommented,'مراجع','Brief');
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:`Plan ${language}`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:language,for:people.manager,neutral:t.pushNeutral})});
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-   await expect.poll(async()=>{ const {at,error}=await shown(); if(error) throw new Error(`The service worker could not show the notification: ${error}`); return at; },{timeout:10000}).toBeGreaterThan(0);
    await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000}).
     toEqual([[`Plan ${language}`,said,`card-${brief}`,language==='ar'?'rtl':'ltr']]);
    // Turned off: this browser is no longer theirs.

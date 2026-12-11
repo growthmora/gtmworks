@@ -1,11 +1,4 @@
-file: `request-queues-off.spec.ts`
-promise: The three request queues are gone (#930, spec #926): with a Contributor's waiting request for an Agent, their request to open an Agent hidden from them, an Agent's proposed model change from their Conversation, a made request with the look it gave its Agent, and their log rows written straight into the database, "Waiting on you" neither lists nor counts the three items, which waiting_list no longer returns (#1093)
-promise, in the column, the sidebar's count or Home; Settings has no "Proposal waiting" mark, no number on Agents and no note on the Agent's page for the Owner or the Contributor; the Conversation they came from draws no request, access or change card; the Agent the old request made keeps its look; the log rows read in words that link nowhere.
-promise: A Manager and a Contributor have no way in to ask for an Agent: no sidebar tile, no Settings link, and Lead's ordinary chat at `?new=agent` and `?new=ready` (#1012).
-runtime: —
-also guarded by: components/approval-queue.test.tsx (the three kinds left out)
-also guarded by, removed-off.test.mjs (no product code names the three tables or their functions)
-decision: new
+| `request-queues-off.spec.ts` | The three request queues are gone (#930, spec #926): with a Contributor's waiting request for an Agent, their request to open an Agent hidden from them, an Agent's proposed model change from their Conversation, a made request with the look it gave its Agent, and their log rows written straight into the database, "Waiting on you" neither lists nor counts the three items, which waiting_list no longer returns (#1093), in the column, the sidebar's count or Home; Settings has no "Proposal waiting" mark, no number on Agents and no note on the Agent's page for the Owner or the Contributor; the Conversation they came from draws no request, access or change card; the Agent the old request made keeps its look; the log rows read in words that link nowhere. A Manager and a Contributor have no way in to ask for an Agent: no sidebar tile, no Settings link, and Lead's ordinary chat at `?new=agent` and `?new=ready` (#1012). | — | components/approval-queue.test.tsx (the three kinds left out), removed-off.test.mjs (no product code names the three tables or their functions) | new |
 
 ## Cases
 

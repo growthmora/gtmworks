@@ -1,6 +1,0 @@
-{
- "issue": 2355,
- "date": "2026-12-10",
- "en": { "title": "The open Plan card looks like Trello", "body": "A Plan card opens as Trello's card: a cover band with its list and tools, the title and complete circle, Add · Checklist · Members · Attachment, labels, dates, members, the description, attachments, checklists, and the comments and activity pane, in both languages and themes." },
- "ar": { "title": "كارت الخطة المفتوح شكله زي Trello", "body": "كارت الخطة بيفتح زي كارت Trello: شريط الغلاف واللستة والأدوات، العنوان ودائرة الإنجاز، ضيف · تشيك ليست · الأعضاء · مرفق، الليبلز والمواعيد والأعضاء والوصف والمرفقات والتشيك ليست ونافذة التعليقات والنشاط، بالعربي والإنجليزي وفي الفاتح والغامق." }
-}

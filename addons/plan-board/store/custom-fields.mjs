@@ -98,7 +98,7 @@ const named=field=>({field:field.id,name:field.name,kind:field.kind});
  * of the dropdown's options. @param {Connection} db @param {{id:string,kind:Kind}} field @param {unknown} value
  * @returns {Promise<{column:string,value:unknown,shown:unknown,option?:{name:string,colour:string|null}}|null>}
  */
-export async function valueOf(db,field,value) {
+async function valueOf(db,field,value) {
  if(value===null) return null;
  switch(field.kind) {
   case 'text': {
@@ -183,26 +183,6 @@ export async function copyFields(db,by,from,to) {
    join unnest($5::uuid[],$6::uuid[]) as f(was,made) on f.was=v.field_id left join unnest($7::uuid[],$8::uuid[]) as o(was,made) on o.was=v.option_id
    where v.card_id=$1`,[was,made,to,by.person,fields.map(one=>one[0]),fields.map(one=>one[1]),options.map(one=>one[0]),options.map(one=>one[1])]);
  };
-}
-
-/**
- * A Plan card's value of one of its board's Custom Fields set, changed or cleared (`asked` null), an activity entry of the
- * card; the same value again writes nothing. As a person sets it (`setFieldValue`, below), and as a rule's "set a Custom
- * Field" and "clear a Custom Field" do (#2594). @param {Connection} db @param {Asker} by @param {any} card
- * @param {{id:string,name:string,kind:Kind}} field @param {unknown} asked
- */
-export async function valueSet(db,by,card,field,asked) {
- const value=await valueOf(db,field,asked);
- const was=await keptValue(db,card.id,field.id);
- const same=value===null?was===null:was!==null&&(value.column==='date_value'?was.shown===value.shown:(value.column==='number_value'?Number(was.shown)===Number(value.shown):String(was.shown)===String(value.shown)));
- if(same) return;
- if(value===null) await db.query('delete from plan_board.card_field_values where card_id=$1 and field_id=$2',[card.id,field.id]);
- else await db.query(`insert into plan_board.card_field_values(company_id,board_id,card_id,field_id,${value.column},set_by) values ($1,$2,$3,$4,$5,$6)
-  on conflict (card_id,field_id) do update set ${valueColumns.map(column=>`${column}=${column===value.column?'excluded.'+column:'null'}`).join(',')},set_by=excluded.set_by,set_at=now()`,
- [by.company,card.board,card.id,field.id,value.value,by.person]);
- const said=(/** @type {{shown:unknown,option?:object}|null} */ one)=>saidOf(field,one);
- await recordActivity(db,by,{...aboutCard(card),kind:value===null?'card.field_cleared':was===null?'card.field_set':'card.field_changed',
-  before:said(was)??named(field),after:said(value)??named(field)});
 }
 
 /** @param {StoreFrame} frame */
@@ -322,7 +302,17 @@ export const customFieldsStore=({inCompany})=>({
    const [field]=await db.query('select id,name,kind from plan_board.custom_fields where id=$1 and board_id=$2',[idOf(fieldId),card.board]);
    if(!field) throw notFound();
    if(body.value===undefined) throw new Refused(400,'valueInvalid');
-   await valueSet(db,by,card,field,body.value);
+   const value=await valueOf(db,field,body.value);
+   const was=await keptValue(db,card.id,field.id);
+   const same=value===null?was===null:was!==null&&(value.column==='date_value'?was.shown===value.shown:(value.column==='number_value'?Number(was.shown)===Number(value.shown):String(was.shown)===String(value.shown)));
+   if(same) return cardRead(db,card.id);
+   if(value===null) await db.query('delete from plan_board.card_field_values where card_id=$1 and field_id=$2',[card.id,field.id]);
+   else await db.query(`insert into plan_board.card_field_values(company_id,board_id,card_id,field_id,${value.column},set_by) values ($1,$2,$3,$4,$5,$6)
+    on conflict (card_id,field_id) do update set ${valueColumns.map(column=>`${column}=${column===value.column?'excluded.'+column:'null'}`).join(',')},set_by=excluded.set_by,set_at=now()`,
+   [by.company,card.board,card.id,field.id,value.value,by.person]);
+   const said=(/** @type {{shown:unknown,option?:object}|null} */ one)=>saidOf(field,one);
+   await recordActivity(db,by,{...aboutCard(card),kind:value===null?'card.field_cleared':was===null?'card.field_set':'card.field_changed',
+    before:said(was)??named(field),after:said(value)??named(field)});
    return cardRead(db,card.id);
   }),
 });

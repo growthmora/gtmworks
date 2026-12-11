@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { passwordProblem, passwordNeedsSecondStep, PASSWORD_MIN_LENGTH } from '../lib/password.mjs';
 import { firstRunInput } from '../lib/first-run-input.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=JSON.parse(readFileSync('lib/messages/en.json','utf8'));
+const ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
 
 test('a password needs at least 10 characters and a matching confirmation', () => {
  assert.equal(PASSWORD_MIN_LENGTH,10);

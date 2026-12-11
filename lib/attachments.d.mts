@@ -6,8 +6,7 @@ export function fileRefusal(problem:'type'|'count'|'size'|'empty'|'request'):str
 export const turnFileRefusal:(problem:'count'|'size'|'empty'|'request')=>string;
 export const imageTypes:string[];
 export function isThumbnail(type:string):boolean;
-export function isPlayable(type:string):boolean;
-export function attachmentHeaders(file:{name:string,content_type:string},options?:{media?:boolean}):Record<string,string>;
+export function attachmentHeaders(file:{name:string,content_type:string}):Record<string,string>;
 export function filesProblem(files:{size:number}[]):'count'|'empty'|'size'|null;
 export function conversationFilesProblem(files:{name?:string,size:number,content_type?:string,type?:string}[],text?:string):'type'|'count'|'empty'|'size'|'request'|null;
 export const turnRequestBytes:number;

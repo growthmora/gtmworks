@@ -48,8 +48,7 @@ test.afterEach(()=>{
  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
-// An Agent's face in the sidebar opens its Team chat and carries its new-arrival mark (#2080).
-const entry=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
+const entry=(page:Page,name:string)=>page.locator('#sb-team .thread-item').filter({hasText:name});
 
 test('a Member who is not shown the Agent finds no team chat for it, on the page and on its routes',async({page})=>{
  test.setTimeout(120000);
@@ -127,7 +126,8 @@ test('the entry is marked when another Member wrote since the reader last opened
  await expect(second.locator('.msg[data-author=agent] .bubble').filter({hasText:'News for the team'})).toBeVisible({timeout:15000});
  // The sidebar's own reads bring the mark: the writer, who has the chat open, is not marked.
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1,{timeout:45000});
- await expect(entry(page,'Mona')).toHaveAccessibleName(/ · New messages · /);
+ await expect(entry(page,'Mona')).toHaveClass(/is-unread/);
+ await expect(entry(page,'Mona')).toContainText('New messages');
  await expect(entry(second,'Mona').locator('[data-new]')).toHaveCount(0);
  // Pointing at the entry prefetches the chat; that is no open, and the mark stays.
  const openedOf=()=>String(rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)[0]?.opened_at);
@@ -156,7 +156,7 @@ test('the team chat offers no archive, rename or delete',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
- // The sidebar's face has no menu, as a Conversation's row does, and the page has no such control.
+ // The sidebar's entry has no menu, as a Conversation's row does, and the page has no such control.
  await expect(entry(page,'Mona').locator('xpath=..').locator('.thread-more')).toHaveCount(0);
  await expect(page.locator('main').getByRole('button',{name:/archive|rename|delete/i})).toHaveCount(0);
  await expect(page.locator('main').getByRole('menuitem')).toHaveCount(0);

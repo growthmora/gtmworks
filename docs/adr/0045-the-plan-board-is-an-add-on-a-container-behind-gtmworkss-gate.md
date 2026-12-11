@@ -9,8 +9,6 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 
 > Item 6 was added in triage on 2026-12-04 (#1402), not by Omar's grill: how far gtmworks trusts the Add-on's page in the browser. Open to change on Omar's word.
 
-> Amended by Omar's decision of 2026-12-09 (vault decision 0158): the Plan board copies Trello's look exactly first, Trello's colours included, and gtmworks's own identity comes later as an improvement. "In gtmworks's identity" above now means gtmworks's name, logo and icons only. The approved look is `design-reference-plan-board/`; its values reach the Add-on through `DESIGN.md` as every value does (#808).
-
 > Amended by #1821 (2026-12-06): item 2's tables are registered in the Add-on's own migrations, each with its reason as the table's comment (`comment on table`), which `scripts/register.mjs` reads and `tests/register.test.mjs` checks, no longer on `supabase/register.json`: a feature that makes a table edits no shared register.
 
 ## Context

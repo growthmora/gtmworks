@@ -27,7 +27,7 @@ const named='Drawer';
  * A Drawer whose list was archived gets a new one. @param {Connection} db @param {Asker} by
  * @returns {Promise<{board:string,list:string}>}
  */
-export async function drawerOf(db,by) {
+async function drawerOf(db,by) {
  const [made]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,drawer_of) values($1,$3,$2,'private',$2)
   on conflict (company_id,drawer_of) where drawer_of is not null do nothing returning id`,[by.company,by.person,named]);
  const board=made?.id??(await db.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[by.company,by.person]))[0].id;

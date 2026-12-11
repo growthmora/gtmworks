@@ -33,7 +33,7 @@ export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
   let changed = false, ownChanged = false;
   // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
-  if (held.opened && !held.cell && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
+  if (held.opened && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
   while (inbox.length) {
     const message = inbox.shift();
     if (!(message.id > held.lastChange)) continue;
@@ -119,19 +119,19 @@ function apply({ entry, spreadOut }) {
       // A mirror (#1379) is read with the card it shows, as the person may see it; a link to a board with that board (#1378).
       if (!list || after.mirrorOf || roleOf(after.name, location.origin)?.role === 'board') return false;
       // A copy of a card (#1380) has its dates, members and labels (#1372), or the parts of them chosen (#1379); a copy
-      // of a card of another board is read. A copy with checklists has items whose ids the page does not hold, as a copy
-      // with attachments, stickers or comments has rows of their own (#1788): the board is read again.
+      // of a card of another board is read. A copy with checklists has items whose ids the page does not hold: the
+      // board is read again (#1374).
       const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card ?? held.board.archivedCards.find(one => one.id === after.copiedFrom) : null;
       if (after.copiedFrom && !source) return false;
-      const kept = part => source && (after.kept ?? ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers']).includes(part);
+      const kept = part => source && (after.kept ?? ['labels', 'members', 'dates', 'checklists']).includes(part);
       if (kept('checklists') && source.checklists?.length) return false;
-      if ((kept('attachments') && source.attachments?.length) || (kept('stickers') && source.stickers?.length) || (kept('comments') && source.comments)) return false;
       // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
       if (source?.description?.includes('](files/')) return false;
       // Its number comes with the board read next; until then the card's Share reads it. A card made from a checklist
       // item (#1374) has the item's member and due date.
       // Its Custom Fields' values come with a copy on the board (#1386).
-      if (!cardOf(entry.card)) list.cards.push({ fields: source ? { ...source.fields } : {}, start: source?.start ?? null, due: after.due ?? source?.due ?? null, complete: source?.complete ?? false, repeat: source?.repeat ?? null, reminder: source?.reminder ?? null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: source?.cover?.colour || kept('attachments') ? source?.cover ?? null : null, stickers: [], comments: 0,
+      if (!cardOf(entry.card)) list.cards.push({ fields: source ? { ...source.fields } : {}, start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [], comments: 0,
+        ...(kept('dates') && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
         template: Boolean(source && !after.kept && source.template),
         // Its location: added on the Map view (#1389), or a copy's.
         location: after.location ?? source?.location ?? null,
@@ -407,8 +407,5 @@ export const saved = (item, made, attribute) => {
   }
   if (held.composer?.after === was) held.composer.after = made.id;
   if (held.composer?.list === was) held.composer.list = made.id;
-  // The Table's Add row, with a list made a moment ago chosen, saves into it by its saved id.
-  if (held.tableAddList === was) held.tableAddList = made.id;
-  for (const option of canvas.querySelectorAll(`[data-key="table-add-list"] option[value="${was}"]`)) option.value = made.id;
 };
 

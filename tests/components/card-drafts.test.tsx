@@ -14,16 +14,15 @@ import '@/app/card-window.css';
 // come back when the window is drawn again, after a reload, Back or Forward; a box that opens on a press opens by itself
 // when its draft waited; sending, saving or cancelling clears it; another person or another Card finds none of it; and
 // nothing of it is on the server.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' };
 let made = 0;
 const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => ({
- id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, madeBy: null,
- createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
+ id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
+ createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
 });
 // The browser's kept drafts, as lib/unsent-draft writes them.
 const kept = () => JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { person: string, drafts: Record<string, { text: string, from?: string }> } | null;
@@ -96,12 +95,12 @@ test('a title typed and left comes back with its field open, and saving over the
  await screen.getByRole('button', { name: 'Launch email' }).click();
  // Opened and unchanged, the title keeps nothing that would open the field again.
  expect(draftOf(`card:${card.id}:title`)).toBeUndefined();
- await screen.getByRole('textbox', { name: 'Task title' }).fill('Launch email to the 2025 group');
+ await screen.getByRole('textbox', { name: 'Card title' }).fill('Launch email to the 2025 group');
  expect(draftOf(`card:${card.id}:title`)).toMatchObject({ text: 'Launch email to the 2025 group', from: 'Launch email' });
  await screen.unmount();
  const again = await open(card);
  // The field opens by itself, over the title the person started from, so a save is still checked against it.
- await expect.element(again.getByRole('textbox', { name: 'Task title' })).toHaveValue('Launch email to the 2025 group');
+ await expect.element(again.getByRole('textbox', { name: 'Card title' })).toHaveValue('Launch email to the 2025 group');
  await again.getByRole('button', { name: 'Save' }).click();
  await expect.element(again.getByRole('button', { name: 'Launch email' })).toBeVisible();
  await vi.waitFor(() => expect(draftOf(`card:${card.id}:title`)).toBeUndefined());
@@ -157,7 +156,7 @@ test('a send answered after the box was left and written again leaves the newer 
  let answer: (response: Response) => void = () => {};
  vi.stubGlobal('fetch', async (url: string) => {
   if (url.startsWith('/api/board/card?')) return Response.json({ card });
-  if (url.startsWith('/api/board/card/comments')) return await new Promise<Response>(resolve => { answer = resolve; });
+  if (url === '/api/board/card/comments') return await new Promise<Response>(resolve => { answer = resolve; });
   return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(windowOf(card, 'p1'));

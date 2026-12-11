@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 
 // The browser suite runs one lane per Playwright worker (#69). Every lane is a whole stack of its own: a local Supabase
@@ -77,8 +76,3 @@ export const mail = mailOf();
 export const inbox = `${mail}/api/v1/messages`;
 // `npx supabase db query` and `supabase status` in the tests reach this lane's stack.
 if (lane > 0) process.env.SUPABASE_WORKDIR = workdirOf(lane);
-
-// A free loopback port, found by binding one and letting go: for a test's stub server to listen on (#2555).
-export const freePort = () => new Promise(resolve => {
- const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});

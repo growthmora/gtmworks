@@ -5,7 +5,7 @@
 // after the section is drawn, so no page waits on the Engine (#201). The Owner
 // has Manage, which turns each row that is there into Disconnect, and Connect on a row not connected: the same sign-in
 // as Settings, Apps for this Agent only (app/app-sign-in.ts). /api/company-apps checks the Owner again and logs both.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
@@ -13,14 +13,18 @@ import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { appsChanged, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
-import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
+import type { AgentTool } from '@/lib/company-apps.mjs';
 import type { AppState } from '@/lib/app-catalogue.mjs';
 import type { AppItem } from '@/app/settings-apps-client';
 
-export type { AgentToolItem };
+export type AgentToolItem=AgentTool&{use:string};
 // The state the sheet holds for one App and this Agent (#1592), or undefined when the sheet has not read it.
 const sheetStateOf=(held:AppItem[]|null|undefined,agent:string,key:string):AppState|null|undefined=>
  held?.find(item=>item.key===key)?.agents.find(one=>one.id===agent)?.state;
+// The last good list of each Agent's tools this browser read (#770), shown for a minute while a new read runs or fails.
+const keptTools=new Map<string,{tools:AgentToolItem[],at:number}>();
+const keptFor=60000;
+const keptOf=(key:string)=>{ const kept=keptTools.get(key); return kept&&Date.now()-kept.at<keptFor?kept.tools:undefined; };
 type State=AgentToolItem['state']|'connecting';
 
 export function ConnectedTools({company,agent,name,owner,tools:given}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null}) {
@@ -30,11 +34,39 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  // A sign-in still followed when the panel goes is cancelled and its window closed.
  const following=useRef(new Set<AbortController>());
  useEffect(()=>{ const open=following.current; return ()=>open.forEach(controller=>controller.abort()); },[]);
- // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770).
- const {tools,tested,reload}=useAgentToolsRead({company,agent,given});
+ // Until the read lands the section is its heading alone, or the last good list this browser read for the Agent in the
+ // last minute (#770); a failed read keeps that list and is tried again, more slowly each time, and with none to keep it
+ // is the apps' "can't be read" line, still tried again.
+ const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
+ // Each connected app's own test (#770).
+ const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({});
  // The apps sheet's store changes after a connect there (#458: a tool that needs a token is connected on its page), so
  // the Agent's tools are read again, and a row left Not connected by that handoff shows what the read says.
  const held=useHeldApps(reader);
+ useEffect(()=>{
+  if(given!==undefined) return;
+  let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
+  const ask=()=>{ void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+   .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null).catch(()=>null)
+   .then(tools=>{
+    if(!live) return;
+    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); return; }
+    setRead(now=>now??null);
+    failures++; timer=setTimeout(ask,Math.min(2000*2**(failures-1),30000));
+   }); };
+  ask();
+  return ()=>{ live=false; clearTimeout(timer); };
+ },[given,company,agent,reads]);
+ // Each connected app's own test (#770): its row reads "Checking…" until its answer, which no other row waits for.
+ const checking=(read??[]).filter(tool=>tool.state==='checking').map(tool=>tool.key).join(',');
+ useEffect(()=>{
+  if(!checking) return;
+  let live=true;
+  for(const key of checking.split(',')) void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
+   .then(response=>response.ok?response.json():null).catch(()=>null)
+   .then(body=>{ if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
+  return ()=>{ live=false; };
+ },[checking,company,agent]);
  // After a handoff the row takes the sheet's state for the App handed off (#1592): the sheet tests every App itself, and
  // the Engine takes one Company's tests one at a time. A handed-off App's row is read again only when its own state on
  // the sheet changes — the sheet reading its apps as it opens, then each of its tests — so the sheet's other results cost
@@ -47,9 +79,10 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
    const state=sheetStateOf(held,agent,key); const last=seen.current.get(key);
    // A handed-off App a loaded sheet no longer lists was removed with its last profile: that is a change, and its read drops the row.
    const gone=loaded&&state===undefined&&last!==undefined;
-   if(gone||(state!==undefined&&state!==last)) { seen.current.set(key,state); reload(); }
+   if(gone||(state!==undefined&&state!==last)) { seen.current.set(key,state); setReads(count=>count+1); }
   }
- },[held,agent,handedOff,reload]);
+ },[held,agent,handedOff]);
+ const tools=given!==undefined?given:read;
  const stateOf=(tool:AgentToolItem):State=>{
   const own=states[tool.key];
   if(own) return own;
@@ -58,7 +91,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   // being tested keeps what this Agent's own test said.
   const sheet=handedOff.has(tool.key)?sheetStateOf(held,agent,tool.key):undefined;
   if(sheet!==undefined&&sheet!==null&&sheet!=='off'&&sheet!=='checking') return sheet;
-  return settledState(tool,tested);
+  return tool.state==='checking'?tested[tool.key]??'checking':tool.state;
  };
  const set=(key:string,state:State)=>setStates(now=>({...now,[key]:state}));
 
@@ -81,33 +114,31 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   manage.current?.focus();
  };
 
- // A row has a state line, drawn under its description inside the text column, and at most one button at its end (#2482):
- // a long state line beside the description left it a column a few letters wide.
- const stateParts=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
+ const end=(tool:AgentToolItem)=>{
   const state=stateOf(tool);
-  const line=(text:string,wait=false,icon?:ReactNode)=><span className={wait?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{icon}{text}</span>;
-  if(state==='connecting') return {line:line(t('connectConnecting')),button:null};
-  if(state==='missing') return owner?{line:null,button:<button type="button" className="btn btn--primary btn--sm" onClick={()=>void connect(tool)}>{t('connectDo')}</button>}
-   :{line:line(t('agentToolMissing')),button:null};
-  if(managing&&owner) return {line:null,button:<button type="button" className="link-btn" onClick={()=>void disconnect(tool)}>{t('agentToolDisconnect')}</button>};
+  if(state==='connecting') return <span className="panel-row__meta">{t('connectConnecting')}</span>;
+  if(state==='missing') return owner?<button type="button" className="btn btn--primary btn--sm" onClick={()=>void connect(tool)}>{t('connectDo')}</button>
+   :<span className="panel-row__meta">{t('agentToolMissing')}</span>;
+  if(managing&&owner) return <button type="button" className="link-btn" onClick={()=>void disconnect(tool)}>{t('agentToolDisconnect')}</button>;
   // Its own test has not answered yet (#770), in the row's waiting style.
-  if(state==='checking') return {line:line(t('agentToolChecking'),true),button:null};
-  if(state==='turnedOff') return {line:line(t('agentToolOff')),button:null};
+  if(state==='checking') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolChecking')}</span>;
+  if(state==='turnedOff') return <span className="panel-row__meta">{t('agentToolOff')}</span>;
   // A sign-in that stopped working, as Settings, Apps shows it (the reference has no such state).
-  if(state==='attention') return {line:line(t('agentToolAttention'),true),button:null};
+  if(state==='attention') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolAttention')}</span>;
   // On for it and never signed in to (#1362): it waits for its first sign-in, nothing broke.
   // The Owner signs in on the app's page in the sheet, for this Agent; the row takes the sheet's state from then on.
-  if(state==='waiting') return {line:line(t('agentToolWaiting'),true),button:owner&&openSheet?<button type="button" className="btn btn--secondary btn--sm" aria-label={t('agentToolSignInTo',tool.name)} onClick={event=>{ handOff(tool.key); openSheet(event.currentTarget,tool.key,agent); }}>{t('agentToolSignIn')}</button>:null};
+  if(state==='waiting') return <><span className="panel-row__meta panel-row__meta--wait">{t('agentToolWaiting')}</span>
+   {owner&&openSheet&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('agentToolSignInTo',tool.name)} onClick={event=>{ handOff(tool.key); openSheet(event.currentTarget,tool.key,agent); }}>{t('agentToolSignIn')}</button>}</>;
   // The Engine gave no answer to this app's test, so the row says it was not checked, never that it needs a new sign-in (#1025).
-  if(state==='unchecked') return {line:line(t('agentToolUnchecked'),true),button:null};
-  return {line:line(t('agentToolConnected'),false,<ShellIcon name="check"/>),button:null};
+  if(state==='unchecked') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolUnchecked')}</span>;
+  return <span className="panel-row__meta"><ShellIcon name="check"/>{t('agentToolConnected')}</span>;
  };
  const [before,after]=t('agentNoTools','{0}').split('{0}');
  const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
   :!tools.length?<div className="panel-card"><p className="panel-empty">{before}<bdi>{name}</bdi>{after}</p></div>
-  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
+  :<ul className="panel-card">{tools.map(tool=><li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t"><bdi>{tool.name}</bdi></span>
-    <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span>{line}</span>{button}</li>; })}</ul>;
+    <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span></span>{end(tool)}</li>)}</ul>;
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
   {owner&&!!tools?.length&&<button ref={manage} type="button" className="link-btn" aria-pressed={managing} onClick={()=>{ setManaging(on=>!on); manage.current?.focus(); }}>{t(managing?'agentToolsDone':'agentToolsManage')}</button>}</h3>
   {body}

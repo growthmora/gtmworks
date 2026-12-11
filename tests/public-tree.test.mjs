@@ -62,9 +62,9 @@ test('the public tree deploys nothing of ours', () => {
  assert.deepEqual(offenders(new RegExp(piece('\\benvironment', ':')), inWorkflows), [], 'deployment environment');
  assert.deepEqual(offenders(new RegExp(piece('\\bsecrets', '\\.(?!GITHUB_TOKEN\\b)')), inWorkflows), [], 'secret other than GITHUB_TOKEN');
  const ci = load(texts.get('.github/workflows/ci.yml'));
- for (const job of ['changes', 'fast', 'image', 'database', 'budgets', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'edit-code-result', 'check']) assert.ok(ci.jobs[job], job);
+ for (const job of ['changes', 'fast', 'image', 'database', 'budgets', 'integration', 'chat-open', 'cloud-verify', 'install', 'check']) assert.ok(ci.jobs[job], job);
  for (const job of ['deploy', 'deploy-db']) assert.equal(ci.jobs[job], undefined, job);
- assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
+ assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install']);
 });
 
 // Playwright's own reporters and retries replace our CI tooling around it (#81). The one exception records a test

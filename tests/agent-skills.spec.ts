@@ -29,8 +29,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
- fake.settings.bundledPlugin=true;
  // Lead keeps the Company's own profile; the Writer has one of its own and no Skill yet.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  fake.settings.profiles.set(writerProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});

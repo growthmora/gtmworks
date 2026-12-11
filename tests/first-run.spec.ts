@@ -235,7 +235,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp(`^${language==='ar'?'شات الفريق مع Lead':'Team chat with Lead'} · `));
+ await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp(`^${language==='ar'?'شات خاص مع Lead':'Private chat with Lead'} · `));
  await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
  await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[language]);
@@ -255,10 +255,10 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
  await page.goto(conversation);
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[other]);
  // The board is empty, and the question is not asked again. The board is the Company's Engine's own Kanban board
- // (#2154); this file runs no Engine, so it has no workflow to draw its columns from and holds no Task (the empty
- // board's note on a running Engine: fresh-install-journey.spec.ts).
- await page.goto(`/c/${slug}/work/kanban`);
- await expect(page.locator('#board-cols > .col')).toHaveCount(0);
+ // (spec #831); this file runs no Engine, so its frame stands with its five columns and no Card (the empty board's
+ // note on a running Engine: fresh-install-journey.spec.ts).
+ await page.goto(`/c/${slug}/work/board`);
+ await expect(page.locator('#board-cols > .col')).toHaveCount(5);
  await expect(page.locator('.kcard')).toHaveCount(0);
  await page.goto(`/c/${slug}/home`);
  await expect(page.locator('.home-dashboard')).toBeVisible();

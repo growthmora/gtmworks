@@ -17,11 +17,10 @@ const Drawn=createContext(false);
 // every face's rim draws from (design-reference-orb: #face-shapes, #rimLight). Shell gives it the looks it read with the
 // sidebar; Settings, drawn beside the page outside Shell, gives its own. `change` is given for the Company's Owner, who
 // changes a look in the window (app/agent-look-window); a provider inside another keeps the outer one's.
-// The outlines and the light are drawn once by the outermost provider, and once on a page (#2554): Settings is drawn beside
-// the Shell, not inside it, so it says `outlines={false}` when the Company's Shell is drawn, which holds them.
-export function LooksProvider({looks,change,outlines=true,children}:{looks:CompanyLooks,change?:LookChanger|null,outlines?:boolean,children:ReactNode}) {
+export function LooksProvider({looks,change,children}:{looks:CompanyLooks,change?:LookChanger|null,children:ReactNode}) {
+ // The outlines and the light are drawn once, by the outermost provider.
  const drawn=useContext(Drawn), outer=useContext(Changer);
- return <Looks value={looks}><Changer value={change===undefined?outer:change}><Drawn value>{!drawn&&outlines&&<FaceDefs/>}{children}</Drawn></Changer></Looks>;
+ return <Looks value={looks}><Changer value={change===undefined?outer:change}><Drawn value>{!drawn&&<FaceDefs/>}{children}</Drawn></Changer></Looks>;
 }
 
 // The look the database keeps for an Agent, with this tab's changes not yet read back (lib/agent-look-saves); null for

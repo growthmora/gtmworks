@@ -1,6 +1,0 @@
-{
- "issue": 2532,
- "date": "2026-12-11",
- "en": { "title": "Right-click a Conversation or a Project in the sidebar for its menu", "body": "A right-click, a long press on a touch screen, or Shift+F10 on a row opens the same menu as its ⋯ button, at your pointer, and a Conversation's menu now has Open in a new tab and Copy link." },
- "ar": { "title": "كليك يمين على محادثة أو مشروع في الشريط الجانبي بيفتح قايمته", "body": "كليك يمين، أو ضغطة مطوّلة على الشاشة اللمس، أو Shift+F10 على الصف بيفتح نفس قايمة زرار ⋯ عند المؤشر، وقايمة المحادثة بقى فيها افتح في تبويب جديد وانسخ الرابط." }
-}
