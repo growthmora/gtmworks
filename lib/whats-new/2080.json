@@ -1,0 +1,6 @@
+{
+ "issue": 2080,
+ "date": "2026-12-11",
+ "en": { "title": "Pressing an agent opens its team chat, and a pen starts a private conversation", "body": "An agent's face in the menu, and its row in the Agents list, now open the chat the whole team reads; “Chats” opens the main agent’s. The pen in the chat’s header, and the pen that shows on a face when you point at it, start a new private conversation with that agent. The separate “Team chats” list is gone, and a dot on the agent’s face says something new arrived in its team chat." },
+ "ar": { "title": "الضغط على الوكيل بيفتح شات الفريق بتاعه، والقلم بيبدأ محادثة خاصة", "body": "وش الوكيل في القايمة، وصفّه في قايمة الوكلاء، بقوا بيفتحوا الشات اللي الفريق كله بيقراه، و«المحادثات» بتفتح شات الفريق للوكيل الرئيسي. القلم في راس الشات، والقلم اللي بيظهر على وش الوكيل لما تقف عليه بالماوس، بيبدأوا محادثة خاصة جديدة مع الوكيل ده. قايمة «شاتات الفريق» المنفصلة اتشالت، ونقطة على وش الوكيل بتقولك إن في حاجة جديدة في شات الفريق بتاعه." }
+}

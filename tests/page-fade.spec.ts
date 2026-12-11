@@ -110,8 +110,10 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   const current = page.locator('.nav .sb-item[aria-current="page"]');
   await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
   expect(await current.evaluate(pressFade)).toEqual(shared);
-  await open(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`, '.chat');
-  const tile = page.locator(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`);
+  // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
+  // chat, is the current one while that Conversation is open.
+  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat');
+  const tile = page.locator(`.sidebar .agent-tile[href$="/team/${agent.id}"]`);
   await expect(tile).toHaveAttribute('aria-current', 'true');
   expect(await tile.evaluate(pressFade)).toEqual(shared);
   // The Agent's details panel stands beside the chat and does not fade with it.
@@ -131,8 +133,8 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await settle(page);
   expect((await pageFades(page)).length, 'the Conversation and its polling do not fade the page again').toBe(opened);
 
-  // Chats, from the sidebar, fades in once.
-  await open('.nav a.sb-item[href$="/chat"]', '.chat');
+  // Chats, from the sidebar, opens the main Agent's Team chat (#2080) and fades in once.
+  await open('.nav a.sb-item[href*="/team/"]', '.chat');
   expect(await stillFades(page)).toEqual([]);
   expect(await lowest(page)).toEqual({ sidebar: 1, details: 1 });
  } finally {

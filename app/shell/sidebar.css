@@ -86,6 +86,21 @@
 @media (prefers-reduced-motion: reduce) {
   .gw .app-content.view-enter > :not(.convo-page), .gw .app-content.view-enter > .convo-page .convo > :not(.details, .dp-scrim) { animation: none; }
 }
+/* An Agent's cell holds its tile, which opens its Team chat, and the pen over its face that opens a new private
+   Conversation with it (#2080, ADR 0041 item 2): shown under the pointer or the focus, and always on a touch screen, where
+   there is no pointer to show it. A Team chat with something new since the reader last opened it (#1028) is marked by a
+   dot on the face's own corner, opposite the pen. */
+.gw .agent-cell { position: relative; }
+.gw .agent-tile { position: relative; }
+.gw .agent-cell__pen {
+  position: absolute; top: 4px; inset-inline-end: 4px; width: 24px; height: 24px; opacity: 0;
+  background: var(--gw-bg-pane); color: var(--gw-text-2);
+}
+.gw .agent-cell__pen .gw-icon { width: 14px; height: 14px; }
+.gw .agent-cell:hover .agent-cell__pen, .gw .agent-cell:focus-within .agent-cell__pen { opacity: 1; }
+@media (hover: none) { .gw .agent-cell__pen { opacity: 1; } }
+.gw .agent-tile__news { position: absolute; top: 8px; inset-inline-start: 8px; box-shadow: 0 0 0 2px var(--gw-bg-sidebar); }
+.gw .agent-tile[aria-current="true"] .agent-tile__news { box-shadow: 0 0 0 2px var(--gw-bg-active-solid); }
 .gw .agent-tile__plus {
   width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: var(--gw-bg-pane); color: var(--gw-text-2);
@@ -177,10 +192,8 @@
   .gw .agent-tile:hover { --ring: var(--gw-bg-active-solid); }
   .gw .sb-add:not([aria-disabled="true"]):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
 }
-/* The team chat's row in the sidebar reads with the Agent's face where a chat row reads with its icon (#1027). */
-.gw .thread-item__team { display: inline-flex; flex: none; }
-/* A team chat with something new since the reader last opened it (#1028; design-reference: .thread-item.is-unread and
-   .sb-unread, drawn as a dot: the mark says something arrived, not how many). */
+/* An unread private Conversation (#1479; design-reference: .thread-item.is-unread and .sb-unread, drawn as a dot: the mark
+   says something arrived, not how many). */
 .gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
 /* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,

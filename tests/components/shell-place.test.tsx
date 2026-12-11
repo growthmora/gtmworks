@@ -19,6 +19,7 @@ test('a page\'s place is read from its segments, an optional catch-all whole or 
  expect(placeOf(['settings/members'])).toEqual({ section: 'settings/members' });
  expect(placeOf(['chat'])).toEqual({ section: 'chat', agent: undefined });
  expect(placeOf(['chat', 'a1'])).toEqual({ section: 'chat', agent: 'a1' });
+ expect(placeOf(['team', 'a1'])).toEqual({ section: 'team', agent: 'a1' });
  expect(placeOf(['conversations'])).toEqual({ section: 'all-conversations' });
  expect(placeOf(['conversations', 'c1'])).toEqual({ section: 'conversations', conversation: 'c1' });
  // A Channel is no place since Channels left (#923): its old address is one more section, and no chat.
@@ -53,6 +54,11 @@ test('the sidebar marks the page shown, the Agent of its chat or Conversation, a
  route.segments = ['conversations', 'c1'];
  await screen.rerender(shell());
  expect(place()).toMatchObject({ conversation: 'c1', agent: 'ads' });
+ // An Agent's Team chat is a chat place too: Chats, which opens the main Agent's, is current on it (#2080).
+ route.segments = ['team', 'ads'];
+ await screen.rerender(shell());
+ expect(current()).toEqual(['Chats']);
+ expect(place()).toMatchObject({ section: 'team', agent: 'ads' });
  // A Conversation the sidebar does not list names its Agent, and the board the Card it opens.
  route.segments = ['conversations', 'c2'];
  await screen.rerender(shell({ agent: 'writer' }));
