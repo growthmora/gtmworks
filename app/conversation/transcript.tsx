@@ -538,9 +538,12 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  // Retry at the reset (#2520): a limit a day or more away schedules nothing on its own; the press schedules the retry for
  // the reset, and the Turn it is is followed from here, its line saying when it is sent.
  const armRetry=async()=>{
-  const {failure}=await postMessageAnswer({company,conversation:conversation.id,intent:'arm'});
+  // The reset the person saw goes with the press, so a limit a newer Turn ended on is not armed in its place.
+  const reset=run.unfinished?.resetsAt?Date.parse(run.unfinished.resetsAt):NaN;
+  const {failure,answer}=await postMessageAnswer({company,conversation:conversation.id,intent:'arm',...(Number.isFinite(reset)?{resetsAt:reset}:{})});
   if(failure) toast(t(failure),{icon:'alert'});
-  else run.follow(false,true);
+  // The retry is followed by its name, so one that fails at once is told by its own end and cause.
+  else run.follow(false,true,(answer as {retry?:{run?:string}}|null)?.retry?.run??null);
  };
  const cancelRetry=async()=>{
   if(!run.retry) return;

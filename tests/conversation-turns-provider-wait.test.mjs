@@ -28,6 +28,18 @@ test('the Engine\'s wait line is told while the Turn waits, without its marker, 
  assert.deepEqual(waits(conversation).at(-1),'');
 });
 
+test('the Turn\'s next word ends a wait no spinner frame ended before it (#2520)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:`WAIT ${WAIT}\nQUIET\nDELAY 1\nREPLY words end it`});
+ await until(()=>waits(conversation).length>=1,'the wait line');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ // The empty wait comes before the reply's first word, which only the word itself can have caused.
+ const kinds=turnEvents(conversation,0).filter(event=>event.kind==='wait'||event.kind==='delta').map(event=>event.kind==='wait'?`wait ${event.text===''?'ended':'told'}`:'delta');
+ assert.deepEqual(kinds.slice(0,3),['wait told','wait ended','delta']);
+});
+
 test('a late reader of a Turn that waits reads the wait line, and an ended Turn leaves none (#2520)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
@@ -76,6 +88,9 @@ test('a reset three days away schedules no retry: the person\'s press arms it fo
  assert.deepEqual(scheduledRetry(conversation),armed);
  assert.equal(openTurn(conversation),armed.turn);
  assert.equal(armableRetry(conversation),null);
+ // A press for a reset it was not shown is another limit's, and arms nothing.
+ assert.equal(armRetry(conversation,end.resetsAt+1),null);
+ assert.deepEqual(scheduledRetry(conversation),armed);
  // A second press arms nothing more.
  assert.equal(armRetry(conversation),null);
  // Cancel lets it go, as a near retry's is, with the limit told again.
@@ -83,6 +98,8 @@ test('a reset three days away schedules no retry: the person\'s press arms it fo
  const let_=endOf(conversation);
  assert.deepEqual([let_.turn,let_.outcome,let_.cause],[armed.turn,'stopped','rateLimit']);
  assert.equal(scheduledRetry(conversation),null);
+ // The end read again once it was armed and let go offers no press: nothing is held to arm.
+ for await(const line of turnLines(conversation,new AbortController().signal,[],{mine:end.turn})) { assert.equal(line.armable,undefined); assert.equal(line.cause,'rateLimit'); break; }
 });
 
 test('a message sent after a far limit lets it go: there is no retry left to arm (#2520)',async()=>{

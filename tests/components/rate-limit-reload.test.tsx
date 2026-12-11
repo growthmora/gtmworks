@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
@@ -15,7 +15,9 @@ import '@/app/globals.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.unstubAllGlobals(); });
+// Noon of a fixed day, so a retry minutes ahead is today whenever the suite runs.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0)); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: '2026-12-10T17:05:00Z' };
 const record: ConversationRecord = { conversation: { id: 'cv-limit', agent_id: 'ads', agent_name: 'Ads', face: 'ads' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
@@ -53,7 +55,7 @@ test.each([
  expect(note('retry-at'), 'nothing is retried before the press').toBeNull();
  expect(posts).toEqual([]);
  await screen.getByRole('button', { name: arm, exact: true }).click();
- expect(posts).toEqual([{ company: 'co-1', conversation: expect.any(String), intent: 'arm' }]);
+ expect(posts).toEqual([{ company: 'co-1', conversation: expect.any(String), intent: 'arm', resetsAt: reset }]);
  // The press's retry is the Conversation's open Turn: its line names the day it is sent.
  await expect.poll(() => note('retry-at')?.textContent).toContain(dayOf(reset, language));
  expect(note('rate-limit'), 'the limit line gives way to the retry\'s').toBeNull();
@@ -62,5 +64,5 @@ test.each([
 test('a page opened while a retry today waits follows it and shows its time and count', async () => {
  server([{ retry: { run: 't-near', in: 5 * 60_000 } }]);
  await render(page('en', { open: true }));
- await expect.poll(() => note('retry-at')?.querySelector('[data-left]')).not.toBeNull();
+ await expect.poll(() => note('retry-at')?.querySelector('[data-left]') ?? null).toBeTruthy();
 });

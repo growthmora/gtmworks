@@ -260,7 +260,8 @@ export function turnsOf(ctx) {
   if(!chat.interrupted) thinks(plan.think[1]);
   let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
-   emit(chat,'thinking.delta',{text:'thinking…'});
+   // A `QUIET` message sends no spinner frame, so a wait before it is ended by the Turn's own progress alone.
+   if(!plan.quiet) emit(chat,'thinking.delta',{text:'thinking…'});
    for(const call of plan.calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
     // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).

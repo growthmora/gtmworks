@@ -131,7 +131,9 @@ async function stop(db:Database,body:Record<string,unknown>) {
 // Retry at the reset (#2520): the press that schedules a far rate limit's retry (lib/conversation-steer.ts).
 async function arm(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)) return refuse('conversationFailed',400);
- return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation}));
+ // The reset the person saw, so a limit a newer Turn ended on is not armed in its place.
+ const reset=typeof body.resetsAt==='number'&&Number.isFinite(body.resetsAt)?body.resetsAt:undefined;
+ return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation,reset}));
 }
 
 // Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent

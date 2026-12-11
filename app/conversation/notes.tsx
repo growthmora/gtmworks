@@ -17,10 +17,12 @@ export function StopNote({said,agent,again,status=false}:{said:boolean,agent:str
 }
 
 // When a limit resets or its retry is sent (#2520), in the reader's own zone: the time alone when it is today, else the
-// day with it, so a reset three days away is never read as tonight. `today` is read once, as the line is drawn.
-function useMoment(when:Date) {
+// day with it, so a reset three days away is never read as tonight. `at` is the moment "today" is read on: a line that
+// stays on screen past midnight passes its own ticking clock.
+function useMoment(when:Date,at?:number) {
  const {language}=useI18n(); const zone=useZone();
- const [now]=useState(()=>new Date().toISOString());
+ const [mounted]=useState(()=>new Date().toISOString());
+ const now=at===undefined?mounted:new Date(at).toISOString();
  const day=dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
  return {today:dayOf(now,zone)===dayOf(when.toISOString(),zone),day,time:clockOf(when,language,zone,'2-digit'),zone};
 }
@@ -35,7 +37,7 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
  const left=Math.max(0,Math.ceil((at-now)/1000)); const minutes=Math.floor(left/60); const seconds=left%60;
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
- const when=new Date(at); const moment=useMoment(when);
+ const when=new Date(at); const moment=useMoment(when,now);
  // A retry on another day says the allowance ran out and names the day (#2520): a count of minutes in the thousands says nothing.
  const stamp=(text:string)=><time dateTime={when.toISOString()} data-utc={moment.zone}>{text}</time>;
  return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{moment.today
