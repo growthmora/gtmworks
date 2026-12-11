@@ -204,12 +204,17 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
 
 test('the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ // Signed in on a page that opens no team chat, so no watch of this page's own is among the count.
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ const open=()=>fake.settings.teamWatches.filter(watch=>watch.socket.readyState===1).length;
+ // A watch an earlier case left ends a moment after its last reader went.
+ await expect.poll(open,{timeout:15000}).toBe(0);
  const before=fake.settings.teamWatches.length;
  // An Agent id that is no Agent of the Company, and a Company the reader is not in: neither opens a watch on the Engine.
  expect((await page.request.get(`/api/team-chat-live?company=${company}&agent=${randomUUID()}`)).status()).toBe(404);
  expect((await page.request.get(`/api/team-chat-live?company=${randomUUID()}&agent=${lead}`)).status()).toBeGreaterThanOrEqual(403);
  expect((await page.request.get('/api/team-chat-live?company=x&agent=y')).status()).toBe(400);
+ await new Promise(resolve=>setTimeout(resolve,1000));
  expect(fake.settings.teamWatches.length).toBe(before);
 });
 
