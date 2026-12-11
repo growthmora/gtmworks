@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { laneHermes } from './lane-hermes';
+import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 
@@ -18,14 +18,14 @@ const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const board='/c/rs-learning/work/kanban';
 const contributor=`(select id from auth.users where email='reviewer@example.com')`;
-let fake:Awaited<ReturnType<typeof laneHermes>>;
+let fake:Awaited<ReturnType<typeof laneTaskWindowHermes>>;
 const cards:Record<string,string>={};
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- fake=await laneHermes();
- // The Engine's plugin routes Specify answers on.
+ // The Task window's fake Engine, whose plugin routes answer Specify (as tests/kanban-task-recovery.spec.ts has it).
+ fake=await laneTaskWindowHermes();
  fake.settings.bundledPlugin=true;
  // The Task a Manager deletes for good goes through gtmworks's delete route (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
