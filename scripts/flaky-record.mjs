@@ -11,6 +11,8 @@ import { pathToFileURL } from 'node:url';
 // Prints one line of JSON per flaky test: { title, body, comment }.
 //        node scripts/flaky-record.mjs --stale <open issues json> <this run's records jsonl>
 // Prints one line of JSON per issue to close: { number, title, comment }.
+//        node scripts/flaky-record.mjs --issue <open issues json> <title>
+// Prints the number of the open issue that records the title (its own, or in its "## Also records" list), or nothing.
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
@@ -53,6 +55,29 @@ export function issueOf(record, { sha, runUrl }) {
   return { title: title.length > 256 ? `${title.slice(0, 255)}…` : title, body, comment };
 }
 
+/** The titles an open flaky issue lists under "## Also records", one per line (#2544): each line as written and with its
+ * trailing "(#n)", the issue that was merged in, taken off. */
+export function alsoRecords(body) {
+  const titles = [];
+  let inside = false;
+  for (const raw of String(body ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^#{1,6}\s/.test(line)) { inside = /^##\s+Also records$/i.test(line); continue; }
+    const item = inside ? line.match(/^[-*]\s+(.+)$/)?.[1] : undefined;
+    if (!item) continue;
+    const bare = item.replace(/\s+\(#\d+\)$/, '');
+    titles.push(item, ...(bare === item ? [] : [bare]));
+  }
+  return titles;
+}
+
+/** The number of the open flaky issue that records a test titled `title`, or undefined when it needs a new one (#2544).
+ * An issue's own title wins over another's "## Also records" list; of several that match, the oldest wins. */
+export function recordingIssue(title, issues) {
+  const oldest = [...issues].sort((a, b) => a.number - b.number);
+  return (oldest.find(issue => issue.title === title) ?? oldest.find(issue => alsoRecords(issue.body).includes(title)))?.number;
+}
+
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 /** An issue the sweep closes: in needs-info, held by no one, and with no update for 7 days (#2398). */
@@ -85,11 +110,18 @@ const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').spli
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--stale') {
-    // The open flaky issues this run read, minus the ones it just recorded: a repeat this run is not 7 days old.
+    // The open flaky issues this run read, minus the ones it just recorded: a repeat this run is not 7 days old. A test
+    // recorded through another issue's "## Also records" list spares that issue (#2544).
     const [, , , openFile, recordedFile] = process.argv;
-    const recorded = new Set(readJsonLines(recordedFile).map(record => record.title));
-    const issues = readJsonLines(openFile).filter(issue => !recorded.has(issue.title));
+    const open = readJsonLines(openFile);
+    const recorded = new Set(readJsonLines(recordedFile).map(record => recordingIssue(record.title, open)));
+    const issues = open.filter(issue => !recorded.has(issue.number));
     for (const issue of staleIssues(issues, Date.now())) console.log(JSON.stringify({ number: issue.number, title: issue.title, comment: STALE_COMMENT }));
+  } else if (process.argv[2] === '--issue') {
+    // The one list of open flaky issues the job read, now with each body: no read of its own (#2544).
+    const [, , , openFile, title] = process.argv;
+    const number = recordingIssue(title, readJsonLines(openFile));
+    if (number !== undefined) console.log(number);
   } else {
     const [folder, sha, runUrl] = process.argv.slice(2);
     const shards = existsSync(folder) ? readShards(folder) : [];

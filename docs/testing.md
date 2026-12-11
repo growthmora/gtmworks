@@ -53,6 +53,7 @@ running full run holds such an edit.
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
+| `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
 
@@ -505,7 +506,7 @@ file is not one row named after its first issue.
 CI retries a failed browser test once (`playwright.config.ts`), and Playwright marks a test that then passes as flaky in
 its report. After the browser suite, in a run on `main`, the `flaky-record` job reads every shard's own JSON report (`scripts/flaky-record.mjs`). For each test that passed only on its retry it
 opens an issue labelled `flaky` and `needs-triage`, titled `Flaky browser test: <file> › <name>`, or uses the open one
-with that title, and adds a comment with the run, each shard and the first line of the failure. The same test met again
+with that title or whose `## Also records` list holds that title (below), and adds a comment with the run, each shard and the first line of the failure. The same test met again
 adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
 introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
 change the run's verdict.
@@ -529,6 +530,39 @@ with no repeat in 7 days holds nothing the 7-day rule can use, and a later failu
 count. Each one gets a comment saying so, then closes as completed; the list is the one read the job already makes to
 record, so the sweep adds only that comment and close per issue. A close that fails leaves the others closed and does
 not change the run's verdict.
+
+### One problem, one issue, and a fix is watched (#2544)
+
+Three rules, so that an issue stays open until its fix is seen to hold. Measured on 2026-12-11 over the 266 `flaky`
+issues ever opened, a test's issue closed and the same test later opened a fresh one 30 times, 21 of them closed by a
+fix's pull request, and one fault was filed as several issues (a test's English and Arabic runs, a hand-written
+diagnosis beside them), so no one issue reached three repeats in 7 days.
+
+1. **A fix's close starts a watch.** The `Flaky watch` workflow (`.github/workflows/flaky-watch.yml`) runs when an issue
+   labelled `flaky` is closed as completed by anyone but `github-actions[bot]`: it reopens the issue, removes
+   `ready-for-agent`, `ready-for-human`, `needs-triage` and every `priority:*` label (a priority marks work in
+   progress, a fix's close ends that work, and a priority would keep the sweep from ever closing the issue; Hermes sets
+   one again at triage if it repeats), adds `needs-info`, and comments who closed it and when, and which priority it removed. The
+   sweep above (#2398) then closes it after 7 days with no repeat. A close as a duplicate or as not planned stays closed,
+   and so does the sweep's own close. The workflow reads only the event's payload and makes no read of its own. A `flaky`
+   issue therefore closes only by the 7-day sweep or as a duplicate (or as not planned, when triage sets the test aside
+   for good), never as "most likely fixed".
+2. **A repeat on a watched issue moves it to `ready-for-agent` at once**, because the fix did not hold. Hermes's triage
+   round does it (nothing in CI does), and it does not wait for three repeats in 7 days.
+3. **Tests of one problem are merged into the oldest open issue**: a test's English and Arabic runs, and a hand-written
+   diagnosis of the same test. Triage writes the other tests' titles in that issue's body, one per line, and closes the
+   others as duplicates of it (`gh issue close <n> --duplicate-of <oldest>`):
+
+   ```
+   ## Also records
+   - Flaky browser test: plan-board-checklists.spec.ts › a Member adds checklists … in Arabic (#1374)
+   ```
+
+   `flaky-record` records a test on the open issue whose title is the test's title, or whose list holds that title; the
+   issue's own title wins over a list line, and of several matches the oldest issue wins (`recordingIssue` in
+   `scripts/flaky-record.mjs`). The list of open `flaky` issues the job already reads returns each body, so this adds no
+   read. A repeat of a merged test therefore comments on the oldest issue, and keeps it from the 7-day sweep, instead of
+   opening a new one.
 
 ## Setting a test aside (#336)
 
