@@ -60,7 +60,7 @@ const menuOf=(page:Page)=>page.getByRole('menu');
 const task=(id:string)=>fake.settings.kanban.tasks.find(one=>one.id===id)!;
 const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>one.body);
 const person=(email:string)=>{ const out=JSON.parse(query(`select name from public.people where id=(select id from auth.users where email='${email}')`)); return (out.rows??out)[0].name as string; };
-const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); await hydrated(box(page,cards.email)).catch(()=>{}); await expect(onBoard(page,cards.email)).toBeVisible(); };
+const open=async(page:Page,email='reviewer@example.com',at=board)=>{ await signIn(page,email,at); await expect(onBoard(page,cards.email)).toBeVisible(); await hydrated(onBoard(page,cards.email).locator('a.kcard__title')); await expect(onBoard(page,cards.email)).toBeVisible(); };
 // The label and whether it is off, of each item of a menu, or of each button of the Task window's action row.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:one.getAttribute('aria-disabled')==='true'})));
 const actsOf=(page:Page)=>page.locator('.cw-actions__row button').evaluateAll(list=>list.map(one=>({name:(one.textContent??'').trim().replace(/\s+/g,' '),off:(one as HTMLButtonElement).disabled})));
