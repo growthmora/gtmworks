@@ -59,6 +59,9 @@ export const gateHeaders=Object.freeze({
  // install has one, satellite, each with its attribution (`mapLayersOf`), as JSON in base64url. The places a location is
  // searched in are the gate's to ask (`placeSearchPath`); the Add-on is never told where.
  map:'x-gtmworks-map',
+ // Where the install's code and guides are (lib/repository.mjs): the Automation panel's video overview of rules links to
+ // the Plan board's guide there (#2595). An address of http or https alone; the Add-on names no owner of its own.
+ docs:'x-gtmworks-docs',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -341,6 +344,7 @@ const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 /** An instant as Postgres writes a timestamptz (ISO 8601 with its offset, to the microsecond). @param {string} value */
 const isInstant=value=>/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/.test(value);
 /** An address's origin when it is an http or https one, else ''. @param {string} value */
+const addressOf=value=>{ try { const url=new URL(value); return (url.protocol==='http:'||url.protocol==='https:')&&!url.username&&!url.password?url.origin+url.pathname.replace(/\/$/,''):''; } catch { return ''; } };
 const originOf=value=>{ try { const url=new URL(value); return url.protocol==='http:'||url.protocol==='https:'?url.origin:''; } catch { return ''; } };
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
@@ -421,7 +425,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -437,7 +441,7 @@ export function cameThroughGate(headers,key) {
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
+  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }
 /**

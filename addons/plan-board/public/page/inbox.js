@@ -9,7 +9,7 @@ import { icon } from './plan-icons.js';
 // links to gtmworks's Connect apps (Omar, 2026-12-11), never built here.
 
 /** gtmworks's Connect apps, outside the frame: the Company's apps in Settings. */
-const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
+export const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
 /** A card's name as the Drawer shows it: a mirror's is its card's, or that its card is hidden (lists.js); the Drawer's own list uses it too. */
 export const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
 const panelTitles = { menu: 'inboxMoreTitle', email: 'inboxEmailMenu', archived: 'inboxArchivedMenu', web: 'inboxWebMenu' };

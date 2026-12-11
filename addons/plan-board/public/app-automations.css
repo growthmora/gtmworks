@@ -1,0 +1,6 @@
+/* App automations (#2595): the empty state the reference draws, and its link to Connect apps. */
+.au-empty { display: flex; align-items: center; gap: 24px; padding: 16px 0 40px; flex-wrap: wrap; }
+.au-empty .art { flex: none; max-width: 100%; }
+.au-empty strong { display: block; margin-bottom: 8px; color: var(--pb-list-fg-subtle); font-weight: 600; }
+.au-link { display: inline-flex; align-items: center; gap: 4px; color: var(--pb-link); text-decoration: underline; }
+.au-link:hover { text-decoration: none; }

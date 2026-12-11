@@ -324,5 +324,9 @@
   "auCreateDue": "Create a Due Date Command",
   "auCreateCardBtn": "Create a Card Button",
   "auCreateBoardBtn": "Create a Board Button",
-  "auEditRule": "Edit Rule"
+  "auEditRule": "Edit Rule",
+  "rulesGroupApps": "App automations",
+  "rulesViewApps": "View apps",
+  "rulesSuggestions": "Suggestions",
+  "rulesFeedback": "Send feedback"
 }
