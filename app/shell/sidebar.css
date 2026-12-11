@@ -99,8 +99,8 @@
 .gw .agent-cell__pen .gw-icon { width: 14px; height: 14px; }
 .gw .agent-cell:hover .agent-cell__pen, .gw .agent-cell:focus-within .agent-cell__pen { opacity: 1; }
 @media (hover: none) { .gw .agent-cell__pen { opacity: 1; } }
-.gw .agent-tile__news { position: absolute; top: 8px; inset-inline-start: 8px; box-shadow: 0 0 0 2px var(--gw-bg-sidebar); }
-.gw .agent-tile[aria-current="true"] .agent-tile__news { box-shadow: 0 0 0 2px var(--gw-bg-active-solid); }
+.gw .agent-tile__news { position: absolute; top: 8px; inset-inline-start: 8px; outline: 2px solid var(--gw-bg-sidebar); }
+.gw .agent-tile[aria-current="true"] .agent-tile__news { outline-color: var(--gw-bg-active-solid); }
 .gw .agent-tile__plus {
   width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: var(--gw-bg-pane); color: var(--gw-text-2);
