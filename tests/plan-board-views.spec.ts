@@ -464,7 +464,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(1);
    await expect(labels).toBeVisible();
    await expect.poll(()=>query(`select count(*) from plan_board.card_labels where card_id='${reel}' and label_id='${label}'`)).toBe('1');
-   await expect(front(reel).locator('.chip.label')).toHaveCount(1);
+   await expect(front(reel).locator('.label-bar')).toHaveCount(1);
    await page.screenshot({path:test.info().outputPath(`table-labels-${language}.png`)});
    await labels.locator(`[data-focus="label-${label}"]`).uncheck();
    await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(0);
@@ -483,7 +483,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(rowOf('Reel').locator('.row-faces .face')).toHaveCount(1);
    await expect(members.locator(`[data-focus="person-${people.reviewer}"]`)).toHaveAttribute('aria-pressed','true');
    await expect.poll(()=>query(`select count(*) from plan_board.card_members where card_id='${reel}' and person_id='${people.reviewer}'`)).toBe('1');
-   await expect(front(reel).locator('.face')).toHaveCount(1);
+   await expect(front(reel).locator('.front-faces .face')).toHaveCount(1);
    await page.keyboard.press('Escape');
    await expect(inner.getByRole('dialog')).toHaveCount(0);
 
