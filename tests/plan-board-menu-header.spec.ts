@@ -52,11 +52,13 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
  return {status:answer.status(),body:read(await answer.text())};
 }
+/** A board act as the Create menu reads it. */
+type BoardAct={id:string,state:string,suggestion:unknown};
 /** The person's newest board act, as the Create menu reads it, once its Run ended. */
 const boardActEnded=async(request:APIRequestContext)=>{
- let act:any=null;
- await expect.poll(async()=>{ act=(await call(request,'GET','board-acts')).body.act; return act?.state; },{timeout:45000}).toMatch(/^(completed|failed|refused|noModel)$/);
- return act;
+ const seen:{act:BoardAct|null}={act:null};
+ await expect.poll(async()=>{ seen.act=(await call(request,'GET','board-acts')).body.act; return seen.act?.state; },{timeout:45000}).toMatch(/^(completed|failed|refused|noModel)$/);
+ return seen.act as BoardAct;
 };
 const inside=(page:Page)=>page.frameLocator('iframe');
 async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
