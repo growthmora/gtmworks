@@ -25,8 +25,10 @@ per entry. This is the design system's share of that.
 1. **`DESIGN.md` keeps the shared system**: the colours, type, spacing, radii, shadows and motion every screen draws
    with, and the rules that hold everywhere. **A screen or Add-on keeps its own part**, a file of the same shape (a front
    matter of the same sections, then its rules), linked from `DESIGN.md`'s "Parts". The Plan board's part is
-   `addons/plan-board/DESIGN.md`: its `pb-` tokens, its `plan-board-` components and its rules (its map's ground). The
-   list of parts is `lib/design-parts.mjs`; a name lives in one part, and a name two parts both keep is an error
+   `addons/plan-board/DESIGN.md`, with `addons/plan-board/design/card.md`, `home.md` and `views.md`: its `pb-` tokens and
+   `plan-board-` components, one file per area (the board, the open card, the home and settings screens, the views and
+   labels), and its rules (its map's ground). A file of the Add-on is held to 600 lines (`tests/plan-board-shape.test.mjs`,
+   #1701), and the part was split to keep that guard whole. The list of parts is `lib/design-parts.mjs`; a name lives in one part, and a name two parts both keep is an error
    (`readDesign`). A ticket on one screen edits that screen's part only.
 2. **Each part's generated output is written from that part, one file per part, and committed.** `lib/design-tokens.mjs`
    is the shared front matter only; `addons/plan-board/public/tokens.css` and `label-colours.mjs` are written from the
@@ -55,8 +57,8 @@ per entry. This is the design system's share of that.
 ## Consequences
 
 - A ticket on a screen with no part of its own still edits `DESIGN.md`. When a screen gets enough tickets to conflict,
-  its tokens move to a part of its own the way the Plan board's did: a file, an entry in `lib/design-parts.mjs`, its
-  line in `DESIGN.md`'s "Parts", its prefix in `tests/design-values.test.mjs`.
-- Tickets on the Plan board's own screens still share its part and `scripts/plan-board-tokens.mjs`; the dispatcher's
-  one live ticket per area (decision 0166) is what keeps them apart. Splitting the Plan board's part by screen is a later
-  step if that stops being enough.
+  its tokens move to a part of its own the way the Plan board's did: a file, an entry in `lib/design-parts.mjs` with its
+  name prefixes, and its line in `DESIGN.md`'s "Parts".
+- Tickets on the Plan board's own screens still share `scripts/plan-board-tokens.mjs`, which lists every `--pb-` property
+  in one array, and the generated `tokens.css`; the dispatcher's one live ticket per area (decision 0166) is what keeps
+  those apart. Splitting that list by area is a later step if that stops being enough.
