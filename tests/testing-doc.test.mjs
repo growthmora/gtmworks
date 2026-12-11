@@ -110,8 +110,7 @@ test('two branches that each add an adjacent test with its row merge without a c
 // Playwright refuses some files outright (two cases with the same title in one file, a syntax error): it lists nothing
 // then, and its own error is the problem to report.
 function listCases(config, project) {
-  // The default 1 MiB stops the child once the repository holds enough cases (#2140); Playwright's JSON is about that.
-  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json', ...[project].flat().map(name => `--project=${name}`)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json', ...[project].flat().map(name => `--project=${name}`)], { encoding: 'utf8' });
   const list = JSON.parse(run.stdout);
   const cases = [], errors = (list.errors ?? []).map(error => error.message);
   if (run.status !== 0 && errors.length === 0) errors.push(`playwright --list exited ${run.status}: ${run.stderr}`);

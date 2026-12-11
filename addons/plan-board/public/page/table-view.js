@@ -1,7 +1,6 @@
 import { canChange, el, locale, say, t } from './shared.js';
-import { idle, write } from './board.js';
-import { draw, toggleComplete, warnPast } from './lists.js';
-import { saved } from './changes.js';
+import { draw, toggleComplete } from './lists.js';
+import { idle } from './board.js';
 import { cardOf, initials, openCard, personOf } from './card.js';
 import { moveCardTo } from './drag.js';
 import { shown } from './filter.js';
@@ -9,19 +8,16 @@ import { chip, datesBadge } from './front-parts.js';
 import { fieldsShown } from './custom-fields.js';
 import { valueWords } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
-import { focusNext, viewClose, viewFab, viewIcon } from './views.js';
 import { held } from './state.js';
 
-// The Table view (#1387, spec #1365 story 69; Trello's look from spec #2350): a row per open Plan card of the board the
-// filter shows (#1390), in the board's order (its lists in theirs, each list's cards in theirs), with its card, list,
-// labels, members, due date and each Custom Field while the board has them on. A column of the card, list, labels,
-// members or due date sorts the rows up or down, and Board order puts them back. In the board's order a Member moves a
-// row by dragging it or with the arrow keys on its handle: the card moves on the board as it does when dragged there,
-// within its list or into the list of the rows it lands among. A Member marks a card complete from its row, opens it by
-// its name, and adds a card from the Add row at the table's foot. The screen is Trello's: its panel, header, cells and
-// floating Add and close.
+// The Table view (#1387, spec #1365 story 69): a row per open Plan card of the board the filter shows (#1390), in the
+// board's order (its lists in theirs, each list's cards in theirs), with its card, list, labels, members, due date and
+// each Custom Field while the board has them on. A column of the card, list or due date sorts the rows up or down, and
+// Board order puts them back. In the board's order a Member moves a row by dragging it or with the arrow keys on its
+// handle: the card moves on the board as it does when dragged there, within its list or into the list of the rows it
+// lands among. A Member marks a card complete from its row, and its name opens it.
 /** The column the rows are sorted by, and whether down (Z to A, the latest first); null in the board's order. */
-Object.assign(held, { tableSort: null, tableAdding: false, tableAddList: null, tableDraft: '' });
+Object.assign(held, { tableSort: null });
 
 /** What a mirror shows (#1379), as its front reads it: its card, or that it is hidden; null for any other card. */
 const mirrorOf = card => card.mirrorOf ? card.mirror ?? { hidden: true } : null;
@@ -30,34 +26,25 @@ const nameOf = card => mirrorOf(card) ? (mirrorOf(card).hidden ? t('mirrorHidden
   : roleOf(card.name, location.origin)?.role === 'separator' ? t('separatorCard') : card.name;
 /** The due date a row shows and sorts by: a mirror's card's, or its own. */
 const dueOf = card => mirrorOf(card) ? mirrorOf(card).due ?? null : card.due;
-/** The labels a row shows and sorts by: a mirror's card's, or the board's own of its card. */
-const labelsOf = card => { const shown = mirrorOf(card); return shown ? shown.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id)); };
-/** The members a row shows and sorts by: a mirror's card's, or its own. */
-const membersOf = card => mirrorOf(card) ? mirrorOf(card).members ?? [] : card.members ?? [];
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 /** The rows of the board's open cards the filter shows (#1390), in the board's order. */
 const rowsOf = () => held.board.lists.flatMap((list, at) => list.cards.flatMap((card, index) => shown(card) ? [{ card, list, at, index }] : []));
-/** The first label of a row by its name, and its first member's: null when it has none, so those rows go last. */
-const firstLabel = row => labelsOf(row.card)[0]?.name ?? null;
-const firstMember = row => { const id = membersOf(row.card)[0]; return id ? personOf(id).name : null; };
-/** Each sortable column's value, compared up; no due date, label or member goes last whichever way the rows are sorted. */
+const boardOrder = (one, other) => one.at - other.at || one.index - other.index;
+/** Each sortable column, compared up; a card with no due date is last whichever way the dates are sorted. */
 const sorts = {
-  name: row => nameOf(row.card),
-  list: row => row.at,
-  labels: row => firstLabel(row),
-  members: row => firstMember(row),
-  due: row => dueOf(row.card) ? Date.parse(dueOf(row.card)) : null,
+  name: (one, other) => collator.compare(nameOf(one.card), nameOf(other.card)),
+  list: (one, other) => one.at - other.at,
+  due: (one, other) => Date.parse(dueOf(one.card)) - Date.parse(dueOf(other.card)),
 };
 function sorted(rows) {
   const sort = held.tableSort;
   if (!sort) return rows;
   const sign = sort.descending ? -1 : 1;
-  const value = sorts[sort.column];
-  const held_rows = rows.map((row, index) => ({ row, index, value: value(row) }));
-  const present = held_rows.filter(one => one.value !== null && one.value !== undefined);
-  const missing = held_rows.filter(one => one.value === null || one.value === undefined);
-  const compare = typeof present[0]?.value === 'number' ? (one, other) => one.value - other.value : (one, other) => collator.compare(one.value, other.value);
-  return [...present.sort((one, other) => sign * compare(one, other) || one.index - other.index).map(one => one.row), ...missing.map(one => one.row)];
+  if (sort.column === 'due') {
+    const dated = rows.filter(row => dueOf(row.card)), undated = rows.filter(row => !dueOf(row.card));
+    return [...dated.sort((one, other) => sign * sorts.due(one, other) || boardOrder(one, other)), ...undated];
+  }
+  return [...rows].sort((one, other) => sign * sorts[sort.column](one, other) || boardOrder(one, other));
 }
 /** Sorted by a column: up, then down, each press. */
 function sortBy(column) {
@@ -140,107 +127,63 @@ function dragRow(event, card, row) {
   window.addEventListener('pointercancel', end);
 }
 
-/** A card added from the Add row: at the end of the list chosen, with no dates; the row stays open for the next. */
-function addFromRow(name) {
-  const list = held.board.lists.find(one => one.id === held.tableAddList) ?? held.board.lists[0];
-  if (!list) return;
-  held.tableAddList = list.id;
-  const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [],
-    checklists: [], attachments: [], cover: null, stickers: [], number: null, template: false, mirrorOf: null, voters: [], fields: {}, comments: 0 };
-  list.cards.push(card);
-  warnPast(list);
-  // The draft is the card submitted; a card typed while its save waits stays in the input the redraw makes.
-  held.tableDraft = '';
-  focusNext('table-add-name');
-  draw();
-  write('POST', () => `lists/${list.id}/cards`, { name, at: 'end' }).then(made => {
-    if (made) { saved(card, made, 'card'); if (!held.dragging) draw(); }
-  });
-}
-/** The Add row: a card's name, its list, Add and Cancel, as Trello's add row in the table. */
-function addRow(columns) {
-  const name = el('input', { type: 'text', class: 'table-add-name', 'data-key': 'table-add-name', dir: 'auto', maxlength: '16384', placeholder: t('enterCardName'), 'aria-label': t('cardName'), value: held.tableDraft });
-  name.addEventListener('input', () => { held.tableDraft = name.value; });
-  const list = el('select', { 'aria-label': t('list'), 'data-key': 'table-add-list', onchange: event => { held.tableAddList = event.target.value; } },
-    held.board.lists.map(one => el('option', { value: one.id, selected: one.id === held.tableAddList, dir: 'auto', text: one.name })));
-  const close = () => { held.tableAdding = false; held.tableDraft = ''; focusNext('table-add'); draw(); };
-  const add = () => {
-    const typed = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (!typed) { name.focus(); return; }
-    addFromRow(typed);
-  };
-  name.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add(); }
-    else if (event.key === 'Escape') { event.preventDefault(); close(); }
-  });
-  return el('tr', { class: 'table-add-row' }, el('td'), el('td', { colspan: String(columns) },
-    el('form', { class: 'table-add-form', onsubmit: event => { event.preventDefault(); add(); } }, name, list,
-      el('button', { type: 'submit', class: 'view-button-ob primary', text: t('addCardButton') }),
-      el('button', { type: 'button', class: 'view-close inline', 'aria-label': t('cancel'), title: t('cancel'), onclick: close }, viewIcon('close')))));
-}
-
 /** The board as a table. */
 export function drawTable() {
   const rows = sorted(rowsOf());
+  if (!rows.length) return el('p', { class: 'empty table-empty', text: t('tableEmpty') });
   const fields = fieldsShown();
   const sort = held.tableSort;
   const movable = canChange && !sort;
-  const adding = held.tableAdding && canChange;
-  if (!held.tableAddList || !held.board.lists.some(one => one.id === held.tableAddList)) held.tableAddList = held.board.lists[0]?.id ?? null;
-  const columns = 5 + fields.length;
-  const head = (column, word) => el('th', { scope: 'col', 'aria-sort': sort?.column === column ? (sort.descending ? 'descending' : 'ascending') : 'none' },
-    el('button', { type: 'button', class: 'table-th', 'data-key': `sort-${column}`, title: t('sortByColumn', t(word)), onclick: () => sortBy(column) },
-      t(word), sort?.column === column ? viewIcon(sort.descending ? 'chevronUp' : 'chevronDown', 'th-arrow') : null));
-  const table = rows.length || adding ? el('table', { class: 'board-table', id: 'board-table' },
+  const head = (column, word) => el('th', { scope: 'col', 'aria-sort': sort?.column === column ? (sort.descending ? 'descending' : 'ascending') : undefined },
+    el('button', { type: 'button', class: 'sort-button', 'data-key': `sort-${column}`, title: t('sortByColumn', t(word)), onclick: () => sortBy(column) },
+      t(word), el('span', { class: 'sort-mark', 'aria-hidden': 'true', text: sort?.column === column ? (sort.descending ? ' ↓' : ' ↑') : '' })));
+  const table = el('table', { class: 'board-table', id: 'board-table' },
     el('caption', { class: 'visually-hidden', text: t('tableCaption') }),
-    el('colgroup', {}, el('col', { class: 'c-handle' }), el('col', { class: 'c-card' }), el('col', { class: 'c-list' }), el('col', { class: 'c-label' }), el('col', { class: 'c-member' }), el('col', { class: 'c-due' }),
-      fields.map(() => el('col', { class: 'c-field' }))),
     el('thead', {}, el('tr', {},
-      el('td', { class: 'row-handle-cell' }, el('span', { class: 'visually-hidden', text: t('moveRowHint') })),
-      head('name', 'columnCard'), head('list', 'list'), head('labels', 'labels'), head('members', 'members'), head('due', 'dueDate'),
+      movable && el('td', { class: 'row-handle-cell' }),
+      head('name', 'columnCard'), head('list', 'list'),
+      el('th', { scope: 'col', text: t('labels') }), el('th', { scope: 'col', text: t('members') }),
+      head('due', 'dueDate'),
       fields.map(field => el('th', { scope: 'col' }, el('bdi', { text: field.name }))))),
-    el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable)), adding ? addRow(columns) : null)) : null;
+    el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable))));
   return el('div', { class: 'table-view' },
-    viewClose(),
-    table ? el('div', { class: 'table-scroll' }, table) : el('p', { class: 'empty table-empty', text: t('tableEmpty') }),
-    el('div', { class: 'table-tools' },
-      sort ? el('button', { type: 'button', class: 'view-button-ob', text: t('boardOrder'), onclick: () => { held.tableSort = null; draw(); } }) : null,
-      canChange && !adding && held.board.lists.length ? viewFab(t('viewAdd'), () => { held.tableAdding = true; focusNext('table-add-name'); draw(); }, 'table-add') : null));
+    sort && el('p', { class: 'table-tools' }, el('button', { type: 'button', 'data-key': 'board-order', text: t('boardOrder'), onclick: () => { held.tableSort = null; draw(); } })),
+    el('div', { class: 'table-scroll' }, table));
 }
 
 function drawRow(card, list, fields, movable) {
   const name = nameOf(card);
   // A saved card is moved, a mirror too, as on the board; only a card of its own is marked complete.
-  const onStore = !card.id.startsWith('pending-'), mine = !card.mirrorOf && onStore;
+  const saved = !card.id.startsWith('pending-'), mine = !card.mirrorOf && saved;
   const shown = mirrorOf(card);
   const complete = !shown && card.complete;
-  const labels = labelsOf(card), members = membersOf(card), due = dueOf(card);
-  const empty = () => el('span', { class: 'empty-dot', role: 'img', 'aria-label': t('emptyCell'), text: '·' });
+  const labels = shown ? shown.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id));
   const row = el('tr', { class: complete ? 'complete' : undefined, 'data-row': card.id },
-    el('td', { class: 'row-handle-cell' }, movable && onStore && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
-      'aria-label': t('moveRow', name), title: t('moveRowHint'), onpointerdown: event => dragRow(event, card, row),
+    movable && el('td', { class: 'row-handle-cell' }, saved && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
+      'aria-label': t('moveRow', name), title: t('moveRowHint'), text: '⋮⋮',
+      onpointerdown: event => dragRow(event, card, row),
       onkeydown: event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
         stepRow(card, event.key === 'ArrowUp' ? -1 : 1);
-      } }, viewIcon('grip'))),
+      } })),
     el('th', { scope: 'row' }, el('span', { class: 'row-card' },
-      !card.mirrorOf && canChange && el('button', { type: 'button', role: 'checkbox', class: 'row-complete', 'data-key': `complete-${card.id}`, 'aria-checked': String(complete), disabled: !mine,
-        'aria-label': t('markComplete', name), title: t(complete ? 'markIncomplete' : 'markCompleteShort'), onclick: () => { if (mine) toggleComplete(card); } }, viewIcon(complete ? 'checkCircle' : 'circle')),
+      !card.mirrorOf && canChange && el('input', { type: 'checkbox', class: 'row-complete', 'data-key': `complete-${card.id}`, checked: complete, disabled: !mine,
+        'aria-label': t('markComplete', name), onchange: () => toggleComplete(card) }),
       el('button', { type: 'button', class: 'row-name', 'data-key': `open-${card.id}`, dir: 'auto', text: name, disabled: shown?.hidden,
         onclick: () => { if (!held.dragged) open(card); } }))),
-    el('td', {}, el('span', { class: 'table-cell', dir: 'auto' }, el('bdi', { text: list.name }))),
-    el('td', {}, el('span', { class: 'table-cell labels-cell' }, labels.length ? labels.map(label => chip(label)) : empty())),
-    el('td', {}, el('span', { class: 'table-cell faces row-faces' }, members.length ? members.map(id => {
+    el('td', {}, el('bdi', { text: list.name })),
+    el('td', {}, labels.length ? el('ul', { class: 'front-labels named', 'aria-label': t('labels') }, labels.map(label => el('li', {}, chip(label)))) : null),
+    el('td', {}, card.members?.length ? el('ul', { class: 'faces row-faces', 'aria-label': t('members') }, card.members.map(id => {
       const person = personOf(id);
-      return el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) });
-    }) : empty())),
-    el('td', {}, el('span', { class: 'table-cell due-cell' }, due || card.start ? datesBadge({ start: shown ? null : card.start, due, complete: shown ? shown.complete : card.complete }) : empty())),
+      return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }));
+    })) : null),
+    el('td', { class: 'row-due' }, dueOf(card) || card.start ? datesBadge({ start: shown ? null : card.start, due: dueOf(card), complete: shown ? shown.complete : card.complete }) : null),
     fields.map(field => {
       const value = card.fields?.[field.id];
-      if (value === undefined) return el('td', {}, el('span', { class: 'table-cell' }, empty()));
-      if (field.kind === 'checkbox') return el('td', { class: 'row-field' }, el('span', { class: 'table-cell', role: 'img', 'aria-label': t('fieldTicked', field.name), text: '✓' }));
-      return el('td', { class: 'row-field' }, el('span', { class: 'table-cell' }, el('bdi', { text: valueWords(field, value, { short: true }) })));
+      if (value === undefined) return el('td', {});
+      if (field.kind === 'checkbox') return el('td', { class: 'row-field' }, el('span', { role: 'img', 'aria-label': t('fieldTicked', field.name), text: '✓' }));
+      return el('td', { class: 'row-field' }, el('bdi', { text: valueWords(field, value, { short: true }) }));
     }));
   return row;
 }

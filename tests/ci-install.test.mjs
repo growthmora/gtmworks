@@ -143,50 +143,47 @@ test('the install and measurement jobs share one composite action for their mach
   }
   const action = load(readFileSync('.github/actions/install-machine/action.yml', 'utf8'));
   assert.equal(action.runs.using, 'composite');
-  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'download the work sandbox image', 'load the images']);
+  assert.deepEqual(action.runs.steps.map(step => step.name), ['start the isolated Docker machine', 'download the image', 'restore the work sandbox image', 'load the images']);
   for (const step of action.runs.steps.filter(step => step.run)) assert.equal(step.shell, 'bash', `${step.name} names its shell`);
   const [start, image, sandbox, loadBoth] = action.runs.steps;
   assert.equal(start.run.trim(), 'bash scripts/ci-install-machine.sh start');
   assert.equal(image.with.name, 'gtmworks-image');
-  // #2485: the work sandbox image reaches the area as the run's artifact, never through the Actions cache, whose entries can be evicted.
-  assert.equal(sandbox.uses, 'actions/download-artifact@v4');
-  assert.deepEqual(sandbox.with, { name: 'gtmworks-sandbox-image', path: '${{ runner.temp }}' });
-  assert.equal(action.inputs, undefined, 'the action needs no cache key');
+  // #608: the work sandbox image is kept in the cache under its own files' key, which the image job names.
+  assert.equal(sandbox.uses, 'actions/cache/restore@v4');
+  assert.deepEqual(sandbox.with, { path: '${{ runner.temp }}/gtmworks-sandbox-image.tar', key: '${{ inputs.sandbox-key }}', 'fail-on-cache-miss': true });
+  assert.equal(action.inputs['sandbox-key'].required, true);
   assert.match(loadBoth.run, /gtmworks-image\.tar" & app=\$!/, 'the two images load at once');
   assert.match(loadBoth.run, /gtmworks-sandbox-image\.tar" & sandbox=\$!/);
   assert.match(loadBoth.run, /wait "\$app" \|\| status=\$\?; wait "\$sandbox" \|\| status=\$\?\n\s*\(\( status == 0 \)\)/, 'a failed load fails the step once both have ended');
   for (const name of ['install', measureJob]) {
     const used = ci.jobs[name].steps.find(step => step.uses === './.github/actions/install-machine');
-    assert.equal(used.with, undefined, `${name} passes the action nothing`);
+    assert.deepEqual(used.with, { 'sandbox-key': '${{ needs.image.outputs.sandbox-key }}' }, `${name} names the run's sandbox image`);
     assert.equal(ci.jobs[name].steps.at(-1).run, 'bash scripts/ci-install-machine.sh stop', `${name} removes the machine`);
   }
 });
 
-// #608: the work sandbox image is built only when its files changed: the image job restores it from the cache under their
-// hash and builds and saves it on a miss. #2485: every run uploads it as an artifact for its install areas, because the
-// cache can lose an entry saved minutes before (run 48541247993) and then every area failed.
-test('the image job builds the work sandbox image only when no image of its files is kept and hands it to the areas as an artifact', () => {
+// #608: the work sandbox image is built only when its files changed: the image job keeps it in the cache under their
+// hash and builds and saves it on a miss, and no longer uploads it as an artifact every run.
+test('the image job builds the work sandbox image only when no image of its files is kept', () => {
   const image = ci.jobs.image;
-  assert.equal(image.outputs, undefined, 'no area reads a cache key');
+  assert.equal(image.outputs['sandbox-key'], '${{ steps.sandbox.outputs.key }}');
   const key = image.steps.find(step => step.id === 'sandbox');
   assert.match(key.run, /^echo "key=install-sandbox-image-\$\{\{ hashFiles\('sandbox\/\*\*'\) \}\}" >> "\$GITHUB_OUTPUT"$/);
-  const restore = image.steps.find(step => step.id === 'sandbox-cache');
-  assert.equal(restore.uses, 'actions/cache/restore@v4');
-  assert.deepEqual(restore.with, { path: '${{ runner.temp }}/gtmworks-sandbox-image.tar', key: '${{ steps.sandbox.outputs.key }}' });
+  const lookup = image.steps.find(step => step.id === 'sandbox-cache');
+  assert.deepEqual(lookup.with, { path: '${{ runner.temp }}/gtmworks-sandbox-image.tar', key: '${{ steps.sandbox.outputs.key }}', 'lookup-only': true });
   const build = image.steps.find(step => step.name === 'build the work sandbox image');
   assert.match(build.if, /steps\.sandbox-cache\.outputs\.cache-hit != 'true'/);
   assert.equal(build.with.outputs, 'type=docker,dest=${{ runner.temp }}/gtmworks-sandbox-image.tar');
   const save = image.steps.find(step => step.name === 'keep the work sandbox image');
   assert.equal(save.uses, 'actions/cache/save@v4');
   assert.equal(save.if, build.if);
-  assert.deepEqual(save.with, { path: restore.with.path, key: restore.with.key });
-  // Nothing in this run reads the cache entry, so no step fails the job over it.
-  assert.equal(image.steps.some(step => step.with?.['fail-on-cache-miss']), false, 'the job is not red over the cache');
-  const upload = image.steps.find(step => step.name === 'upload the work sandbox image');
-  assert.equal(upload.uses, 'actions/upload-artifact@v4');
-  assert.equal(upload.if, "${{ steps.sandbox.outputs.key != '' }}", 'every run with the image uploads it, a hit or a build');
-  assert.deepEqual(upload.with, { name: 'gtmworks-sandbox-image', path: restore.with.path, 'retention-days': 1, 'compression-level': 0 });
-  assert.ok(image.steps.indexOf(upload) > image.steps.indexOf(save), 'the artifact is made of the file the build or the cache left');
+  assert.deepEqual(save.with, { path: lookup.with.path, key: lookup.with.key });
+  // A failed upload only warns, so the job looks the entry up and is red without it.
+  const kept = image.steps[image.steps.indexOf(save) + 1];
+  assert.equal(kept.name, 'the work sandbox image is kept');
+  assert.equal(kept.if, build.if);
+  assert.deepEqual(kept.with, { ...lookup.with, 'fail-on-cache-miss': true });
+  assert.equal(image.steps.some(step => step.with?.name === 'gtmworks-sandbox-image'), false, 'no artifact of it');
 });
 
 test('the install job runs under today\'s install condition and a successful image build', () => {

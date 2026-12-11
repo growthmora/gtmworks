@@ -172,7 +172,6 @@ test('a message the Engine keeps with a staged reference is the one the page sen
  assert.equal(sameSentWords(`read ${at}plans-folder.txt`,'read @folder:other'),false);
  assert.equal(sameSentWords('read @url:https://example.com/a','read @url:https://example.com/b'),false);
  assert.equal(referenceWords(kept),'when is the launch?');
- assert.equal(referenceWords('[from Claude]\nwhen is the launch?'),'when is the launch?');
  assert.equal(referenceWords('@file:/opt/data/profiles/co-1/attachments/plans-folder.txt'),'plans');
  assert.equal(conversationTitle({body:`${kept}\nmore`,agent:'Ads'}),'when is the launch?');
  assert.equal(conversationTitle({body:'plain words',agent:'Ads'}),'plain words');

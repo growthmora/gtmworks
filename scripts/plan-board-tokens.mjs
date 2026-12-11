@@ -1,42 +1,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, space } from '../lib/design-css.mjs';
-import { designTokens } from '../lib/design-tokens.mjs';
+import { colour, fontSize, fontWeight, radius, shadow, space } from '../lib/design-css.mjs';
 
 // The Plan board Add-on's design values (#1366, ADR 0045): its image holds only its own folder, so gtmworks's values are
 // written into its stylesheet here, each read from DESIGN.md by its token's name (lib/design-css.mjs), and no value is
-// the Add-on's own (#808). The Trello look is DESIGN.md's `pb-` set: #2351's board from
-// design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
-// design-reference-plan-board/c/inbox-planner.html and shared/views.css.
+// the Add-on's own (#808). tests/plan-board-addon.test.mjs fails while the file is not what this writes.
 //   node scripts/plan-board-tokens.mjs write
 export const tokensFile='addons/plan-board/public/tokens.css';
-export const labelsFile='addons/plan-board/label-colours.mjs';
-/** A shadow in light. @param {string} name */
-const shadowOf=name=>shadow(name);
-/** A shadow in dark, DESIGN.md's `-dark` value. @param {string} name */
-const shadowDark=name=>{ const dark=designTokens.shadows[`${name}-dark`]; if(dark===undefined) throw new Error(`DESIGN.md has no shadow ${name}-dark`); return dark; };
-/** The hues and shades a label takes, in the picker's order. */
-const labelHues=['green','yellow','orange','red','purple','blue','sky','lime','pink','black'];
-const shades=['subtle','plain','bold'];
-/** A DESIGN.md colour in light and dark. @param {string} name */
-const pair=name=>{ const light=String(designTokens.colors[name]), dark=designTokens.colors[`${name}-dark`]; return dark===undefined?light:`light-dark(${light}, ${dark})`; };
-/** The label colours, from DESIGN.md's Trello accents (#2351): each hue's subtle, plain and bold fill and its ink. */
-export function planBoardLabels() {
- /** @type {Record<string,Record<string,string>>} */
- const values={};
- for(const hue of labelHues) values[hue]=Object.fromEntries(shades.map((shade,index)=>[shade,pair(`pb-acc-${hue}-${index+1}`)]));
- /** @type {Record<string,string>} */
- const inks={ ...Object.fromEntries(labelHues.map(hue=>[hue,pair(`pb-acc-${hue}-t`)])), bold:pair('pb-acc-on-bold') };
- return `// Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand.\nexport const labelValues=${JSON.stringify(values,null,1)};\nexport const labelInks=${JSON.stringify(inks,null,1)};\n`;
-}
 /** The stylesheet, from DESIGN.md. */
 export function planBoardTokens() {
  /** @type {[string,string][]} */
  const values=[
   ['pane',colour('gw-bg-pane')],['surface',colour('surface')],['hover',colour('gw-bg-hover')],['hairline',colour('hairline')],
   ['text-1',colour('gw-text-1')],['text-2',colour('gw-text-2')],['text-3',colour('gw-text-3')],['focus-ring',colour('focus-ring')],
-  // The screens that keep gtmworks's own look (Home, the card dialog, the menus) take their old values; the board's Trello
-  // look has its own tokens below (#2351).
+  // The board's lists, its Plan cards and its buttons (#1368), as gtmworks's own board draws its columns and Cards.
   ['column',colour('gw-bg-sidebar')],['active',colour('gw-bg-active')],['border-1',colour('gw-border-1')],['border-2',colour('gw-border-2')],
   ['primary',colour('gw-primary')],['primary-hover',colour('gw-primary-hover')],['on-primary',colour('gw-on-primary')],
   ['btn2',colour('gw-btn2-bg')],['btn2-hover',colour('gw-btn2-hover')],['focus',colour('gw-focus')],['danger',colour('gw-danger-text')],
@@ -44,62 +21,19 @@ export function planBoardTokens() {
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
   ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],
   ['radius-sm',radius('sm')],['radius-md',radius('md')],['radius-lg',radius('lg')],['radius-full',radius('full')],
-  // A list's colour (#1380) is chosen by people, as a label's is: each from Trello's accents (#2351).
-  ['colour-green',colour('pb-acc-green-2')],['colour-amber',colour('pb-acc-yellow-2')],['colour-red',colour('pb-acc-red-2')],
-  ['colour-violet',colour('pb-acc-purple-2')],['colour-blue',colour('pb-acc-blue-2')],['colour-sky',colour('pb-acc-sky-2')],
-  ['colour-teal',colour('pb-acc-sky-3')],['colour-rose',colour('pb-acc-pink-2')],['colour-indigo',colour('pb-acc-blue-3')],['colour-slate',colour('pb-acc-black-2')],
-  // An Agent's face (#1384), in its own colour as gtmworks draws it (#2351 changes the board's look, not the Agents').
+  // A list's colour (#1380) is chosen by people, as a label's is: each from gtmworks's own hues, the board stages' and the
+  // Agents' faces' (DESIGN.md, "The Neutral Canvas Rule"), with the destructive red.
+  ['colour-green',colour('stage-green')],['colour-amber',colour('stage-amber')],['colour-red',colour('destructive')],
+  ['colour-violet',colour('stage-violet')],['colour-blue',colour('stage-blue')],['colour-sky',colour('agent-sky')],
+  ['colour-teal',colour('agent-teal')],['colour-rose',colour('agent-rose')],['colour-indigo',colour('agent-indigo')],['colour-slate',colour('agent-slate')],
+  // An Agent's face (#1384), in its own colour as gtmworks draws it.
   ...['indigo','violet','sky','teal','jade','rose','dusk','slate'].map(hue=>/** @type {[string,string]} */([`agent-${hue}`,colour(`agent-${hue}`)])),
-  ['shadow',shadowOf('gw-shadow-popover')],['shadow-dark',shadowDark('gw-shadow-popover')],
-  ['shadow-card',shadowOf('gw-shadow-card')],['shadow-card-dark',shadowDark('gw-shadow-card')],
-  ['shadow-modal',shadowOf('gw-shadow-modal')],['shadow-modal-dark',shadowDark('gw-shadow-modal')],
-  ['shadow-overlay',shadowOf('pb-shadow-overlay')],['shadow-overlay-dark',shadowDark('pb-shadow-overlay')],
-  ['shadow-raised',shadowOf('pb-shadow-raised')],['shadow-raised-dark',shadowDark('pb-shadow-raised')],
-  // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
-  ['board-bg',colour('pb-board-bg')],['topbar-bg',colour('pb-topbar-bg')],['topbar-fg',colour('pb-topbar-fg')],
-  ['topbar-hover',colour('pb-topbar-hover')],['topbar-pressed',colour('pb-topbar-pressed')],
-  ['search-bg',colour('pb-search-bg')],['search-border',colour('pb-search-border')],['search-fg',colour('pb-search-fg')],
-  ['create-bg',colour('pb-create-bg')],['create-hover',colour('pb-create-hover')],['create-fg',colour('pb-create-fg')],
-  ['logo-fg',colour('pb-logo-fg')],['notif-bg',colour('pb-notif-bg')],['notif-fg',colour('pb-notif-fg')],
-  ['boardbar-bg',colour('pb-boardbar-bg')],['boardbar-fg',colour('pb-boardbar-fg')],['boardbar-hover',colour('pb-boardbar-hover')],
-  ['boardbar-active-bg',colour('pb-boardbar-active-bg')],['boardbar-active-fg',colour('pb-boardbar-active-fg')],
-  ['share-bg',colour('pb-share-bg')],['share-hover',colour('pb-share-hover')],['share-fg',colour('pb-share-fg')],['star-on',colour('pb-star-on')],
-  ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],
-  ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],
-  ['card-bg',colour('pb-card-bg')],['card-fg',colour('pb-card-fg')],['card-hover-ring',colour('pb-card-hover-ring')],['placeholder-bg',colour('pb-placeholder-bg')],
-  ['pressed',colour('pb-pressed')],['btn-fg',colour('pb-btn-fg')],['selected-bg',colour('pb-selected-bg')],['selected-fg',colour('pb-selected-fg')],
-  ['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
-  ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
-  ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
-  ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],
-  // The quick card editor's scrim and side buttons (#2352).
-  ['qe-overlay',colour('pb-qe-overlay')],['qe-btn-bg',colour('pb-qe-btn-bg')],['qe-btn-hover',colour('pb-qe-btn-hover')],['qe-btn-fg',colour('pb-qe-btn-fg')],
-  ['scroll-thumb',colour('pb-scroll-thumb')],['scroll-track',colour('pb-scroll-track')],['list-scroll-thumb',colour('pb-list-scroll-thumb')],
-  // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
-  ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
-  ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
-  ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],
-  ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
-  ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
-  ['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
-  ['topbar-h',space('pb-topbar-h')],['boardbar-h',space('pb-boardbar-h')],['list-w',space('pb-list-w')],['card-w',space('pb-card-w')],['panel-h',space('pb-panel-h')],
-  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
-  ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
-  ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
-  // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
-  ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
-   /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),
-  ['acc-on-bold',colour('pb-acc-on-bold')],
-  // The view switcher and the five views (#2358): Trello's panel, off-day and chart colours.
-  ['view-panel',colour('pb-view-panel')],['view-off',colour('pb-view-off')],['view-soon',colour('pb-view-soon')],['view-later',colour('pb-view-later')],['done-icon',colour('pb-done-icon')],
+  ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
  ];
  return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
- if(process.argv[2]==='write') { writeFileSync(tokensFile,planBoardTokens()); writeFileSync(labelsFile,planBoardLabels()); }
- else if(process.argv[2]==='check') {
-  if(readFileSync(tokensFile,'utf8')!==planBoardTokens()) { console.error(`${tokensFile} is out of date: node scripts/plan-board-tokens.mjs write`); process.exitCode=1; }
-  if(readFileSync(labelsFile,'utf8')!==planBoardLabels()) { console.error(`${labelsFile} is out of date: node scripts/plan-board-tokens.mjs write`); process.exitCode=1; }
- }
+ if(process.argv[2]==='write') writeFileSync(tokensFile,planBoardTokens());
+ else if(process.argv[2]==='check') { if(readFileSync(tokensFile,'utf8')!==planBoardTokens()) { console.error(`${tokensFile} is out of date: node scripts/plan-board-tokens.mjs write`); process.exitCode=1; } }
  else { console.error('usage: plan-board-tokens.mjs write | check'); process.exitCode=2; }
 }

@@ -124,13 +124,6 @@ function kanbanBoard() {
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
  return {tasks,links,comments,events,event,runs,attachments,workflow,
-  // The Engine's Kanban orchestration (#2163; plugin_api.py get_orchestration_settings and set_orchestration_settings):
-  // the explicit profile names, the two switches, the active profile an unset one resolves to, and every write asked,
-  // whose fields alone are written. `defaultProfile` is the root profile's own description, as PATCH /profiles/default
-  // and describe-auto would write it.
-  orchestration:{orchestrator_profile:'',default_assignee:'',auto_decompose:true,auto_promote_children:true,active_profile:'default'},
-  orchestrationWrites:/** @type {Record<string,unknown>[]} */([]),
-  defaultProfile:{description:'',description_auto:true},
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
@@ -368,25 +361,17 @@ function kanbanBoard() {
    Object.assign(task,{status:'ready',assignee:implementer,claim_lock:null,current_run_id:null});
    event(id,'changes_requested',{reason,implementer,reviewer:open.profile,status:'ready'},open.id);
   },
-  // POST /tasks (create_task, #836, #2157): a Task made by a person on the dashboard, with every field Hermes's create
-  // form sends (kanban/dashboard/dist/index.js InlineCreate). With an idempotency key it already holds on a Task that is
-  // not archived, the Engine answers that Task again. `ready` unless asked for triage or a parent is not done, an
-  // assignee or none (hermes_cli/kanban_db_graph.py initial_task_state). Skills are stripped and deduped as
-  // _normalize_task_skills does; a workspace kind the release does not know is refused as create_task refuses it.
+  // POST /tasks (create_task, #836): a Card made by a person on the dashboard. With an idempotency key it already holds on
+  // a Card that is not archived, the Engine answers that Card again. `ready` unless asked for triage or a parent is not
+  // done, an assignee or none (hermes_cli/kanban_db_graph.py initial_task_state).
   /** @param {Record<string,any>} body */
   create(body) {
    const key=typeof body.idempotency_key==='string'&&body.idempotency_key?body.idempotency_key:null;
    const again=key&&tasks.find(task=>task.idempotency_key===key&&task.status!=='archived');
    if(again) return again;
-   if(body.workspace_kind!==undefined&&!['scratch','worktree','dir'].includes(body.workspace_kind)) throw new Error('workspace_kind must be one of');
    const parents=Array.isArray(body.parents)?body.parents:[];
    const open=parents.some(parent=>tasks.find(task=>task.id===parent)?.status!=='done');
-   const skills=Array.isArray(body.skills)?[...new Set(body.skills.map(skill=>String(skill).trim()).filter(skill=>skill&&!skill.includes(',')))]:null;
    const made=this.task({title:String(body.title).trim(),body:body.body??null,assignee:body.assignee||null,tenant:body.tenant??null,idempotency_key:key,
-    priority:Number.isSafeInteger(body.priority)?body.priority:0,skills:skills?.length?skills:null,
-    workspace_kind:['scratch','worktree','dir'].includes(body.workspace_kind)?body.workspace_kind:'scratch',
-    workspace_path:typeof body.workspace_path==='string'&&body.workspace_path?body.workspace_path:null,
-    goal_mode:body.goal_mode===true,goal_max_turns:Number.isSafeInteger(body.goal_max_turns)?body.goal_max_turns:null,
     status:body.triage?'triage':open?'todo':'ready'});
    for(const parent of parents) links.push({parent_id:parent,child_id:made.id});
    return made;
@@ -423,9 +408,8 @@ function kanbanBoard() {
    }
    return {reclaimed:0,crashed:[],timed_out:[],auto_blocked:[],promoted:0,spawned:spawned.map(task=>[task.id,task.assignee,`/opt/data/kanban/workspaces/${task.id}`]),skipped_unassigned:[],skipped_nonspawnable:[]};
   },
-  // GET /board (get_board): every task not archived, in its status's column, each with its link, comment and child counts,
-  // its warnings (a test gives a task `warnings`: {count, kinds, latest_at, highest_severity}, as _warnings_summary_from_diagnostics
-  // answers) and its age (a test gives a task an older `created_at` or `started_at`) and its latest Run's summary; the queue columns by priority then age, Done newest finished first.
+  // GET /board (get_board): every task not archived, in its status's column, each with its link, comment and child counts
+  // and its latest Run's summary; the queue columns by priority then age, Done newest finished first.
   board({archived=false}={}) {
    const counts=id=>({parents:links.filter(link=>link.child_id===id).length,children:links.filter(link=>link.parent_id===id).length});
    const progress=id=>{ const children=links.filter(link=>link.parent_id===id).map(link=>tasks.find(task=>task.id===link.child_id)).filter(Boolean);
@@ -435,7 +419,7 @@ function kanbanBoard() {
    const columns=[...shape.columns.map(column=>column.key),...archived?[shape.archived]:[]].map(name=>{
     const listed=tasks.filter(task=>task.status===name).map(task=>({...task,age:{created_age_seconds:now-task.created_at,started_age_seconds:task.started_at==null?null:now-task.started_at,
      time_to_complete_seconds:task.completed_at==null?null:task.completed_at-(task.started_at??task.created_at)},latest_summary:summaryOf(task.id)?.slice(0,200)??null,current_run_started_at:null,
-     link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:task.warnings??null}));
+     link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:null}));
     if(name==='done') listed.sort((a,b)=>(b.completed_at??0)-(a.completed_at??0)||(b.id<a.id?-1:1));
     else listed.sort((a,b)=>b.priority-a.priority||a.created_at-b.created_at);
     return {name,tasks:listed};
@@ -520,8 +504,7 @@ function dashboardAnswer(settings,request,response) {
   request.on('end',()=>{
    let body=null; try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* no body */ }
    if(typeof body?.title!=='string'||!body.title.trim()) { answer(400,'application/json','{"detail":"title is required"}'); return; }
-   try { answer(200,'application/json',JSON.stringify({task:settings.kanban.create(body)})); }
-   catch(error) { answer(400,'application/json',JSON.stringify({detail:String(error?.message||error)})); }
+   answer(200,'application/json',JSON.stringify({task:settings.kanban.create(body)}));
   });
  }
  else if(page) answer(200,'text/html; charset=utf-8',dashboardPage(prefix));
@@ -1934,10 +1917,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    // #1569: an Agent's profile given a new name to show, as the plugin's route does (gtmworks-plugin/names.py): the name
    // trimmed, 1 to 64 characters, nothing like a secret; the profile's id kept. Another Company's profile may show it.
-   // `/agent-names/if-empty` (#2391) writes only a profile that shows no name, as its own route, so an Engine whose plugin
-   // predates it answers 404 and never treats it as a plain rename.
-   if(url.pathname==='/api/plugins/gtmworks/agent-names'||url.pathname==='/api/plugins/gtmworks/agent-names/if-empty') {
-    const conditional=url.pathname.endsWith('/if-empty');
+   if(url.pathname==='/api/plugins/gtmworks/agent-names') {
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
@@ -1952,7 +1932,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const held=settings.profiles.get(target);
     if(!held) return send(response,404,{detail:{code:'missing'}});
     const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
-    if(old!==name&&!(conditional&&old)) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
+    if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
     if(turn==='lose') { request.socket.destroy(); return; }
     return send(response,200,{ok:true,profile:target,old,name});
    }
@@ -3006,58 +2986,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
    // board when no ?board= is named. Its workflow (#2154) is the one definition of the columns and the manual moves.
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,settings.kanban.workflow);
-   // The orchestration settings (#2163; get_orchestration_settings and set_orchestration_settings): the explicit names,
-   // the two switches and what an unset name resolves to, and a write of only the fields it sends.
-   if(url.pathname==='/api/plugins/kanban/orchestration') {
-    const o=settings.kanban.orchestration;
-    const exists=name=>name==='default'||settings.profiles.has(name);
-    const resolved=name=>name&&exists(name)?name:o.active_profile||'default';
-    const answer=()=>({orchestrator_profile:o.orchestrator_profile||'',default_assignee:o.default_assignee||'',
-     auto_decompose:o.auto_decompose!==false,auto_promote_children:o.auto_promote_children!==false,
-     resolved_orchestrator_profile:resolved(o.orchestrator_profile||''),resolved_default_assignee:resolved(o.default_assignee||''),active_profile:o.active_profile||'default'});
-    if(request.method==='GET') return send(response,200,answer());
-    if(request.method==='PUT') {
-     for(const [key,value] of Object.entries(body&&typeof body==='object'?body:{})) {
-      if(key==='orchestrator_profile'||key==='default_assignee') {
-       const name=typeof value==='string'?value.trim():null;
-       if(name===null||name&&!exists(name)) return send(response,400,{detail:`profile '${String(value)}' does not exist`});
-       o[key]=name;
-      } else if(key==='auto_decompose'||key==='auto_promote_children') {
-       if(typeof value!=='boolean') return send(response,422,{detail:`${key} must be a boolean`});
-       o[key]=value;
-      }
-     }
-     settings.kanban.orchestrationWrites.push(body);
-     return send(response,200,answer());
-    }
-   }
-   // The profiles with their descriptions the orchestrator reads (#2163; list_profile_roster, update_profile_description and
-   // auto_describe_profile): the root profile first, then each profile the Engine holds, the description written as a person
-   // wrote it with description_auto false, and the Engine's own describer with description_auto true.
-   if(url.pathname==='/api/plugins/kanban/profiles'&&request.method==='GET') {
-    return send(response,200,{profiles:[{name:'default',is_default:true,model:'',provider:'',description:settings.kanban.defaultProfile.description,
-     description_auto:settings.kanban.defaultProfile.description_auto!==false,skill_count:0},
-     ...[...settings.profiles].map(([name,profile])=>({name,is_default:false,model:profile.model||'',provider:profile.provider||'',description:profile.description||'',
-      description_auto:profile.description_auto!==false,skill_count:0}))]});
-   }
-   const kanbanProfile=url.pathname.match(/^\/api\/plugins\/kanban\/profiles\/([^/]+)(\/describe-auto)?$/);
-   if(kanbanProfile) {
-    const name=decodeURIComponent(kanbanProfile[1]);
-    const profile=name==='default'?settings.kanban.defaultProfile:settings.profiles.get(name);
-    if(!profile) return send(response,404,{detail:`profile '${name}' not found`});
-    if(kanbanProfile[2]&&request.method==='POST') {
-     const overwrite=body?.overwrite===true;
-     if(profile.description&&profile.description_auto===false&&!overwrite)
-      return send(response,200,{ok:false,profile:name,reason:'profile already has a user-authored description (use --overwrite to replace)',description:null});
-     profile.description=`Auto-described ${name}`; profile.description_auto=true;
-     return send(response,200,{ok:true,profile:name,reason:'described',description:profile.description});
-    }
-    if(request.method==='PATCH') {
-     profile.description=typeof body?.description==='string'?body.description.trim():'';
-     profile.description_auto=false;
-     return send(response,200,{ok:true,profile:name,description:profile.description});
-    }
-   }
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,settings.kanban.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A one-use ticket for a socket upgrade, 30 seconds (dashboard_auth/routes.py api_auth_ws_ticket), which the board's
    // event socket takes as `?ticket=` (#840).

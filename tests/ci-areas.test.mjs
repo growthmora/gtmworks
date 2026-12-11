@@ -11,7 +11,7 @@ const run = (args, input = '') => execFileSync(process.execPath, [script, ...arg
 const areas = (...paths) => Object.fromEntries(run(paths).trim().split('\n').map(line => line.split('=')));
 const none = { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false' };
 // A change that breaks everything runs the full check on a pull request too (#2364), but never the repeated specs stage:
-// it runs only when a browser spec changed (#2342, #2432).
+// it runs only when a browser spec or a test helper changed (#2342).
 const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
 const everySuite = { ...all, specs: 'true' };
 
@@ -84,8 +84,8 @@ for (const path of [
   test(`${path} runs the component tests`, () => assert.equal(areas(path).components, 'true'));
 }
 // The motion table feeds the motion component test and the shell's button sweep in tests/frame.spec.ts (#127, #271).
-test('tests/motion-table.mjs runs the component tests and the light browser check, and neither the database nor the install', () => {
-  assert.deepEqual(areas('tests/motion-table.mjs'), { ...none, components: 'true', integration: 'light' });
+test('tests/motion-table.mjs runs the component tests and the repeated specs stage, and neither the database nor the install', () => {
+  assert.deepEqual(areas('tests/motion-table.mjs'), { ...none, components: 'true', integration: 'light', specs: 'true' });
 });
 // The frozen design reference is read only by the comparison tool (#271): a change to it runs no CI suite.
 test('design-reference/index.html runs no long suite', () => assert.deepEqual(areas('design-reference/index.html'), none));
@@ -105,24 +105,24 @@ for (const path of ['lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index
   test(`${path} meets every install area in the merge queue and on main`, () => assert.equal(mainAreas(path).install, 'true'));
 }
 
-// #2342, #2432: the repeated specs stage repeats a pull request's own spec files ten times, and nothing a changed helper
-// imports: the light `integration` job runs those once and the merge queue the whole suite.
-test('a browser spec a pull request adds or changes runs the repeated specs stage', () => {
-  for (const path of ['tests/frame.spec.ts', 'tests/plan-board/board.spec.ts']) assert.equal(areas('docs/testing.md', path).specs, 'true', path);
+// #2342: the repeated specs stage runs on a pull request that changes a browser spec or a test helper, and nowhere else.
+test('a browser spec or a test helper runs the repeated specs stage on a pull request', () => {
+  for (const path of [
+    'tests/frame.spec.ts', 'tests/sign-in.ts', 'tests/fresh-seed.ts',
+    'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
+    'tests/engine-routes.mjs', 'tests/motion-table.mjs', 'tests/offline.mjs', 'tests/smtp-catcher.mjs', 'tests/ui-words.mjs',
+  ]) assert.equal(areas('docs/testing.md', path).specs, 'true', path);
 });
 
-test('a test helper, a node test, a component test, an install test, a proxy spec or a document runs no repeated specs stage', () => {
+test('a node test, a component test, an install test, a proxy spec or a document runs no repeated specs stage', () => {
   for (const path of [
-    'tests/sign-in.ts', 'tests/fresh-seed.ts', 'tests/offline-browser.ts', 'tests/lane.mjs', 'tests/fake-hermes.mjs',
-    'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
-    'tests/engine-routes.mjs', 'tests/motion-table.mjs', 'tests/offline.mjs', 'tests/smtp-catcher.mjs', 'tests/ui-words.mjs',
     'tests/unit.test.mjs', 'tests/ci-areas.test.mjs', 'tests/components/message-box.test.tsx',
     'tests/db.sh', 'tests/install/rate-limit.install.ts', 'tests/proxy/production-shape.spec.ts', 'docs/testing.md',
   ]) assert.equal(areas('docs/testing.md', path).specs, 'false', path);
 });
 
 test('the repeated specs stage never runs in the merge queue or on main', () => {
-  for (const path of ['tests/frame.spec.ts', 'tests/plan-board/board.spec.ts']) {
+  for (const path of ['tests/frame.spec.ts', 'tests/lane.mjs']) {
     assert.equal(areas(path).specs, 'true', path);
     assert.equal(mainAreas(path).specs, 'false', path);
   }
@@ -179,7 +179,7 @@ for (const path of [
 for (const path of [
   'tests/frame.spec.ts', 'tests/proxy/production-shape.spec.ts', 'tests/sign-in.ts',
   'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
-  'tests/offline.mjs', 'tests/offline-browser.ts', 'tests/engine-routes.mjs', 'tests/smtp-catcher.mjs', 'tests/ui-words.mjs',
+  'tests/offline.mjs', 'tests/offline-browser.ts',
   'playwright.config.ts', 'playwright.proxy.config.ts', 'scripts/web.sh', 'scripts/local-db.sh',
   'scripts/proxy-stack.sh', 'scripts/ci-image.sh', 'supabase/seed.sql',
   // The first-run and screen specs import its reset helpers; every browser lane is built from the migrations, the

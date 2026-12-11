@@ -24,9 +24,7 @@ suite runs when its own files change, as the list below the table says.
 A pull request runs the light check (#2364): `fast`, `database` when the database changed, and one browser job on the
 spec files the change touches or that import a changed file; `check` is still the one required status. A change to the
 CI definition, `ci.sh`, `scripts/`, the `Dockerfile` or the install path, a pull request expected to break everything,
-runs the full check on the pull request too; so does a light check that would run the whole suite, where no spec can
-place a changed file or the selected specs take over half the suite's measured seconds, because one job on every spec
-once ran past its hour (#2430). The merge queue and a push to `main` always run the full check: every
+runs the full check on the pull request too. The merge queue and a push to `main` always run the full check: every
 shard, the chat's open time, the cloud walk and every install area, unchanged; a fault the light check misses is caught
 there and leaves the queue, the trade-off the ticket accepts.
 
@@ -37,16 +35,15 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the full browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the full browser suite or the install proof | yes | yes | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed, or when the light check would run the whole suite (#2430) | yes | yes | | |
-| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed | yes | yes | | |
+| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec or a test helper changes | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the full browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the full browser suite | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change (every area), or the code that starts an Agent's Turn (`agents` and `companies` only, #2368); the rest of the code it drives meets it in the merge queue (#1544) | yes | yes | | |
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
-| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
-| `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the body's boxes are ticked | yes | yes | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 
@@ -60,22 +57,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   suite; a push to `main` runs every suite unless every changed file is a document, and so does a group of the merge
   queue over the group's own change (#1219). On a pull request the browser suite is `light` (#2364): one job, on the
   specs the change touches or that import a changed file, as `scripts/browser-shards.mjs` selects them; the install
-  suite is unchanged from #1544. A light check that would run the whole suite — no spec can place a changed file, or
-  the selected specs take over half the suite's measured seconds — is `true` instead, and every shard runs (#2430).
+  suite is unchanged from #1544.
 - A draft pull request runs what a ready pull request runs (#405, replacing the draft rule of #333): the database,
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
-- A title or body edited alone starts `changes`, the edit's code-result job and `check`, and no suite (#2407, #2443): the
-  first job asks for none, the fast job and every long suite skip, and `check` reads the title and the body again, so one
-  fixed in place turns `check` green without a push. It passes only on the commit's green code result: a job of its own
-  reads the commit's check runs (`scripts/pr-edit-code-result.mjs`), and a failed or cancelled result of a judged job
-  that is not skipped fails it, so an edit can never turn a code failure green. A result still running when the edit
-  arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
-  verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
-  fails, naming the result still running. The required `check` reads that job's answer, so its own ceiling stays short.
-  It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
-  included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
@@ -125,9 +111,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). On a pull
   request it is one light job instead (#2364): it builds the app with `scripts/web.sh`, loads no image, runs no proxy
   suite, and runs the spec files `scripts/browser-shards.mjs` selects, the ones the change touches or that import a
-  changed file (a changed file of the journeys' area that no spec imports runs every spec, so nothing is left out). A
-  change whose light job would run the whole suite, or over half of it by measured time, is decided in `changes` and
-  runs every shard instead (#2430).
+  changed file (a changed file of the journeys' area that no spec imports runs every spec, so nothing is left out).
   The full check runs it as shards at the same time, as many as the workflow's matrix names (#335), each running the
   spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
@@ -153,13 +137,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   of the next.
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: the light
   `integration` job runs them once, so a test that fails one run in three would still pass that run often enough to
-  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
-  request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
-  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
-  line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
-  selection is often the whole suite, whose ten repeats cannot fit the job's hour, and `integration` already runs those
-  specs once while the merge queue runs the whole suite. A pull request that changes only a helper has no spec to
-  repeat, so the stage is skipped. It runs only on a pull request whose files include a browser spec,
+  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
+  sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
+  takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
+  line and how many repeats failed. It runs only on a pull request whose files include a browser spec or a test helper,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
@@ -261,10 +242,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   profile-size measurement is no stage: `check` never waits for it (#408). On a pull request, `check` first fails a
   body that leaves a box unticked (`scripts/pr-body-ticked.mjs`, #1332): the ticket's acceptance list, the Hermes
   charter included, is ticked before it opens. It reads the body the event carried, so a body ticked later is read by
-  the next push or edit. It also fails a title that does not follow Conventional Commits
-  (`scripts/pr-title-conventional.mjs`, #2407): one of feat, fix, test, docs, refactor, perf, ci, build or chore, an
-  area in parentheses, `!` for a breaking change, then `: ` and a sentence. It reads the title the event carried, so a
-  title edited to fix it is read by the edit's own run.
+  the next push.
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
   addresses, and Unix sockets; everything else is outside, `example.com` and private LAN addresses included. `npm test`
@@ -285,17 +263,6 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   not guarded. The install suite, which drives a real install on purpose, is not guarded, nor yet the containers' network.
   `provider-hosts.test.mjs` fails `static` when a tracked file under `tests/` names a real model provider host
   (`scripts/provider-hosts.mjs`): tests talk to the fake engine, the fake Hermes or the install proof's fake provider.
-- A browser test fails when the page reports an error it did not expect (#2343). `tests/offline-browser.ts` reads what the
-  app already reports, with no new reporting added: every `POST /api/client-errors` a page sends (its message, its source
-  — `error-page`, `promise`, `server-action` — and the page's path) and Chromium's own `pageerror`. After the test's own
-  assertions it fails naming each error the test did not declare, so a page a person would meet broken is that test's
-  failure. A retry does not hide it: an error that repeats fails every attempt; one only the first attempt met fails it,
-  and the retry that passes is reported as flaky with the error named. A test that provokes an error on purpose (a thrown
-  page error, an aborted request, an offline step) declares it: `clientErrors.expect('Failed to fetch')` for a message, a
-  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. One error is allowed in every
-  test while its issue is open: `Minified React error #418`, a Next.js hydration race the app reports (#2392), named once
-  in the fixture's `knownErrors`; a run that meets it fails no test, and every other undeclared error still does. An error
-  a hook's page raised is kept for the worker, with the test before it, and fails the worker when it ends.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
@@ -569,7 +536,7 @@ assertions to `work.sql` ("a card is made from the reel template in Ideas" and "
 Script Ready", its plan from 46 to 48), and `tests/db.sh` is unchanged. After #218 these promises are guarded by the same
 tests as before. #338 moved four of the cases that stayed, each checking only the server, to the database tests
 (`tests/moved-tests.json` names each one and its new homes): one Company isolation case and three permissions cases, so
-the browser suite keeps permissions 73 and Company isolation 21. #922 removed the Channel cases among them with the feature they guarded (Channels are switched off, spec #921): who reads and writes a Channel's rows, which stay until the removal spec, is still guarded in the database by `supabase/tests/channels.sql`, `team_channels.sql` and the other Channel tests there. #1034 removed the Projects page's three cases with it (a project is the name on a Card, which the Engine keeps): the filter on the board stays guarded by `kanban-card-edit.spec.ts` and `kanban-lines.spec.ts`, and the page's old address opens the board (`projects-off.spec.ts`).
+the browser suite keeps permissions 73 and Company isolation 21. #922 removed the Channel cases among them with the feature they guarded (Channels are switched off, spec #921): who reads and writes a Channel's rows, which stay until the removal spec, is still guarded in the database by `supabase/tests/channels.sql`, `team_channels.sql` and the other Channel tests there. #1034 removed the Projects page's three cases with it (a project is the name on a Card, which the Engine keeps): the Project filter on the board, the list and the calendar stays guarded by `kanban-card-edit.spec.ts` and `kanban-views.spec.ts`, and the page's old address opens the board (`projects-off.spec.ts`).
 
 ## Every file
 

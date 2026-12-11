@@ -131,12 +131,11 @@ test('a switch\'s thumb springs to the end side and fades its colour, in English
 // #1406: the connection drops as the Owner turns a switch. The save cannot be sent, so the server action throws instead
 // of answering: the switch turns back and says so in its own line, the Members table and the sidebar stay, and the
 // database keeps the earlier value.
-test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page,clientErrors})=>{
+test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
  const toggle=row.getByRole('switch',{name:'مراجع · SEO'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
- clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the save sent while the connection is off
  await page.context().setOffline(true);
  try {
   await toggle.click();

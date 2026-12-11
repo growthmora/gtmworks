@@ -105,18 +105,12 @@ export async function differences(page: Page, component: string, selector: strin
 // component's element under the pointer; open makes a dialog appear.
 export type Placement = { path: string, selector: string, text?: string, hover?: boolean, open?: (page: Page) => Promise<void> };
 const board = '/c/rs-learning/work/kanban';
-// The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
-// signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
-const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
-// The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
-// the board the components above are measured on.
-const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
   'button-hover': { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
-  // The board's toolbar opens New task (#836, #2155).
-  'button-toolbar-primary': { path: board, selector: 'main .bt-new' },
+  // The work list's toolbar opens New card on the board (#836, #845).
+  'button-toolbar-primary': { path: '/c/rs-learning/work/list', selector: 'main [data-toolbar-primary]' },
   // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
   // search field is a plain input of the design system.
   input: { path: '/c/rs-learning/skills', selector: 'main #skill-hub-q' },
@@ -127,47 +121,12 @@ export const placements: Record<string, Placement> = {
   'nav-item-hover': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])', hover: true },
   'nav-group-label': { path: '/c/rs-learning/home', selector: '.sb-label' },
   'column-title': { path: board, selector: 'main .col:not(:has(.dot--waiting)) .col__name' },
+  'table-header': { path: '/c/rs-learning/work/list', selector: 'main .table th' },
+  // A Member's first letter, beside the Assignee in the work list (#845; spec #695 took the role agents' avatars off Agents).
+  avatar: { path: '/c/rs-learning/work/list', selector: 'main .table .avatar' },
   stat: { path: '/c/rs-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
   // New card opens at its own address (#836); the New channel dialog it was placed on left with Channels (#922).
   dialog: { path: '/c/rs-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },
-  // The Plan board (#2351): its top bar, board header, list, card front, an expanded label, a badge, Add a card and the
-  // floating bottom bar.
-  'plan-board-topbar': { path: planBoard, selector: '.top-bar' },
-  'plan-board-header': { path: planBoard, selector: '.board-head' },
-  'plan-board-list': { path: planBoard, selector: '.list:not(.collapsed)' },
-  'plan-board-card': { path: planBoard, selector: '.card' },
-  'plan-board-label': { path: planBoard, selector: '.front-labels.named .chip', open: async page => {
-    await page.locator('.card').first().waitFor({ state: 'attached' });
-    if (await page.locator('.front-labels.named').count() === 0) await page.keyboard.press(';');
-    await page.locator('.front-labels.named').first().waitFor({ state: 'attached' });
-  } },
-  'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
-  'plan-board-add-card': { path: planBoard, selector: '.add-card' },
-  'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
-  // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
-  'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
-    await page.locator('#views-button').click();
-    await page.locator('.views-menu .views-item').first().waitFor({ state: 'visible' });
-  } },
-  'plan-board-view-panel': { path: planBoardViews, selector: '.view-panel', open: async page => {
-    await page.locator('#views-button').click();
-    await page.locator('.views-menu .views-item[data-view="table"]').click();
-    await page.locator('.view-panel').waitFor({ state: 'visible' });
-  } },
-  'plan-board-view-bar': { path: planBoardViews, selector: '.view-bar', open: async page => {
-    await page.locator('#views-button').click();
-    await page.locator('.views-menu .views-item[data-view="calendar"]').click();
-    await page.locator('.view-bar').waitFor({ state: 'visible' });
-  } },
-  // The list menu (#2352): Trello's 304 px popover and its 32 px rows, opened from a list's "⋯".
-  'plan-board-popover': { path: planBoard, selector: '.list-menu', open: async page => {
-    await page.locator('.list-menu-button').first().click();
-    await page.locator('.list-menu').waitFor({ state: 'visible' });
-  } },
-  'plan-board-menu-item': { path: planBoard, selector: '.list-menu .mi', open: async page => {
-    await page.locator('.list-menu-button').first().click();
-    await page.locator('.list-menu .mi').first().waitFor({ state: 'visible' });
-  } },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

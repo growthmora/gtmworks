@@ -1,10 +1,9 @@
 /* The bell (#1377): at the top of every page of a person's, its count of unread notifications, and its panel of them grouped by Plan card. */
-.top-bar { display: flex; align-items: center; gap: 8px; height: var(--pb-topbar-h); padding: 8px; margin: 0; background: var(--pb-topbar-bg); color: var(--pb-topbar-fg); position: relative; z-index: 1; flex: none; }
+.top-bar { display: flex; justify-content: flex-end; margin: calc(-1 * var(--pb-space-sm)) 0 var(--pb-space-xs); }
 .bell-place { position: relative; }
-.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); color: inherit; background: none; }
-.bell:hover { background: var(--pb-topbar-hover); }
-.bell[aria-expanded="true"] { background: var(--pb-topbar-pressed); }
-.bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: 0; min-width: 16px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--pb-notif-bg); color: var(--pb-notif-fg); font-size: 11px; font-weight: var(--pb-fw-medium); line-height: 14px; text-align: center; }
+.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: var(--pb-radius-full); color: var(--pb-text-2); }
+.bell[aria-expanded="true"] { background: var(--pb-active); color: var(--pb-text-1); }
+.bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--pb-radius-full); background: var(--pb-danger); color: #fff; font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); line-height: 18px; text-align: center; }
 .bell-panel { position: absolute; z-index: 40; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-end: 0; width: min(420px, calc(100vw - 2 * var(--pb-space-md))); max-height: min(70vh, 640px); overflow-y: auto; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow-modal); text-align: start; }
 .bell-head { display: flex; align-items: center; justify-content: space-between; }
 .bell-head h2 { margin: 0; font-size: var(--pb-fs-base); }

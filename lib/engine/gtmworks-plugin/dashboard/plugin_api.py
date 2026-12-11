@@ -99,19 +99,6 @@ def agent_name(body: AgentName):
         raise HTTPException(status_code=404, detail={"code": "missing"}) from None
 
 
-# A profile that shows no name given one, as the install's pass over Agents names a profile gtmworks made without one
-# (#2391); a profile that shows a name keeps it. Its own path, so an Engine whose plugin predates it answers 404 and no
-# unconditional rename is ever mistaken for this one. The same checks and refusals as a rename.
-@router.post("/agent-names/if-empty")
-def agent_name_if_empty(body: AgentName):
-    try:
-        return {"ok": True, **names.rename(body.target, body.name, only_if_empty=True)}
-    except names.Invalid as error:
-        raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
-    except names.Unknown:
-        raise HTTPException(status_code=404, detail={"code": "missing"}) from None
-
-
 class PlanGrant(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     grant: str = Field(min_length=43, max_length=43)

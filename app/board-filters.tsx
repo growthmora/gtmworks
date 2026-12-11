@@ -3,39 +3,33 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type 
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { lineChoices, lineKey } from '@/lib/board-lines.mjs';
+import { lineChoices, lineKey } from '@/lib/board-views.mjs';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 
-// The board's filters (spec #831, #837, #2156; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
-// 'bf-proj', bfMatch; the Engine's own page: BoardToolbar): by Assignee (everyone, no one, or an Agent) and by Business line (#1158):
-// every line of the Company, Whole Company, and each name that is not a line a Task the reader sees carries
-// (lib/board-lines.mjs lineChoices). Each is an icon button that shows its value once one is chosen and opens a menu of
-// radio items; Escape closes the menu back to its button, arrow keys move and wrap. The Assignees are made from the Tasks
-// the reader sees, so no Agent hidden from them is offered. A Task is given to an Agent only (ADR 0050 item 5), so no
-// person is offered. A Company with no line has no line filter. A filter lives in this page only.
-export type FilterCard={agent:{id:string,name:string}|null,line?:CardLine|null};
-export type SearchCard={id:string,title:string,description?:string};
-// `line` is a line key (lib/board-lines.mjs lineKey) or 'all'.
+// The board's filters (spec #831, #837; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
+// 'bf-proj', bfMatch): by Assignee (everyone, the reader, no one, an Agent or a Member) and by Business line (#1158):
+// every line of the Company, Whole Company, and each name that is not a line a Card the reader sees carries
+// (lib/board-views.mjs lineChoices). Each is an icon button that shows its value once one is chosen and opens a menu of
+// radio items; Escape closes the menu back to its button, arrow keys move and wrap. The Assignees are made from the Cards
+// the reader sees, so no Agent hidden from them is offered. A Company with no line has no line filter. A filter lives in
+// this page only.
+export type FilterCard={agent:{id:string,name:string}|null,person?:{id:string,name:string}|null,line?:CardLine|null};
+// `line` is a line key (lib/board-views.mjs lineKey) or 'all'.
 export type BoardFilter={who:string,line:string};
 export const everything:BoardFilter={who:'all',line:'all'};
 
-/** Whether a Task is shown under the filter (design-reference-card: bfMatch). */
-export function shown(card:FilterCard,{who,line}:BoardFilter):boolean {
- const assignee=card.agent?`agent:${card.agent.id}`:'';
+/** Whether a Card is shown under the filter (design-reference-card: bfMatch). */
+export function shown(card:FilterCard,{who,line}:BoardFilter,me:string):boolean {
+ const assignee=card.agent?`agent:${card.agent.id}`:card.person?`member:${card.person.id}`:'';
+ if(who==='me'&&assignee!==`member:${me}`) return false;
  if(who==='none'&&assignee) return false;
- if(who!=='all'&&who!=='none'&&assignee!==who) return false;
+ if(who!=='all'&&who!=='me'&&who!=='none'&&assignee!==who) return false;
  if(line!=='all'&&lineKey(card.line)!==line) return false;
  return true;
 }
 
-/** Whether a Task is found by the search box (the Engine's own page: filterTask): the words, in any case, are part of its id,
- * its title or its description. No words find every Task. */
-export function matchesSearch(card:SearchCard,query:string):boolean {
- const words=query.trim().toLowerCase();
- return !words||`${card.id} ${card.title} ${card.description??''}`.toLowerCase().includes(words);
-}
-
+const Initial=({name,size}:{name:string,size:number})=><span className="me__av lg-av" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true">{Array.from(name.trim())[0]||'?'}</span>;
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 // An item is a radio of the menu's own value, chosen through the menu's onChoose, unless it carries its own `act`: then
 // it says whether it is checked itself (a radio of another group, or a checkbox) or is a plain action.
@@ -83,18 +77,20 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
  </span>;
 }
 
-// The Assignee and Business line choices both menus offer, made from the Tasks the reader sees.
+// The Assignee and Business line choices both menus offer, made from the Cards the reader sees.
 function useFilterItems(cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter) {
  const {t}=useI18n();
  const words=useLineWords();
  const byName=(a:{name:string},b:{name:string})=>a.name.localeCompare(b.name);
  const agents=[...new Map(cards.flatMap(card=>card.agent?[[card.agent.id,card.agent] as const]:[])).values()].sort(byName);
+ const people=[...new Map(cards.flatMap(card=>card.person?[[card.person.id,card.person] as const]:[])).values()].sort(byName);
  const lineValues=lineChoices(lines,cards);
  const who=filter.who;
- const whoName=who==='none'?t('boardFilterNoOne'):who.startsWith('agent:')?agents.find(agent=>`agent:${agent.id}`===who)?.name??'':'';
- const whoFace=who.startsWith('agent:')?<AgentFace agent={who.slice(6)} size={20}/>:who==='none'?<NoOne size={20}/>:<ShellIcon name="user"/>;
- const whoItems:Item[]=[{value:'all',label:t('boardFilterEveryone')},{value:'none',label:t('boardFilterNoOne'),lead:<NoOne size={22}/>},
-  ...agents.length?['sep' as const,{heading:t('ncAgents')},...agents.map(agent=>({value:`agent:${agent.id}`,label:<bdi>{agent.name}</bdi>,lead:<AgentFace agent={agent.id} size={22}/>}))]:[]];
+ const whoName=who==='me'?t('boardFilterMe'):who==='none'?t('boardFilterNoOne'):who.startsWith('agent:')?agents.find(agent=>`agent:${agent.id}`===who)?.name??'':people.find(person=>`member:${person.id}`===who)?.name??'';
+ const whoFace=who.startsWith('agent:')?<AgentFace agent={who.slice(6)} size={20}/>:who==='none'?<NoOne size={20}/>:who!=='all'?<Initial name={who==='me'?'':whoName} size={20}/>:<ShellIcon name="user"/>;
+ const whoItems:Item[]=[{value:'all',label:t('boardFilterEveryone')},{value:'me',label:t('boardFilterMe')},{value:'none',label:t('boardFilterNoOne'),lead:<NoOne size={22}/>},
+  ...agents.length?['sep' as const,{heading:t('ncAgents')},...agents.map(agent=>({value:`agent:${agent.id}`,label:<bdi>{agent.name}</bdi>,lead:<AgentFace agent={agent.id} size={22}/>}))]:[],
+  ...people.length?[{heading:t('ncPeople')},...people.map(person=>({value:`member:${person.id}`,label:<bdi>{person.name}</bdi>,lead:<Initial name={person.name} size={22}/>}))]:[]];
  const lineItems:Item[]=[{value:'all',label:t('allBusinessLines')},...lineValues.map(({key,line})=>({value:key,
   label:<CardLineName line={line} icon={false}/>,lead:<ShellIcon name="folder"/>}))];
  const chosenLine=lineValues.find(choice=>choice.key===filter.line);
@@ -102,27 +98,24 @@ function useFilterItems(cards:FilterCard[],lines:{slug:string,name:string}[],fil
  return {words,who,whoName,whoFace,whoItems,lineItems,lineValues,chosenLine,filtered};
 }
 
-// `cleared` says nothing is on: no filter, no search words, no archived list. "Clear filters" puts all of it back, as the
-// Engine's own page does (search, line, Agent and archived), and shows while any is on.
-export function BoardFilters({cards,lines,filter,onFilter,onClear,cleared}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,onClear:()=>void,cleared:boolean}) {
+export function BoardFilters({cards,lines,filter,onFilter}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void}) {
  const {t}=useI18n();
- const {words,who,whoName,whoFace,whoItems,lineItems,lineValues,chosenLine}=useFilterItems(cards,lines,filter);
+ const {words,who,whoName,whoFace,whoItems,lineItems,lineValues,chosenLine,filtered}=useFilterItems(cards,lines,filter);
  return <Fragment>
   <FilterMenu id="bf-who" label={t('ncAssignee')} value={who} shownValue={whoName||null} icon={whoFace} items={whoItems} onChoose={value=>onFilter({...filter,who:value})}/>
   {lineValues.length>0&&<FilterMenu id="bf-line" label={t('businessLine')} value={chosenLine?filter.line:'all'} shownValue={chosenLine?words(chosenLine.line):null} icon={<ShellIcon name="folder"/>}
    items={lineItems} onChoose={value=>onFilter({...filter,line:value})}/>}
-  {!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={onClear}><ShellIcon name="x"/></button>}
+  {filtered&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={()=>onFilter(everything)}><ShellIcon name="x"/></button>}
  </Fragment>;
 }
 
-/** On a phone the board's tools are one row (#1780; design-reference-card: #bf-all, popHTML 'bf-all'): the Agent and
-    Business line filters, Archived, "Lanes by profile", "Select several tasks", Refresh and, for a Member who may write,
-    "Nudge dispatcher" are one Filter menu, which counts what is on. While the archived Tasks are shown, it offers only
-    Archived, as the board's own tools do. */
-export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,select,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
- archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,select?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {
+/** On a phone the board's tools are one row (#1780; design-reference-card: #bf-all, popHTML 'bf-all'): the Assignee and
+    Business line filters, Archived and "Select several cards" are one Filter menu, which counts what is on. While the
+    archived Cards are shown, it offers only Archived, as the board's own tools do. */
+export function BoardFilterMenu({cards,lines,filter,onFilter,archived,select,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
+ archived:{on:boolean,count:number|null,toggle:()=>void},select?:()=>void,button?:RefObject<HTMLButtonElement|null>}) {
  const {t}=useI18n();
- const {who,whoItems,lineItems,lineValues,chosenLine}=useFilterItems(cards,lines,filter);
+ const {who,whoItems,lineItems,lineValues,chosenLine,filtered}=useFilterItems(cards,lines,filter);
  const line=chosenLine?filter.line:'all';
  const activeCount=archived.on?1:(who!=='all'?1:0)+(line!=='all'?1:0);
  // Each choice of a group sets that group's part of the filter.
@@ -131,10 +124,7 @@ export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refr
   ...archived.on?[]:[{heading:t('ncAssignee')},...group(whoItems,who,value=>({...filter,who:value})),
    ...lineValues.length?['sep' as const,{heading:t('businessLine')},...group(lineItems,line,value=>({...filter,line:value}))]:[],'sep' as const],
   {value:'archived',role:'menuitemcheckbox',checked:archived.on,act:archived.toggle,lead:<ShellIcon name="archive"/>,label:archived.count==null?t('boardArchived'):t('boardArchivedCount',archived.count)},
-  ...archived.on?[]:[{value:'lanes',role:'menuitemcheckbox' as const,checked:lanes.on,act:lanes.toggle,lead:<ShellIcon name="board"/>,label:t('boardLanes')}],
   ...select&&!archived.on?[{value:'select',role:'menuitem' as const,act:select,lead:<ShellIcon name="multiSel"/>,label:t('boardSelectCards')}]:[],
-  'sep' as const,{value:'refresh',role:'menuitem' as const,act:refresh,lead:<ShellIcon name="regen"/>,label:t('boardRefresh')},
-  ...nudge?[{value:'nudge',role:'menuitem' as const,act:nudge,lead:<ShellIcon name="bolt"/>,label:t('boardNudge')}]:[],
-  ...!cleared?['sep' as const,{value:'clear',role:'menuitem' as const,act:onClear,lead:<ShellIcon name="x"/>,label:t('boardClearFilters')}]:[]];
+  ...filtered&&!archived.on?['sep' as const,{value:'clear',role:'menuitem' as const,act:()=>onFilter(everything),lead:<ShellIcon name="x"/>,label:t('boardClearFilters')}]:[]];
  return <FilterMenu id="bf-all" className="bt-filter" button={button} label={t('boardFilter')} value={activeCount?'on':'all'} shownValue={activeCount?<span className="num">{activeCount}</span>:null} icon={<ShellIcon name="filter"/>} items={items}/>;
 }

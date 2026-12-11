@@ -108,36 +108,6 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
-test('the board is drawn at Trello\'s measured sizes, and a press on a card front\'s badge row opens it (#2351)',async({browser})=>{
- // The approved drawing (design-reference-plan-board/a/board.html, MEASURE.md 01-board): 48 px top bar, 56 px board
- // header, the first list at x 12 and y 116, 272 px wide, and a 246 px card front. Measured on the Add-on's own page.
- const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
- const request=page.request;
- try {
-  const made=(await call(request,'POST','boards',{name:'Trello sizes'})).body as {id:string};
-  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
-  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
-  const steps=(await call(request,'POST',`cards/${card.id}/checklists`,{name:'Steps'})).body.made.id as string;
-  await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'});
-  await page.goto(`${addon}/b/${made.id}`);
-  const inner=page;
-  await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
-  const box=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
-  const topbar=await box('.top-bar'), header=await box('.board-head'), at=await box('.list:not(.collapsed)'), front=await box('.card');
-  expect(Math.abs(topbar.height-48),'the top bar is 48 high').toBeLessThanOrEqual(2);
-  expect(Math.abs(header.height-56),'the board header is 56 high').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.x-12),'the first list is at x 12').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
-  // A press on the badge row, not only the title, opens the card.
-  await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
-  await expect(inner.locator('.card-window')).toBeVisible();
-  await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',card.id);
- } finally { await context.close(); }
-});
-
-
 test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -668,9 +638,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect(await cardNames(board,'Doing')).toEqual(['Two']);
    await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
    // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
-   // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
+   // the way the pointer goes.
    const canvas=await middle(board.locator('#canvas'));
-   const empty={x:canvas.x,y:canvas.box.y+5};
+   const empty={x:canvas.x,y:canvas.box.y+canvas.box.height-20};
    await page.mouse.move(empty.x,empty.y);
    await page.keyboard.down('Shift');
    await page.mouse.wheel(0,300);
@@ -1537,7 +1507,7 @@ test('a press that closes a list menu or ends a rename still does what was press
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
-  for(const name of ['Ideas','Doing','Later']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  for(const name of ['Ideas','Doing']) await call(page.request,'POST',`boards/${board}/lists`,{name});
   const ideas=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].id;
   await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Launch (Q3)!'});
   await page.goto(`${frame}/b/${board}`);
@@ -1545,17 +1515,17 @@ test('a press that closes a list menu or ends a rename still does what was press
   // An English name on the Arabic page reads left to right.
   await expect(inner.locator('.card',{hasText:'Launch (Q3)!'})).toHaveAttribute('dir','auto');
   expect(await inner.locator('.card',{hasText:'Launch (Q3)!'}).evaluate(card=>getComputedStyle(card).direction)).toBe('ltr');
-  // With Ideas's menu open, one press on Later's "Add a card" closes the menu and opens the composer.
+  // With Ideas's menu open, one press on Doing's "Add a card" closes the menu and opens the composer.
   await inner.getByRole('button',{name:fill(ar.listActions,'Ideas')}).click();
   await expect(inner.getByRole('menu')).toBeVisible();
-  await inner.locator('[data-list] .add-card').nth(2).click();
+  await inner.locator('[data-list] .add-card').nth(1).click();
   await expect(inner.getByRole('menu')).toHaveCount(0);
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await inner.getByRole('textbox',{name:ar.cardName}).press('Escape');
-  // Renaming Ideas, one press on Later's "Add a card" saves the name and opens the composer.
+  // Renaming Ideas, one press on Doing's "Add a card" saves the name and opens the composer.
   await inner.getByRole('button',{name:fill(ar.renameList,'Ideas')}).click();
   await inner.getByRole('textbox',{name:ar.listName}).fill('Ideas later');
-  await inner.locator('[data-list] .add-card').nth(2).click();
+  await inner.locator('[data-list] .add-card').nth(1).click();
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');
@@ -1605,14 +1575,13 @@ test('the board menu drawer opened over the Visibility button takes every press 
   // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
   // that edge is then the drawer's, not the button's.
   const layout=await board.locator('.board-head').evaluate(head=>{
-   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, views=document.getElementById('views-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
+   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
    const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
    const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
    const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
    const filter=shown.left-tools.getBoundingClientRect().left;
-   // The name, the star, the views button, the role and the tools are the head's own line, four gaps between them.
-   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(views)-width(role)-width(tools)-4*gap-4,
-    box.left+1-head.getBoundingClientRect().left-4*gap-width(star)-width(views)-width(role)-filter-shown.width/2));
+   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(role)-width(tools)-3*gap-4,
+    box.left+1-head.getBoundingClientRect().left-3*gap-width(star)-width(role)-filter-shown.width/2));
    h1.style.width=`${name}px`;
    const placed=button.getBoundingClientRect();
    const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);

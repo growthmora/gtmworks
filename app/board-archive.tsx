@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -124,7 +124,7 @@ export function ArchivedCallout({restore}:{restore?:()=>void}) {
  </div></section>;
 }
 
-type Archived={id:string,title:string,agent:{id:string,name:string}|null,line:CardLine|null,createdAt:number|null};
+type Archived={id:string,title:string,agent:{id:string,name:string}|null,person:{id:string,name:string}|null,line:CardLine|null,createdAt:number|null};
 type Page={cards:Archived[],total:number,next:number|null};
 
 /**
@@ -152,13 +152,13 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  const more=async()=>{ if(!page?.next) return; const found=await read(page.next,page.cards); if(found) { setPage({...found,query}); setState('read'); } else setState('failed'); };
  const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>
-  :<span className="arch-none" aria-hidden="true"/>;
+  :card.person?<span className="me__av" style={{'--av':'24px'} as CSSProperties} aria-hidden="true">{Array.from(card.person.name.trim())[0]||'?'}</span>:<span className="arch-none" aria-hidden="true"/>;
  const cards=page?.cards??[];
  return <div className="arch">
   {cards.length?<ul className="panel-card arch-list" aria-label={t('boardArchivedCards')}>{cards.map(card=><li key={card.id} className="arch-row">
    <a className="arch-open" href={cardHref(card.id)} onClick={event=>openCard(event,card.id)}>{face(card)}
     <span className="od-field"><span className="arch-t authored-title" dir="auto">{card.title}</span>
-     <span className="arch-d">{[card.agent?.name||t('boardCardNoOne'),card.line&&card.line.kind!=='whole'?lineWords(card.line):null].filter(Boolean).map((part,n)=><Fragment key={n}><bdi>{part}</bdi> · </Fragment>)}<span className="num">{t('boardArchivedMade',made(card.createdAt))}</span></span></span></a>
+     <span className="arch-d">{[card.agent?.name||card.person?.name||t('boardCardNoOne'),card.line&&card.line.kind!=='whole'?lineWords(card.line):null].filter(Boolean).map((part,n)=><Fragment key={n}><bdi>{part}</bdi> · </Fragment>)}<span className="num">{t('boardArchivedMade',made(card.createdAt))}</span></span></span></a>
    {writer&&<button type="button" className="ib" aria-label={t('boardRestoreCard',card.title)} title={t('cardRestoreShort')} onClick={()=>restore([card.id])}><ShellIcon name="restore"/></button>}
   </li>)}</ul>
   :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>

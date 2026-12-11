@@ -7,8 +7,7 @@ import { agentLogFilter, latestActivity, pickTab, type DetailsTab } from '@/lib/
 import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
-import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
-import { logColumns, logPeople } from '@/lib/activity-log-read';
+import { FeedText, LogEntry, logColumns, logPeople } from '@/app/c/[slug]/log/entries';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';

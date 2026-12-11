@@ -19,7 +19,7 @@
   "previousWeek": "Previous week",
   "nextWeek": "Next week",
   "addOnDay": "Add a card on {0}",
-  "showAllOnDay": "{0} more",
+  "showAllOnDay": "Show all ({0})",
   "fewerOnDay": "Show fewer",
   "itemOfCard": "Checklist item {0} of {1}",
   "dayMoveHint": "Drag it to another day, or press Alt and an arrow.",
@@ -28,10 +28,5 @@
   "calendarEmpty": "Nothing scheduled",
   "calendarEmptySaid": "No card or checklist item on this board has a due date yet.",
   "viewTimeline": "Timeline",
-  "viewDashboard": "Dashboard",
-  "closeView": "Close view",
-  "pickMonth": "Choose a month",
-  "viewAdd": "Add",
-  "emptyCell": "Empty",
-  "mapFull": "Toggle fullscreen view"
+  "viewDashboard": "Dashboard"
 }

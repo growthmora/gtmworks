@@ -29,19 +29,6 @@ test('a message is a Turn on the socket: its Steps and its reply are the Convers
  assert.equal(fake.settings.runs.filter(run=>run.session===opened.session).length,0);
 });
 
-test('a Turn sent through an Outside assistant tells every reading page which assistant sent it, with no mark in the words (#2135)',async()=>{
- const conversation=randomUUID();
- const {session}=await openTurns(connection,{conversation,session:null});
- const stop=new AbortController(); const heard=[];
- const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { heard.push(event); if(event.kind==='end') break; } })();
- const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY Got it.',words:'Write the launch post.',via:'Claude'});
- await until(()=>heard.some(event=>event.kind==='sent'),'the sent line to reach the other reader');
- const line=heard.find(event=>event.kind==='sent');
- assert.deepEqual([line.turn,line.text,line.via],[sent.turn,'Write the launch post.','Claude'],'the words stay unmarked and the assistant rides beside them');
- await until(()=>fake.settings.chat.release(liveOf(session).live),'the Turn\'s hold');
- await reading; stop.abort();
-});
-
 test('while the Engine makes a Conversation\'s session it is held as opening, then by the Engine\'s own id',async()=>{
  const conversation=randomUUID();
  assert.equal(heldSession(conversation),null,'none before it is opened');

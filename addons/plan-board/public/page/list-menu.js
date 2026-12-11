@@ -1,4 +1,4 @@
-import { api, between, canvas, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
+import { api, between, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -12,79 +12,60 @@ import { closed, readArchived } from './board-menu.js';
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
 // The list's own sort rule being asked for (#1392): every day or every Monday, and the field and direction picked.
-Object.assign(held, { panel: 'menu', ruleSort: null, colourOpen: false, autoOpen: true });
+Object.assign(held, { panel: 'menu', ruleSort: null });
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
 const closeMenu = list => { held.menu = null; held.panel = 'menu'; draw(`[data-list="${list.id}"] .list-menu-button`); };
-/** Closes the open menu without drawing the board, as a press outside it does. */
-export function closeOpenMenu() {
-  if (!held.menu) return;
-  held.menu = null; held.panel = 'menu';
-  canvas.querySelector('.list-menu')?.remove();
-  for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
-}
 /** Another panel of the menu, its first control focused. */
-const openPanel = (list, name) => { held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
+const openPanel = (list, name) => { held.panel = name; draw(`[data-list="${list.id}"] .list-menu input, [data-list="${list.id}"] .list-menu select, [data-list="${list.id}"] .list-menu .panel-body button`); };
 
 export function drawMenu(list) {
   const onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(list); } };
   if (held.panel === 'menu') {
-    const item = (text, onclick, extra = {}) => el('button', { type: 'button', role: 'menuitem', class: 'mi', text, onclick, ...extra });
-    const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'mi check', text, onclick });
+    const item = (text, onclick, extra = {}) => el('button', { type: 'button', role: 'menuitem', text, onclick, ...extra });
+    const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'check', text, onclick });
     const swatch = colour => el('button', { type: 'button', role: 'menuitemradio', class: 'swatch', 'data-colour': colour ?? 'none', 'aria-checked': list.colour === colour ? 'true' : 'false',
       'aria-label': colour ? colourWord(colour) : t('noColour'), title: colour ? colourWord(colour) : t('noColour'), onclick: () => { held.menu = null; setList(list, 'colour', colour); } });
-    // A section of the menu that unfolds (#2352): Trello draws "Change list color" and "Automation" that way.
-    const section = (text, open, extra, onclick) => el('button', { type: 'button', class: `section-head ${extra}`, 'aria-expanded': String(open), onclick },
-      el('span', { text }), el('span', { class: 'chev', 'aria-hidden': 'true', text: '▴' }));
-    const rule = held.autoOpen ? [
-      item(t('ruleWhenAddedHere'), () => listRule(list)),
-      item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
-      item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
-      item(t('ruleCreate'), () => { closeMenu(list); editRule(); })] : [];
     // A Drawer keeps its one list as it is (#1394): only its cards are added, sorted and archived there (#1808).
     const ofList = !held.board.drawer;
-    return el('div', { class: 'list-menu pop', role: 'menu', 'aria-label': t('listActions', list.name), tabindex: '-1', onkeydown },
-      el('div', { class: 'pop-head' }, el('span', { 'aria-hidden': 'true' }), el('h2', { text: t('listMenuTitle') }),
-        el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => closeMenu(list) })),
-      el('div', { class: 'pop-body' },
-        item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
-        ofList && item(t('copyList'), () => openPanel(list, 'copy')),
-        ofList && item(t('moveList'), () => openPanel(list, 'move')),
-        ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
-        item(t('sortBy'), () => openPanel(list, 'sort')),
-        ofList && item(list.pinned ? t('unpinList') : t('pinList'), () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
-        ofList && check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
-        ofList && item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
-        ofList && item(t('setCardLimit'), () => openPanel(list, 'limit')),
-        ofList && el('hr', { role: 'separator', class: 'sep' }),
-        ofList && section(t('listColour'), held.colourOpen, 'colour-head', () => { held.colourOpen = !held.colourOpen; draw('.list-menu .colour-head'); }),
-        ofList && held.colourOpen && el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, swatch(null), listColours.map(swatch)),
-        // The list's own automations (#1392, spec #1365 story 29), rules of the board its Admins make: "when a card is
-        // added" opens the rule editor with this list's rule ready; the two sorts ask only how, and save; "make a rule"
-        // opens the editor empty.
-        ofList && isAdmin && !closed && [
-          el('hr', { role: 'separator', class: 'sep' }),
-          section(t('listAutomation'), held.autoOpen, 'auto-head', () => { held.autoOpen = !held.autoOpen; draw('.list-menu .auto-head'); }),
-          ...rule],
-        ofList && el('hr', { role: 'separator', class: 'sep' }),
-        ofList && item(t('archiveList'), () => archiveList(list, true)),
-        item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
-        item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete'))));
+    return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
+      el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
+      item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
+      ofList && item(t('copyList'), () => openPanel(list, 'copy')),
+      ofList && item(t('moveList'), () => openPanel(list, 'move')),
+      ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
+      item(t('sortBy'), () => openPanel(list, 'sort')),
+      // The list's own automations (#1392, spec #1365 story 29), rules of the board its Admins make: "when a card is
+      // added" opens the rule editor with this list's rule ready; the two sorts ask only how, and save; "make a rule"
+      // opens the editor empty.
+      ofList && isAdmin && !closed && [
+        el('hr', { role: 'separator' }),
+        el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listAutomation') }),
+        item(t('ruleWhenAddedHere'), () => listRule(list)),
+        item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
+        item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
+        item(t('ruleCreate'), () => { closeMenu(list); editRule(); })],
+      el('hr', { role: 'separator' }),
+      ofList && [
+        check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
+        check(t('pinList'), list.pinned, () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
+        item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
+        item(t('setCardLimit'), () => openPanel(list, 'limit')),
+        el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listColour') }), swatch(null), listColours.map(swatch)),
+        el('hr', { role: 'separator' }),
+        item(t('archiveList'), () => archiveList(list, true))],
+      item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
+      item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
   }
   const titles = { copy: 'copyList', move: 'moveList', moveCards: 'moveAllCards', sort: 'sortBy', limit: 'setCardLimit', archiveAll: 'archiveAllCards', archiveComplete: 'archiveCompleteCards',
     ruleSort: held.ruleSort?.every === 'day' ? 'ruleSortDaily' : 'ruleSortMonday' };
   const title = t(titles[held.panel]).replace(/…$/, '');
-  const body = el('div', { class: 'pop-body panel-body' });
-  const box = el('div', { class: 'list-menu pop panel', role: 'dialog', 'aria-label': title, tabindex: '-1', onkeydown },
-    el('div', { class: 'pop-head' },
-      el('button', { type: 'button', class: 'back', 'aria-label': t('back'), text: rtl ? '›' : '‹', onclick: () => openPanel(list, 'menu') }),
-      el('h2', { text: title }),
-      el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => closeMenu(list) })),
-    body);
+  const body = el('div', { class: 'panel-body' });
+  const box = el('div', { class: 'list-menu panel', role: 'dialog', 'aria-label': title, onkeydown },
+    el('div', { class: 'panel-head' }, el('button', { type: 'button', class: 'back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => openPanel(list, 'menu') }), el('p', { class: 'menu-title', text: title })), body);
   if (held.panel === 'copy') {
-    const name = el('textarea', { id: 'copy-name', rows: '2', maxlength: '512', dir: 'auto' });
-    name.value = list.name;
+    const name = el('input', { type: 'text', id: 'copy-name', maxlength: '512', value: list.name });
     const go = () => { const named = name.value.trim(); if (!named) return name.focus(); held.menu = null; copyList(list, named); };
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
@@ -93,11 +74,11 @@ export function drawMenu(list) {
   else if (held.panel === 'moveCards') {
     const others = held.board.lists.filter(one => one !== list);
     body.append(others.length
-      ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', class: 'mi', dir: 'auto', text: one.name, onclick: () => { held.menu = null; moveAllCards(list, one); } })))
+      ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', dir: 'auto', text: one.name, onclick: () => { held.menu = null; moveAllCards(list, one); } })))
       : el('p', { class: 'empty', text: t('noOtherList') }));
   } else if (held.panel === 'sort') {
     body.append(el('div', { role: 'group', class: 'choices', 'aria-label': title },
-      [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', class: 'mi', text: t(word), onclick: () => { held.menu = null; sortCards(list, by); } }))));
+      [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', text: t(word), onclick: () => { held.menu = null; sortCards(list, by); } }))));
   } else if (held.panel === 'ruleSort') {
     const asked = held.ruleSort;
     body.append(...sortKeyFields('rule-sort-', asked, id => draw(`#${id}`)),
@@ -121,26 +102,6 @@ export function drawMenu(list) {
   }
   return box;
 }
-
-/**
- * Puts the open list menu where Trello draws it (#2352): a 304 px popover whose start edge is the list's "⋯" and whose
- * top is 8 px below it, kept 4 px inside the window and moved up when it would run past the window's foot.
- */
-export function placeMenu() {
-  const box = canvas.querySelector('.list-menu');
-  if (!box || !held.menu) return;
-  const button = canvas.querySelector(`[data-list="${held.menu}"] .list-menu-button`);
-  if (!button) return;
-  const width = box.getBoundingClientRect().width, at = button.getBoundingClientRect();
-  const left = Math.min(Math.max(4, rtl ? at.right - width : at.left), innerWidth - width - 4);
-  let top = at.bottom + 8;
-  const height = box.getBoundingClientRect().height;
-  if (top + height > innerHeight - 4) top = Math.max(4, innerHeight - 4 - height);
-  box.style.left = `${left}px`;
-  box.style.top = `${top}px`;
-}
-addEventListener('resize', () => { if (held.menu) placeMenu(); });
-addEventListener('scroll', () => { if (held.menu) placeMenu(); }, true);
 
 /** A list's "when a card is added" (#1392): the rule editor opened with its rule ready, the menu closed. */
 function listRule(list) {
@@ -315,7 +276,7 @@ export function openComposer(listId, after) {
   draw('.composer textarea');
 }
 export function drawComposer(list) {
-  const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
+  const text = el('textarea', { rows: '2', maxlength: '16384', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
@@ -348,7 +309,7 @@ export function drawComposer(list) {
     ? el('button', { type: 'button', class: 'from-image', title: t('actCardImageHint'), text: t('actCardFromImage'), onclick: () => askCardFromImage(list) }) : null;
   return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: () => add() }),
-      el('button', { type: 'button', class: 'close', 'aria-label': t('cancelNewCard'), text: '×', onclick: close })), fromImage);
+      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })), fromImage);
 }
 
 export function drawAddList() {

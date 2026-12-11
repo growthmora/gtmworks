@@ -33,8 +33,7 @@ test('a sidebar poll for another reader than the one signed in gets nothing', as
 });
 
 // #777
-test('a Company that cannot be read shows could not be read on every page, never not found', async ({ page, clientErrors }) => {
- clientErrors.expect({ source: 'error-page' }); // every page the broken read sends to the error page
+test('a Company that cannot be read shows could not be read on every page, never not found', async ({ page }) => {
  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
  const companies = failing('companies'); companies.on();
  for (const path of ['/c/rs-learning/work/kanban', '/c/rs-learning/conversations', '/c/rs-learning/work/new', '/c/rs-learning/numbers', '/c/rs-learning/log']) {
@@ -49,8 +48,7 @@ test('a Company that cannot be read shows could not be read on every page, never
  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
 });
 
-test('an Owner whose membership cannot be read is not shown the page without their controls', async ({ page, clientErrors }) => {
- clientErrors.expect({ source: 'error-page' }); // the page the broken membership read sends to the error page
+test('an Owner whose membership cannot be read is not shown the page without their controls', async ({ page }) => {
  // Settings › Members, where an Administrator changes a Member's Role (#1351).
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
  await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();

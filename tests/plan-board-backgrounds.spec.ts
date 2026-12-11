@@ -489,7 +489,7 @@ test('a Viewer reads a board\'s background and its credit, prints and exports it
   await viewer.page.goto(`${frame}/b/${board}`);
   const inner=inside(viewer.page);
   await expect(inner.locator('#board-credit')).toContainText(fill(en.photoBy,'Karim Saad',en.photoLibraryName));
-  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await inner.getByRole('button',{name:en.boardMenu}).click();
   const menu=inner.getByRole('dialog',{name:en.boardMenu});
   await expect(menu.getByRole('button',{name:en.printExport})).toBeVisible();
   await expect(menu.getByRole('button',{name:en.boardBackground})).toHaveCount(0);

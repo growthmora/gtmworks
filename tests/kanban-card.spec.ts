@@ -229,37 +229,42 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   await expect(sheet.locator('.cw-status')).toContainText('Running');
   await expect(sheet.getByRole('complementary',{name:'Task details'})).toContainText('Assignee:Ads');
   await expect(panel.getByRole('alert')).toHaveText('The task couldn’t be read from the Engine. Trying again.');
-  await expect(sheet.getByRole('tab')).toHaveCount(4);
+  await expect(sheet.getByRole('tab')).toHaveCount(3);
  } finally { fake.settings.managedFail=null; }
 });
 
-test('a Member who may write gives an open Task to an Agent or to nobody from its Assignee menu, and no person is offered',async({page})=>{
+test('a Member who may write gives an open Card to a Member, to themselves, to an Agent or to nobody from its Assignee menu',async({page})=>{
  const kanban=fake.settings.kanban;
- const task=kanban.task({title:'Course reel script',status:'todo',assignee:adsProfile});
+ const task=kanban.task({title:'Course reel script',status:'todo'});
  await signIn(page,'omar@example.com',`${board}?card=${task.id}`);
  const sheet=windowOf(page);
- const assignee=sheet.getByRole('button',{name:'Assignee: Ads'});
+ const assignee=sheet.getByRole('button',{name:'Assignee: No one'});
  await expect(assignee).toBeVisible();
- // The menu offers the Agents the reader sees and nobody: no Member and no "Assign to me" (ADR 0050 item 5).
+ // The menu opens on the keyboard: "Assign to me" first, then the Agents and the Members, then nobody.
  await assignee.click();
  const menu=sheet.getByRole('menu',{name:'Assignee'});
- await expect(menu.getByRole('menuitemradio',{name:'Assign to me'})).toHaveCount(0);
- await expect(menu.getByRole('menuitemradio',{name:'مدير'})).toHaveCount(0);
- await menu.getByRole('menuitemradio',{name:'No one'}).click();
+ await expect(menu.getByRole('menuitemradio',{name:'Assign to me'})).toBeVisible();
+ await expect(menu.getByRole('menuitemradio',{name:'Ads'})).toBeVisible();
+ await menu.getByRole('menuitemradio',{name:'مدير'}).click();
+ await expect(sheet.getByRole('button',{name:'Assignee: مدير'})).toBeFocused();
+ // Given to a Member: the Engine has no Agent on it, and the board's Card shows the Member.
  await expect.poll(()=>task.assignee).toBeNull();
- await expect(sheet.getByRole('button',{name:'Assignee: No one'})).toBeFocused();
- // Given to an Agent: the Engine's Task is the Agent's, and the board's Task shows its face.
- await sheet.getByRole('button',{name:'Assignee: No one'}).click();
+ await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"] .kt-face`)).toHaveAttribute('title','مدير');
+ await sheet.getByRole('button',{name:'Assignee: مدير'}).click();
+ await menu.getByRole('menuitemradio',{name:'Assign to me'}).click();
+ await expect(sheet.getByRole('button',{name:'Assignee: عمر'})).toBeVisible();
+ // Given to an Agent: the Engine's Card is the Agent's, and the Member is cleared.
+ await sheet.getByRole('button',{name:'Assignee: عمر'}).click();
  await menu.getByRole('menuitemradio',{name:'Ads'}).click();
  await expect.poll(()=>task.assignee).toBe(adsProfile);
  await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
  await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"] .kt-face`)).toHaveAttribute('title','Ads');
- // Escape closes the menu, not the Task.
+ // Escape closes the menu, not the Card.
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  await expect(sheet).toBeVisible();
- // A Task an Agent is working now keeps its Agent, and the window says why.
+ // A Card an Agent is working now keeps its Agent, and the window says why.
  Object.assign(task,{status:'running',claim_lock:'host:1'});
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();

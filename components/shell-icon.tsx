@@ -103,7 +103,7 @@ const paths = {
  hourglass: <><path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5"/><path d="M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/></>,
  // A Card's Runs (design-reference-card: ICONS.play).
  play: <path d="M8 5.5v13l10.5-6.5z"/>,
- // The Plan board's sidebar entry (lib/addons.mjs).
+ // A Card's publishing date (design-reference-card: ICONS.calendar).
  calendar: <><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></>,
  // A review's outcome (#839; design-reference-card: ICONS.approved, sendBack): the tick reads Passed, and the curved arrow
  // Sent back, drawn for right-to-left; the left-to-right interface takes the other one (FLIP).

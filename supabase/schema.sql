@@ -3845,29 +3845,6 @@ end $$;
 ALTER FUNCTION public.company_needs_engine() OWNER TO postgres;
 
 --
--- Name: company_outside_assistants(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.company_outside_assistants(c uuid) RETURNS TABLE(person_id uuid, person_name text, client_id uuid, assistant_name text, granted_at timestamp with time zone, last_used_at timestamp with time zone)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if c is null or not public.is_company_owner(c) then raise exception 'outsideAssistantNotAllowed' using errcode='42501'; end if;
- return query
-  select m.person_id, p.name, k.id, coalesce(k.client_name,''), g.granted_at, u.last_used_at
-  from public.members m
-  join public.people p on p.id=m.person_id
-  join auth.oauth_consents g on g.user_id=m.person_id and g.revoked_at is null
-  join auth.oauth_clients k on k.id=g.client_id
-  left join public.outside_assistant_uses u on u.person_id=m.person_id and u.client_id=k.id
-  where m.company_id=c and m.removed_at is null
-  order by p.name, coalesce(k.client_name,''), g.granted_at;
-end $$;
-
-ALTER FUNCTION public.company_outside_assistants(c uuid) OWNER TO postgres;
-
---
 -- Name: company_profile_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4872,21 +4849,6 @@ CREATE FUNCTION public.end_permission_revoke(c uuid, agent uuid) RETURNS void
 $$;
 
 ALTER FUNCTION public.end_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
-
---
--- Name: engine_agent_names(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.engine_agent_names() RETURNS TABLE(company_id uuid, profile text, name text)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
- select a.company_id,a.profile,min(a.name) as name
- from public.hermes_agents a where a.profile ~ '^ag-[0-9a-f]{32}$'
- group by a.company_id,a.profile;
-$_$;
-
-ALTER FUNCTION public.engine_agent_names() OWNER TO postgres;
 
 --
 -- Name: engine_tools_due(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6622,41 +6584,6 @@ end $_$;
 ALTER FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) OWNER TO postgres;
 
 --
--- Name: log_board_orchestration(uuid, text, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare me uuid := auth.uid(); named text; kept uuid;
-begin
- if me is null or not public.is_company_owner(c) then raise exception 'boardOrchestrationNotAllowed' using errcode='42501'; end if;
- if change is null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
- if act is distinct from 'orchestration_changed' then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
- if setting is null or setting not in ('orchestrator_profile','default_assignee','auto_decompose','auto_promote_children')
-  then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
- if setting in ('auto_decompose','auto_promote_children') then
-  if agent is not null or value is null or value not in ('on','off') then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
- else
-  if value is null or value not in ('agent','none') then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
-  if value='agent' then
-   select a.id, a.name into kept, named from public.hermes_agents a where a.id=agent and a.company_id=c;
-   if kept is null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
-  elsif agent is not null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023';
-  end if;
- end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-  values(c,me,public.log_actor_kind(c,me),(select name from public.people where id=me),'company',
-   case when setting in ('orchestrator_profile','default_assignee') then kept else null end,
-   act,jsonb_strip_nulls(jsonb_build_object('setting',setting,'value',value,'agent_name',named,'change',change,'private','owners')),
-   'board_orchestration',nextval('public.board_orchestration_log_ids'),now())
-  on conflict do nothing;
-end $$;
-
-ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) OWNER TO postgres;
-
---
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6932,34 +6859,6 @@ $$;
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
 
 --
--- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
-declare named text:=btrim(coalesce(log_kanban_card_made.title,''));
-begin
- if maker is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=maker and m.removed_at is null
-   and m.role in ('owner','manager','contributor')) then raise exception 'cardNotAllowed' using errcode='42501'; end if;
- if task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' or named='' or char_length(named)>500
-  or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
- if agent is not null and not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c) then
-  raise exception 'cardInvalid' using errcode='22023';
- end if;
- if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.task_id=task and k.made_by=maker) then
-  raise exception 'cardNotAllowed' using errcode='42501';
- end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-  values (c,maker,'person',(select name from public.people where id=maker),'company',agent,'kanban_card_made',
-   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now())
-  on conflict do nothing;
-end $_$;
-
-ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) OWNER TO postgres;
-
---
 -- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7115,43 +7014,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.log_memory_reset(c uuid, agent uuid) OWNER TO postgres;
-
---
--- Name: log_outside_assistant_message(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare talk public.conversations; client uuid; named text;
-begin
- if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
- if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
-  then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
- if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
- select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
-  into named
-  from auth.oauth_clients o
-  where o.id=client::uuid and o.deleted_at is null
-   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
- if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
-  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
-   'agent',talk.agent_id,'conversation_message',
-   jsonb_build_object('private',true,'teller',auth.uid(),'conversation',conversation,'agent_name',(select a.name from public.hermes_agents a where a.id=talk.agent_id)),
-   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
-end $$;
-
-ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) OWNER TO postgres;
-
---
--- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) IS 'A message an Outside assistant sent in a private Conversation: its person, Agent and registered assistant in the Activity log, never its words (#2135).';
 
 --
 -- Name: log_permission_revoked(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10901,30 +10763,6 @@ end $$;
 ALTER FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) OWNER TO postgres;
 
 --
--- Name: revoke_company_outside_assistant(uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare ended uuid;
-begin
- if c is null or not public.is_company_owner(c) then raise exception 'outsideAssistantNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null) then return; end if;
- update auth.oauth_consents set revoked_at=now()
-  where user_id=person and client_id=client and granted_at=granted and revoked_at is null
-  returning id into ended;
- if ended is null then return; end if;
- delete from auth.sessions where user_id=person and oauth_client_id=client;
- delete from auth.oauth_authorizations
-  where user_id=person and client_id=client and status='approved' and authorization_code is not null;
- delete from public.outside_assistant_uses where person_id=person and client_id=client;
-end $$;
-
-ALTER FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) OWNER TO postgres;
-
---
 -- Name: routine_agents(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12947,19 +12785,6 @@ CREATE TABLE public.agent_setting_owed (
 ALTER TABLE public.agent_setting_owed OWNER TO postgres;
 
 --
--- Name: board_orchestration_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-CREATE SEQUENCE public.board_orchestration_log_ids
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE public.board_orchestration_log_ids OWNER TO postgres;
-
---
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13462,13 +13287,11 @@ CREATE TABLE public.company_log (
     created_at timestamp with time zone NOT NULL,
     card_agent_id uuid,
     card_conversation_agent_id uuid,
-    via text,
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text]))),
-    CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
-    CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text]))),
+    CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
 );
 
 ALTER TABLE public.company_log OWNER TO postgres;
@@ -13484,12 +13307,6 @@ COMMENT ON COLUMN public.company_log.card_agent_id IS 'The Agent the old-board C
 --
 
 COMMENT ON COLUMN public.company_log.card_conversation_agent_id IS 'The Agent of the Conversation the old-board Card this row names is tied to, so the log hides it from a Member that Agent is hidden from (#1093).';
-
---
--- Name: COLUMN company_log.via; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.company_log.via IS 'The Outside assistant an act came through, from its registered OAuth client name; null for an act made in the browser (#2135).';
 
 --
 -- Name: company_log_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -13957,25 +13774,14 @@ CREATE TABLE public.invitation_agent_access (
 ALTER TABLE public.invitation_agent_access OWNER TO postgres;
 
 --
--- Name: kanban_card_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-CREATE SEQUENCE public.kanban_card_log_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE public.kanban_card_log_seq OWNER TO postgres;
-
---
 -- Name: kanban_cards; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.kanban_cards (
     company_id uuid NOT NULL,
     task_id text NOT NULL,
+    assignee uuid,
+    publish_on date,
     made_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT kanban_cards_task_id_check CHECK ((task_id ~ '^[A-Za-z0-9_-]{1,64}$'::text))
@@ -14173,19 +13979,6 @@ CREATE TABLE public.note_runs (
 );
 
 ALTER TABLE public.note_runs OWNER TO postgres;
-
---
--- Name: outside_assistant_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
---
-
-CREATE SEQUENCE public.outside_assistant_log_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE public.outside_assistant_log_seq OWNER TO postgres;
 
 --
 -- Name: outside_assistant_uses; Type: TABLE; Schema: public; Owner: postgres
@@ -15769,22 +15562,10 @@ CREATE INDEX company_links_company ON public.company_links USING btree (company_
 CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id, ((details ->> 'act'::text))) WHERE ((source = 'hermes_agent_audit'::text) AND (details ? 'act'::text));
 
 --
--- Name: company_log_board_orchestration_change; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX company_log_board_orchestration_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'board_orchestration'::text);
-
---
 -- Name: company_log_by_card; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX company_log_by_card ON public.company_log USING btree (company_id, card_id, created_at DESC) WHERE (card_id IS NOT NULL);
-
---
--- Name: company_log_kanban_task; Type: INDEX; Schema: public; Owner: postgres
---
-
-CREATE UNIQUE INDEX company_log_kanban_task ON public.company_log USING btree (company_id, ((details ->> 'task_id'::text))) WHERE (source = 'kanban_cards'::text);
 
 --
 -- Name: company_log_newest; Type: INDEX; Schema: public; Owner: postgres
@@ -17319,6 +17100,13 @@ ALTER TABLE ONLY public.invitation_agent_access
     ADD CONSTRAINT invitation_agent_access_invitation_id_fkey FOREIGN KEY (invitation_id) REFERENCES public.member_invitations(id) ON DELETE CASCADE;
 
 --
+-- Name: kanban_cards kanban_cards_assignee_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.kanban_cards
+    ADD CONSTRAINT kanban_cards_assignee_fkey FOREIGN KEY (assignee) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
 -- Name: kanban_cards kanban_cards_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18412,13 +18200,23 @@ ALTER TABLE public.kanban_cards ENABLE ROW LEVEL SECURITY;
 -- Name: kanban_cards kanban_cards_insert; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY kanban_cards_insert ON public.kanban_cards FOR INSERT TO authenticated WITH CHECK ((public.work_can_edit(company_id) AND ((made_by IS NULL) OR (made_by = auth.uid()))));
+CREATE POLICY kanban_cards_insert ON public.kanban_cards FOR INSERT TO authenticated WITH CHECK ((public.work_can_edit(company_id) AND ((made_by IS NULL) OR (made_by = auth.uid())) AND ((assignee IS NULL) OR (EXISTS ( SELECT 1
+   FROM public.members m
+  WHERE ((m.company_id = kanban_cards.company_id) AND (m.person_id = kanban_cards.assignee) AND (m.removed_at IS NULL)))))));
 
 --
 -- Name: kanban_cards kanban_cards_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY kanban_cards_read ON public.kanban_cards FOR SELECT TO authenticated USING (public.is_member(company_id));
+
+--
+-- Name: kanban_cards kanban_cards_update; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY kanban_cards_update ON public.kanban_cards FOR UPDATE TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK ((public.work_can_edit(company_id) AND ((assignee IS NULL) OR (EXISTS ( SELECT 1
+   FROM public.members m
+  WHERE ((m.company_id = kanban_cards.company_id) AND (m.person_id = kanban_cards.assignee) AND (m.removed_at IS NULL)))))));
 
 --
 -- Name: lead_agent_requests; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19860,13 +19658,6 @@ GRANT ALL ON FUNCTION public.company_learning_modes(c uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
 
 --
--- Name: FUNCTION company_outside_assistants(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.company_outside_assistants(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.company_outside_assistants(c uuid) TO authenticated;
-
---
 -- Name: FUNCTION company_profile_agent(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20172,13 +19963,6 @@ GRANT ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, 
 
 REVOKE ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION engine_agent_names(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.engine_agent_names() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.engine_agent_names() TO service_role;
 
 --
 -- Name: FUNCTION engine_tools_due(); Type: ACL; Schema: public; Owner: postgres
@@ -20852,13 +20636,6 @@ REVOKE ALL ON FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, 
 GRANT ALL ON FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) TO authenticated;
 
 --
--- Name: FUNCTION log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) TO authenticated;
-
---
 -- Name: FUNCTION log_business_line(c uuid, slug text, name text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20932,13 +20709,6 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
 
 --
--- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) TO service_role;
-
---
 -- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20996,13 +20766,6 @@ GRANT ALL ON FUNCTION public.log_memory_forget(c uuid, agent uuid) TO authentica
 
 REVOKE ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_permission_revoked(c uuid, agent uuid, permission text, entry text); Type: ACL; Schema: public; Owner: postgres
@@ -22143,13 +21906,6 @@ REVOKE ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid,
 GRANT ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) TO authenticated;
 
 --
--- Name: FUNCTION revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) TO authenticated;
-
---
 -- Name: FUNCTION routine_agents(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23079,6 +22835,18 @@ GRANT SELECT ON TABLE public.invitation_agent_access TO authenticated;
 --
 
 GRANT SELECT,INSERT ON TABLE public.kanban_cards TO authenticated;
+
+--
+-- Name: COLUMN kanban_cards.assignee; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(assignee) ON TABLE public.kanban_cards TO authenticated;
+
+--
+-- Name: COLUMN kanban_cards.publish_on; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(publish_on) ON TABLE public.kanban_cards TO authenticated;
 
 --
 -- Name: TABLE lead_agent_requests; Type: ACL; Schema: public; Owner: postgres

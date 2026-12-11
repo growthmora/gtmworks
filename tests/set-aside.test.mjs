@@ -13,8 +13,7 @@ const day = 24 * 60 * 60 * 1000;
 const protectedWords = /sign-in|isolation/i;
 
 function skippedCases(config) {
-  // The default 1 MiB stops the child once the repository holds enough cases (#2140); Playwright's JSON is about that.
-  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json'], { encoding: 'utf8' });
   const list = JSON.parse(run.stdout);
   assert.deepEqual((list.errors ?? []).map(error => error.message), [], `${config}: playwright --list reported errors`);
   assert.equal(run.status, 0, `${config}: playwright --list exited ${run.status}: ${run.stderr}`);

@@ -3,12 +3,12 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { changeCompanyCard, type CardChange } from '@/lib/company-card-edit.mjs';
 import { reply, withBoard, writing } from '../../guard';
 
-// A Task changed after it is made (spec #831, #837): one change a request, `{company, card, change}`, where `change` is a
-// new title or description with the one it was changed from (`was`), a to-do ticked (`tick`), a column, a Task it waits
-// for or no longer waits for, or its Business line (#1162) (lib/company-card-edit.mjs). An Owner, a Manager or a
-// Contributor; a Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no such
-// board. The request runs as the signed-in person, so the database checks the row's Role again (ADR 0004). A change
-// answers with the board as it now reads; no answer names the Engine, its address, its key or a profile.
+// A Card changed after it is made (spec #831, #837): one change a request, `{company, card, change}`, where `change` is a
+// new title or description with the one it was changed from (`was`), a to-do ticked (`tick`), a column, a Card it waits
+// for or no longer waits for, its publishing date, or its Business line (#1162) (lib/company-card-edit.mjs). An Owner, a Manager or a Contributor; a
+// Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no such board. The
+// request runs as the signed-in person, so the database checks the row's Role again (ADR 0004). A change answers with
+// the board as it now reads; no answer names the Engine, its address, its key or a profile.
 const file='app/api/board/card/edit/route.ts';
 const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],stale:['cardChanged',409],missing:['cardNotFound',404],noEngine:['boardNoEngine',503],
  unreachable:['boardUnreachable',503],failed:['boardUnreachable',503],notKept:['cardNotKept',500]};

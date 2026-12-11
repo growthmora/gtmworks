@@ -91,24 +91,6 @@ test('through the gate, the view a person leaves a board in is theirs alone, and
 });
 
 // ---------- in the browser ----------
-/** The views switcher opened: Trello's Views button opens its popover, and a row is pressed. */
-async function showView(inner:FrameLocator,t:Record<string,string>,view:string) {
- const button=inner.getByRole('button',{name:t.views,exact:true});
- await expect(button).toHaveAttribute('aria-expanded','false');
- await button.click();
- await expect(button).toHaveAttribute('aria-expanded','true');
- await inner.locator(`.views-menu .views-item[data-view="${view}"]`).click();
- await expect(button).toHaveAttribute('aria-expanded','false');
-}
-/** The views switcher closed, the view it shows marked as the current one. */
-async function currentView(inner:FrameLocator,t:Record<string,string>,view:string,count=5) {
- await inner.getByRole('button',{name:t.views,exact:true}).click();
- const item=inner.locator(`.views-menu .views-item[data-view="${view}"]`);
- await expect(item).toHaveAttribute('aria-current','page');
- await expect(inner.locator('.views-menu .views-item')).toHaveCount(count);
- await expect(inner.locator('.views-menu .views-item[aria-current="page"]')).toHaveCount(1);
- await inner.getByRole('button',{name:t.views,exact:true}).click();
-}
 /** A drag with the mouse from the middle of one element to another (`down` of the way down it), in steps, as a person drags. */
 async function drag(page:Page,from:Locator,to:Locator,down=0.5) {
  const start=(await from.boundingBox())!, end=(await to.boundingBox())!;
@@ -146,30 +128,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.goto(`${frame}/b/${board}`);
    const inner=page.frameLocator('iframe');
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   // The switcher offers the board's views as Trello's popover, the Board view marked as the current one; no view, and
-   // nothing in the switcher, is locked or paid for.
-   const viewsButton=inner.getByRole('button',{name:t.views,exact:true});
-   await viewsButton.click();
-   const viewItems=inner.locator('.views-menu .views-item');
-   await expect(viewItems).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
-   await expect(inner.locator('.views-menu .views-item[aria-current="page"]')).toHaveText([t.viewBoard]);
-   // Trello's measured switcher: its popover 304 px wide, its rows 32 px high, with no lock or paid mark.
-   expect(Math.round((await inner.locator('.views-menu').boundingBox())!.width)).toBe(304);
-   expect((await viewItems.first().boundingBox())!.height).toBe(32);
-   await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
-   await viewsButton.click();
+   // The switcher offers the board's views, the Board view shown.
+   const switcher=inner.getByRole('group',{name:t.views});
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
+   await expect(switcher.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
 
    // ---------- the Table ----------
-   await showView(inner,t,'table');
-   await currentView(inner,t,'table');
+   await switcher.getByRole('button',{name:t.viewTable}).click();
+   await expect(switcher.getByRole('button',{name:t.viewTable})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator('#status')).toHaveText(fill(t.viewShown,t.viewTable));
-   // Trello's panel: the white sheet inset 12 px over the board and 74 px clear of the bottom bar, its close, and no
-   // lock or paid mark on the view.
-   await expect(inner.locator('.view-panel .table-view .view-close')).toBeVisible();
-   await expect(inner.locator('.view-panel')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
-   const panel=(await inner.locator('.view-panel').boundingBox())!, canvasBox=(await inner.locator('#canvas').boundingBox())!;
-   expect([Math.round(panel.x-canvasBox.x),Math.round(canvasBox.x+canvasBox.width-panel.x-panel.width),Math.round(canvasBox.y+canvasBox.height-panel.y-panel.height)]).toEqual([12,12,74]);
    const table=inner.getByRole('table',{name:t.tableCaption});
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.labels,t.members,t.dueDate,'Platform']);
    const names=table.locator('tbody .row-name');
@@ -240,22 +208,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('table');
    await page.reload();
    await expect(inner.getByRole('table',{name:t.tableCaption})).toBeVisible();
-   await currentView(inner,t,'table');
+   await expect(switcher.getByRole('button',{name:t.viewTable})).toHaveAttribute('aria-pressed','true');
 
    // ---------- the Calendar ----------
-   await showView(inner,t,'calendar');
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
    const calendar=inner.locator('.calendar-view');
-   await expect(calendar.getByLabel(t.calendarShows)).toHaveValue('month');
+   await expect(calendar.getByRole('group',{name:t.calendarShows}).getByRole('button',{name:t.calendarMonth})).toHaveAttribute('aria-pressed','true');
    const title=calendar.locator('#calendar-title');
    const monthTitle=new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{month:'long',year:'numeric',timeZone:zone}).format(new Date());
    await expect(title).toHaveText(monthTitle);
-   // Trello's month picker: the year between arrows, then its twelve months, closed by Escape.
-   await calendar.getByRole('button',{name:t.pickMonth}).click();
-   const picker=calendar.getByRole('dialog',{name:t.pickMonth});
-   await expect(picker).toBeVisible();
-   await expect(picker.getByRole('button')).toHaveCount(14);
-   await picker.locator('[data-key="month-current"]').press('Escape');
-   await expect(picker).toHaveCount(0);
    const dayCell=(key:string)=>calendar.locator(`[data-day="${key}"]`);
    // Reel on its due day, and the checklist item on its own, which opens its card.
    await expect(dayCell(today).locator('.cal-card')).toHaveText(['Reel']);
@@ -270,10 +231,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await calendar.getByRole('button',{name:t.plannerToday}).click();
    await expect(title).toHaveText(monthTitle);
    // The week: seven days, today's among them.
-   await calendar.getByLabel(t.calendarShows).selectOption('week');
+   await calendar.getByRole('button',{name:t.calendarWeek}).click();
    await expect(calendar.locator('.calendar-days > li')).toHaveCount(7);
    // The week starts on Sunday, in Arabic as in English.
-   await expect(calendar.locator('.cal-cell .cal-dow').first()).toHaveText(new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'short',timeZone:'UTC'}).format(new Date('2026-12-06T12:00:00Z')));
+   await expect(calendar.locator('.weekdays li').first()).toHaveText(new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'short',timeZone:'UTC'}).format(new Date('2026-12-06T12:00:00Z')));
    // A card on its day: its name, a box marking it complete and its members' faces.
    const reelEntry=dayCell(today).locator('.cal-card');
    await expect(reelEntry).toHaveText(['Reel']);
@@ -311,7 +272,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(nameBox).toHaveCount(0);
    // A month day with more than three shows three and Show all, all once opened.
    for(const name of ['One','Two','Three']) await card(doing,name,`${today}T11:00:00.000Z`);
-   await calendar.getByLabel(t.calendarShows).selectOption('month');
+   await calendar.getByRole('button',{name:t.calendarMonth}).click();
    await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(3);
    await dayCell(today).getByRole('button',{name:fill(t.showAllOnDay,5)}).click();
    await expect(dayCell(today).locator('.cal-card')).toHaveText(['Story','One','Two','Three']);
@@ -331,7 +292,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The board opens again in the Calendar.
    await page.reload();
    await expect(inner.locator('.calendar-view')).toBeVisible();
-   await showView(inner,t,'board');
+   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).click();
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
    // The board's filter (#1390) narrows the Table's rows and the Calendar's entries too, and a row moved while it is on
@@ -339,10 +300,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const banner=inner.locator('#filter-banner');
    await page.goto(`${frame}/b/${board}?filter=keyword:one`);
    await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','7'));
-   await showView(inner,t,'table');
+   await switcher.getByRole('button',{name:t.viewTable}).click();
    await expect(names).toHaveText(['One']);
    // The Calendar shows that card alone, and a checklist item only with its card.
-   await showView(inner,t,'calendar');
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
    await expect(dayCell(today).locator('.cal-card')).toHaveText(['One']);
    await expect(dayCell(today).locator('.cal-item')).toHaveCount(0);
    // The filter's button stays in the board's head in the views: a keyword typed there narrows them at once. One and
@@ -355,7 +316,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await filterPanel.press('Escape');
    await expect(filterPanel).toBeHidden();
    // Stepped down, One goes past the row drawn below it and right after its card, the hidden Two left between them.
-   await showView(inner,t,'table');
+   await switcher.getByRole('button',{name:t.viewTable}).click();
    await expect(names).toHaveText(['Webinar','Carousel','Reel','One','Three']);
    const oneRow=table.getByRole('button',{name:fill(t.moveRow,'One')});
    await oneRow.focus();
@@ -366,24 +327,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await drag(page,table.getByRole('button',{name:fill(t.moveRow,'Three')}),rowOf('One').locator('td').nth(2),0.9);
    await expect(names).toHaveText(['Webinar','Carousel','Reel','One','Three']);
    await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Story','Two','One','Three']);
-   // Added from the Table's own Add row: named, in the list chosen, at its end; the row stays open for the next.
-   await inner.getByRole('button',{name:t.viewAdd,exact:true}).click();
-   const addRowForm=inner.locator('.table-add-row');
-   await expect(addRowForm).toBeVisible();
-   const addName=addRowForm.getByRole('textbox',{name:t.cardName});
-   await expect(addName).toBeFocused();
-   await addRowForm.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await addName.fill('Teaser');
-   await addName.press('Enter');
-   await expect(table.locator('tbody .row-name',{hasText:'Teaser'})).toHaveCount(1);
-   await expect(addName).toBeFocused();
-   await expect.poll(()=>namesIn(request,board,doing)).toContain('Teaser');
-   await addName.press('Escape');
-   await expect(addRowForm).toHaveCount(0);
    // A board with no dates says so in the Calendar.
    const empty=(await call(request,'POST','boards',{name:`Empty ${language}`})).body.id as string;
    await page.goto(`${frame}/b/${empty}`);
-   await showView(inner,t,'calendar');
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
    await expect(inner.locator('.calendar-empty')).toContainText(t.calendarEmpty);
    await expect(inner.locator('.calendar-empty')).toContainText(t.calendarEmptySaid);
   } finally {

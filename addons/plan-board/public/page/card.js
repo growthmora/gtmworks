@@ -93,7 +93,7 @@ function keptAgain() {
   if (!kept || kept.isConnected) return kept;
   const key = kept.closest?.('[data-key]')?.dataset.key;
   return (key && canvas.querySelector(`[data-key="${CSS.escape(key)}"]`))
-    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.getElementById('views-button') : null);
+    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.querySelector('#view-switch [aria-pressed="true"]') : null);
 }
 
 /**
@@ -226,13 +226,6 @@ export function drawCard() {
     const anchor = held.popoverFor && box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
     const shown = box.querySelector('.popover');
     if (anchor && shown) shown.style.insetBlockStart = `${anchor.offsetTop + anchor.offsetHeight + 4}px`;
-    // A popover stands on the other side of the button that opened it, so that button can close it again (#2351).
-    const trigger = shown && !held.popoverFor && box.querySelector(`[data-focus="${held.popover}"], [data-focus="${held.popover}-action"]`);
-    if (shown && trigger && !matchMedia('(max-width: 640px)').matches) {
-      const card = cardWindow.getBoundingClientRect(), at = trigger.getBoundingClientRect();
-      const atLeft = at.left + at.width / 2 < card.left + card.width / 2;
-      shown.dataset.side = atLeft === (document.documentElement.dir === 'rtl') ? 'start' : 'end';
-    }
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || box).focus();

@@ -20,14 +20,5 @@
   "plannerFor": "عشان",
   "plannerOwnTitle": "عنوان من عندك",
   "plannerFocusTitle": "العنوان",
-  "plannerRemoveFocus": "شيل وقت التركيز «{0}»",
-  "plannerView": "شكل الأجندة",
-  "plannerList": "لستة",
-  "plannerDay": "يوم",
-  "plannerOneDue": "كارت واحد مستحق",
-  "plannerCardsDue": "{0} كارت مستحق",
-  "plannerInList": "{0}: {1}",
-  "plannerPickDay": "روح ليوم",
-  "plannerPickDaySaid": "اختار اليوم اللي يظهر.",
-  "plannerTomorrow": "بكرة"
+  "plannerRemoveFocus": "شيل وقت التركيز «{0}»"
 }

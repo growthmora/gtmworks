@@ -23,7 +23,7 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
  for(const language of ['en','ar']) {
   await chooseLanguageInSettings(page,language);
   await expect(page.locator('html')).toHaveAttribute('lang',language);
-  for(const [path,width] of [...['home','work/kanban','approvals','agents','settings'].map(path=>[path,1440] as const),['work/kanban',390] as const,['agents',390] as const]) {
+  for(const [path,width] of [...['home','work/kanban','work/calendar','work/list','approvals','agents','settings'].map(path=>[path,1440] as const),['work/list',390] as const,['agents',390] as const]) {
    await page.setViewportSize({width,height:900});
    await page.goto(`/c/rs-learning/${path}`);
    await page.evaluate(()=>document.fonts.ready);
@@ -36,7 +36,7 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
    const plex=drawn.find(font=>/^(?:__)?IBM[_ ]Plex[_ ]Sans[_ ]Arabic(?:_|$)/.test(font));
    expect(plex,'the shell draws in IBM Plex Sans Arabic').toBeTruthy();
    expect(drawn.filter(font=>font!==family&&font!==plex),'no other face draws text').toEqual([]);
-   if(!['work/kanban','approvals'].includes(path)) expect(drawn).toContain(family);
+   if(!['work/kanban','work/calendar','work/list','approvals'].includes(path)) expect(drawn).toContain(family);
    for(const font of drawn) expect(await page.evaluate(font=>Array.from(document.fonts).some(face=>face.family.replaceAll(/["']/g,'')===font&&face.status==='loaded'),font),`${font} loaded`).toBe(true);
    for(const el of await page.locator(':is(.content h1,.content h2,.content h3,.modal h2):not(.board-view *)').all()) expect(await el.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
    // The shell and the board (ADR 0013) take the approved reference's face (IBM Plex Sans Arabic) in both languages.
@@ -76,7 +76,7 @@ test('every page in English at 390 draws in faces that loaded, Inter for its own
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await chooseLanguageInSettings(page,'en');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- for(const path of ['home','work/kanban','approvals','agents','settings']) {
+ for(const path of ['home','work/kanban','work/calendar','work/list','approvals','agents','settings']) {
   await page.goto(`/c/rs-learning/${path}`);
   await page.evaluate(()=>document.fonts.ready);
   expect(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,'')),path).toBe('InterVariable');
@@ -233,8 +233,7 @@ test('the old agent API routes answer not found', async ({request}) => {
   for(const headers of [key,{}]) expect((await request.fetch(path,{method,headers,data:method==='GET'||method==='DELETE'?undefined:{}})).status(),`${method} ${path}`).toBe(404);
 });
 
-test('an error thrown in the page is reported to the server log endpoint',async({page,clientErrors})=>{
- clientErrors.expect({source:'page',message:'forced page error'});
+test('an error thrown in the page is reported to the server log endpoint',async({page})=>{
  await page.goto('/sign-in');
  const reported=page.waitForRequest(request=>request.url().endsWith('/api/client-errors')&&request.method()==='POST');
  const answered=page.waitForResponse(response=>response.url().endsWith('/api/client-errors'));
@@ -245,8 +244,7 @@ test('an error thrown in the page is reported to the server log endpoint',async(
  expect((await answered).status()).toBe(204);
 });
 
-test('an error thrown right after load on a slow CPU is still reported to the server log endpoint',async({page,clientErrors})=>{
- clientErrors.expect({source:'page',message:'forced slow page error'});
+test('an error thrown right after load on a slow CPU is still reported to the server log endpoint',async({page})=>{
  const session=await page.context().newCDPSession(page);
  await session.send('Emulation.setCPUThrottlingRate',{rate:8});
  await page.goto('/sign-in');

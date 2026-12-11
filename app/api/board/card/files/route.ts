@@ -4,8 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { addCardFile, cardFileLimit, removeCardFile } from '@/lib/company-card-files.mjs';
-import { notAllowed, reply, writing } from '../../guard';
+import { addCardFile, cardFileLimit } from '@/lib/company-card-files.mjs';
+import { notAllowed, reply } from '../../guard';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // A person adds a file to a Card (spec #831, #843): one file of a form, `company`, `card` and `file`, made a Kanban
@@ -34,17 +34,5 @@ export async function POST(request:NextRequest) {
   const added=await addCardFile(db,{company,card,person:user.id,file:{name:chosen.name,type:chosen.type,body:new Uint8Array(await chosen.arrayBuffer())}});
   if(added.state==='attached') return reply({added:true});
   const [error,status]=failures[added.state]; return reply({error},status);
- } catch { return reply({error:'cardFailed'},500); }
-}
-
-// A person removes one of a Task's files (spec #2118, #2158): one of its own attachments, by its key `a<id>`, removed on
-// the Company's Engine. An Owner, a Manager or a Contributor; a Viewer is refused here, before anything reaches the
-// Engine. No answer names the Engine, its address, its key or where it keeps the file.
-export async function DELETE(request:NextRequest) {
- try {
-  const who=await writing(request,({db,company,person})=>routePermission(db,file,'DELETE',company,person)); if('answer' in who) return who.answer;
-  const removed=await removeCardFile(who.db,{company:who.company,card:who.sent.card,person:who.person,file:who.sent.file});
-  if(removed.state==='removed') return reply({removed:true});
-  const [error,status]=failures[removed.state]; return reply({error},status);
  } catch { return reply({error:'cardFailed'},500); }
 }

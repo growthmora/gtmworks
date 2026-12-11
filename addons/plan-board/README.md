@@ -27,8 +27,8 @@ an area is found by its name in every folder and this file gains no line for it.
   the menu is there, last), `after` only when it must follow another area of its moment. The Add-on serves
   `page/areas.js`, which imports the areas in that order (`areas.mjs` `pageAreasModule`), and `page/start.js` starts
   each (`start`) in it (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, linked on every page after
-  `tokens.css` and the board's own look in `public/styles/` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
-  of `public/`, every `styles/<area>.css` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
+  `tokens.css` and `app.css` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
+  of `public/` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
   with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`).
 - **Its `ROADMAP.md` line** is not marked: its pull request names the line in its body (`docs/agents/pull-requests.md`).
@@ -37,9 +37,7 @@ an area is found by its name in every folder and this file gains no line for it.
 
 An area's files are named for it (above): `store/<area>.mjs`, `routes/<area>.mjs`, `public/page/<area>.js`,
 `messages/<area>.*.json`, `public/<area>.css`, so `find . -name '<area>*'` finds them, and each file's head says what
-it does. The board's own look is split by area under `public/styles/` (#2402), in the order `app.css` held it:
-`base.css`, `board.css`, `card.css`, `share.css`, `attachments.css`, `guests.css`, `board-menu.css`, `aging.css`,
-`checklists.css`, `card-actions.css`, `comments.css` and `templates.css` (`pages.mjs` links them in that order). The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
+it does. The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
 new area named by the rule adds no row.
 
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
@@ -107,5 +105,5 @@ new area named by the rule adds no row.
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
-Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
-`public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).
+Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is `public/app.css` (a board's background and its printing in `public/backgrounds.css`, #1382)
+and gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).

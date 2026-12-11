@@ -104,7 +104,7 @@ test('every port the stack and each of its lanes binds lies below the kernel\'s 
  assert.equal(lines.length, Object.keys(stackPorts).length);
  const inside = port => port >= low && port <= high;
  for (let n = 0; n < maxLanes; n++) {
-  for (const base of lines) assert.ok(inside(base + 100 * n), `${base + 100 * n} (lane ${n}) in ${stackPortRange}`);
+  for (const port of lines) assert.ok(inside(port + 100 * n), `${port + 100 * n} (lane ${n}) in ${stackPortRange}`);
   for (const role of Object.keys(stackPorts)) assert.ok(inside(portOf(role, n)), `${role} of lane ${n} in ${stackPortRange}`);
  }
 });

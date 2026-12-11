@@ -90,7 +90,7 @@ export type Engine={
  markSession?(session:string,archived:boolean):Promise<SessionMark>,
  createAgent(agent:AgentRequest):Promise<CreatedAgent>,
  readAgent(name:string):Promise<FoundAgent>,
- provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null,shared?:{folder:string,skill:string}|null,displayName?:string|null}):Promise<ProvidedAgent>,
+ provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null,shared?:{folder:string,skill:string}|null}):Promise<ProvidedAgent>,
  giveProviders?(target:{name:string}&CompanyProviders):Promise<ProvidedAgent>,
  removeAgent(name:string):Promise<RemovedAgent>,
  readKeys?(space:string):Promise<ProviderKeys>,

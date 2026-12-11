@@ -12,11 +12,10 @@ import { load } from 'js-yaml';
 // every pull request behind it as long (#1635).
 const hangCeiling = 30;
 const githubLimit = 360;
-// What the full check runs, and the edit-alone job the required check reads when a title or body is edited alone (#2443).
-// `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
+// What the full check runs. `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
-const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'check', 'edit-code-result'];
+const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'check'];
 
 const text = readFileSync('.github/workflows/ci.yml', 'utf8');
 const { jobs } = load(text);

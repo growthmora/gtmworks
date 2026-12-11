@@ -12,31 +12,15 @@ const omar = '20000000-0000-0000-0000-000000000001';
 const languages: Language[] = ['en', 'ar'];
 const themes: Theme[] = ['light', 'dark'];
 
-// The board is the Company's Engine's own Kanban board (spec #831): its tile is drawn from a Task on the fake Engine.
+// The board is the Company's Engine's own Kanban board (spec #831): its tile is drawn from a Card on the fake Engine. The
+// work list reads the same board (#845), and the Card is given to a Member there, whose first letter is the avatar.
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 test.beforeAll(async ({}, testInfo) => {
   // The row below is prepared here, so the seed is put back first (tests/fresh-seed.ts).
   freshSeed(testInfo);
   fake = await laneHermes();
   const card = fake.settings.kanban.task({ title: 'Weekly report for the team', status: 'ready' });
-  asAdmin(`insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
-  // The Plan board's Trello look (#2351): its own screen and the cards its components are read from.
-  asAdmin(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values('70000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','Content pipeline','20000000-0000-0000-0000-000000000001',2);
-   insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values('71000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','Ideas',2^47,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values
-    ('72000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','71000000-0000-4000-8000-000000002351','Brief the next reel',2^47,1,'20000000-0000-0000-0000-000000000001'),
-    ('72000000-0000-4000-8000-000000002352','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','71000000-0000-4000-8000-000000002351','Design the carousel',2^47+16384,2,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.labels(id,company_id,board_id,name,colour,created_by) values('73000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','Video','green','20000000-0000-0000-0000-000000000001');
-   -- The views' board (#2358): the switcher and a view are measured here, so the view a placement saves changes no other board.
-   insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values('70000000-0000-4000-8000-000000002358','10000000-0000-0000-0000-000000000001','Views board','20000000-0000-0000-0000-000000000001',1);
-   insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values('71000000-0000-4000-8000-000000002358','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002358','Ideas',2^47,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values
-    ('72000000-0000-4000-8000-000000002358','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002358','71000000-0000-4000-8000-000000002358','A card for the views',2^47,1,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values('10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','72000000-0000-4000-8000-000000002351','73000000-0000-4000-8000-000000002351');
-   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','72000000-0000-4000-8000-000000002351','Steps',2^47,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,checked,created_by) values
-    ('75000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','74000000-0000-4000-8000-000000002351','Draft',2^47,true,'20000000-0000-0000-0000-000000000001'),
-    ('75000000-0000-4000-8000-000000002352','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','74000000-0000-4000-8000-000000002351','Send',2^47+16384,false,'20000000-0000-0000-0000-000000000001');`);
+  asAdmin(`insert into public.kanban_cards(company_id,task_id,assignee) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
 });
 test.afterAll(async () => {
   asAdmin(`update public.people set language='en' where id='${omar}'`);

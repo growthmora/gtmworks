@@ -1,6 +1,0 @@
-{
- "issue": 2140,
- "date": "2026-12-09",
- "en": { "title": "An Administrator sees the Members’ assistants", "body": "Settings › Members shows an Administrator each Member’s Outside assistant, when it was granted and when it last acted, with Revoke to end it at once." },
- "ar": { "title": "الأدمن بيشوف مساعدين الأعضاء", "body": "إعدادات › الأعضاء بتوري الأدمن مساعد كل عضو، اتمنح إمتى وآخر مرة اشتغل، ومعاها سحب الوصول اللي بينهيه على طول." }
-}
