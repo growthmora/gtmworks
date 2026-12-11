@@ -153,13 +153,17 @@ await main(async()=>{
    socket.onmessage=message=>{ try { seen.frames.push(JSON.parse(message.data)); } catch { /* not a frame */ } };
    return {seen,socket,closed,types:()=>seen.frames.map(frame=>frame?.params?.type??(frame?.error?'error':'?'))};
   };
+  // A profile with no Bot Chat: the Engine holds it, so the route accepts and then closes it with its own reason.
+  await makeProfile('beta');
   const refusedKey=dial(ALPHA,'not-the-engines-key');
   await Promise.race([refusedKey.closed,sleep(10000)]);
   const refusedProfile=dial('nobody-at-all');
   await Promise.race([refusedProfile.closed,sleep(10000)]);
   const refusedName=dial('../../etc');
   await Promise.race([refusedName.closed,sleep(10000)]);
-  say(`question 5: a wrong key ${refusedKey.seen.opened?`was let in (frames ${JSON.stringify(refusedKey.types())})`:'never opened'}, closed ${refusedKey.seen.code}; a profile the Engine does not hold ${refusedProfile.seen.opened?`opened and was closed ${refusedProfile.seen.code} ${JSON.stringify(refusedProfile.seen.reason)}`:`never opened, closed ${refusedProfile.seen.code}`}; a name that is no profile id closed ${refusedName.seen.code}`);
+  const noChat=dial('beta');
+  await Promise.race([noChat.closed,sleep(10000)]);
+  say(`question 5: a wrong key ${refusedKey.seen.opened?`was let in (frames ${JSON.stringify(refusedKey.types())})`:'never opened'}; a profile the Engine does not hold ${refusedProfile.seen.opened?'was let in':'never opened'} (the Engine's own 404 before the route); a name that is no profile id ${refusedName.seen.opened?'was let in':'never opened'} (its 400); a profile with no Bot Chat ${noChat.seen.opened?'opened':'never opened'} and was closed ${noChat.seen.code} ${JSON.stringify(noChat.seen.reason)} with ${noChat.seen.frames.length} frames`);
 
   const tag=mark();
   const route=dial(ALPHA);
@@ -178,11 +182,11 @@ await main(async()=>{
   say(`question 5: its tool.start carries ${JSON.stringify({tool_call_id:startFrame?.payload?.tool_call_id,name:startFrame?.payload?.name,seq:typeof startFrame?.seq,generation:typeof startFrame?.execution_generation})}; its message.complete ${JSON.stringify({text:endFrame?.payload?.text,outcome:endFrame?.payload?.outcome})}; the Run ended ${done.status}`);
   say(`question 5: a call to session.interrupt was answered ${JSON.stringify(refused[0])} and one to session.resume of another session ${JSON.stringify(refused[1])}`);
   const alone=route.seen.frames.filter(frame=>frame?.params&&frame.params.session_id&&frame.params.session_id!==chat).length;
-  record('5-route',!refusedKey.seen.opened&&refusedKey.seen.code===4401&&refusedProfile.seen.code===4004&&refusedName.seen.code===4004
+  record('5-route',!refusedKey.seen.opened&&!refusedProfile.seen.opened&&!refusedName.seen.opened&&noChat.seen.code===4004&&noChat.seen.reason==='no_chat'&&noChat.seen.frames.length===0
    &&attached.params.payload.running===false&&['tool.start','tool.complete','message.delta','message.complete'].every(type=>types.includes(type))
    &&typeof startFrame?.payload?.tool_call_id==='string'&&endFrame?.payload?.text===`the skills are listed ${tag}`&&endFrame?.payload?.outcome==='completed'
    &&refused.every(one=>one==='method_not_named')&&alone===0&&done.status==='completed',
-   'gtmworks\'s plugin route attaches to a profile\'s Bot Chat as the Engine\'s own viewer: it refuses a wrong key before it accepts and a profile that is not the Engine\'s or no profile id with 4004, sends watch.attached and then the chat\'s own frames (tool.start with its call id, tool.complete, message.delta, message.complete with its outcome) and no other session\'s, and answers any method a caller sends, and a session a caller names, with method_not_named');
+   'gtmworks\'s plugin route attaches to a profile\'s Bot Chat as the Engine\'s own viewer: it never accepts a wrong key, a profile the Engine does not hold or a name that is no profile id (the Engine\'s own gate answers those before the route), closes a profile with no Bot Chat with 4004 no_chat and no frame, sends watch.attached and then the chat\'s own frames (tool.start with its call id, tool.complete, message.delta, message.complete with its outcome) and no other session\'s, and answers any method a caller sends, and a session a caller names, with method_not_named');
  }
 
  // 4. The way in from outside the Engine's container. The gateway's own listener is private by default; Hermes's own
