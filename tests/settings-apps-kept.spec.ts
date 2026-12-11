@@ -40,10 +40,13 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(()=>{ fake.settings.managedDelay=null; });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// Every call to the Engine's management listener waits for `release()`; `held()` counts the ones that came.
+// Every read and write the Engine's management listener gets waits for `release()`; `held()` counts the ones that came. An
+// app's own test (POST .../test) is never held: the web process keeps its queue of tests shut for 40 s after one it sent
+// got no answer in 10 s (lib/engine/apps.mjs, `appTestTimes.probe`), and that queue outlives this file, so a test held here
+// would starve the first test of the next file that runs in the same lane.
 function holdEngine() {
  let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let held=0;
- fake.settings.managedDelay=()=>{ held++; return gate; };
+ fake.settings.managedDelay=(method,path)=>{ if(method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(path)) return null; held++; return gate; };
  return {release:()=>{ release(); fake.settings.managedDelay=null; },held:()=>held};
 }
 // The web process's answer to the browser's first ask for the list (`&kept=1`): asked for before the page is opened.
