@@ -150,7 +150,7 @@ test('a draw that did not show the Agents answered is asked for again a minute l
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
  // The poll asks again only after it handled its last answer: with 12 asked, 11 answers were handled, one draw asked for.
- for (let n = 2; n <= 12; n++) { await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(n)); }
+ while (asked.mock.calls.length < 12) { const before = asked.mock.calls.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(before + 1)); }
  expect(refresh).toHaveBeenCalledTimes(1);
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));

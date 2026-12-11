@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { creditExhaustedError, fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 
 // #876: a sent message becomes one Turn on the Conversation's own Engine session (a Run until #1511), and its reply
 // arrives live. The send is checked on the server, and gtmworks's web server holds the Turn on the Engine's chat socket
@@ -97,7 +98,8 @@ test('a double press sends one message',async({page})=>{
  await page.getByLabel('Message',{exact:true}).fill('Only once');
  await page.getByRole('button',{name:'Send',exact:true}).dblclick();
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Only once/,{timeout:30000});
- await page.waitForTimeout(1500);
+ // Both presses of the double press were sent at once: the transcript has settled when no read of the session is left.
+ await settled(page.locator('.transcript'),'the Conversation');
  await expect(person(page)).toHaveCount(1);
  expect(turnsOf('Only once')).toBe(1);
 });

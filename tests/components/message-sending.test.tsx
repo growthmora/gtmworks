@@ -475,13 +475,13 @@ test('a message this page is still sending is drawn once when the live read alre
  await screen.getByRole('button', { name: 'Send', exact: true }).click();
  await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
  await act(async () => { live!.enqueue(lines({ sent: { turn: 't-2', text: 'Plan the December campaign', files: ['brief.png'], row: null } })); });
- // Give the line the frames it needs to be drawn, were it going to be.
- for (let frame = 0; frame < 5; frame++) await new Promise(drawn => requestAnimationFrame(drawn));
+ // The line is read and what it asks is done, were it going to draw a second message.
+ await act(async () => {});
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
  // Answered, the send names its Turn, which the line names too: still one message, no longer on its way.
  answer(Response.json({ conversation: initial.conversation.id, run: 't-2', queued: true, engine: true }));
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
- for (let frame = 0; frame < 5; frame++) await new Promise(drawn => requestAnimationFrame(drawn));
+ await act(async () => {});
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
 });
 

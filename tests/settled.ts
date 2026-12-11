@@ -6,6 +6,8 @@
 //
 // A test that moves a fake clock gives `advance`, which is asked for again each time the region is still busy, so the clock
 // goes on only as far as the region needs; the limit is real time, not a number of steps.
+import type { Page } from '@playwright/test';
+
 type Region =
   | Element
   | { element(): Element }
@@ -14,7 +16,10 @@ type Options = { timeout?: number, advance?: () => Promise<unknown> };
 
 // The clocks this file reads are the real ones, taken before a test fakes any.
 const realNow = performance.now.bind(performance);
-const realTimeout = globalThis.setTimeout.bind(globalThis);
+// The turn of the page's next task, never a time.
+const nextTask = () => new Promise<void>(next => { const channel = new MessageChannel(); channel.port1.onmessage = () => { channel.port1.close(); next(); }; channel.port2.postMessage(0); });
+// The limit is a deadline the runtime keeps (`AbortSignal.timeout`), which a test's fake timers never move, not a wait.
+const deadline = (within: number) => new Promise<void>(over => AbortSignal.timeout(within).addEventListener('abort', () => over()));
 
 // Runs in the page: resolves with the region's `aria-busy` once it is `false`, or the last value it held when `within` ms
 // passed. It is serialised for Playwright, so it holds nothing from this file.
@@ -23,7 +28,7 @@ const untilSettled = (element: Element, within: number) => new Promise<string | 
   if (value() === 'false') return resolve('false');
   const watch = new MutationObserver(() => { if (value() === 'false') { watch.disconnect(); resolve('false'); } });
   watch.observe(element, { attributes: true, attributeFilter: ['aria-busy'] });
-  setTimeout(() => { watch.disconnect(); resolve(value()); }, within);
+  AbortSignal.timeout(within).addEventListener('abort', () => { watch.disconnect(); resolve(value()); });
 });
 
 export async function settled(region: Region, name: string, { timeout = 15000, advance }: Options = {}): Promise<void> {
@@ -36,7 +41,7 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
   const element = 'element' in region ? region.element() : region;
   if (!advance) {
     // The page's own timer may be a test's fake one: the limit is the real clock's.
-    const held = await Promise.race([untilSettled(element, timeout), new Promise<string | null>(over => realTimeout(() => over(element.getAttribute('aria-busy')), timeout))]);
+    const held = await Promise.race([untilSettled(element, timeout), deadline(timeout).then(() => element.getAttribute('aria-busy'))]);
     if (held !== 'false') throw fail(held);
     return;
   }
@@ -45,6 +50,10 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
   while (element.getAttribute('aria-busy') !== 'false') {
     if (realNow() > until) throw fail(element.getAttribute('aria-busy'));
     await advance();
-    await new Promise<void>(next => realTimeout(next, 0));
+    await nextTask();
   }
 }
+
+// A page has drawn what it was going to: every animation it started has finished, so what a test then finds is where the
+// page came to rest, and a change that was going to follow one has followed it (#2753).
+export const animationsFinished = (page: Page) => page.evaluate(async () => { await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))); });

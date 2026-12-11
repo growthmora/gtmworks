@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
+import { settled } from './settled';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 
@@ -246,7 +247,8 @@ test('a model choice is marked and says Saving at once while the Engine writes i
   await expect(page.locator('#set-model-saving')).toHaveCount(0,{timeout:10000});
   await expect(modelRow(page,next)).toHaveAttribute('aria-checked','true');
   expect(fake.settings.profiles.get(writerProfile)?.model).toBe(next);
-  await page.waitForTimeout(1500);
+  // The page's parts read nothing more once the save is confirmed: the Agent's page says it has settled.
+  await settled(page.locator('#sov-agent-panel'),'the Agent page');
   expect(reads.slice(drawn),'no page is read again after the save').toEqual([]);
  } finally { fake.settings.modelWriteDelay=0; }
  // The save's steps are one line of the web log (docs/production-logs.md: agent_setting_saved), the Engine's 3 s in its

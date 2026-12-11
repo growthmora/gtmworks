@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveClockOn } from './clock';
 
 // #875: a Conversation opens on its last messages, read from its Agent's Engine session. The page draws its frame, its
 // Agent and its composer from the database; the messages are a request of their own, last 50 first and 50 more as the
@@ -244,7 +245,7 @@ test('a tab that comes back keeps the pages the person scrolled back through',as
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 100')).toBeVisible();
  // Past the debounce, a tab that comes back reads the newest page again. It merges into what is drawn: the page the
  // person scrolled back to stays, and so does its place.
- await page.waitForTimeout(1100);
+ await moveClockOn(page,1100);
  await page.evaluate(()=>{ window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
  await expect(rows).toHaveCount(100,{timeout:15000});
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 100')).toBeVisible();
@@ -295,7 +296,7 @@ test('a tab that comes back after more than a page replaces the window, never le
  await page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 112',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.getByText('New 10',{exact:true})).toHaveCount(0);
- await page.waitForTimeout(1100);
+ await moveClockOn(page,1100);
  await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'}); window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
  await expect(page.getByText('New 10',{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 150',{exact:true})).toHaveCount(0);

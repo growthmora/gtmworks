@@ -19,7 +19,7 @@ const calledName = node => ts.isCallExpression(node)
   ? (ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ts.isIdentifier(node.expression) ? node.expression.text : '') : '';
 
 /**
- * Whether a loop's condition counts to a number written in the test (`step < 200`, `n <= 10`), and whether anything else
+ * Whether a loop's condition counts a counter to a number written in the test (`step < 200`, `n <= 10`), and whether anything else
  * joins it (`&& seen.length < 4`, which makes the loop a poll that gives up after a fixed count).
  * @param {ts.Expression | undefined} condition @returns {{ counted: boolean, joined: boolean }}
  */
@@ -32,9 +32,10 @@ function counts(condition) {
     if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) { split(expression.left); split(expression.right); } else terms.push(expression);
   };
   if (condition) split(condition);
+  // A counter (a bare name) held under a number written in the test; a state (`seen.length < 4`) is waited for, not counted.
   const bound = (/** @type {ts.Expression} */ term) => ts.isBinaryExpression(term) && (
-    ([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken].includes(term.operatorToken.kind) && ts.isNumericLiteral(term.right))
-    || ([ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken].includes(term.operatorToken.kind) && ts.isNumericLiteral(term.left)));
+    ([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken].includes(term.operatorToken.kind) && ts.isIdentifier(term.left) && ts.isNumericLiteral(term.right))
+    || ([ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken].includes(term.operatorToken.kind) && ts.isNumericLiteral(term.left) && ts.isIdentifier(term.right)));
   return { counted: terms.some(bound), joined: terms.length > 1 };
 }
 

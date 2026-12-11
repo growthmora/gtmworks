@@ -95,7 +95,8 @@ test('dictation fills the composer and sends as a typed message does',async({pag
  await page.mouse.move(at.x+at.width/2,at.y+at.height/2);
  await page.mouse.down();
  await expect(page.locator('.composer.is-rec')).toBeVisible();
- await page.waitForTimeout(600);
+ // The recorder's own clock reaches a second: it has recorded what the release will send, and the press is a hold (400 ms).
+ await expect(page.locator('.composer__rec')).toContainText('0:01');
  await page.mouse.up();
  await expect(field(page)).toHaveValue('Draft the launch note');
  await field(page).press('Enter');
