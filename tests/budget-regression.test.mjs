@@ -92,6 +92,7 @@ test('the budgets job keeps its output for the issue, and a green run on main cl
   assert.match(budgets, /\.\/ci\.sh budgets 2>&1 \| tee "\$RUNNER_TEMP\/budgets\.log"/);
   assert.match(step('open or update the budget-regression issue').run, /--log "\$RUNNER_TEMP\/budgets\.log"/);
   const close = step('close the budget-regression issue');
-  assert.equal(close.if, "${{ success() && github.event_name == 'push' }}");
+  // It runs in `Full suite after merge` (#2800), whose push to main or nightly run is the caller's event.
+  assert.equal(close.if, "${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}");
   assert.match(close.run, /gh issue close "\$issue" -R "\$GITHUB_REPOSITORY" --comment/);
 });

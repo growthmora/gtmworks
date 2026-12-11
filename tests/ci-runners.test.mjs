@@ -40,7 +40,11 @@ test('no workflow names the paid runner', () => {
 
 test('every job runs on a GitHub-hosted ubuntu-latest runner', () => {
  for (const { path, yaml } of workflows) assert.ok(Object.keys(yaml.jobs ?? {}).length > 0, `${path} has jobs`);
- for (const job of jobs) assert.equal(job.job['runs-on'], 'ubuntu-latest', `${job.path} ${job.name}`);
+ // A job that calls another workflow (`Full suite after merge` calls CI, #2800) runs on that workflow's own jobs' runners.
+ for (const job of jobs) {
+  if (job.job.uses) assert.equal(job.job.uses, './.github/workflows/ci.yml', `${job.path} ${job.name}`);
+  else assert.equal(job.job['runs-on'], 'ubuntu-latest', `${job.path} ${job.name}`);
+ }
 });
 
 // Hermes and T3 Code keep no CI ledger, health report, cross-runner proof or PC routing, so neither does gtmworks (#334).

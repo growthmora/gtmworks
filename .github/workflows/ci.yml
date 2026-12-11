@@ -4,10 +4,11 @@
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
 # A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
 # tests), `database` when the database changed, and the repeated specs stage when a browser spec changed. The merge queue
-# runs the fast gate (#2800, decision 0175): the light stage with the database, the app's boot proof and the browser smoke
-# set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good work. Main runs the whole
-# suite after the merge: every browser shard, the chat's open time, the cloud walk, the image and every install area. A session that wants the whole suite's verdict before it queues dispatches this workflow on its
-# branch with `full=true`.
+# and a push to main run the fast gate (#2800, decision 0175, ADR 0055): the light stage with the database, the app's boot
+# proof and the browser smoke set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good
+# work. The whole suite (every browser shard, the chat's open time, the cloud walk, the image and every install area) runs
+# after the merge, in `Full suite after merge` (full-suite.yml), which calls this workflow with `full` and blocks nothing.
+# A session that wants the whole suite's verdict before it queues dispatches this workflow on its branch with `full=true`.
 name: CI
 
 on:
@@ -20,10 +21,17 @@ on:
   # A group of the merge queue (#1219, vault decision 0100): main only takes a result tested together, so two pull requests that
   # each pass alone cannot merge into a collision (#1071). Such a run follows a push's rule over the group's own change.
   merge_group:
+  # `Full suite after merge` (.github/workflows/full-suite.yml, #2800) runs this workflow with `full`: every suite, on a
+  # push to main, nightly and by hand. Its result blocks nothing.
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       full:
-        description: Run the whole suite, as the merge queue does (every browser shard, the image, the cloud walk and every install area)
+        description: Run the whole suite, as `Full suite after merge` does (every browser shard, the image, the cloud walk and every install area)
         type: boolean
         default: false
       e2e:
@@ -46,8 +54,9 @@ on:
 concurrency:
   # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
   # and a bot edits the body too (CodeRabbit writes its summary there). An edit that retargets the pull request moves
-  # the diff and keeps the branch's group, as a push does.
-  group: ci-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
+  # the diff and keeps the branch's group, as a push does. The whole suite (`full`, #2800) has a group of its own, so
+  # `Full suite after merge` on main never holds CI's own push run, nor waits behind it.
+  group: ci-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -113,16 +122,15 @@ jobs:
           FULL: ${{ inputs.full }}
           REPEAT: ${{ steps.repeat.outputs.repeat }}
         run: |
-          # A pull request is the light stage (#2494): the browser suite and the install proof are main's, so even an unknown
-          # history asks for neither. Main's and a manual run's unknown history ask for every suite, and the queue's for its
-          # fast gate (#2800, decision 0175): the smoke set and the boot proof, never the shards or the install proof. A pull
-          # request that changes more browser spec files than the repeat's budget is the one exception (#2317): the first
-          # job's script asks it for the browser suite once, in its shards, and for no repeat.
-          areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true\nsmoke=false\nboot=false'
+          # A pull request is the light stage (#2494): the browser suite and the install proof are the full suite's, so even
+          # an unknown history asks for neither. The queue and main run the fast gate (#2800, decision 0175): an unknown
+          # history asks them for the smoke set and the boot proof, and never the shards or the install proof, which run after
+          # the merge in `Full suite after merge`. A pull request that changes more browser spec files than the repeat's
+          # budget is the one exception (#2317): the first job's script asks it for the browser suite once, in its shards,
+          # and for no repeat.
+          areas=$'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true'
           if [[ "$EVENT_NAME" == pull_request ]]; then
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false'
-          elif [[ "$EVENT_NAME" == merge_group ]]; then
-            areas=$'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true'
           fi
           main=
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
@@ -131,33 +139,32 @@ jobs:
             printf 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nsmoke=false\nboot=false\nedit-only=true\ninstall-areas=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+          # The whole suite (#2800): `Full suite after merge` calls this workflow with `full`, on a push to main, nightly
+          # and by hand, and a manual run of this workflow with `full=true` runs it on a branch. Every suite runs, whatever
+          # changed; the smoke set and the boot proof are inside it (the shards run every spec, and shard 1 boots the image),
+          # and the repeated specs stage is a pull request's own.
+          if [[ $FULL == true ]]; then
+            areas=$(printf '%s\n' components=true database=true integration=true specs=false install=true smoke=false boot=false)
+          elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
             areas=$(printf '%s\n' components=true database=true "integration=$E2E" specs=false "install=$INSTALL" smoke=false boot=false)
-            # `full=true` runs the whole suite on the branch, as a push to main runs it (#2494, #2800); the repeated specs stage
-            # is a pull request's own and stays off, and the install job's matrix is every area.
-            if [[ $FULL == true ]]; then
-              areas=$(printf '%s\n' components=true database=true integration=true specs=false install=true smoke=false boot=false)
-            fi
             # `repeat` runs the named browser tests alone (#2566): no component, database or install stage, and the browser
             # suite's shards are the entries'.
             if [[ $REPEAT == true ]]; then
               areas=$(printf '%s\n' components=false database=false integration=true specs=false install=false smoke=false boot=false)
             fi
           fi
-          # A push to main: every suite unless every file is a document; a group of the merge queue over its own change
-          # (#1219): the fast gate unless every file is a document (#2800). A push compares with main's last green push.
-          if [[ "$EVENT_NAME" == push ]]; then
+          # A push to main, and a group of the merge queue over its own change (#1219): the fast gate unless every file is
+          # a document (#2800). A push compares with main's last green push.
+          if [[ $FULL != true && ( "$EVENT_NAME" == push || "$EVENT_NAME" == merge_group ) ]]; then
             main=--main
-          elif [[ "$EVENT_NAME" == merge_group ]]; then
-            main=--queue
           fi
-          if [[ "$EVENT_NAME" == push ]]; then
+          if [[ $FULL != true && "$EVENT_NAME" == push ]]; then
             BASE_SHA=$(gh run list -R "$GITHUB_REPOSITORY" -w CI -b main -e push -s success -L 1 --json headSha -q '.[0].headSha') || BASE_SHA=
           fi
-          if [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ && ! "$BASE_SHA" =~ ^0+$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}"; then
+          if [[ $FULL != true && "$BASE_SHA" =~ ^[a-f0-9]{40}$ && ! "$BASE_SHA" =~ ^0+$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}"; then
             if [[ "$EVENT_NAME" == pull_request ]]; then
               range="$BASE_SHA...$HEAD_SHA"
             else
@@ -171,7 +178,7 @@ jobs:
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
-          # The install job's matrix (#2368): every area, or none. Only main and a manual run ask for any (#2494, #2800).
+          # The install job's matrix (#2368): every area, or none. Only the whole suite and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
           case $install in
@@ -344,11 +351,11 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh database
 
-  # The fast gate's browser smoke set (#2800, decision 0175): the few spec files of tests/smoke.json (sign-in, a
+  # The fast gate's browser smoke set (#2800, decision 0175, ADR 0055): the few spec files of tests/smoke.json (sign-in, a
   # Conversation the Agent replies in, and the day's main flow), chosen from the measured week of the queue's runs, in one
-  # job with a lane per worker, in the merge queue. The whole browser suite runs after the merge, on the push to main. It
-  # builds the app from the checkout, as `chat-open` does, so it waits for no image, and the queue's run leaves out the
-  # tests of tests/quarantine.json here too (#2747).
+  # job with a lane per worker, in the merge queue and on a push to main. The whole browser suite runs after the merge,
+  # in `Full suite after merge`, and blocks nothing. It builds the app from the checkout, as `chat-open` does, so it waits
+  # for no image, and the queue's run leaves out the tests of tests/quarantine.json here too (#2747).
   smoke:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.smoke != 'false') }}
@@ -435,7 +442,7 @@ jobs:
   # The fast gate's boot proof (#2800): the app image builds, and the app and its worker start from it on a fresh stack,
   # answer their health check with the database reached, and the worker polls without an error (scripts/ci-image.sh, the
   # proof shard 1 of the whole suite runs first). The stack starts while the image builds, from the layer cache the whole
-  # suite's `image` job keeps, so the proof waits for no other job. The install areas run after the merge, on main.
+  # suite's `image` job keeps, so the proof waits for no other job. The install areas run after the merge.
   boot:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.boot != 'false') }}
@@ -499,10 +506,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The measured navigation budgets (#224) on a machine no other job shares, on a push to main and on a manual run only.
+  # The measured navigation budgets (#224) on a machine no other job shares, in the whole suite (`Full suite after merge`,
+  # #2800) and on a manual run only.
   budgets:
     needs: [changes, supabase-images]
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.changes.outputs.integration != 'false') || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
+    if: ${{ !cancelled() && (inputs.full == true || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -551,7 +559,7 @@ jobs:
           retention-days: 30
       # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open.
       - name: open or update the budget-regression issue
-        if: ${{ failure() && github.event_name == 'push' }}
+        if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -567,7 +575,7 @@ jobs:
           fi
       # A green run on main closes the open issue, so it is open only while main's budgets fail (#1223).
       - name: close the budget-regression issue
-        if: ${{ success() && github.event_name == 'push' }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1043,7 +1051,7 @@ jobs:
     needs: [integration, smoke]
     # No step of this job, the download included, turns a run red.
     continue-on-error: true
-    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group') }}
+    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1379,7 +1387,7 @@ jobs:
   # `check` does not wait for it.
   install-measure:
     needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && ((github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
+    if: ${{ !cancelled() && needs.image.result == 'success' && (((github.event_name == 'push' || github.event_name == 'schedule') && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     # The measurement installs the stack and makes twenty more Agent profiles.
     timeout-minutes: 90

@@ -26,12 +26,14 @@ tests), `database` when the database changed, the repeated `specs` stage when a 
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
 browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
-thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175), the
-merge queue runs a fast gate only: `changes`, `fast`, `database`, `boot` (the app image boots, `scripts/ci-image.sh`) and
-`smoke` (the browser smoke set, `tests/smoke.json`, chosen from the specs that passed every queue run of the measured week,
-with the quarantine applied), so a group finishes in minutes and a flake elsewhere in the suite ejects no good work. A push
-to `main` runs the whole suite: every shard, the chat's open time, the cloud walk and every install area. A fault only the
-whole suite catches is found on `main`, after the merge. A session that wants the whole suite's verdict before it queues (for a change to the CI
+thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175,
+[ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md)), the merge queue and a
+push to `main` run a fast gate only: `changes`, `fast`, `database`, `boot` (the app image boots, `scripts/ci-image.sh`) and
+`smoke` (the browser smoke set, below), so a group finishes in minutes and a flake elsewhere in the suite ejects no good
+work. The whole suite (every shard, the chat's open time, the cloud walk, every install area, the budgets and the profile
+measurement) runs after the merge in `Full suite after merge` (`full-suite.yml`), on each push to `main`, nightly and by
+hand, and blocks nothing; each of its failures opens a `priority:p0`, `ready-for-agent` ticket by itself (below, "The
+fast gate and the full suite"). A fault only the whole suite catches is found on `main`, after the merge. A session that wants the whole suite's verdict before it queues (for a change to the CI
 definition, `scripts/`, the `Dockerfile`, the install path, the Engine's driver or a migration) runs it on its branch with
 `gh workflow run ci.yml --ref <branch> -f full=true`. That run's `check` shows on the pull request's head beside the pull
 request's own, and its jobs count in the commit's code result that a title or body edited alone rests on (#2443): a red or
@@ -42,21 +44,22 @@ running full run holds such an edit.
 | `changes` | which suites a change needs | yes | yes | yes | | |
 | `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the node tests, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
-| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | | |
-| `image` | the app image builds, once for the run | never | never (#2800) | yes | | |
-| `smoke` | the merge queue's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | never | | |
-| `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | never | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | yes | | |
+| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
+| `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `smoke` | the fast gate's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | yes | | |
+| `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
-| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | yes | | |
-| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | yes | | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | yes | | |
-| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the smoke set | after the browser suite | | |
-| `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
-| `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
+| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
+| `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
+| `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
+| `Full suite after merge` (`full-suite.yml`, #2800) | the whole suite after the merge, CI called with `full`; each failure opens or comments on a `priority:p0`, `ready-for-agent` ticket (`scripts/full-suite-tickets.mjs`); blocks nothing | never | never | yes, every push | 01:17 UTC | and by hand |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
@@ -64,7 +67,7 @@ running full run holds such an edit.
 | `Quarantine daily` (`quarantine-daily.yml`, #2747) | an entry older than 7 days reopens its issue at `priority:p0`, and the run fails | never | never | never | | every day, from the default branch |
 | `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
-A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does, and with `-f repeat='<spec file>[:<grep>] ...'` it repeats the browser tests it names and nothing else (#2566, under "Recording an unstable test").
+A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as `Full suite after merge` does, and with `-f repeat='<spec file>[:<grep>] ...'` it repeats the browser tests it names and nothing else (#2566, under "Recording an unstable test").
 
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
   On a pull request it asks only for the light stage's suites (#2494): the components when screens, `lib/`, the
@@ -72,13 +75,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   when a browser spec changes, up to the budget of spec files `scripts/ci-areas.mjs` sets (`specFileBudget`, with the run it was
   measured on). A pull request that changes more spec files than that, a
   mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
-  browser suite once instead, as the merge queue runs it (the image, the shards, the chat's open time and the cloud walk),
+  browser suite once instead, as the whole suite runs it (the image, the shards, the chat's open time and the cloud walk),
   so its own `check` gets a real verdict from every spec on its head, and `ci.sh specs` skips with one line if it is ever
   started over the budget. It asks for the install proof never, and for the browser suite on no other change, so a change to the CI
   definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's own path or the proxy
   suite's files runs the light stage too, and an empty, malformed or unreadable change list asks for the light stage's
-  suites alone. A push to `main` runs every suite unless every changed file is a document, and so does a group of the
-  merge queue over the group's own change (#1219). The areas the browser suite covers stay listed there:
+  suites alone. A push to `main` runs the fast gate (`smoke` and `boot` in place of the shards and the install proof,
+  #2800) unless every changed file is a document, and so does a group of the merge queue over the group's own change
+  (#1219); `Full suite after merge` runs every suite whatever changed. The areas the browser suite covers stay listed there:
   `scripts/browser-shards.mjs` reads them to place a changed file on the specs that drive it, for `./ci.sh integration
   --light`, which a session can run by hand (#2364); no workflow job runs it.
 - A draft pull request runs what a ready pull request runs (#405, replacing the draft rule of #333): the database,
@@ -145,7 +149,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   image (#2494).
 - `integration` is the whole-app browser suite: the production-shaped proxy suite, then the functional journeys and
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). A pull
-  request runs none of it (#2494): the shards belong to the merge queue, `main` and a manual run with `-f full=true` (or
+  request runs none of it (#2494): the shards belong to `Full suite after merge` (#2800) and a manual run with `-f full=true` (or
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
@@ -179,7 +183,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
   and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
-  selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the merge queue runs the whole suite. A pull request that changes only a helper has no spec to
+  selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the whole suite runs after the merge. A pull request that changes only a helper has no spec to
   repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
   browser suite once in its shards. It runs only on a pull request whose files include a browser spec,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
@@ -218,7 +222,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   It proves the product's main journey works end to end as a person walks it, on the dev server a cloud session uses,
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the full browser suite's own area (the
-  cloud scripts are in it), in the merge queue and on `main` whenever every suite runs, and on a manual run with `-f e2e=true` or `-f full=true`
+  cloud scripts are in it), in `Full suite after merge` (#2800), and on a manual run with `-f e2e=true` or `-f full=true`
   (#2494), and `check` is
   red when its job failed or was cancelled or was skipped while the full browser suite was asked for. A cloud session runs it
   itself only when its change touches a screen or step the journey walks (#1702).
@@ -266,9 +270,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   image (#378, C1), so only it checks the history out in full. A job on a GitHub-hosted runner does not wait for its Docker machine's removal. It
   On a pull request it runs only when the install's own files change: the image and its build inputs, the install
   and release files and its own checks (#1544). The code it drives against the real bundled Hermes (`lib/` outside
-  the catalogues, `worker/`, `next.config.mjs`, `server.js`, the migrations it applies) meets every area in a group of
-  the merge queue and on a push to `main`, so no commit reaches `main` without them. A pull request whose change
-  breaks an area is removed from the queue, and its session reads that group's run. Before #1544 such a change ran
+  the catalogues, `worker/`, `next.config.mjs`, `server.js`, the migrations it applies) meets every area in `Full suite after merge` after
+  the merge (#2800), whose failure opens a `priority:p0` ticket naming the area. Before #1544 such a change ran
   the areas on the pull request and again in the queue; with 20 jobs at once that left the queue's own runs waiting
   past their time limit (2026-12-04: one merge in six hours).
   The one exception is the code that starts an Agent's Turn (#2368): a pull request that changes `lib/engine/**` (the
@@ -291,7 +294,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   from its log, line `capacity: …`.
 - A manual run (`gh workflow run ci.yml --ref <branch>`) runs the fast job and the database; the browser suite and the install
   run only with `-f e2e=true` and `-f install=true`, both off by default (like Hermes `e2e` and `e2e_upgrade`), and
-  `-f full=true` (#2494) asks for the merge queue's whole suite at once: every shard, the chat's open time, the cloud walk
+  `-f full=true` (#2494) asks for the whole suite at once, as `Full suite after merge` runs it: every shard, the chat's open time, the cloud walk
   and every install area, on the branch's own head. Its `check` shows on the pull request like a pull request run's, so a
   session reads one verdict before it queues. The profile-size measurement and the image it loads run on every manual run,
   except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its entries name.
@@ -378,8 +381,8 @@ system and checked once at delivery, with no screenshot compared in CI (#805). A
 area builds the app image once and runs the whole browser suite on it. The install proof runs on a pull request when
 the install's own files change (#1544), every area, or when the code that starts an Agent's Turn changes (#2368),
 `install-agents` and `install-companies` only: `lib/` outside the catalogues, `worker/`, the server and the migrations
-meet it in a group of the merge queue. Screens alone get their journeys and install proof there too and on `main`,
-where every group and every push runs every suite unless every file is a document.
+meet it in `Full suite after merge`. Screens alone get their journeys and install proof there too, after the merge
+(#2800), while every group and every push runs the fast gate unless every file is a document.
 
 The tests that guard money, sign-in, permissions and Company isolation run as follows:
 
@@ -388,10 +391,46 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
 - The database tests (row-level security, grants, the migration verifications, `tests/db.sh`) run in `database` when
   `supabase/` or a database test file changes.
 - The browser specs (for example `conversations.spec.ts`, `agent-visibility.spec.ts`, `password.spec.ts`,
-  `usage.spec.ts`, `proxy/production-shape.spec.ts`) run in `integration`, in the merge queue and on `main` (#2494). The
+  `usage.spec.ts`, `proxy/production-shape.spec.ts`) run in `integration`, in `Full suite after merge` (#2494, #2800), and
+  `password.spec.ts` in the fast gate's smoke set too. The
   journeys' area includes the server code under `app/` and `lib/` outside the catalogues, where the server checks roles
   and the caller's Company.
-- Every push to `main` and every group of the merge queue runs all three, and a manual run with `-f e2e=true` or `-f full=true` runs the whole browser suite. A pull request's head runs only the node tests and, when `supabase/` changes, the database tests (#2494).
+- Every run of `Full suite after merge` runs all three, every push to `main` and every group of the merge queue the first two and the smoke set, and a manual run with `-f e2e=true` or `-f full=true` runs the whole browser suite. A pull request's head runs only the node tests and, when `supabase/` changes, the database tests (#2494).
+
+## The fast gate and the full suite (#2800)
+
+Until gtmworks has its first outside user, the merge queue keeps only a fast gate and the whole suite runs after the
+merge (decision 0175, [ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md)).
+On 2026-12-11 the queue merged 4 pull requests in 4 hours, and 17 of its last 51 group runs failed: each group ran the
+whole browser suite for about 25 minutes, and a flake anywhere in it ejected good work.
+
+- **The gate** is `check` on `merge_group` and on a push to `main`: `changes`, `fast`, `database`, `boot`, `smoke`, and
+  `edit-code-result` for an edit alone. The ruleset and the required check (`check`, plus `review`) do not change. Its
+  target is one group run in under 10 minutes, start to `check`.
+- **`boot`** builds the app image from the layer cache the whole suite's `image` job writes, while a stack starts
+  (`./ci.sh boot --start`), then runs `scripts/ci-image.sh`: the app and its worker start from the image and answer their
+  health check with the database reached. It is the proof shard 1 of the whole suite runs first, and one area, not the
+  install matrix.
+- **The smoke set** is `tests/smoke.json`, one entry per spec file with the promise it covers, read and checked by
+  `scripts/smoke.mjs` and run by `./ci.sh smoke` on two lanes, with no image and no proxy suite. Its files cover sign-in
+  (`password.spec.ts`), a Conversation where the Agent replies (`reply-files.spec.ts`), and the day's main flow
+  (`home-agents.spec.ts`, `board.spec.ts`). They were chosen from the measured week before 2026-12-11: none failed or was
+  flaky in any of the 287 failed `merge_group` runs since 2026-12-04, read from their `browser-times-*` reports, and none
+  had a `flaky` issue that week (`conversation-send.spec.ts` stayed out for #1880). A spec joins the set only on the same
+  evidence. The quarantine (`tests/quarantine.json`, #2747) applies to it in the queue, and its report is kept as
+  `browser-times-smoke`, which `flaky-record` and the quarantine watch read as they read a shard's.
+- **`Full suite after merge`** (`.github/workflows/full-suite.yml`, the name exact: Hermes's dispatcher leaves it out of
+  `main_reds()` by it) runs on each push to `main`, nightly at 01:17 UTC and by hand. It calls CI with `full`, so each job
+  is defined once in `ci.yml`. It is never cancelled mid-run: a push that lands meanwhile waits, and a newer one takes its
+  place. Nothing requires it.
+- **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `priority:p0`,
+  `ready-for-agent` issue per browser test that failed every attempt, and one per failing job whose failure names no
+  test (an install area, the cloud walk, a shard that never reached its tests). Past ten failing tests in one run, each
+  failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
+  fails: …`) gets a comment with the new run. A test that passed only on its retry goes to its `flaky` issue. The
+  navigation budgets keep their own `budget-regression` issue.
+- **The full gate returns** to the queue when gtmworks has its first outside user: the shards, `chat-open`,
+  `cloud-verify` and the install matrix go back into `check` on `merge_group`, and ADR 0055 is superseded.
 
 ## The merge queue (#1219)
 
@@ -399,17 +438,18 @@ The tests that guard money, sign-in, permissions and Company isolation run as fo
 2026-12-03, with squash its only method. So `main` only holds a result tested together: two pull requests that each
 pass alone, such as two migrations with one version (#1071), no longer both merge.
 
-- CI runs for each group (`merge_group`) by a push's rule: every suite unless every file of the group's change is a
-  document. A group's change is its own entries only: its base is the head of the group ahead of it.
+- CI runs the fast gate for each group (`merge_group`, #2800, ADR 0055): `fast`, the database, the smoke set and the boot
+  proof, unless every file of the group's change is a document. A group's change is its own entries only: its base is
+  the head of the group ahead of it.
 - `fast` (the static checks, the node tests and the component tests) runs on every group, on the whole combined tree.
-- `check` and its verdict are the same; the budgets, the profile-size measurement and the release run on a push to
-  `main` only.
+- `check` and its verdict are the same; the budgets, the profile-size measurement and the release run after the merge
+  only, the first two in `Full suite after merge`.
 - A release is proven only by a green push run on `main` for its exact commit, never by a group's run
   (`tests/release.test.mjs`). The push that moves `main` to a group's head runs for that head only, so a commit inside
   a group of several, or of a group that merges with the group behind it, may have no push run to prove it (#1324).
-- A pull request's own run is the light stage only (#2494): the queue's group is the first run of the whole suite on the
-  newest `main`, and the one that decides the merge. The flake fixes (#2472, #2475, #2486) kept it mostly green; a group a
-  fault only the whole suite catches turns red is removed, and the groups behind it rebuild.
+- A pull request's own run is the light stage only (#2494), and the queue's group runs the fast gate, which decides the
+  merge. A fault only the whole suite catches is found after the merge, by `Full suite after merge`, which opens its
+  `priority:p0` ticket and blocks nothing; a group the fast gate turns red is removed, and the groups behind it rebuild.
 
 The record of the first pull request through the queue, and of the drill that proved two colliding pull requests
 cannot both merge, is `docs/merge-queue-drill.md` (#1342).
