@@ -1,0 +1,28 @@
+# A quarantined test may stay in `tests/quarantine.json` for 7 days (#2747). Every day this reads the list: for each entry
+# older than that it reopens the test's issue at `priority:p0` and `ready-for-agent` (with one comment), and the run fails, so
+# the list cannot quietly grow into a second, weaker suite. Why and the rules: docs/testing.md, "The quarantine". A schedule
+# runs from the default branch, so a change here takes effect on merge.
+name: Quarantine daily
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: reopen the issue of each entry older than 7 days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/quarantine.mjs expire
