@@ -24,12 +24,15 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 export const chatLinkStore={
  read:()=>shared,
  set:(next:Partial<Shared>)=>{ shared={...shared,...next}; for(const listener of listeners) listener(); },
- use:()=>useSyncExternalStore(subscribe,()=>shared,()=>shared),
  asks:new Set<(chat:LinkedChat)=>void>(),
 };
+// What the list and the box share, read as a hook by its own name: the React Compiler (#2751) knows a hook by a `use` name
+// it is called by, and memoised a method's answer (`chatLinkStore.use()`) as a plain value, so a row drawn again kept the
+// first read's drag and was never faded while dragged.
+export const useChatLinkStore=()=>useSyncExternalStore(subscribe,chatLinkStore.read,chatLinkStore.read);
 
 function useChatLinking(chat:LinkedChat) {
- const {t}=useI18n(); const {dragged,target}=chatLinkStore.use();
+ const {t}=useI18n(); const {dragged,target}=useChatLinkStore();
  const here=target===chat.id;
  return {
   drag:target&&!here?{draggable:true,onDragStart:(event:ReactDragEvent<HTMLElement>)=>{
