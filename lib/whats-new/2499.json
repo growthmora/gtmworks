@@ -1,0 +1,6 @@
+{
+ "issue": 2499,
+ "date": "2026-12-11",
+ "en": { "title": "Model choices open faster when your Agents share an OpenCode Go key", "body": "Settings › Models now asks the Engine for every Agent's OpenCode Go key in one call and reads OpenCode's own list once, so the choices no longer wait on two calls for each Agent." },
+ "ar": { "title": "اختيارات النماذج بتفتح أسرع لما وكلاءك يشاركوا مفتاح OpenCode Go واحد", "body": "الإعدادات › النماذج بقت تطلب مفتاح OpenCode Go بتاع كل وكيل من المحرّك في طلب واحد وتقرا قايمة OpenCode مرة واحدة، فالاختيارات مبقتش تستنى طلبين لكل وكيل." }
+}
