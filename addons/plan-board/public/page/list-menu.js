@@ -325,17 +325,19 @@ export function drawComposer(list) {
     if (!name) return text.focus();
     const at = held.composer.after;
     const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
-    const previous = list.cards[index - 1], next = list.cards[index];
     // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
     const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [],
       checklists: [], attachments: [], cover: null, stickers: [], number: null, template: false, mirrorOf: null, voters: [] };
     list.cards.splice(index, 0, card);
     warnPast(list);
+    // Between the nearest neighbours saved by the time its write's turn comes: a card added just before it, or one whose
+    // add was refused, has none and anchors nothing (#2279).
+    const placed = placedAmong(list.cards, index);
     if (at !== 'end') held.composer.after = card.id;
     held.draft = '';
     // Shift+Enter closes the composer at once, so nothing typed while the card is saved is lost when it opens.
     if (open) { held.composer = null; draw(); } else draw('.composer textarea');
-    write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: between(previous?.position, next?.position) })
+    write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: placed() })
       .then(made => { if (made) { saved(card, made, 'card'); if (open) openCard(made.id); } });
   };
   const close = () => { held.composer = null; held.draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
