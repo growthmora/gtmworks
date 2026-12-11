@@ -13,9 +13,18 @@
 #
 # KEEP=1 with run leaves the stack up afterwards (for exec, then down).
 #
+# Concurrent runs (#2556): a stack name is held exclusively while its stack lives. Every resource is named by the
+# name alone (probe-<name>-…, <name>.env), so two stacks of one name cannot exist side by side; the second invocation
+# (up or run) therefore refuses at once, touches nothing of the first's, and exits 75 with a message. A name is held
+# while its up/run process lives, and, for a stack left up (up, or run with KEEP=1), while the shell that left it lives;
+# a stack whose holder is gone is stale, and the next up or run of that name removes it, as it always did. Different
+# names run side by side: each takes a /24 no other network of the daemon holds. down <name> likewise refuses a stack
+# another invocation holds (FORCE=1 removes it anyway). A wrapper that traps `down` after a refused `up` is safe: that
+# `down` is refused too. The lock is a file in STACK_STATE, so invocations that share a daemon share one STACK_STATE.
+#
 # The env file (and the environment <cmd> gets) holds ENGINE_RUN (the Run API), ENGINE_MANAGE (the management
 # listener), ENGINE_KEY (the key this command made), ENGINE_CONTAINER, ENGINE_VOLUME, ENGINE_NETWORK, ENGINE_IMAGE.
-# STACK_SUBNET picks the /24 (default from the name); STACK_ENV adds `-e KEY=VALUE` lines to the Engine's start
+# STACK_SUBNET picks the /24 (default: a free one, tried from a start the name gives); STACK_ENV adds `-e KEY=VALUE` lines to the Engine's start
 # (one per line), and STACK_MOUNTS adds `-v` lines, for a probe that needs a file in place before the Engine starts.
 set -eu
 
@@ -25,6 +34,8 @@ REPO=$(cd "$HERE/../../.." && pwd)
 ENGINE=$(sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' "$REPO/scripts/engine-template.yml" | head -1)
 [ -n "$ENGINE" ] || { echo "no Engine image pinned in scripts/engine-template.yml" >&2; exit 1; }
 NODE=node:22.14.0-alpine3.21
+# The /24 the caller asked for, kept apart from the one a stack picks, which names() derives again on every call.
+GIVEN_SUBNET=${STACK_SUBNET:-}
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
 
 names() {
@@ -34,10 +45,16 @@ names() {
   VOL=probe-$NAME-data
   ENG=probe-$NAME-engine
   MODEL=probe-$NAME-model
-  if [ -z "${STACK_SUBNET:-}" ]; then
-    third=$(( $(printf '%s' "$NAME" | cksum | cut -d' ' -f1) % 200 + 20 ))
-    STACK_SUBNET=172.29.$third
-  fi
+  LOCK=$STATE/$NAME.lock
+  SUBNET_GIVEN=${GIVEN_SUBNET:+1}
+  SUBNET_START=$(( $(printf '%s' "$NAME" | cksum | cut -d' ' -f1) % 200 ))
+  STACK_SUBNET=${GIVEN_SUBNET:-172.29.$((SUBNET_START + 20))}
+  addresses
+  ENV_FILE=$STATE/$NAME.env
+}
+
+# Everything that follows from the /24: the addresses the stack's containers take.
+addresses() {
   ENGINE_IP=$STACK_SUBNET.10
   MODEL_IP=$STACK_SUBNET.20
   # Rootless Docker gives an `--internal` network no route from the host, so a probe that speaks to its Engine and its
@@ -49,10 +66,67 @@ names() {
   else
     RUN_ADDRESS=http://$ENGINE_IP:8642; MANAGE_ADDRESS=http://$ENGINE_IP:9119; MODEL_ADDRESS=http://$MODEL_IP:8080
   fi
-  ENV_FILE=$STATE/$NAME.env
 }
 
-down() {
+# A /24 for this stack: with none given, the first (from the name's own start) that no other network of the daemon
+# holds, so stacks of different names never share one. The daemon refuses an overlapping pool, which is the check.
+create_network() {
+  if [ -n "$SUBNET_GIVEN" ]; then
+    # shellcheck disable=SC2086
+    docker network create $NET_FLAG --subnet "$STACK_SUBNET.0/24" "$NET" >/dev/null
+    return
+  fi
+  i=0
+  while [ "$i" -lt 200 ]; do
+    STACK_SUBNET=172.29.$(( (SUBNET_START + i) % 200 + 20 ))
+    # shellcheck disable=SC2086
+    if err=$(docker network create $NET_FLAG --subnet "$STACK_SUBNET.0/24" "$NET" 2>&1 >/dev/null); then addresses; return; fi
+    case "$err" in *overlap*) i=$((i + 1));; *) echo "$err" >&2; return 1;; esac
+  done
+  echo "no free 172.29.x.0/24 is left on this daemon" >&2
+  return 1
+}
+
+# The lock of a name: a file, pid then keeper then kept (0 or 1). pid is the up/run process, keeper the shell that
+# started it. Written whole and moved into place, so a reader never sees half of it.
+alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+write_lock() {
+  tmp=$(mktemp "$STATE/.lock.XXXXXX")
+  printf '%s\n%s\n%s\n' "$$" "$PPID" "$1" > "$tmp"
+  mv -f "$tmp" "$LOCK"
+}
+# 0 when another invocation holds NAME: its up/run process lives, or it left the stack up and its shell lives.
+held() {
+  [ -f "$LOCK" ] || return 1
+  { read -r l_pid; read -r l_keeper; read -r l_kept; } < "$LOCK" || true
+  if [ "$l_pid" != "$$" ] && alive "$l_pid"; then HELD_BY="a run of it (pid $l_pid)"; return 0; fi
+  if [ "${l_kept:-0}" = 1 ] && [ "$l_keeper" != "$PPID" ] && alive "$l_keeper"; then HELD_BY="a stack left up from pid $l_keeper"; return 0; fi
+  return 1
+}
+refuse() {
+  echo "stack $NAME is held by $HELD_BY: pick another name, wait for it, or remove it with 'stack.sh down $NAME' once it is done" >&2
+  exit 75
+}
+acquire() {
+  mkdir -p "$STATE"
+  mine=$(mktemp "$STATE/.lock.XXXXXX")
+  printf '%s\n%s\n0\n' "$$" "$PPID" > "$mine"
+  tries=5
+  while [ "$tries" -gt 0 ]; do
+    # A hard link is the atomic create: it fails when the lock exists.
+    if ln "$mine" "$LOCK" 2>/dev/null; then rm -f "$mine"; return 0; fi
+    if held; then rm -f "$mine"; refuse; fi
+    # Stale: moving it away is atomic, so of several invocations only one clears it; the link above decides who takes it.
+    if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then rm -f "$LOCK.stale.$$"; fi
+    tries=$((tries - 1))
+  done
+  rm -f "$mine"
+  HELD_BY="another invocation starting at the same moment"
+  refuse
+}
+
+# Everything this name made, and nothing of another name: its containers, volume, networks and env file.
+remove_stack() {
   names "$1"
   # Every container of this stack, a probe's own helpers (probe-<name>-…) included.
   docker ps -aq --filter "name=^probe-$NAME-" | xargs -r docker rm -f >/dev/null 2>&1 || true
@@ -61,12 +135,23 @@ down() {
   rm -f "$ENV_FILE"
 }
 
+# What an invocation that holds the name does at its end: remove the stack and let go of the name.
+teardown() { remove_stack "$1"; rm -f "$LOCK"; }
+
+# The command: refuses a stack another invocation holds, so a trap that runs it after a refused start removes nothing.
+down() {
+  names "$1"
+  if [ "${FORCE:-0}" != 1 ] && held; then refuse; fi
+  teardown "$1"
+}
+
 up() {
   names "$1"
-  mkdir -p "$STATE"
-  # Whatever an earlier stack of this name left is removed first, and a start that fails removes what it made.
-  down "$1"
-  if [ "${KEEP:-0}" = 1 ]; then trap - EXIT; else trap 'down "$NAME"' EXIT; fi
+  # Taking the name first: a second stack of this name stops here, before it removes or creates anything. Whatever a
+  # stale holder left is removed next, and a start that fails removes what it made.
+  acquire
+  remove_stack "$1"
+  if [ "${KEEP:-0}" = 1 ]; then trap - EXIT; else trap 'teardown "$NAME"' EXIT; fi
   docker image inspect "$ENGINE" >/dev/null 2>&1 || docker pull -q "$ENGINE" >/dev/null
   docker image inspect "$NODE" >/dev/null 2>&1 || docker pull -q "$NODE" >/dev/null
   KEY=probe-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -75,8 +160,7 @@ up() {
   # STACK_PUBLISH=1: the Engine reaches its fake model as an install's does, and the probe reaches it on loopback.
   NET_FLAG=--internal
   if [ "${STACK_INTERNAL:-1}" = 0 ]; then NET_FLAG=; fi
-  # shellcheck disable=SC2086
-  docker network create $NET_FLAG --subnet "$STACK_SUBNET.0/24" "$NET" >/dev/null
+  create_network
   docker volume create "$VOL" >/dev/null
   MODEL_PORTS=
   if [ "${STACK_PUBLISH:-0}" = 1 ]; then MODEL_PORTS="-p 127.0.0.1:$MODEL_PORT:8080"; fi
@@ -125,6 +209,8 @@ YAML
   docker restart "$ENG" >/dev/null
   ready "$NAME"
   trap - EXIT
+  # A stack that outlives this process (up, or run with KEEP=1) stays held by the shell that left it.
+  if [ "$command" = up ] || [ "${KEEP:-0}" = 1 ]; then write_lock 1; fi
 }
 
 # Both listeners answer 200 with the key, read from the stack's own network. A machine whose host route to a private
@@ -171,7 +257,7 @@ case "$command" in
     trap 'exit 130' INT TERM
     up "$name"
     # KEEP=1 leaves the stack up for `exec` (a probe's seed is kept for the next try); stack.sh down removes it.
-    if [ "${KEEP:-0}" = 1 ]; then trap - EXIT; else trap 'down "$name"' EXIT; fi
+    if [ "${KEEP:-0}" = 1 ]; then trap - EXIT; else trap 'teardown "$name"' EXIT; fi
     names "$name"
     set -a; . "$ENV_FILE"; set +a
     "$@"
@@ -185,5 +271,5 @@ case "$command" in
     exec "$@"
     ;;
   check) exec sh "$HERE/check.sh";;
-  *) sed -n '2,20p' "$0" >&2; exit 2;;
+  *) sed -n '2,30p' "$0" >&2; exit 2;;
 esac
