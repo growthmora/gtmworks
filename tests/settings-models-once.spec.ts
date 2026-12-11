@@ -1,0 +1,101 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+import { dropKept } from './drop-kept';
+
+// #2564: every Settings part's section is in the document once at every moment of a load (at every task boundary: a duplicate
+// gone within the task that made it is no moment any locator or person can read). #2554's check reads the page
+// once at a test's end, so a second `section#md-jobs` that comes and goes during a load (#2504's `specs` run) is not
+// seen by it. This watches every change to the document, from its first byte, for an id two elements hold at once, on a
+// load, a reload and a client navigation to the part, the page slowed fourfold on every other round (a loaded lane).
+// The runs that found none, and on which builds, are written on #2564.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const company='10000000-0000-0000-0000-000000000001';
+const hex=company.replaceAll('-','');
+const space=`cs-${hex}`; const co=`co-${hex}`;
+const lead=randomUUID();
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
+ fake.settings.profiles.set(space,profile());
+ fake.settings.profiles.set(co,profile());
+ fake.settings.providerModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
+ const auxiliary=Object.fromEntries(['vision','title_generation'].flatMap(job=>['provider','model','base_url','api_key'].map(part=>[`auxiliary.${job}.${part}`,
+  {type:'string',description:`Auxiliary → ${job==='vision'?'Vision':'Title Generation'} → ${part==='base_url'?'Base Url':part==='api_key'?'Api Key':part[0].toUpperCase()+part.slice(1)}`,category:'auxiliary'}])));
+ fake.settings.configSchema={fields:auxiliary,category_order:[]};
+ fake.settings.configDefaults={auxiliary:Object.fromEntries(['vision','title_generation'].map(job=>[job,{provider:'auto',model:'',base_url:'',api_key:''}]))};
+ query(`do $$ begin
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
+  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+declare global { interface Window { __twice?: Record<string,number>; __changes?: number } }
+// Runs before any script of each document (a reload and a client navigation included). Every batch of changes is read for
+// an id on two elements, in the document and in each shadow-free subtree; the largest count seen is kept per id.
+const watchEveryChange=()=>{
+ window.__twice={}; window.__changes=0;
+ const read=()=>{
+  const counts=new Map<string,number>();
+  for(const element of document.querySelectorAll('[id]')) if(element.id) counts.set(element.id,(counts.get(element.id)??0)+1);
+  for(const [id,count] of counts) if(count>1) window.__twice![id]=Math.max(window.__twice![id]??0,count);
+ };
+ new MutationObserver(()=>{ window.__changes!++; read(); }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['id']});
+ document.addEventListener('readystatechange',read); document.addEventListener('DOMContentLoaded',read); window.addEventListener('load',read);
+};
+const watched=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
+// What was watched since the last take, which then starts again: a change is counted once, and a duplicate names its step.
+const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,changes:window.__changes}; window.__twice={}; window.__changes=0; return read; });
+// The page has stopped changing: its count of changes is the same on two reads made a poll apart.
+const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await watched(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
+
+const rounds=3;
+const section=(page:Page)=>page.locator('section[aria-labelledby="md-h-jobs"]');
+test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context})=>{
+ test.setTimeout(10*60*1000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await dropKept(page,company,lead);
+ await context.addInitScript(watchEveryChange);
+ const cdp=await context.newCDPSession(page);
+ const seen:Record<string,number>={}; let changes=0;
+ const record=async(how:string)=>{ const read=await take(page); changes+=read.changes??0; for(const [id,count] of Object.entries(read.twice??{})) seen[`${how}: ${id}`]=count; };
+ try {
+ for(let n=0;n<rounds;n++) {
+  // A slowed page (four times) is what a loaded lane is; the second round of loads is on the page's own speed.
+  await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?4:1});
+  await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
+  await expect(section(page)).toBeVisible({timeout:30000});
+  await settled(page);
+  await record(`load ${n}`);
+  await page.reload({waitUntil:'commit'});
+  await expect(section(page)).toBeVisible({timeout:30000});
+  await settled(page);
+  await record(`reload ${n}`);
+  await page.locator('#sov-nav-account').click(); await expect(page).toHaveURL(/section=account/);
+  await page.locator('#sov-nav-models').click(); await expect(page).toHaveURL(/section=models/);
+  await expect(section(page)).toBeVisible({timeout:30000});
+  await settled(page);
+  await record(`navigation ${n}`);
+ }
+ } finally { await cdp.send('Emulation.setCPUThrottlingRate',{rate:1}); }
+ // The watcher sees a duplicate that goes away a task later: a second element with the page's own id, added and removed.
+ await take(page);
+ await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); setTimeout(()=>copy.remove(),0); });
+ await expect.poll(async()=>(await watched(page)).twice?.['md-jobs'],{message:'the watcher names a duplicate that was gone a task later'}).toBe(2);
+ // What it cannot see is a duplicate gone within the task that made it, which no person or locator can see either.
+ await take(page);
+ await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); copy.remove(); });
+ expect((await take(page)).twice,'a duplicate gone within its own task is not a moment of the page').toEqual({});
+ expect(seen,'ids two elements held at one moment').toEqual({});
+ expect(changes,'the watcher saw the page change').toBeGreaterThan(100);
+});
