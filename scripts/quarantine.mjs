@@ -215,17 +215,19 @@ function watch(env) {
   const now = Date.now();
   const entries = readList();
   const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body}']);
-  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, now, protectedNames: rowProtectedNames(caseDecisions(readRows())) });
-  for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
-  for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
-  if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
-  // A test an open quarantine pull request already adds waits for that one, whose setup is finished if a step failed.
+  // An open quarantine pull request is finished if a step failed after it opened, whether or not anything is due: it blocks the
+  // others until it merges (#2781).
   // Only the workflow's own: a `quarantine/` branch of this repository into main, never a fork's or another base's (#2763).
   // Every page: a proposal beyond the first 100 open pull requests is still open (#2777).
   const open = ghLines(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=100', '--paginate', '--jq', '.[]']).filter(pull => pull.head.ref.startsWith('quarantine/') && pull.head.repo?.full_name === repo && pull.base?.ref === 'main');
   // By the test the pull request names, not by its issue: one issue can record several tests, and a pull request for one does
   // not add the others (#2767).
   const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/<!-- quarantines:(\d+):(\S+) -->/g)].map(match => [`${match[1]} ${decodeURIComponent(match[2])}`, pull])));
+  for (const pull of open) resume(repo, pull);
+  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, now, protectedNames: rowProtectedNames(caseDecisions(readRows())) });
+  for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
+  for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)} and has no open flaky issue: it never passed on a retry, so it stays in the queue's run.`);
+  if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
   const room = LIMIT - entries.length;
   const added = [];
   for (const item of due) {
@@ -233,7 +235,6 @@ function watch(env) {
     if (waiting.has(key)) {
       const pull = waiting.get(key);
       console.log(`#${item.issue}: an open quarantine pull request (#${pull.number}) already adds ${item.test}.`);
-      resume(repo, pull);
       continue;
     }
     // Two proposals made from one list both rewrite its lines, so the second conflicts once the first merges: one at a time. The
@@ -251,15 +252,22 @@ function watch(env) {
   }
   if (added.length === 0) return;
   const day = today();
-  const next = [...entries, ...added.map(({ test, issue }) => ({ test, issue, since: day }))];
+  // From `main` as it is now: a proposal that merged since the list was read changed the file, and one made from the older
+  // text would conflict with it (#2781).
+  git('fetch', '--no-tags', 'origin', 'main');
+  git('switch', '--detach', 'FETCH_HEAD');
+  const current = readList();
+  const fresh = added.filter(({ test }) => !current.some(entry => entry.test === test));
+  if (fresh.length === 0) { console.log('Every due test is on the list already.'); return; }
+  const next = [...current, ...fresh.map(({ test, issue }) => ({ test, issue, since: day }))];
   const problems = entryProblems(next, { today: day });
   if (problems.length > 0) throw new Error(`the list would be wrong: ${problems.join('; ')}`);
-  const { branch, title, body } = quarantinePullRequest(added, day);
+  const { branch, title, body } = quarantinePullRequest(fresh, day);
   git('config', 'user.name', 'github-actions[bot]');
   git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
   // The issue is built first while its test is skipped (docs/testing.md): the recorder opens it as `flaky` and `needs-triage`
   // only, so it is set here, before anything is pushed, and a failure leaves no branch behind (#2767, #2772).
-  for (const { issue } of added) holdIssue(repo, issue);
+  for (const { issue } of fresh) holdIssue(repo, issue);
   git('switch', '-c', branch);
   writeFileSync(FILE, formatList(next));
   git('add', FILE);

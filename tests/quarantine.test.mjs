@@ -282,6 +282,29 @@ esac`;
   return { ...made, remote, run: env => made.exec('watch', { ZIP: join(made.folder, 'shard.zip'), ...env }) };
 };
 
+test('watch: an open proposal that lacks its check is finished even when nothing is due (#2781)', t => {
+  const { calls, result } = waitingMachine(t, { run: 0, autoMerge: 'null', failing: [] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const made = calls().map(call => call.join(' '));
+  assert.ok(made.includes('workflow run ci.yml --ref quarantine/2026-12-11-500 -R o/r'), made.join('\n'));
+  assert.ok(made.includes('pr merge 901 --auto --squash -R o/r'), made.join('\n'));
+});
+
+test('watch: a new proposal is built from main as it is, not from the list read before a proposal merged (#2781)', t => {
+  const { folder, work, git, run } = failingMachine(t);
+  // Another proposal merged after this run's checkout: a second clone adds an entry to main.
+  const other = join(folder, 'other');
+  execFileSync('git', ['clone', join(folder, 'origin.git'), other], { stdio: 'ignore' });
+  writeFileSync(join(other, FILE), formatList([{ test: 'other.spec.ts › a test', issue: 600, since: '2026-12-10' }]));
+  git(other, 'add', '.');
+  git(other, 'commit', '-m', 'another proposal merged');
+  git(other, 'push', 'origin', 'HEAD:main');
+  const result = run({});
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const list = JSON.parse(readFileSync(join(work, FILE), 'utf8'));
+  assert.deepEqual(list.map(entry => entry.issue).sort(), [500, 600], 'the new entry is added to the merged list, so the two do not conflict');
+});
+
 test('watch: an issue that cannot be labelled leaves no branch behind (#2772)', t => {
   const { remote, run } = failingMachine(t);
   const result = run({ FAIL_LABEL: '1' });
@@ -338,7 +361,7 @@ esac`;
 
 // An open quarantine pull request that already adds the test (#2760): one that is set up is left alone, one that a failed
 // step left without its check or auto-merge is finished.
-const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names = 'board.spec.ts › card 1' }) => {
+const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names = 'board.spec.ts › card 1', failing = ['card 1'] }) => {
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
@@ -352,7 +375,7 @@ case "$*" in
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
 esac`;
   const made = machine(t, { gh });
-  shardZip(made.folder, 'shard', ['card 1']);
+  shardZip(made.folder, 'shard', failing);
   return { ...made, result: made.exec('watch', { ZIP: join(made.folder, 'shard.zip') }) };
 };
 
