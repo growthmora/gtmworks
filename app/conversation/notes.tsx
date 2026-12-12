@@ -62,6 +62,14 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
   :cb('conversationRetryAtLater',agent,stamp(moment.day),stamp(moment.time))}
   {cancel&&<> <button type="button" className="link-btn" onClick={cancel}>{c('conversationRetryCancel')}</button></>}</span></p>;
 }
+// A Cancel of that retry that failed says the retry was not cancelled and why (#2924); a send's failure would name a
+// message and the box, though none was sent. The key is a word of the chats area.
+export function retryNotCancelled(failure:string) {
+ if(failure==='conversationEngineNotReached'||failure==='conversationHermesFailed') return 'conversationRetryNotCancelledEngine';
+ if(failure==='conversationNotAllowed') return 'conversationRetryNotCancelledRole';
+ if(failure==='conversationNotFound') return 'conversationRetryNotCancelledGone';
+ return 'conversationRetryNotCancelledFailed';
+}
 // A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again. A
 // reset a day or more away says the allowance ran out and names the day (#2520); one a day or more away is retried only when
 // the person presses Retry at the reset (`arm`), never on its own.

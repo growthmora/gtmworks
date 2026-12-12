@@ -15,6 +15,7 @@ import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversatio
 import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
+import { retryNotCancelled } from '@/app/conversation/notes';
 import { ConversationTurns } from '@/app/conversation/turns';
 import { useConversationRecord } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
@@ -559,7 +560,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  const cancelRetry=async()=>{
   if(!run.retry) return;
   const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
-  if(failure) toast(t(failure),{icon:'alert'});
+  if(failure) toast(t(retryNotCancelled(failure)),{icon:'alert'});
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;

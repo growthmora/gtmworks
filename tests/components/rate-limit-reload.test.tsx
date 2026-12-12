@@ -9,12 +9,14 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+import { toast } from '@/app/toast';
 
 // A page opened after a provider's usage limit (#2520): the limit a Turn ended on is read again from the server, so a
 // reset three days away still shows its day and offers Retry; the press arms the retry and the page then follows it,
 // saying when it is sent. A reset today is retried by itself, so the page opened meanwhile follows the retry waiting.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
+vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // Noon of a fixed day, so a retry minutes ahead is today whenever the suite runs.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0)); });
@@ -66,6 +68,32 @@ test('a page opened while a retry today waits follows it and shows its time and 
  server([{ retry: { run: 't-near', in: 5 * 60_000 } }]);
  await render(page('en', { open: true }));
  await expect.poll(() => note('retry-at')?.querySelector('[data-left]') ?? null).toBeTruthy();
+});
+
+// #2924: a Cancel of the retry that fails says the retry was not cancelled and why, never a send's words about a message
+// still in the box, in both languages.
+test.each([
+ ['en', 'conversationEngineNotReached', 'The retry was not cancelled: the agent engine could not be reached. Try again.'],
+ ['en', 'conversationFailed', 'The retry was not cancelled: the request did not go through. Try again.'],
+ ['ar', 'conversationEngineNotReached', 'ماقدرناش نلغي المحاولة: محرك الوكلاء مش متاح دلوقتي. جرّب تاني.'],
+] as const)('in the %s interface, a Cancel of the retry refused with %s says the retry was not cancelled', async (language, error, said) => {
+ const posts: Record<string, unknown>[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') { posts.push(JSON.parse(String(init.body))); return Promise.resolve(Response.json({ error }, { status: error === 'conversationFailed' ? 500 : 502 })); }
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ retry: { run: 't-near', in: 5 * 60_000 } })}\n`, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ vi.mocked(toast).mockClear();
+ const screen = await render(page(language, { open: true }));
+ await expect.poll(() => note('retry-at')).toBeTruthy();
+ await screen.getByRole('button', { name: language === 'en' ? 'Cancel' : 'إلغاء', exact: true }).click();
+ await expect.poll(() => vi.mocked(toast).mock.calls.length).toBe(1);
+ expect(posts).toEqual([{ company: 'co-1', conversation: expect.any(String), run: 't-near', intent: 'stop' }]);
+ const [text] = vi.mocked(toast).mock.calls[0];
+ expect(text).toBe(said);
+ expect(text).not.toMatch(/message|box|رسالت|المربع/);
 });
 
 // #2669: the Engine's wait line is the Turn's while it runs: the Turn's end line lets it go at once, not only once the
