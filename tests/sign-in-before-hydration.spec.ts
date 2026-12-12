@@ -5,8 +5,9 @@ import { seededPassword } from './sign-in';
 // #2814: the sign-in form is drawn on the server, and React gives it its submit handler only as the page hydrates. A
 // press on Sign in before that was the browser's own form submission, a GET that put the email and the password in the
 // address, the history and the server's request log, and came back with both fields empty. With the page's scripts held,
-// a press (a click, or Enter in the password field) sends nothing and keeps what was typed; once the scripts arrive the
-// same fields sign in.
+// a press (a click, or Enter in the password field) sends nothing and keeps what was typed; once the scripts arrive,
+// Sign in is pressable with both fields as typed. Signing in itself is every spec's tests/sign-in.ts, which waits out the
+// auth service's rate limit.
 test('Sign in pressed before the page hydrates keeps the password out of the address and keeps what was typed',async({page})=>{
  let release=()=>{};
  const scripts=new Promise<void>(resolve=>{release=resolve;});
@@ -23,6 +24,7 @@ test('Sign in pressed before the page hydrates keeps the password out of the add
  const button=page.getByRole('button',{name:'Sign in',exact:true});
  await email.fill('omar@example.com');
  await password.fill(seededPassword);
+ await expect(button).toBeDisabled();
  await button.click({force:true});
  await password.press('Enter');
  expect(await submits()).toBe(0);
@@ -33,9 +35,27 @@ test('Sign in pressed before the page hydrates keeps the password out of the add
 
  release();
  await hydrated(page.locator('form').filter({has:button}));
+ await expect(button).toBeEnabled();
  await expect(email).toHaveValue('omar@example.com');
  await expect(password).toHaveValue(seededPassword);
- await button.click();
- await expect(page).not.toHaveURL(/\/sign-in/,{timeout:15000});
+});
+
+// A script that submits the form itself before the page hydrates, as a password manager may (form.submit() passes over a
+// disabled button), posts it: the password is in the request's body, never in an address.
+test('a form submitted by a script before the page hydrates puts the password in no address',async({page})=>{
+ await page.route('**/_next/static/chunks/**',()=>{});
+ const addresses:string[]=[];
+ page.on('request',request=>{if(request.isNavigationRequest()) addresses.push(request.url());});
+ await page.goto('/sign-in',{waitUntil:'domcontentloaded'});
+ await page.getByLabel('Email',{exact:true}).fill('omar@example.com');
+ await page.getByLabel('Password',{exact:true}).fill(seededPassword);
+ const answer=page.waitForResponse(response=>response.request().isNavigationRequest()&&response.request().method()==='POST');
+ await page.locator('form').filter({has:page.getByRole('button',{name:'Sign in',exact:true})}).evaluate(form=>(form as HTMLFormElement).submit());
+ const posted=await answer;
+ expect(posted.url()).not.toMatch(/email=|password=/);
+ // The server answers by drawing the sign-in page again.
+ expect(posted.status()).toBe(200);
+ await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
  expect(addresses.filter(address=>/[?&](email|password)=/.test(address))).toEqual([]);
+ expect(page.url()).not.toMatch(/email=|password=/);
 });
