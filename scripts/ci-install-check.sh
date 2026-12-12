@@ -3166,20 +3166,30 @@ sandbox_images_after_update=$(image_ids_of "$sandbox_before" "$sandbox_1" "$sand
 probe 'after the automatic update'
 # No quiet hour for 24 hours (shortened): the fallback runs at its hour (this one, here), and only once the working
 # Agent's turn has ended; a person's use 10 minutes ago does not hold it.
+# Each run names the hour it starts in as the fallback's, and none starts in an hour's last three minutes: the sleeps and
+# the Agent's turn between runs can cross the hour, and a run then would be outside its fallback hour (#2950). The wait
+# comes before each run's fixture (a use 10 minutes ago, a working Agent), so the fixture is as old as it says when the
+# run reads it. The hour stays global: the check after the last run reads the one that run had.
+away_from_hour_end() { while (( 10#$(date +%M) >= 57 )); do sleep 5; done; }
+fallback_updater() {
+  fallback_hour=$(date +%H)
+  GTMWORKS_UPDATE_FALLBACK_WAIT=5 GTMWORKS_UPDATE_FALLBACK_HOUR="$fallback_hour" gtmworks updater
+}
+away_from_hour_end
 db -c "update public.install_updates set used_at=now() - interval '10 minutes'" > /dev/null || fail 'a use 10 minutes ago'
 db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the last automatic update two hours ago'
-fallback_hour=$(date +%H)
-fallback=(env GTMWORKS_UPDATE_FALLBACK_WAIT=5 GTMWORKS_UPDATE_FALLBACK_HOUR="$fallback_hour")
-"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater when the update falls due'; }
+fallback_updater || { cat .gtmworks-updater.log; fail 'the updater when the update falls due'; }
 grep -F 'The automatic update waits for a quiet hour: someone used gtmworks 10 minutes ago.' .gtmworks-updater.log \
   || fail 'the update waits for a quiet hour first'
 sleep 6
+away_from_hour_end
 start_busy_engine 30
-"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater at the fallback hour with an Agent working'; }
+fallback_updater || { cat .gtmworks-updater.log; fail 'the updater at the fallback hour with an Agent working'; }
 grep -F 'so it runs at' .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the log says the fallback waits for the working Agent'; }
 grep -F 'The automatic update runs at' .gtmworks-updater.log && fail 'the fallback must not run over a working Agent'
 end_busy_engine
-"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the fallback update'; }
+away_from_hour_end
+fallback_updater || { cat .gtmworks-updater.log; fail 'the fallback update'; }
 grep -F "The automatic update runs at $fallback_hour:00: it waited" .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the fallback runs once the Agent is idle'; }
 [[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the fallback update ran'
 [[ ! -e .gtmworks-auto-due ]] || fail 'the fallback update is no longer due'
