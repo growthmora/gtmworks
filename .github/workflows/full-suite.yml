@@ -75,7 +75,8 @@ jobs:
             cat "$RUNNER_TEMP/page.jsonl" >> "$RUNNER_TEMP/open.jsonl"
           done
           # The p0 issues closed most lately: a fix that closed a failure's ticket while this run was on its way is among them.
-          gh api "repos/$GITHUB_REPOSITORY/issues?labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100" --jq '.[] | select(.pull_request == null) | {number, title, body, state, state_reason, closed_at}' > "$RUNNER_TEMP/closed.jsonl"
+          gh api "repos/$GITHUB_REPOSITORY/issues?labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100" --jq '.[] | select(.pull_request == null) | {number, title, body, state, state_reason, closed_at}' > "$RUNNER_TEMP/closed.jsonl" \
+            || { echo '::warning::could not read the closed p0 issues; each failure is filed as if none were closed'; : > "$RUNNER_TEMP/closed.jsonl"; }
           # Every page of an issue's events, oldest first, as one array in events.json; fails when a page cannot be read.
           events() {
             echo '[]' > "$RUNNER_TEMP/events.json"
@@ -96,8 +97,8 @@ jobs:
               if [[ -n $closed ]] && events "$closed"; then
                 fix=$(node scripts/full-suite-tickets.mjs --fix "$RUNNER_TEMP/events.json")
                 if [[ -n $fix ]] && node scripts/full-suite-tickets.mjs --lacks "$(gh api "repos/$GITHUB_REPOSITORY/compare/$fix...$GITHUB_SHA" --jq .status || true)"; then
-                  predates=$(jq -r .predates <<< "$line")
-                  gh api "repos/$GITHUB_REPOSITORY/issues/$closed/comments" -f body="${predates//@FIX@/$fix}" --jq .html_url || { echo "::warning::could not comment on #$closed for $title"; failed=1; }
+                  older=$(jq -r .olderThanFix <<< "$line")
+                  gh api "repos/$GITHUB_REPOSITORY/issues/$closed/comments" -f body="${older//@FIX@/$fix}" --jq .html_url || { echo "::warning::could not comment on #$closed for $title"; failed=1; }
                   continue
                 fi
               fi

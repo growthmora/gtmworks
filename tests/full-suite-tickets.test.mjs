@@ -120,15 +120,16 @@ test('the fix of a closed ticket is the commit its close names, or the commit th
   assert.equal(fixCommit([]), undefined);
 });
 
-test('a run lacks the fix only when its commit is behind it or beside it', () => {
+test('a run lacks the fix only when its commit is behind it on main', () => {
   assert.equal(lacksFix('behind'), true);
-  assert.equal(lacksFix('diverged'), true);
+  // A fix read from a branch's commit is not on main, so it holds no run back.
+  assert.equal(lacksFix('diverged'), false);
   assert.equal(lacksFix('ahead'), false);
   assert.equal(lacksFix('identical'), false);
   assert.equal(lacksFix(''), false);
   const [one] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl });
-  assert.match(one.predates, /^Failed at abc123 \(\[run\]\(.+\)\), a commit older than @FIX@, the fix that closed this ticket: /);
-  assert.match(one.predates, /`boom`/);
+  assert.match(one.olderThanFix, /^Failed at abc123 \(\[run\]\(.+\)\), a commit older than @FIX@, the fix that closed this ticket: /);
+  assert.match(one.olderThanFix, /`boom`/);
 });
 
 test('a job\'s name is read without the calling job\'s prefix, and a long title is cut the same way every run', () => {
@@ -212,7 +213,7 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.match(run, /--closed "\$RUNNER_TEMP\/closed\.jsonl" "\$title"/);
   assert.match(run, /--fix "\$RUNNER_TEMP\/events\.json"/);
   assert.match(run, /--lacks "\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$fix\.\.\.\$GITHUB_SHA" --jq \.status/);
-  assert.match(run, /issues\/\$closed\/comments" -f body="\$\{predates\/\/@FIX@\/\$fix\}"[^\n]*\n\s*continue/);
+  assert.match(run, /issues\/\$closed\/comments" -f body="\$\{older\/\/@FIX@\/\$fix\}"[^\n]*\n\s*continue/);
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });

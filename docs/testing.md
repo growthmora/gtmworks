@@ -464,7 +464,8 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
   fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A run whose commit is older than the
   fix that closed the title's ticket (the newest closed as completed; the fix is the commit its close names, or the
-  commit that referenced it in the minute before, as a merge-queue close does) failed for the fault already fixed: it
+  commit that referenced it in the minute before, as a merge-queue close does; GitHub's compare says the run's commit is
+  `behind` it, and a fix not on `main` holds no run back) failed for the fault already fixed: it
   comments on that closed ticket, which stays closed, and opens no new one (#3033: a run on a commit before #3015 ended
   after #3015 closed #3007, and opened #3033 for the same test). A test that passed only on its retry
   goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue. Only main's runs file

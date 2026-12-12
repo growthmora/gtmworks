@@ -19,6 +19,8 @@ import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 // Prints the number of the newest issue closed as completed that holds the title, or nothing.
 //        node scripts/full-suite-tickets.mjs --fix <issue events json>
 // Prints the commit that closed the issue, or nothing.
+//        node scripts/full-suite-tickets.mjs --lacks <status of GitHub's compare of the fix with the run's commit>
+// Exits 0 when the run's commit lacks the fix, 1 when it holds it or the status is unknown.
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
@@ -93,8 +95,8 @@ function ticket({ title, what, detail, sha, runUrl, lines }) {
   ].join('\n');
   const comment = [`Failed again at ${sha} ([run](${runUrl})):`, '', ...lines].join('\n');
   // The fix's commit is known only once the closed ticket's events are read, so the workflow puts it in place of @FIX@.
-  const predates = [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this ticket: the run did not have the fix, so this ticket stays closed and no new one is opened (#3033).`, '', ...lines].join('\n');
-  return { title, body, comment, predates };
+  const olderThanFix = [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this ticket: the run did not have the fix, so this ticket stays closed and no new one is opened (#3033).`, '', ...lines].join('\n');
+  return { title, body, comment, olderThanFix };
 }
 
 /** The tickets a run's failures open or comment on: a failing test each, and a failing job each whose failure names no
@@ -147,9 +149,10 @@ export function fixCommit(events) {
     && Date.parse(event.created_at) <= at && at - Date.parse(event.created_at) <= FIX_WINDOW_MS)?.commit_id;
 }
 
-/** Does a run lack the fix? GitHub's compare of the fix with the run's commit says `behind` or `diverged` when the run's
- * commit does not hold it, `ahead` or `identical` when it does. */
-export const lacksFix = status => status === 'behind' || status === 'diverged';
+/** Does a run lack the fix? GitHub's compare of the fix with the run's commit says `behind` when the run's commit is an
+ * older commit of `main`. `diverged` means the commit read as the fix is not on `main` (a branch's commit that mentioned
+ * the ticket as a person closed it), so it is no fix to wait for, and the run files its failure as before. */
+export const lacksFix = status => status === 'behind';
 
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */
 function readShards(folder) {
