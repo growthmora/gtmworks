@@ -169,13 +169,15 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    // measured before then may be drawn over as it is read (#3088).
    let answer!:()=>void;
    const answered=new Promise<void>(go=>{ answer=go; });
-   await admin.page.route('**/dashboard/tiles/*',async route=>{ await answered; await route.continue(); });
-   await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+   const change=`**/boards/${board}/dashboard/tiles/*`;
+   await admin.page.route(change,async route=>{ await answered; await route.continue(); });
    const dashboard=inner.locator('.dashboard');
-   await expect(dashboard).toHaveAttribute('aria-busy','true');
-   answer();
+   try {
+    await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+    await expect(dashboard).toHaveAttribute('aria-busy','true');
+   } finally { answer(); }
    await settled(dashboard,'the Dashboard');
-   await admin.page.unroute('**/dashboard/tiles/*');
+   await admin.page.unroute(change);
    // The list tile is a line graph: a point per list at its count (Ideas 2, Writing 1), one line through them.
    const list=tile(t.tileTitle_list);
    await expect(list).toHaveAttribute('data-chart','line');
@@ -205,6 +207,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await add.getByRole('button',{name:t.tileNext}).click();
    await add.getByLabel(t.tileData).selectOption('label');
    await add.getByRole('button',{name:t.tileAdd_line}).click();
+   await settled(dashboard,'the Dashboard');
    await expect(inner.locator('.tile[data-chart="line"]')).toHaveCount(2);
    await expect(inner.locator('.tile[data-chart="line"]').last().locator('circle.point')).toHaveCount(7);
   } finally { query(`update public.people set theme='light' where id in ('${people.reviewer}','${people.manager}')`); for(const one of [admin,member]) await one.context.close(); }

@@ -49,7 +49,7 @@ function changeTiles(request) {
   dashboard.changing = true;
   draw();
   request.then(read => { if (opened === dashboard.opened) dashboard.tiles = read.tiles; }, error => { if (opened === dashboard.opened) { dashboard.tiles = null; say(failedWith(error)); } })
-    .finally(() => { if (opened === dashboard.opened) { dashboard.changing = false; draw(); } done(); });
+    .finally(() => { done(); if (opened !== dashboard.opened) return; dashboard.changing = false; draw(); });
 }
 /** Each part of a tile's counts with its name and colour, in its order; a pie's parts past eight fold into Other. */
 function partsOf(tile) {
