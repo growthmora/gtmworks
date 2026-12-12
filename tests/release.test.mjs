@@ -1282,7 +1282,7 @@ esac
   GITHUB_REPOSITORY:repo,GH_TOKEN:'',RERUN:rerun?'1':''}});
  return {result,calls:existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):''};
 }
-const releaseRun=(id,changes={})=>({id,run_number:id,head_branch:'main',status:'completed',conclusion:'failure',...changes});
+const releaseRun=(id,changes={})=>({id,run_number:id,head_branch:'main',status:'completed',conclusion:'failure',run_started_at:'2026-01-01T00:00:00Z',...changes});
 
 test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main release runs again, without a person or another push (#2895)', t => {
  const job=workflow.jobs['main-again'];
@@ -1302,6 +1302,18 @@ test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main 
  const waited=mainAgain(t,{lists:[busy,{workflow_runs:[releaseRun(16),releaseRun(12)]}]});
  assert.equal(waited.result.status,0,waited.result.stderr);
  assert.match(waited.calls,/sleep \d+\n[^]*runs\/16\/rerun\n/);
+ // A main run that started after the image was published is not waited for: it found the image.
+ const after=mainAgain(t,{lists:[{workflow_runs:[releaseRun(17,{status:'in_progress',conclusion:null,run_started_at:'2999-01-01T00:00:00Z'}),releaseRun(12)]}]});
+ assert.equal(after.result.status,0,after.result.stderr);
+ assert.doesNotMatch(after.calls,/sleep/);
+ // A newer main run still queued or pending finds the image itself; re-running the older one would replace it in main's
+ // concurrency group and publish the older commit, so nothing runs again.
+ for(const status of ['queued','pending','waiting']) {
+  const pending=mainAgain(t,{lists:[{workflow_runs:[releaseRun(18,{status,conclusion:null}),releaseRun(12)]}]});
+  assert.equal(pending.result.status,0,pending.result.stderr);
+  assert.doesNotMatch(pending.calls,/rerun/,status);
+  assert.match(pending.result.stdout,/::notice::main Release run 18, newer than the refused run 12/,status);
+ }
  // Nothing was refused: nothing runs again, and the step passes.
  const quiet=mainAgain(t,{lists:[{workflow_runs:[releaseRun(13,{conclusion:'success'})]}]});
  assert.equal(quiet.result.status,0,quiet.result.stderr);

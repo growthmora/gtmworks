@@ -39,16 +39,17 @@ if (!tags.length) {
 }
 /** @param {number[]} a @param {number[]} b */
 const order = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+/** @param {string | undefined} text */
+const versionParts = text => /^(\d+)\.(\d+)\.(\d+)$/.exec(text ?? '')?.slice(1, 4).map(Number);
 const newestParts = tags.sort(order).at(-1) ?? [0, 0, 0];
 const newest = newestParts.join('.');
 const version = JSON.parse(readFileSync('addons/plan-board/package.json', 'utf8')).version;
-const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '')?.slice(1, 4).map(Number);
+const parts = versionParts(version);
 // The version on the base, when it is already past the newest tag: its tag will be pushed on the commit that raised it.
-const baseVersion = (() => {
-  try { return JSON.parse(execFileSync('git', ['show', `${base}:addons/plan-board/package.json`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).version; }
-  catch { return undefined; }
-})();
-const baseParts = /^(\d+)\.(\d+)\.(\d+)$/.exec(baseVersion ?? '')?.slice(1, 4).map(Number);
+// A base without the file holds no version; a base that holds it but cannot be read fails rather than passing blind.
+const manifest = 'addons/plan-board/package.json';
+const atBase = git(['ls-tree', '--name-only', base, '--', manifest], `${manifest} at ${base}`).trim() === manifest;
+const baseParts = atBase ? versionParts(JSON.parse(git(['show', `${base}:${manifest}`], `${manifest} at ${base}`)).version) : undefined;
 const pending = baseParts && order(baseParts, newestParts) > 0 ? baseParts : undefined;
 const floor = pending ?? newestParts;
 const raise = `Raise the Add-on's version past ${floor.join('.')} in addons/plan-board/package.json and lib/addons.mjs (and every test that names it); Hermes tags plan-board-v<new version> on the merge commit.`;
