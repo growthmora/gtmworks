@@ -1,0 +1,6 @@
+file: `issue-state.test.mjs`
+promise: An issue opened with none of the five states gets `needs-triage`, read from its labels as they are now; one opened with a state, or a `flaky` one, is read once and left as it is (#2903).
+promise: A failed read or write is a warning and fails nothing, and the workflow runs the script on `issues: opened` with `issues: write` (#2903).
+runtime: 0.1 s
+also guarded by: —
+decision: new (#2903)

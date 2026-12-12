@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+
+// A stand-in `gh` for scripts/finding.mjs (#2903): it answers the REST calls the script makes over a map of issues of the
+// repository `o/r`, fails any other call and any GraphQL (a cloud session's `gh issue` fails), and records each call with
+// what it was given on stdin.
+export const fakeGithub = (issues = {}) => {
+  const calls = [];
+  let next = Math.max(100, ...Object.keys(issues).map(Number)) + 1;
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    assert.equal(args[0], 'api', 'every call is a REST call');
+    assert.ok(!args.includes('graphql'), 'no GraphQL');
+    const line = args.join(' ');
+    const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=needs-triage&per_page=100&page=(\d+)$/);
+    if (list) {
+      const open = Object.entries(issues).filter(([, issue]) => issue.state === 'open' && issue.labels.includes('needs-triage'))
+        .map(([number, issue]) => ({ number: Number(number), title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${number}` }));
+      return JSON.stringify(open.slice((Number(list[1]) - 1) * 100, Number(list[1]) * 100));
+    }
+    const data = input === undefined ? undefined : JSON.parse(input);
+    if (line === 'api --method POST repos/o/r/issues --input -') {
+      const number = next++;
+      issues[number] = { title: data.title, body: data.body, labels: data.labels, state: 'open', comments: [] };
+      return JSON.stringify({ number, html_url: `https://example.test/${number}` });
+    }
+    const edit = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
+    if (edit) { issues[edit[1]].body = data.body; return '{}'; }
+    const comment = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/comments --input -$/);
+    if (comment) { issues[comment[1]].comments.push(data.body); return JSON.stringify({ html_url: `https://example.test/${comment[1]}#c` }); }
+    throw new Error(`unexpected call: ${line}`);
+  };
+  return { gh, calls, issues };
+};
+

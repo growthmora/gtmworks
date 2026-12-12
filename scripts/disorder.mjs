@@ -2,21 +2,21 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { charter, failingTests } from './full-suite-tickets.mjs';
-import { recordingIssue } from './flaky-record.mjs';
+import { failingTests } from './full-suite-tickets.mjs';
+import { fileFinding, realGh, repositoryName } from './finding.mjs';
 
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
 // Settings › Apps specs, each seed a run of its own with `FAKE_ENGINE_DISORDER` set to it (tests/fake-hermes-disorder.mjs),
-// so a race in the page fails with a seed that replays it. Each failing test opens one issue, or comments on the open one
-// with the same title, naming the spec, the seed and the command that replays it. A fake Engine is started per spec file
+// so a race in the page fails with a seed that replays it. Each failing test is a finding of the `Disorderly Engine` area,
+// naming the spec, the seed and the command that replays it, filed in the area's one triage issue (scripts/finding.mjs,
+// #2903): a new line there, or a comment when the test is listed already. A fake Engine is started per spec file
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
 // whole file.
 // Usage: node scripts/disorder.mjs files            prints each spec file the run takes, one per line
 //        node scripts/disorder.mjs seeds <day>      prints the night's seeds, one per line (`<day>-1` … `<day>-5`)
-//        node scripts/disorder.mjs tickets <folder of disorder-<seed>/report.json> <sha> <run url>
-//                                                   prints one line of JSON per issue: { title, body, comment }
-//        node scripts/disorder.mjs --issue <open issues jsonl> <title>
-//                                                   prints the number of the open issue that holds the title, or nothing
+//        node scripts/disorder.mjs file <folder of disorder-<seed>/report.json> <sha> <run url>
+//                                                   files each failing test with `gh api` (GH_TOKEN, GITHUB_REPOSITORY);
+//                                                   exits 1 when one could not be filed, after filing the rest
 
 /** How many seeds a night runs: each is one run of every spec the list takes. */
 export const SEEDS = 5;
@@ -40,7 +40,9 @@ export function nightSeeds(day) {
 /** The command that replays a failure: the whole spec file, as its fake Engine drew from the file's start. */
 export const replay = (seed, file) => `FAKE_ENGINE_DISORDER=${seed} npx playwright test ${file} --retries=0`;
 
-/** A ticket's title: GitHub refuses one over 256 characters, so a longer one is cut the same way on every run. */
+export const AREA = 'Disorderly Engine';
+
+/** A finding's title, the same on every run, so a test met again is found listed: a long one is cut the same way each time. */
 export function disorderTitle(name) {
   const title = `Disorderly Engine fails: ${name}`;
   return title.length > 256 ? `${title.slice(0, 255)}…` : title;
@@ -48,8 +50,8 @@ export function disorderTitle(name) {
 
 const quote = text => `\`${text.replaceAll('`', "'")}\``;
 
-/** The issues a night's failures open or comment on: one per failing test, each run of it under a seed a line. */
-export function disorderTickets({ runs, sha, runUrl }) {
+/** The findings of a night's failures: one per failing test, each run of it under a seed a line. */
+export function disorderFindings({ runs, sha, runUrl }) {
   const byTest = new Map();
   for (const test of failingTests(runs.map(({ seed, report }) => ({ shard: seed, report })))) {
     const file = test.where.replace(/:\d+$/, '');
@@ -59,23 +61,34 @@ export function disorderTickets({ runs, sha, runUrl }) {
     byTest.set(test.name, held);
   }
   return [...byTest].map(([name, { where, lines }]) => ({
+    area: AREA,
     title: disorderTitle(name),
+    source: `the nightly run at ${sha}, ${runUrl}`,
     body: [
       `The browser test \`${where}\` failed under the disorderly fake Engine on \`main\` at ${sha} ([run](${runUrl})). The nightly run (\`.github/workflows/disorder.yml\`, #2756) delays the fake Engine's answers and its chat socket's frames from a seed and swaps the frames of different reads, as a real Engine can; one Turn's frames keep their order. A failure here is a race in the page that a person can meet on a slow network, and the seed replays it locally.`,
       '',
       ...lines,
       '',
-      'Each later night where it fails again adds a comment below.',
-      '',
-      '## Acceptance',
-      '',
-      '- [ ] The command above passes: the race is fixed at its cause in the page or the server, never by changing the mode or weakening the test.',
-      '- [ ] A test proves the fix, a store test where the race is the Conversation store\'s order (ADR 0055).',
-      '',
-      charter,
+      'Its fix makes the command above pass, at the race\'s cause in the page or the server, never by changing the mode or weakening the test, and a test proves it (a store test where the race is the Conversation store\'s order, ADR 0055).',
     ].join('\n'),
-    comment: [`Failed again at ${sha} ([run](${runUrl})):`, '', ...lines].join('\n'),
   }));
+}
+
+/** Files each finding of the night; one that fails is named and the rest are still filed. */
+export function fileDisorder({ runs, sha, runUrl, repository, gh }) {
+  const filed = [];
+  const failed = [];
+  for (const finding of disorderFindings({ runs, sha, runUrl })) {
+    try {
+      const done = fileFinding({ repository, finding, gh });
+      filed.push(done);
+      console.log(`${done.action} #${done.number}: ${finding.title}`);
+    } catch (error) {
+      failed.push(finding.title);
+      console.log(`::warning::could not file ${finding.title}: ${String(error.stderr || error.message).trim()}`);
+    }
+  }
+  return { filed, failed };
 }
 
 /** Each seed's Playwright report under the folder (`disorder-<seed>/report.json`); a seed that wrote none is left out. */
@@ -90,8 +103,6 @@ function readRuns(folder) {
   return runs;
 }
 
-const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'files') {
@@ -99,15 +110,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const file of disorderSpecs(names)) console.log(file);
   } else if (command === 'seeds') {
     for (const seed of nightSeeds(rest[0] ?? '')) console.log(seed);
-  } else if (command === 'tickets') {
+  } else if (command === 'file') {
     const [folder, sha, runUrl] = rest;
-    for (const item of disorderTickets({ runs: readRuns(folder), sha, runUrl })) console.log(JSON.stringify(item));
-  } else if (command === '--issue') {
-    const [openFile, title] = rest;
-    const number = recordingIssue(title, readJsonLines(openFile));
-    if (number !== undefined) console.log(number);
+    const { filed, failed } = fileDisorder({ runs: readRuns(folder), sha, runUrl, repository: repositoryName(), gh: realGh });
+    if (!filed.length && !failed.length) console.log('No failing test to file.');
+    // A failure that could not be filed turns the job red, so it is seen on the run.
+    if (failed.length) process.exit(1);
   } else {
-    console.error('usage: node scripts/disorder.mjs files | seeds <YYYYMMDD> | tickets <folder> <sha> <run url> | --issue <open issues jsonl> <title>');
+    console.error('usage: node scripts/disorder.mjs files | seeds <YYYYMMDD> | file <folder> <sha> <run url>');
     process.exit(2);
   }
 }

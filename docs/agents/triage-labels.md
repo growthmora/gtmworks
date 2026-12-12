@@ -24,7 +24,16 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 | `help wanted` | Outside pull requests welcome |
 | `flaky` | A browser test that passed only on its retry, recorded automatically on `main` or in the merge queue |
 | `wontfix` | Will not be done |
+| `effort:high` | A large ticket, set by triage |
 
 A `good first issue` needs no deep knowledge of the Engine. Its body says the file to open, the change wanted, and a test or check that shows it works. Keep a few open at all times: when the last is taken, a newcomer sees an empty list.
 
 `help wanted` says an outside pull request is welcome; the work may still need comfort with a hard part of the code. An issue can carry both labels. `ready-for-human` is not this: it is an internal triage role for work a person on the team must do.
+
+## The triage rules (Omar, 2026-12-12, #2903)
+
+- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`). An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`); a `flaky` issue is left to its recorder (#2902).
+- Each area has at most one issue in `needs-triage`, made by `scripts/finding.mjs`: every finding of the area (what a build session meets outside its ticket, a real finding of a late review, a failing test of the nightly `Disorderly Engine` run) is one line of its acceptance list and one comment, never an issue of its own. The area is the title prefix tickets use (`Plan board`, `Settings › Apps`, `Team chat`, `ci`, `test`), matched without regard to case or spacing; `node scripts/finding.mjs areas` lists the areas that have one. Once triage moves the issue on (to `ready-for-agent`, `needs-info`, `wontfix`, or closed), the next finding of the area opens a new one, and the one being built is never changed under its session.
+- Triage groups an area's issues into one ticket that lists each one's ask as an acceptance line, and closes the others as duplicates of it (`gh issue close <n> --duplicate-of <ticket>`; a cloud session, whose `gh issue` fails, uses `gh api --method PATCH repos/growthmora/gtmworks/issues/<n> -f state=closed -f state_reason=duplicate`). The ticket gets its category, and its Hermes charter's Home line is filled in before it gets `ready-for-agent`.
+- The person who triages sets `effort:high` on a large ticket and leaves a medium one unlabelled.
+- The labels `accessibility`, `invalid`, `question`, `documentation` and `duplicate` were removed on 2026-12-12; a duplicate is GitHub's close reason.

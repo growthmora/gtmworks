@@ -1,0 +1,45 @@
+// No issue stays without a state (#2903, Omar's triage rules of 2026-12-12, `docs/agents/triage-labels.md`): an issue opened
+// with none of the five states gets `needs-triage`, so triage sees it. A `flaky` issue is left alone: its life is the
+// recorder's (scripts/flaky-record.mjs, #2902). Run by `.github/workflows/issue-state.yml` on `issues: opened`, with `gh`
+// and a GITHUB_TOKEN of `issues: write`. The labels are read from the issue as it is now, not from the event, so a state a
+// person added in the seconds after opening it is seen. A failed read or write is a warning: the issue stays as it was and
+// is seen at the next triage.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+export const STATES = ['needs-triage', 'needs-info', 'ready-for-agent', 'ready-for-human', 'wontfix'];
+
+/** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
+export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
+
+const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
+
+/** 'labelled', 'left' or 'failed'. */
+export function run({ issue, repository, gh }) {
+  let labels;
+  try {
+    labels = (JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`])).labels ?? []).map(label => typeof label === 'string' ? label : label.name);
+  } catch (error) {
+    warn(`read #${issue}`, error);
+    return 'failed';
+  }
+  if (!needsState(labels)) {
+    console.log(`#${issue} has a state or is flaky (${labels.join(', ')}): left as it is`);
+    return 'left';
+  }
+  try {
+    gh(['api', '--method', 'POST', `repos/${repository}/issues/${issue}/labels`, '-f', 'labels[]=needs-triage']);
+  } catch (error) {
+    warn(`label #${issue} needs-triage`, error);
+    return 'failed';
+  }
+  console.log(`#${issue} was opened with no state: labelled needs-triage`);
+  return 'labelled';
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const gh = args => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  run({ issue: payload.issue.number, repository: process.env.GITHUB_REPOSITORY, gh });
+}
