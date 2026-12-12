@@ -10,7 +10,10 @@
 // (EARLIER_ACCESS_TOKEN and EARLIER_REFRESH_TOKEN, when the caller kept one) still reads and renews.
 // CI runs this on stdin in a Node container on the install machine's network (scripts/ci-install-check.sh): the proxy
 // area's fresh install behind HTTPS and the release-update area's install updated from the published release.
-// No token, code, client id or cookie is printed: an assertion names a status, a path or a field, never a value.
+// No token, code, client id or cookie is printed: an assertion names a status, a path or a field, never a value, and
+// compares a secret only as a yes or no, since a failed comparison prints both of its sides.
+// CHECK_STEP=session instead prints the person's new session as EARLIER_ACCESS_TOKEN and EARLIER_REFRESH_TOKEN lines,
+// for the caller to keep in a file of its own before an update and hand back after it.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SIGN_IN_EMAIL, SIGN_IN_PASSWORD, COMPANY (a Company name the person is in)
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,6 +27,20 @@ const cookieName='sb-gtmworks-auth-token';
 const redirectUri='http://127.0.0.1:47123/callback';
 const onOrigin=url=>url===origin||url.startsWith(`${origin}/`);
 const pathOf=url=>{ try { return new URL(url,origin).pathname; } catch { return '(not a URL)'; } };
+const isRedirect=answer=>answer.status>=300&&answer.status<400;
+
+async function sessionOf(who,secret) {
+ const answer=await fetch(`${origin}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:who,password:secret})});
+ assert.equal(answer.status,200,`the person signs in with their password (HTTP ${answer.status})`);
+ return await answer.json();
+}
+const sessionCookie=session=>`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+if(process.env.CHECK_STEP==='session') {
+ const kept=await sessionOf(email,password);
+ assert.ok(kept.access_token&&kept.refresh_token,'the sign-in gives a session');
+ console.log(`EARLIER_ACCESS_TOKEN=${kept.access_token}\nEARLIER_REFRESH_TOKEN=${kept.refresh_token}`);
+ process.exit(0);
+}
 
 async function readJson(answer,what) {
  const text=await answer.text();
@@ -69,14 +86,7 @@ assert.equal((await fetch(metadata.jwks_uri)).status,200,'the key set answers');
 console.log(`Discovery: /mcp names ${issuer}, whose metadata has it as issuer and absolute endpoints under it`);
 
 // 2. Sign-in and consent, through the discovered endpoints only.
-async function sessionOf(who,secret) {
- const answer=await fetch(`${origin}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:who,password:secret})});
- assert.equal(answer.status,200,`the person signs in with their password (HTTP ${answer.status})`);
- return await answer.json();
-}
-const cookieOf=session=>`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
-const session=await sessionOf(email,password);
-const cookie=cookieOf(session);
+const cookie=sessionCookie(await sessionOf(email,password));
 
 async function register(name) {
  const answer=await fetch(metadata.registration_endpoint,{method:'POST',headers:{'content-type':'application/json'},
@@ -95,12 +105,12 @@ function pkce() {
 async function consentPage(clientId,name,challenge,state) {
  const query=new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:redirectUri,code_challenge:challenge,code_challenge_method:'S256',state,scope:'email',resource:`${origin}/mcp`});
  const asked=await fetch(`${metadata.authorization_endpoint}?${query}`,{redirect:'manual'});
- assert.ok(asked.status>=300&&asked.status<400,`the authorization request redirects (HTTP ${asked.status})`);
+ assert.ok(isRedirect(asked),`the authorization request redirects (HTTP ${asked.status})`);
  const consent=new URL(asked.headers.get('location')||'',metadata.authorization_endpoint);
  assert.ok(onOrigin(consent.href)&&consent.pathname==='/oauth/consent'&&consent.searchParams.get('authorization_id'),`the authorization request reaches gtmworks's consent page, not ${consent.origin}${consent.pathname}`);
  const signedOut=await fetch(consent,{redirect:'manual'});
  const signIn=new URL(signedOut.headers.get('location')||'/',consent);
- assert.ok(signedOut.status>=300&&signedOut.status<400&&signIn.pathname==='/sign-in'&&signIn.searchParams.get('next')===`${consent.pathname}${consent.search}`,
+ assert.ok(isRedirect(signedOut)&&signIn.pathname==='/sign-in'&&signIn.searchParams.get('next')===`${consent.pathname}${consent.search}`,
   `a signed-out person is sent to sign in and back to the consent page (HTTP ${signedOut.status} to ${signIn.pathname})`);
  const page=await fetch(consent,{headers:{cookie},redirect:'manual'});
  assert.equal(page.status,200,`the signed-in person sees the consent page (HTTP ${page.status})`);
@@ -120,7 +130,7 @@ async function decide({consent,html},decision) {
  }
  body.append('decision',decision);
  const answer=await fetch(consent,{method:'POST',headers:{cookie,origin},body,redirect:'manual'});
- assert.ok(answer.status>=300&&answer.status<400,`${decision} answers with a redirect (HTTP ${answer.status})`);
+ assert.ok(isRedirect(answer),`${decision} answers with a redirect (HTTP ${answer.status})`);
  const back=new URL(answer.headers.get('location')||'',consent);
  assert.equal(`${back.origin}${back.pathname}`,redirectUri,`${decision} sends the browser back to the client's address, not ${back.origin}${back.pathname}`);
  return back.searchParams;
@@ -138,10 +148,10 @@ async function mcp(accessToken,id,method,params={}) {
 const approved=await register('Check Assistant');
 const {verifier,challenge}=pkce();
 const approvedState=randomBytes(8).toString('hex');
-const given=await decide(await consentPage(approved,'Check Assistant',challenge,approvedState),'approve');
-assert.equal(given.get('state'),approvedState,'Approve hands back the client\'s state');
-assert.ok(given.get('code')&&!given.get('error'),'Approve gives the client a code');
-const exchanged=await token({grant_type:'authorization_code',code:given.get('code'),client_id:approved,redirect_uri:redirectUri,code_verifier:verifier});
+const approval=await decide(await consentPage(approved,'Check Assistant',challenge,approvedState),'approve');
+assert.ok(approval.get('state')===approvedState,'Approve hands back the client\'s state');
+assert.ok(approval.get('code')&&!approval.get('error'),'Approve gives the client a code');
+const exchanged=await token({grant_type:'authorization_code',code:approval.get('code'),client_id:approved,redirect_uri:redirectUri,code_verifier:verifier});
 assert.equal(exchanged.status,200,`the code is exchanged at the token endpoint (HTTP ${exchanged.status})`);
 const tokens=await exchanged.json();
 assert.ok(tokens.access_token&&tokens.refresh_token,'the client is given an access token and a refresh token');
@@ -157,9 +167,9 @@ console.log(`Consent: registered, signed in, approved, and list_companies names 
 const denied=await register('Denied Assistant');
 const deniedState=randomBytes(8).toString('hex');
 const refusal=await decide(await consentPage(denied,'Denied Assistant',pkce().challenge,deniedState),'deny');
-assert.equal(refusal.get('error'),'access_denied','Deny gives the client access_denied');
-assert.equal(refusal.get('state'),deniedState,'Deny hands back the client\'s state');
-assert.equal(refusal.get('code'),null,'Deny gives the client no code');
+assert.ok(refusal.get('error')==='access_denied','Deny gives the client access_denied');
+assert.ok(refusal.get('state')===deniedState,'Deny hands back the client\'s state');
+assert.ok(!refusal.has('code'),'Deny gives the client no code');
 console.log('Denial: the client is told access_denied and given no code');
 
 const revoked=await fetch(`${origin}/api/account/assistants/${approved}`,{method:'DELETE',headers:{cookie,origin}});
@@ -172,11 +182,11 @@ assert.notEqual(renewed.status,200,'a revoked assistant cannot renew its token')
 console.log('Revocation: the assistant is refused at /mcp and cannot renew');
 
 // 3. Ordinary sign-in, and a session made before the update.
-const opens=async (who,label)=>{
+const opensHome=async (who,label)=>{
  const home=await fetch(`${origin}/c/${company.slug}/home`,{headers:{cookie:who},redirect:'manual'});
  assert.equal(home.status,200,`${label} opens the Company home (HTTP ${home.status}${home.headers.get('location')?` to ${pathOf(home.headers.get('location'))}`:''})`);
 };
-await opens(cookie,'an ordinary sign-in');
+await opensHome(cookie,'an ordinary sign-in');
 console.log('Ordinary sign-in: the Company home opens');
 const earlierAccess=process.env.EARLIER_ACCESS_TOKEN, earlierRefresh=process.env.EARLIER_REFRESH_TOKEN;
 if(earlierAccess&&earlierRefresh) {
@@ -184,7 +194,7 @@ if(earlierAccess&&earlierRefresh) {
  assert.equal(user.status,200,`the access token made before the update still reads its person (HTTP ${user.status})`);
  const fresh=await fetch(`${origin}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({refresh_token:earlierRefresh})});
  assert.equal(fresh.status,200,`the session made before the update renews (HTTP ${fresh.status})`);
- const next=await fresh.json();
- await opens(cookieOf(next),'the session made before the update, renewed,');
+ const renewal=await fresh.json();
+ await opensHome(sessionCookie(renewal),'the session made before the update, renewed,');
  console.log('Earlier session: it still reads, renews and opens the Company home');
 }

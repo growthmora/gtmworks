@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { load } from 'js-yaml';
+import { installJob } from './install-job.mjs';
 
 // scripts/check-install-outside-assistant.mjs runs in the install proof against a real install's gateway and Supabase
 // Auth (#3065). Here it runs against a stand-in for that install: once as a well-configured install answers, and once
 // with each fault a client meets, the reported one first (Auth's metadata with a blank issuer and relative endpoints).
 const slug='proxy-company-1', clientIds=['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'];
 const session={access_token:'person-token',refresh_token:'person-refresh',user:{id:'p'}};
+const secrets=['person-token','person-refresh','assistant-token','assistant-refresh','the-code','earlier-token','earlier-refresh',...clientIds,'proxy-owner-password'];
 
 function install(fault='') {
  const authorizations=new Map(), grants=new Set(), codes=new Map();
@@ -55,7 +57,7 @@ function install(fault='') {
   if(url.pathname==='/oauth/consent'&&request.method==='POST') {
    assert.ok(signedIn&&request.headers.origin===origin&&body.includes('$ACTION_ID_abc'),'the decision is the signed-in form, sent from the origin');
    const id=/name="authorization_id"\r\n\r\n([^\r]+)/.exec(body)[1], asked=authorizations.get(id);
-   if(/name="decision"\r\n\r\ndeny/.test(body)) return send(303,{location:`${asked.redirect_uri}?error=access_denied&state=${asked.state}`});
+   if(/name="decision"\r\n\r\ndeny/.test(body)) return send(303,{location:`${asked.redirect_uri}?error=access_denied&state=${asked.state}${fault==='code on deny'?'&code=the-code':''}`});
    codes.set('the-code',asked);
    return send(303,{location:`${asked.redirect_uri}?code=the-code&state=${asked.state}`});
   }
@@ -86,15 +88,17 @@ test('a client finds sign-in from /mcp alone, reaches consent, lists the Compani
  const {status,output}=await check(await install(),{EARLIER_ACCESS_TOKEN:'earlier-token',EARLIER_REFRESH_TOKEN:'earlier-refresh'});
  assert.equal(status,0,output);
  for(const line of ['Discovery: /mcp names','Consent: registered, signed in, approved','Denial:','Revocation:','Ordinary sign-in:','Earlier session:']) assert.ok(output.includes(line),`${line}\n${output}`);
- for(const secret of ['person-token','person-refresh','assistant-token','assistant-refresh','the-code','earlier-token','earlier-refresh',...clientIds,'proxy-owner-password']) assert.ok(!output.includes(secret),`the output holds no ${secret}`);
+ for(const secret of secrets) assert.ok(!output.includes(secret),`the output holds no ${secret}`);
 });
 
 for(const [fault,said] of [['blank issuer','the issuer is the protected resource\'s authorization server, not ""'],['other issuer','not "http://localhost:9999"'],
- ['trailing slash','with no trailing slash'],['no consent','reaches gtmworks\'s consent page'],['revoke kept','a revoked assistant is refused at /mcp']]) {
- test(`the check fails an install with ${fault}`, async () => {
+ ['trailing slash','with no trailing slash'],['no consent','reaches gtmworks\'s consent page'],['code on deny','Deny gives the client no code'],
+ ['revoke kept','a revoked assistant is refused at /mcp']]) {
+ test(`the check fails an install with ${fault}, and prints no secret as it fails`, async () => {
   const {status,output}=await check(await install(fault));
   assert.notEqual(status,0,output);
   assert.ok(output.includes(said),output);
+  for(const secret of secrets) assert.ok(!output.includes(secret),`the failure holds no ${secret}:\n${output}`);
  });
 }
 
@@ -102,18 +106,26 @@ test('the install advertises its own public Auth address as the issuer, on a fre
  const auth=load(readFileSync('docker-compose.install.yml','utf8')).services.auth.environment;
  // APP_ORIGIN is a bare origin (scripts/install.sh, lib/install-env.mjs checks SUPABASE_PUBLIC_URL equals it), so the
  // issuer has no trailing slash and equals the address /mcp's metadata names (lib/outside-assistant.mjs).
- assert.equal(auth.GOTRUE_JWT_ISSUER,'${APP_ORIGIN}/auth/v1');
+ assert.equal(auth.GOTRUE_JWT_ISSUER,'${APP_ORIGIN:?Run scripts/install.sh}/auth/v1','never blank: a blank issuer is the reported fault');
  assert.equal(auth.API_EXTERNAL_URL,'${SUPABASE_PUBLIC_URL}/auth/v1');
 });
 
+test('the check keeps a session for the caller only when asked, as two lines and nothing else', async () => {
+ const {status,output}=await check(await install(),{CHECK_STEP:'session'});
+ assert.equal(status,0,output);
+ assert.equal(output,'EARLIER_ACCESS_TOKEN=person-token\nEARLIER_REFRESH_TOKEN=person-refresh\n');
+});
+
+// The proof's text as the install job runs it (tests/install-job.mjs), and one area of it.
+const proof=installJob().steps.find(step=>step.name==='the install proof').run;
+const areaOf=name=>proof.slice(proof.indexOf(`\n${name}() {`),proof.indexOf('\n}\n',proof.indexOf(`\n${name}() {`)));
+
 test('the install proof runs the check on the proxy area\'s fresh install and on the release-update area\'s updated one, with a session made before the update', () => {
- const run=readFileSync('scripts/ci-install-check.sh','utf8');
- const runs=[...run.matchAll(/node --input-type=module - < "?\$?(?:root\/)?[^ ]*scripts\/check-install-outside-assistant\.mjs/g)];
- assert.equal(runs.length,2,'two runs of the check');
- const proxy=run.slice(run.indexOf('\nproxy() {'),run.indexOf('\n}\n',run.indexOf('\nproxy() {')));
- assert.match(proxy,/check-install-outside-assistant\.mjs/,'the proxy area runs it');
- const update=run.slice(run.indexOf('\nstable_release_update() {'),run.indexOf('\n}\n',run.indexOf('\nstable_release_update() {')));
- assert.match(update,/EARLIER_ACCESS_TOKEN/,'the release-update area hands it the session made before the update');
- assert.ok(update.indexOf('earlier-session')<update.indexOf('sh install.sh update'),'that session is made before the update');
- assert.ok(update.indexOf('sh install.sh update')<update.indexOf('check-install-outside-assistant.mjs'),'and the check runs after it');
+ assert.match(areaOf('outside_assistant_check'),/node --input-type=module - < "\$root\/scripts\/check-install-outside-assistant\.mjs"/,'one helper runs the check');
+ assert.match(areaOf('proxy'),/outside_assistant_check "\$public" --add-host app\.gtmworks\.test:127\.0\.0\.1 [^\n]*NODE_EXTRA_CA_CERTS=\/ca\.crt/,'the proxy area runs it through the HTTPS proxy');
+ const update=areaOf('stable_release_update');
+ const kept=update.indexOf('(umask 077; outside_assistant_check http://localhost:3000 -e CHECK_STEP=session > earlier-session.env)');
+ const updated=update.indexOf('sh install.sh update'), checked=update.indexOf('outside_assistant_check http://localhost:3000 --env-file earlier-session.env');
+ assert.ok(kept>0&&kept<updated&&updated<checked,'the session is kept, readable by no one else, before the update, and the check runs after it with that session');
+ assert.ok(update.indexOf('rm -f earlier-session.env',checked)>checked,'the kept session is removed once read');
 });
