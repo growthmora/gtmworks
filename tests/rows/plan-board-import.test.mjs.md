@@ -11,7 +11,9 @@ promise, fifty fill a board, and a value a field cannot take is named; a person'
 promise: Only an https file of the board's own source at the path its uploads are kept at is fetched, and the key goes only to a host the install lists in `PLAN_BOARD_IMPORT_HOSTS`, exactly and whatever its case (an unlisted host, an unset list or a name under a listed one gets nothing and nothing is asked)
 promise; the gate fetches it once with the key in the header the source reads, follows a redirect elsewhere without the key, follows none to plain http or a bare address, refuses a file sent encoded, says why a file did not come in, and keeps no key in what it answers; a key or token is letters, digits and `._~-` alone; a comment copied with a card is one of its comments; every part, reason and failure of a file the report names has its words in both catalogues.
 promise: A card takes its first 500 checklists and a checklist its first 200 items, as a person may add them; the rest are said missed (`tooManyChecklists`, `checklistFull`) and counted out (#1664).
+promise: A card is added when Trello says it was, the second its id holds, and none for an id that holds no time or one to come (#2940).
 runtime: 0.1 s
 also guarded by: plan-board-import.spec.ts (the import through the gate, in the browser)
 decision: new (#1398)
 decision, extended (#1664)
+decision, extended (#2940)

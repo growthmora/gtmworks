@@ -194,6 +194,15 @@ export const boardsStore=({inCompany,watchers})=>({
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),
   /**
+   * The id of a board's newest activity entry, 0 for none, as `contents` reads its `lastChange`: what a board's socket
+   * says in its hello once it watches the board, every later change coming on it (live.mjs, #3081). Asked after the
+   * socket read the person's access to the board. @param {Asker} by @param {string} id @returns {Promise<number>}
+   */
+  lastChange:(by,id)=>inCompany(by,async db=>{
+   const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[id]);
+   return Number(last);
+  }),
+  /**
    * The Plan cards of a board's archived lists, for whoever reads the board (its export, #1382): the board's read holds
    * those lists without their cards. @param {Asker} by @param {string} id
    */

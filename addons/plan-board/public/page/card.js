@@ -227,8 +227,11 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 // it after; its window says so as it is drawn.
 region('card', () => cardWindow.querySelector('.card-window'));
 
-/** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
-export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
+/**
+ * While a card is open the board behind it is inert: no pointer, focus or reader reaches it. Share opened over the card
+ * from its comment's @ list (#2940, sharing.js showShare) is not behind it.
+ */
+export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on; };
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
   if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }

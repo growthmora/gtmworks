@@ -10,8 +10,8 @@ import { signIn } from './sign-in';
 // for mailing cards into their Drawer, through the install's mail service and gtmworks's gate: a mail from their own email
 // address becomes a card at the top of their Drawer alone, a mail to an ended address (the old one, once they made a new one)
 // or from anyone else makes nothing. The Drawer's archived cards are listed to their owner alone and sent back by them
-// alone. The empty Drawer draws its sources: email and a web page open their panel, Slack, Google Chat and the mobile app are
-// links to Connect apps. First at the HTTP interface, then as a person sees it in English and in Arabic, light and dark.
+// alone. The empty Drawer draws its sources that work: email and a web page, which open their panel; none goes to Connect
+// apps, which turns no message into a Drawer card (#2940). First at the HTTP interface, then as a person sees it in English and in Arabic, light and dark.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
@@ -132,15 +132,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    const drawer=inner.locator('#drawer-panel');
    await expect(drawer.getByRole('heading',{name:t.drawerEmpty})).toBeVisible();
 
-   // The sources: email and a web page are the Plan board's own; Slack, Google Chat and the mobile app go to Connect apps.
+   // The sources that work, the Plan board's own: Email and Add a web page. Slack, Google Chat and the mobile app, which
+   // nothing turns into a Drawer card, are not drawn, and no tile opens Settings › Apps (#2940).
    const sources=drawer.getByRole('list',{name:t.inboxSources});
-   await expect(sources.getByRole('listitem')).toHaveCount(5);
+   await expect(sources.getByRole('listitem')).toHaveText([new RegExp(`^${t.inboxSourceEmail}`),t.inboxSourceWeb]);
    await expect(drawer.locator('#inbox-source-email')).toContainText(t.inboxNew);
-   for(const key of ['inboxSourceSlack','inboxSourceChat','inboxSourceMobile'] as const) {
-    const link=sources.getByRole('link',{name:fill(t.inboxSourceConnect,t[key])});
-    await expect(link).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps$/);
-    await expect(link).toHaveAttribute('target','_top');
-   }
+   await expect(sources.getByRole('link')).toHaveCount(0);
+   await expect(drawer.locator('a[href*="settings?section=apps"]')).toHaveCount(0);
    await page.screenshot({path:test.info().outputPath(`inbox-sources-${language}-${scheme}.png`)});
 
    // Email to your Drawer, opened from its source: the address, left to right, copied or made again.

@@ -26,6 +26,8 @@ function fake() {
  /** @type {Map<string,string[]>} */
  const requests=new Map();
  let copies=0, activities=0, copyCards=0, activityRows=0, lost=false;
+ /** @type {unknown[][]} Each copy of a card's Custom Field values (#2940), with the card copied from and the copy. */
+ const valueCopies=[];
  const at=id=>cards.get(id);
  const db={changes:[],turns:new Map(),mirrors:new Set(),notes:[],mailing:false,took:()=>{},gaveBack:()=>{},
   query:async(/** @type {string} */ text,/** @type {unknown[]} */ values=[])=>{
@@ -70,7 +72,7 @@ function fake() {
    if(sql.startsWith('insert into plan_board.card_members(')) return [];
    if(sql.startsWith('insert into plan_board.card_labels(')) return [];
    if(sql.startsWith('select id from plan_board.checklists where card_id=$1')) return [];
-   if(sql.startsWith('insert into plan_board.card_field_values')) return [];
+   if(sql.startsWith('insert into plan_board.card_field_values')) { valueCopies.push(values); return []; }
    if(sql.startsWith('with a as (insert into plan_board.activity')) {
     activityRows++;
     return [{id:++activities,kind:values[5],at:new Date(0),list:values[2],card:values[3],before:values[6],after:values[7],undo:null,
@@ -102,7 +104,7 @@ function fake() {
  const frame={inCompany:async(/** @type {unknown} */ _by,/** @type {(db:any)=>Promise<any>} */ work)=>work(db)};
  const actions=cardActionsStore(/** @type {any} */(frame));
  const bulk=bulkStore(/** @type {any} */(frame));
- return {actions,bulk,requests,
+ return {actions,bulk,requests,valueCopies,
   counts:()=>({copyCards,activityRows,entries:activities}),
   lose:()=>{ lost=true; },
   copy:(/** @type {any} */ by,/** @type {string} */ card,/** @type {any} */ body)=>actions.copyCard(by,card,body)};
@@ -157,4 +159,19 @@ test('a copy sent with no key is made as before, and a key that is not one is re
  assert.ok(plain.id);
  await assert.rejects(store.copy(by,source,{...body,request:'not-a-uuid'}),{status:400,reason:'requestInvalid'});
  assert.deepEqual(store.counts(),{copyCards:1,activityRows:1,entries:1});
+});
+
+test('a copy keeps its Custom Fields\' values only when they are kept, as Trello\'s Copy offers them; paste, bulk copy and rules name them (#2940)',async()=>{
+ const store=fake();
+ const without=await store.copy(by,source,{...body,keep:['checklists','labels','members','attachments','comments','stickers']});
+ assert.deepEqual(store.valueCopies,[],'no value is copied when Custom Fields is unchecked');
+ const kept=await store.copy(by,source,{...body,keep:['fields']});
+ assert.deepEqual(store.valueCopies,[[source,kept.id]]);
+ assert.notEqual(without.id,kept.id);
+ // A bulk copy keeps every part, Custom Fields included, as it did before the part could be chosen.
+ await store.bulk.bulkCards(by,board,{cards:[second],act:'copy',list,positions:[3]});
+ assert.equal(store.valueCopies.length,2);
+ assert.equal(store.valueCopies[1][0],second);
+ // A part no copy has is refused.
+ await assert.rejects(store.copy(by,source,{...body,keep:['customFields']}),{status:400,reason:'keepInvalid'});
 });

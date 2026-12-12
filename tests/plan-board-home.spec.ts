@@ -227,6 +227,9 @@ for(const language of ['en','ar'] as const) {
    await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
    await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
    await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
+   // The boards page says in one line what the Plan board is for, in the person's language (#2940).
+   await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
+   await expect(inner.locator('#boards-purpose')).toBeVisible();
    const recent=inner.getByRole('region',{name:t.recentlyViewed});
    await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
    await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events ${language}`)})).toBeVisible();

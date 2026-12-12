@@ -1,13 +1,15 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(31);
 -- #1384: a Member mentions an Agent on a Plan card. RS Learning's main Agent is everyone's; "Nour" is picked for the
 -- Contributor (…03) alone; the Owner (…01) sees every Agent. The Agents each may mention (plan_board.agent_picks) are
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
 -- grant answers by its hash only while its Run goes on, and a person reads the Run behind a comment only while the Agent
 -- is shown to them.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
- ('a1384000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1384000-0000-0000-0000-000000000001','Nour',false,'plan-nour');
+ ('a1384000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1384000-0000-0000-0000-000000000001','Nour',false,'plan-nour'),
+ -- #2940: the Company's main Agent, which the @ list offers first to a person who chose none.
+ ('a1384000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c1384000-0000-0000-0000-000000000002','Mia',true,public.company_engine_profile('10000000-0000-0000-0000-000000000001'));
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1384000-0000-0000-0000-000000000001');
 insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,person_id) values
@@ -25,6 +27,9 @@ select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',tr
 create temporary table picks on commit drop as select person_id,agent_id from plan_board.agent_picks;
 select is((select count(*)::int from plan_board.agents where agent_id='a1384000-0000-0000-0000-000000000001' and name='Nour' and colour is not null),1,
  'the Add-on reads the Company''s Agents with a name and a face''s colour');
+-- #2940: and which of them is the Company's main Agent, which a person who chose none is offered first in the @ list.
+select is((select array_agg(name order by name) from plan_board.agents where main),array['Mia'::text],
+ 'the Add-on reads which Agent is the Company''s main one: Mia, and not Nour');
 reset role;
 select set_eq($$select person_id,agent_id from picks$$,
  $$select m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id

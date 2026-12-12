@@ -93,9 +93,28 @@ function openShare() {
   share.querySelector('#share-title')?.focus();
   readPeople().then(() => share.querySelector('#invite-who')?.focus());
 }
-/** The Share dialog, opened from the board menu's own row (#2354). */
-export function showShare() { if (!visiting && !drawerBoard && !shareOpen) openShare(); }
-function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); blanket.hidden = true; share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
+// Where the focus goes back to when Share closes, if not its button: the open card's comment it was opened from (#2940).
+let returnTo = null;
+/**
+ * The Share dialog, opened from the board menu's own row (#2354), or from the @ list of an open card's comment (#2940),
+ * which `from` names: Share then sits over the card, and gives the focus back to the comment once closed.
+ * @param {HTMLElement} [from]
+ */
+export function showShare(from) {
+  if (visiting || drawerBoard || shareOpen) return;
+  returnTo = from ?? null;
+  blanket.classList.toggle('over-card', Boolean(from));
+  // Over the open card, Share is not part of the board the card makes inert (card.js boardInert).
+  if (from) blanket.inert = false;
+  openShare();
+}
+function closeShare() {
+  shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); blanket.hidden = true; share.hidden = true;
+  shareSaid = ''; guestOffer = null; guestLink = null;
+  if (blanket.classList.contains('over-card')) { blanket.classList.remove('over-card'); blanket.inert = returnTo?.isConnected ?? false; }
+  (returnTo?.isConnected ? returnTo : shareButton).focus();
+  returnTo = null;
+}
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
   const offered = companyRole === 'viewer' ? ['observer'] : companyRole === 'guest' ? roles.filter(one => one !== 'admin') : roles;

@@ -6,10 +6,10 @@ import { reading, region } from './settled.js';
 // head of the Drawer opens a popover of three things - Email to your Drawer (the person's own address, which turns each mail
 // sent to it from their own email into a card at the top of their Drawer, store/inbox.mjs), Archived cards (the Drawer's
 // archived cards, each sent back by the change every Plan card has) and Add a web page - and the empty Drawer draws the
-// ways to put a card in it: email and a web page are the Plan board's own, and Slack, Google Chat and the mobile app are
-// links to gtmworks's Connect apps (Omar, 2026-12-11), never built here.
+// ways to put a card in it: email and a web page, the Plan board's own. A source that nothing turns into a Drawer card
+// is not drawn (Omar, 2026-12-12, #2940): Slack, Google Chat and the mobile app come back with the ticket that builds them.
 
-/** gtmworks's Connect apps, outside the frame: the Company's apps in Settings. */
+/** gtmworks's Connect apps, outside the frame: the Company's apps in Settings (an app automation's link, app-automations.js). */
 export const connectApps = () => new URL('../../settings?section=apps', document.baseURI).href;
 /** A card's name as the Drawer shows it: a mirror's is its card's, or that its card is hidden (lists.js); the Drawer's own list uses it too. */
 export const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
@@ -200,22 +200,15 @@ export function startMore(panel, head, given) {
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && mode !== null && (box.contains(event.target) || event.target === document.body)) { event.stopPropagation(); close(); } });
 }
 
-/**
- * The empty Drawer's ways to put a card in it: email and a web page open their panel; Slack, Google Chat and the mobile app
- * are links to Connect apps.
- */
+/** The empty Drawer's ways to put a card in it, each one that works: email and a web page, which open their panel. */
 export function sourcesRing() {
   const tile = (tag, attributes, iconName, key, badge) => el(tag, { class: 'inbox-source', ...attributes },
     el('span', { class: 'inbox-source-icon' }, icon(iconName, 20)), el('span', { class: 'inbox-source-name', text: t(key) }),
     badge ? el('span', { class: 'inbox-new', text: t('inboxNew') }) : null);
-  const connect = (iconName, key) => tile('a', { href: connectApps(), target: '_top', 'aria-label': t('inboxSourceConnect', t(key)) }, iconName, key);
   return el('div', { class: 'inbox-sources' },
     el('p', { class: 'inbox-sources-lead', text: t('inboxSourcesLead') }),
     el('ul', { 'aria-label': t('inboxSources') }, [
       tile('button', { type: 'button', id: 'inbox-source-email', onclick: () => openMore('email') }, 'mail', 'inboxSourceEmail', true),
       tile('button', { type: 'button', id: 'inbox-source-web', onclick: () => openMore('web') }, 'link', 'inboxSourceWeb'),
-      connect('chat', 'inboxSourceSlack'),
-      connect('chat', 'inboxSourceChat'),
-      connect('phone', 'inboxSourceMobile'),
     ].map(item => el('li', {}, item))));
 }

@@ -20,6 +20,8 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .share-blanket { position: fixed; inset: 0; z-index: 7; padding-block: var(--pb-topbar-h) 48px; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto;
   background: var(--pb-blanket); }
 .share-blanket[hidden] { display: none; }
+/* Opened from an open card's @ list (#2940): over the card window (styles/card.css .card-backdrop, z-index 20). */
+.share-blanket.over-card { z-index: 21; }
 .share { width: var(--pb-share-w); max-width: calc(100vw - 32px); max-height: calc(100dvh - 96px); overflow: auto; padding: 20px 24px 24px; border-radius: var(--pb-r-12);
   background: var(--pb-pop-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-modal); }
 .share[hidden] { display: none; }
