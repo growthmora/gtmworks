@@ -255,3 +255,49 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   expect(await names(manager.request)).toEqual(['Mia','Nour']);
  } finally { await manager.context.close(); await reviewer.context.close(); }
 });
+
+test('the @ list offers the Agent the person chose, else the Company\'s main Agent, first, then the rest by name, and ends with the line that opens the board\'s Share (#2940)',async({browser})=>{
+ test.setTimeout(120_000);
+ query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
+ query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
+ // Nour is the Company's main Agent for this test, on the Company's own profile as a main Agent is: shown to everyone,
+ // and first for whoever chose none.
+ query(`update public.hermes_agents set is_default=true,profile=public.company_engine_profile(company_id) where id='${nour}'`);
+ const manager=await signedIn(browser,'manager@example.com');
+ const reviewer=await signedIn(browser,'reviewer@example.com');
+ try {
+  const names=async(request:APIRequestContext)=>((await call(request,'GET','me/agents')).body as Array<{id:string,name:string}>).map(agent=>agent.name);
+  expect(await names(manager.request)).toEqual(['Nour','Mia']);
+  expect(await names(reviewer.request)).toEqual(['Nour','Hidden','Mia']);
+  // The Agent chosen comes first, the main Agent next.
+  expect((await call(manager.request,'PUT','me/settings',{aiAgent:mia})).status).toBe(200);
+  expect(await names(manager.request)).toEqual(['Mia','Nour']);
+  expect((await call(reviewer.request,'PUT','me/settings',{aiAgent:hidden})).status).toBe(200);
+  expect(await names(reviewer.request)).toEqual(['Hidden','Nour','Mia']);
+  expect((await call(manager.request,'PUT','me/settings',{aiAgent:null})).status).toBe(200);
+  expect(await names(manager.request)).toEqual(['Nour','Mia']);
+
+  // In the comment box: the board's members, then the Agents in that order, and last the line that opens Share.
+  const board=(await call(manager.request,'POST','boards',{name:'Mentions board'})).body.id as string;
+  const list=(await call(manager.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(manager.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  await manager.page.goto(`${frame}/c/${card}`);
+  const inner=inside(manager.page);
+  const open=inner.getByRole('dialog',{name:'Launch post'});
+  await open.getByRole('button',{name:en.writeComment}).click();
+  const box=open.getByRole('textbox',{name:en.writeComment}).or(open.locator('textarea.comment-input')).first();
+  await box.pressSequentially('@');
+  const options=open.getByRole('listbox',{name:en.mentionSomeone}).getByRole('option');
+  await expect(options.last()).toHaveText(en.mentionNotOnBoard);
+  await expect(open.locator('.mention-list [data-agent]')).toHaveText([/Nour/,/Mia/]);
+  await expect(open.locator('.mention-list [data-person]')).toHaveCount(1);
+  await box.press('ArrowUp');
+  await box.press('Enter');
+  await expect(inner.locator('#share')).toBeVisible();
+  await expect(box).toHaveValue('@');
+ } finally {
+  query(`update public.hermes_agents set is_default=false,profile='ag-nour2584' where id='${nour}'`);
+  query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
+  await Promise.all([manager.context.close(),reviewer.context.close()]);
+ }
+});

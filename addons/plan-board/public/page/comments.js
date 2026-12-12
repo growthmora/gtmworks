@@ -1,4 +1,4 @@
-import { api, el, say, t } from './shared.js';
+import { api, drawerBoard, el, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -9,6 +9,7 @@ import { held } from './state.js';
 import { hold } from './settled.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
+import { showShare } from './sharing.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -303,17 +304,23 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
       ...links.query === query.trim() ? links.found.filter(named) : []];
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
     if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
+    // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
+    // board: an option like the others, so the keyboard reaches it. A Drawer, and a visitor's board, have no Share.
+    else if (query !== null && !drawerBoard && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
     asked = query === null ? null : before.length - query.length - 1;
     active = Math.min(active, Math.max(offered.length - 1, 0));
     people.hidden = !offered.length;
     area.setAttribute('aria-expanded', String(offered.length > 0));
     people.replaceChildren(...offered.map((one, index) => el('li', { role: 'option', id: `${listId}-${index}`, 'aria-selected': String(index === active),
-      [one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, onpointerdown: event => { event.preventDefault(); pick(one); } },
-    one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
+      [one.share ? 'data-share' : one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, class: one.share ? 'mention-share' : null,
+      onpointerdown: event => { event.preventDefault(); pick(one); } },
+    one.share ? [icon('share'), el('span', { text: one.name })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
       one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
     if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
   };
   const pick = person => {
+    // The last line opens the board's Share, leaving what is typed as it is.
+    if (person.share) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); showShare(); return; }
     const end = area.selectionStart;
     const start = asked ?? end;
     area.setRangeText(`@${handle(person)} `, start, end, 'end');

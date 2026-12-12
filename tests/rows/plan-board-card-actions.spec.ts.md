@@ -12,12 +12,14 @@ promise, shares it (its link, a QR code of it, its number, its JSON download and
 promise, merges another card into it, moves another to the other board at a chosen place, archives it, sends it back from the archived note, archives it again and deletes it after confirming, and opens an archived card from Archived items; an archived card offers nothing that changes it but Send to board and Delete, and a card just added from the composer opens with its actions.
 promise: A visitor to a public board opens a Plan card and is offered no Share.
 promise: A Company Member who reads the board but is not on it is refused a vote (voteRefused) while the board lets only its members vote (#2449).
+promise: Copy offers Trello's Keep list, the parts the card has in Trello's order, Comments unchecked and Custom Fields checked, with no Stickers, and a copy on the board keeps its Custom Fields' values only when checked; Share's footer says when the card was added beside its number, in the reader's language; Move has a Drawer tab that puts the card at the top of the person's own Drawer, taking off its members who cannot read it, which a Guest or a Company Viewer is not offered (#2940).
 runtime: 120 s
 also guarded by: plan-board-addon.test.mjs (the QR code, the email address and the socket's mirror message, with no database)
 also guarded by, plan-board-board.spec.ts (the open card's fields)
 decision: new (#1379)
 decision, extended (#1688)
 decision, extended (#2449)
+decision, extended (#2940)
 
 
 ## Cases
@@ -29,3 +31,4 @@ decision, extended (#2449)
 | `plan-board-card-actions.spec.ts` "a Member moves, copies, mirrors, templates, shares, merges, votes on, archives and deletes a Plan card from its actions menu, in Arabic (#1379)" | stays | As above, right to left. |
 | `plan-board-card-actions.spec.ts` "a copy whose answer was lost and is sent again from the same form with its key makes one card (#1814)" | stays | A dropped answer is the browser's route aborting after the store answered; one copy and one activity entry are read from the real database. |
 | `plan-board-card-actions.spec.ts` "a visitor to a public board opens a Plan card and is offered no Share, whose routes are not a visitor's (#1379)" | stays | A visitor is the gate's answer for someone signed out, and a public board is the real database's. |
+| `plan-board-card-actions.spec.ts` "Move's Drawer tab puts the open card at the top of the person's own Drawer, taking off its members who cannot read it, and a Guest or a Viewer, who has no Drawer, sees no tab (#2940)" | stays | Who has a Drawer is the Role the gate passes from the real database, a Guest's by their own invitation; the move and the members it takes off are the Add-on's transaction there. |

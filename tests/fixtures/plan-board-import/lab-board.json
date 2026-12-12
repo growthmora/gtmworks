@@ -525,7 +525,7 @@
    "name": "Archived teaser"
   },
   {
-   "id": "00000000000000000000002f",
+   "id": "683eaf045f1e2d3c4b5a6978",
    "idBoard": "000000000000000000000001",
    "idShort": 7,
    "pos": 114688,
@@ -662,7 +662,7 @@
    "data": {
     "text": "I left the team; notes are in the drive.",
     "card": {
-     "id": "00000000000000000000002f",
+     "id": "683eaf045f1e2d3c4b5a6978",
      "name": "Podcast idea",
      "idShort": 7
     },

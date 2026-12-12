@@ -15,8 +15,11 @@ import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, lo
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** The parts of a Plan card a copy keeps, as the Copy form offers them (#1379, #1788); its dates always come with it. */
-const copyParts=Object.freeze(['checklists','labels','members','attachments','comments','stickers']);
+/**
+ * The parts of a Plan card a copy keeps, as the Copy form offers them (#1379, #1788, Trello's Keep list with its Custom
+ * Fields, #2940) and paste, bulk copy and rules name them; its dates always come with it.
+ */
+const copyParts=Object.freeze(['checklists','labels','members','attachments','comments','stickers','fields']);
 
 /**
  * A copy's request key (#1814), as its body names it: a uuid, none when the body has none (an older page), or null when
@@ -84,9 +87,9 @@ const placeFrom=async(db,by,cardId,body)=>{
 /**
  * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
  * another of the Company): with its description and its images (#1373), its Custom Fields' values on its own board
- * (#1386), its dates as they are, and the parts chosen of its checklists, labels, members (those who read that board),
- * attachments (each file its own stored copy, #1719, and an image its cover is made of), comments (each written by the
- * person copying, naming its original author, #1788) and stickers. A copy of a template is a card made from it, and is
+ * (#1386) when they are kept (#2940), its dates as they are, and the parts chosen of its checklists, labels, members
+ * (those who read that board), attachments (each file its own stored copy, #1719, and an image its cover is made of),
+ * comments (each written by the person copying, naming its original author, #1788) and stickers. A copy of a template is a card made from it, and is
  * no template. The copy is an activity entry of the board it is made on, naming the card it came from and what it kept.
  * A copy sent with a request key is made once: an earlier send of the key answers with the copies it made, and nothing is
  * copied or recorded again (#1814).
@@ -139,8 +142,8 @@ export async function copyOne(db,by,cardId,body) {
  if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
  if(keep.includes('stickers')) await copyStickers(db,by.company,source.id,made.id);
  if(keep.includes('comments')) await copyCommentsByCopier(db,by,source.id,made.id);
- // Its Custom Fields' values come with it on its own board, as its description does (#1386).
- await copyValues(db,source.id,made.id);
+ // Its Custom Fields' values come with it on its own board when they are kept (#1386, #2940): Trello's Copy offers them.
+ if(keep.includes('fields')) await copyValues(db,source.id,made.id);
  const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
  const spreadOut=await spreadAfter(db,change,'cards',list);
  if(request) await db.query('update plan_board.copy_requests set cards=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,[made.id]]);
@@ -263,12 +266,13 @@ export const cardActionsStore=({inCompany,pool})=>({
   vote:(by,cardId,on)=>inCompany(by,db=>voteOn(db,by,cardId,on)),
 
   /**
-   * A Plan card as its JSON export holds it (Share, story 53): its fields, its number, its board and list, its labels and
-   * members by name, whether it is archived, and its board's activity about it, newest first. For whoever reads its board.
+   * A Plan card as its JSON export holds it (Share, story 53): its fields, its number, when it was added (`added`, which
+   * Share's footer says, #2940), its board and list, its labels and members by name, whether it is archived, and its
+   * board's activity about it, newest first. For whoever reads its board.
    * @param {Asker} by @param {string} cardId
    */
   card:(by,cardId)=>inCompany(by,async db=>{
-   const [found]=await db.query(`select c.board_id as board,c.archived_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+   const [found]=await db.query(`select c.board_id as board,c.archived_at,c.created_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
    if(!found) throw notFound();
    const board=await readBoard(db,by,found.board);
@@ -281,6 +285,6 @@ export const cardActionsStore=({inCompany,pool})=>({
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
    // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
    const changes=board.role==='admin'||board.role==='member';
-   return {...card,archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
+   return {...card,added:new Date(found.created_at).toISOString(),archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
   },{snapshot:true}),
 });

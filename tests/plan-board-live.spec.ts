@@ -538,3 +538,163 @@ test('a card title being typed when the page reads the board again is saved on t
   expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
  } finally { release(); await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+// #3081: a board's lists and Plan cards are read beside its socket, not after its hello, so a slow or silent hello and
+// slow panels never keep them from being shown and opened. The socket's hello says the board's newest change once it
+// watched it; a read older than that is read again once, and a change made between the read and the watch is on the
+// board exactly once.
+/** The second person's board socket, held: opened to the Add-on once `connect` is called, and what the Add-on sends it
+ * (its hello and every change after it) held back until `release`. */
+async function heldSocket(context:import('@playwright/test').BrowserContext) {
+ let connect=()=>{}, release=()=>{};
+ const connected=new Promise<void>(done=>{ connect=done; }), released=new Promise<void>(done=>{ release=done; });
+ await context.routeWebSocket(/\/plan\/addon\/live\?board=/,async socket=>{
+  await connected;
+  const server=socket.connectToServer();
+  const waiting:Array<string|Buffer>=[];
+  let open=false;
+  void released.then(()=>{ open=true; for(const message of waiting.splice(0)) socket.send(message); });
+  server.onMessage(message=>{ if(open) socket.send(message); else waiting.push(message); });
+ });
+ return {connect,release};
+}
+/** The page's reads of the board itself (`GET api/boards/<board>`), counted. */
+function boardReads(page:Page,board:string) {
+ const reads:string[]=[];
+ page.on('request',request=>{ if(request.method()==='GET'&&new URL(request.url()).pathname===`${addon}/api/boards/${board}`) reads.push(request.url()); });
+ return reads;
+}
+/** Every other read of the Add-on's API this page makes (members, rules, acts, notifications, the card's history…), held until `release`. */
+async function slowPanels(context:import('@playwright/test').BrowserContext,board:string) {
+ let release=()=>{};
+ const released=new Promise<void>(done=>{ release=done; });
+ await context.route(url=>url.pathname.startsWith(`${addon}/api/`)&&url.pathname!==`${addon}/api/boards/${board}`,async route=>{
+  if(route.request().method()==='GET') await released;
+  await route.continue().catch(()=>{});
+ });
+ return release;
+}
+
+test('a board\'s lists and Plan cards are shown and open while its socket\'s hello and every other read wait, and a later change comes on the socket with no second read (#3081)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ let panels=()=>{};
+ try {
+  const {board,lists,card}=await boardWith(one.page.request,'Opened at once',['Ideas','Doing']);
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'});
+  const socket=await heldSocket(other.context);
+  socket.connect();
+  panels=await slowPanels(other.context,board);
+  const reads=boardReads(other.page,board);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  // The board, drawn and settled, while the hello and the panels still wait.
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One','Two']],['Doing',[]]]);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
+  // A card opens.
+  await theirs.locator(`#canvas [data-card="${card}"]`).click();
+  await expect(theirs.getByRole('dialog',{name:'One'})).toBeVisible();
+  await other.page.keyboard.press('Escape');
+  await expect(theirs.getByRole('dialog',{name:'One'})).toHaveCount(0);
+  await mark(other.page);
+  // The hello: nothing was made since the board was read, so it is not read again.
+  socket.release();
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  panels();
+  await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, renamed'});
+  await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One, renamed','Two']);
+  expect(reads).toHaveLength(1);
+  expect(await stayed(other.page)).toBe(true);
+ } finally { panels(); await Promise.all([one.context.close(),other.context.close()]); }
+});
+
+test('a Plan card added between the board\'s read and its socket\'s watch is on the board once, by one more read, and a read answered after a newer change does not undo it (#3081)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const third=await signedIn(browser,'manager@example.com');
+ let holdRead=()=>{};
+ try {
+  const {board,lists,card}=await boardWith(one.page.request,'Between read and watch',['Ideas','Doing']);
+  // The socket opens only after someone else added a card to the board the page read.
+  const socket=await heldSocket(other.context);
+  const reads=boardReads(other.page,board);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Meanwhile'});
+  socket.connect();
+  socket.release();
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  // The hello says a newer change than the read held: the board is read once more, and the card is on it once.
+  await expect.poll(()=>shown(theirs),{timeout:second}).toEqual([['Ideas',['One','Meanwhile']],['Doing',[]]]);
+  expect(reads).toHaveLength(2);
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'After'});
+  await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Meanwhile','After']);
+  expect(reads).toHaveLength(2);
+
+  // A read answered late: taken before the card was renamed, answered after the rename came on the socket. The board
+  // is not drawn as empty meanwhile, and the rename is not undone by the older read.
+  let answer=()=>{};
+  const answered=new Promise<void>(done=>{ answer=done; });
+  let fetched=()=>{};
+  const taken=new Promise<void>(done=>{ fetched=done; });
+  holdRead=answer;
+  await third.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,async route=>{
+   const response=await route.fetch();
+   fetched();
+   await answered;
+   await route.fulfill({response}).catch(()=>{});
+  });
+  const late=await heldSocket(third.context);
+  await third.page.goto(`${frame}/b/${board}`);
+  const lateBoard=inside(third.page);
+  await taken;
+  late.connect();
+  late.release();
+  await expect(lateBoard.locator('#live')).toHaveText(en.live);
+  await expect(lateBoard.locator('#canvas')).toHaveAttribute('aria-busy','true');
+  await expect(lateBoard.locator('#canvas .list')).toHaveCount(0);
+  await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, newer'});
+  answer();
+  await expect.poll(()=>cardNames(lateBoard,'Ideas'),{timeout:second}).toEqual(['One, newer','Meanwhile','After']);
+  await expect(lateBoard.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { holdRead(); await Promise.all([one.context.close(),other.context.close(),third.context.close()]); }
+});
+
+test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ let panels=()=>{};
+ try {
+  const empty=(await call(one.page.request,'POST','boards',{name:'Nothing yet'})).body.id as string;
+  expect((await call(one.page.request,'POST',`boards/${empty}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const {board,card}=await boardWith(one.page.request,'Said as it is',['Ideas']);
+  await heldSocket(other.context);
+  const theirs=inside(other.page);
+  // Empty: the board is drawn with nothing on it but the way to add a list, and settled.
+  await other.page.goto(`${frame}/b/${empty}`);
+  await expect(theirs.getByRole('button',{name:`+ ${en.addList}`})).toBeVisible();
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await expect(theirs.locator('#canvas .list')).toHaveCount(0);
+  // Refused, then failing: each says so, with no list and no way to add one, and a failed read is tried again.
+  let answers:Array<number>=[404];
+  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,route=>{
+   const status=answers.shift();
+   return status?route.fulfill({status,contentType:'application/json',body:JSON.stringify({error:status===404?'notFound':'failed'})}):route.continue();
+  });
+  await other.page.goto(`${frame}/b/${board}`);
+  await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
+  await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
+  answers=[500];
+  await other.page.goto(`${frame}/b/${board}`);
+  await expect(theirs.locator('#canvas .empty')).toHaveText(en.loadFailed);
+  await expect(theirs.locator('#canvas .list, #canvas .add-list')).toHaveCount(0);
+  await expect.poll(()=>shown(theirs),{timeout:10000}).toEqual([['Ideas',['One']]]);
+  // A Plan card's own address opens it, the hello and the panels still waiting.
+  panels=await slowPanels(other.context,board);
+  await other.page.goto(`${frame}/c/${card}`);
+  await expect(theirs.getByRole('dialog',{name:'One'})).toBeVisible();
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
+ } finally { panels(); await Promise.all([one.context.close(),other.context.close()]); }
+});

@@ -25,6 +25,7 @@
   "bulletedList": "قايمة بنقط",
   "numberedList": "قايمة بأرقام",
   "mentionSomeone": "منشن حد",
+  "mentionNotOnBoard": "حد من الشركة مش على البورد ده؟ ضيفه من «شارك»",
   "historyCreated": "ضاف الكارت ده لـ {0}",
   "historyCopied": "نسخ الكارت ده لـ {0}",
   "historyMoved": "نقل الكارت ده من {0} لـ {1}",

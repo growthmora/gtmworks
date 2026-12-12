@@ -14,11 +14,13 @@ promise, its dates and its due date marked done appears within a second, each pu
 promise: A card's description saved by one person reaches another's open card and its card front's badge within a second, without reading the board again, while what the other is writing stays as they wrote it, caret and all (#1373).
 promise: Archived items open from the board menu (#1381).
 promise: Moving all of a list's cards leaves the page's count of its own changes on their way at zero once they arrive, for three cards and for none (#1816).
+promise: A board's lists and Plan cards are read beside its socket, not after its hello (#3081): shown, settled and opened while the hello and every other read of the page wait, with no second read once a hello finds nothing newer; a card added between the read and the socket's watch is on the board once, by one more read; a read answered after a newer change does not undo it, and the board is not drawn empty while it waits; an empty board, a refused read and a failed one (tried again) are each said as they are, and a card's own address opens it while the hello waits.
 runtime: 40 s
 also guarded by: plan-board-addon.test.mjs (the board socket with no database)
 also guarded by, plan-board.spec.ts (the board socket closing within five seconds of a Role, membership or session ending)
 decision: new (#1369)
 decision, extended (#1372, #1373, #1381, #1816)
+decision, extended (#3081)
 
 ## Cases
 | `plan-board-live.spec.ts` "through the gate, a Plan card is renamed, an activity entry with its name before and after, and a rename that cannot be made is refused" | stays | The gate passes who the person is from the real sign-in, and the Add-on writes in its own schema of the real database with its own role: only the running stack shows both. |
@@ -33,3 +35,6 @@ decision, extended (#1372, #1373, #1381, #1816)
 | `plan-board-live.spec.ts` "a Plan card's description saved by one person reaches another's open card and its card front within a second, and what the other is writing stays as they wrote it (#1373)" | stays | The description is drawn by the browser from frames the Add-on sends after its commit, under the other person's caret. |
 | `plan-board-live.spec.ts` "Move all cards of three cards, and of none, leaves the page's count of its own changes on their way at zero (#1816)" | stays | The count is the page's own, fed by the socket's own-change frames: only a real browser on a real board shows a move of three cards and one of none settle it at zero, and a page module read the same in the test as in the page. |
 | `plan-board-live.spec.ts` "a card title being typed when the page reads the board again is saved on the card the page then holds, and the open card and its front show it (#2546)" | stays | The board is read again by the page's own live handling while a real caret is in the open card's title: only a real browser shows the redrawn window's blur, and the answer landing on the card the page now holds. |
+| `plan-board-live.spec.ts` "a board's lists and Plan cards are shown and open while its socket's hello and every other read wait, and a later change comes on the socket with no second read (#3081)" | stays | The hello and the page's other reads are held by the browser's own routes while its board read goes through the gate to the real database: only a real browser shows the board drawn and a card opened before them. |
+| `plan-board-live.spec.ts` "a Plan card added between the board's read and its socket's watch is on the board once, by one more read, and a read answered after a newer change does not undo it (#3081)" | stays | The order of the page's read, the socket's watch on the Add-on and a commit in the real database is set by holding the browser's socket and read: only the whole app shows the card once and the newer name kept. |
+| `plan-board-live.spec.ts` "an empty board, a board read refused and one that fails are each said as they are while the socket's hello waits, never as a board drawn empty, and a Plan card's own address opens it (#3081)" | stays | What the page draws for each answer of its read, with the hello held by the browser, is the browser's. |

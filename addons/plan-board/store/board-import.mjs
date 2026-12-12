@@ -174,6 +174,8 @@ export const boardImportStore=({inCompany})=>({
     return {id:cardId.get(card.id),company_id:company,board_id:board.id,list_id:listId.get(card.list),name:card.name,position:origin+at*step,archived_at:card.archived,
      start_at:card.start,due_at:card.due,complete:card.complete,reminder:card.reminder,description:card.description,template:card.template,
      cover_colour:card.cover?.colour??null,cover_size:card.cover?.size??'half',created_by:me,
+     // Added when its source says it was (#2940): Share's "Added" reads Trello's own date; now when it says none.
+     created_at:card.added??new Date().toISOString(),
      location_name:card.location?.name??null,location_address:card.location?.address??null,location_lat:card.location?.lat??null,location_lng:card.location?.lng??null};
    });
    // In the export's order, so each takes the board's next number in it (0013_card_actions.sql's trigger).

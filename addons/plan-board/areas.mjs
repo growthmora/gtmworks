@@ -42,7 +42,7 @@ export const areaStores=root=>areaExports('store','Store',/** @returns {value is
 /**
  * When an area starts, in order: the board's own parts (its cards, keys, comments, dragging, sharing); an area that adds
  * its panel to the board menu before the menu is first drawn; the board menu; what is put among the board's tools and
- * under its head once the menu is there; and last the live socket alone, which reads the board once every other area is
+ * under its head once the menu is there; and last the live socket alone, which reads the board and opens its socket once every other area is
  * going, so no other area takes the last moment.
  */
 export const startMoments=Object.freeze(['board','menu-panels','menu','after-menu','last']);

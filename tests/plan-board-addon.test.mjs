@@ -67,6 +67,8 @@ const store={
    description:'A **bold** line\n\n- one\n- <script>alert(1)</script>',labels:[{name:'Video',colour:'sky_bold'},{name:'',colour:'green'}],
    members:[{id:person,name:'Reviewer Two'}],board:{id:read.id,name:read.name}};
  },
+ // The board's newest change, which a board's socket says in its hello once it watches it (#3081).
+ lastChange:async()=>6,
  contents:async(by,id)=>{ const read=await store.board(by,id); if(!read?.reads) throw new Refused(404,'notFound'); return {id,name:read.name,lists:[],archivedLists:[]}; },
  make:async(by,name)=>{ const made={company:by.company,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
  setBackground:async(by,id,asked)=>{ groundsSet.set(id,asked); return {id,background:asked}; },
@@ -200,7 +202,9 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
   {kind:'change',id:8,own:true,spreadOut:[{id:'c',position:1}]},
   {kind:'change',id:9,own:false,spreadOut:undefined},
  ]);
- assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000});
+ // It says the board's newest change once it watched it: every later one comes on it, so a page that read the board beside
+ // it up to that change misses none (#3081).
+ assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000,lastChange:6});
  assert.equal(said[1].entry.kind,'card.created');
  // No page is told another page's name.
  assert.ok(said.every(message=>!('page' in message)));

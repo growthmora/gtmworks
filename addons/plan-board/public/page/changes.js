@@ -123,15 +123,15 @@ function apply({ entry, spreadOut }) {
       // with attachments, stickers or comments has rows of their own (#1788): the board is read again.
       const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card ?? held.board.archivedCards.find(one => one.id === after.copiedFrom) : null;
       if (after.copiedFrom && !source) return false;
-      const kept = part => source && (after.kept ?? ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers']).includes(part);
+      const kept = part => source && (after.kept ?? ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers', 'fields']).includes(part);
       if (kept('checklists') && source.checklists?.length) return false;
       if ((kept('attachments') && source.attachments?.length) || (kept('stickers') && source.stickers?.length) || (kept('comments') && source.comments)) return false;
       // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
       if (source?.description?.includes('](files/')) return false;
       // Its number comes with the board read next; until then the card's Share reads it. A card made from a checklist
       // item (#1374) has the item's member and due date.
-      // Its Custom Fields' values come with a copy on the board (#1386).
-      if (!cardOf(entry.card)) list.cards.push({ fields: source ? { ...source.fields } : {}, start: source?.start ?? null, due: after.due ?? source?.due ?? null, complete: source?.complete ?? false, repeat: source?.repeat ?? null, reminder: source?.reminder ?? null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: source?.cover?.colour || kept('attachments') ? source?.cover ?? null : null, stickers: [], comments: 0,
+      // Its Custom Fields' values come with a copy on the board that keeps them (#1386, #2940).
+      if (!cardOf(entry.card)) list.cards.push({ fields: kept('fields') ? { ...source.fields } : {}, start: source?.start ?? null, due: after.due ?? source?.due ?? null, complete: source?.complete ?? false, repeat: source?.repeat ?? null, reminder: source?.reminder ?? null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: source?.cover?.colour || kept('attachments') ? source?.cover ?? null : null, stickers: [], comments: 0,
         template: Boolean(source && !after.kept && source.template),
         // Its location: added on the Map view (#1389), or a copy's.
         location: after.location ?? source?.location ?? null,

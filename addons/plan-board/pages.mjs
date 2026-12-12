@@ -281,7 +281,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +(view==='home'?homeFeed(t,upNext,recent,{icon,language:at.language})
    :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})
    :view==='export'?workspaceExport(t,exports,{icon})
-   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
+   // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
   +'</div></main>',writes(at.role),'home',{layout},shortcuts);
 }
 /**

@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
-import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, BrowserContext, FrameLocator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
@@ -14,7 +14,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // and its email address once the install receives email); archived, sent back and deleted from the archive; another
 // card merged into it; and voted on while the board has Voting on. First at the Add-on's HTTP interface through
 // gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
-const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewer='20000000-0000-0000-0000-000000000004';
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 // A person who only calls the Add-on's API, or opens one page later, signs in at gtmworks's home: the Plan board's page is of
@@ -491,6 +491,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await call(request,'PUT',`cards/${cards.Brief}/cover`,{attachment:photo.body.attachment,size:'full'});
    await call(request,'POST',`cards/${cards.Brief}/stickers`,{sticker:'star',x:12.5,y:80,rotate:-30});
    await call(request,'PATCH',`cards/${cards.Brief}`,{dates:{start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}});
+   // A Custom Field's value (#2940): Copy offers it, as Trello's does, and a copy on the board keeps it only when checked.
+   const platform=(await call(request,'POST',`boards/${board}/fields`,{name:'Platform',kind:'text'})).body.fields.find((one:{name:string})=>one.name==='Platform').id as string;
+   expect((await call(request,'PUT',`cards/${cards.Brief}/fields/${platform}`,{value:'Instagram'})).status).toBe(200);
    const said=(await call(commenter.page.request,'POST',`cards/${cards.Brief}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string};
    expect(said.body).toBe('**Ready** for the launch');
    await page.goto(`${frame}/c/${cards.Brief}`);
@@ -517,25 +520,43 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open.getByText(t.templateSaid)).toBeVisible();
    await open.getByRole('button',{name:t.createFromTemplate}).click();
    const fromTemplate=open.getByRole('dialog',{name:t.createFromTemplate});
-   // A card made from a template offers the same six parts, all checked, and no Dates (#1788).
-   await expect(fromTemplate.getByRole('checkbox')).toHaveCount(6);
-   for(const part of [fill(t.keepChecklists,'1'),fill(t.keepLabels,'1'),fill(t.keepMembers,'1'),fill(t.keepAttachments,'2'),fill(t.keepComments,'1'),fill(t.keepStickers,'1')])
-    await expect(fromTemplate.getByRole('checkbox',{name:part})).toBeChecked();
+   // A card made from a template offers Trello's Keep list (#1788, #2940): the parts the card has, in Trello's order, its
+   // comments unchecked and its Custom Fields checked; no Stickers and no Dates.
+   const keepList=[fill(t.keepChecklists,'1'),fill(t.keepLabels,'1'),fill(t.keepMembers,'1'),fill(t.keepAttachments,'2'),fill(t.keepComments,'1'),fill(t.keepFields,'1')];
+   await expect(fromTemplate.locator('fieldset.keep label')).toHaveText(keepList);
+   for(const part of keepList) await expect(fromTemplate.getByRole('checkbox',{name:part})).toBeChecked({checked:part!==fill(t.keepComments,'1')});
    await fromTemplate.getByRole('textbox',{name:t.cardTitle}).fill('Week 1 brief');
    await fromTemplate.getByRole('button',{name:t.createCard}).click();
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief','Week 1 brief','Duplicate','Leaving']);
    await expect(inner.locator('#canvas .card',{hasText:'Week 1 brief'}).locator('.badge.template')).toHaveCount(0);
+   const fieldsOf=async(name:string)=>((await contents(request,board)).lists.flatMap(list=>list.cards).find(one=>one.name===name) as unknown as {fields:Record<string,unknown>}).fields;
+   expect(await fieldsOf('Week 1 brief')).toEqual({[platform]:'Instagram'});
 
-   // Copied to the other board with its six parts offered, all checked and counted, and no Dates (#1788); its member
-   // left off, at the top of Wall.
+   // Copied on this board with its Custom Fields unchecked: the copy has no value of them (#2940).
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
+   await menu.getByRole('button',{name:t.copyAction}).click();
+   const copyingHere=open.getByRole('dialog',{name:t.copyCard});
+   await copyingHere.getByRole('textbox',{name:t.cardTitle}).fill('Brief without fields');
+   await copyingHere.getByRole('checkbox',{name:fill(t.keepFields,'1')}).uncheck();
+   await copyingHere.getByRole('button',{name:t.copyCardButton}).click();
+   await expect(inner.locator('#status')).toHaveText(t.cardCopied);
+   await expect.poll(async()=>(await contents(request,board)).lists[0].cards.some(one=>one.name==='Brief without fields')).toBe(true);
+   expect(await fieldsOf('Brief without fields')).toEqual({});
+   // Gone again, so the board is as the rest of this test reads it.
+   const withoutFields=(await contents(request,board)).lists[0].cards.find(one=>one.name==='Brief without fields')!.id;
+   expect((await call(request,'PATCH',`cards/${withoutFields}`,{archived:true})).status).toBe(200);
+   expect((await call(request,'DELETE',`cards/${withoutFields}`)).status).toBe(200);
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief','Week 1 brief','Duplicate','Leaving']);
+
+   // Copied to the other board with Trello's Keep list offered and counted, and no Dates (#1788, #2940); its comment
+   // kept, its member left off, at the top of Wall.
    await open.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.copyAction}).click();
    const copying=open.getByRole('dialog',{name:t.copyCard});
    await expect(copying.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Brief');
-   await expect(copying.getByRole('checkbox')).toHaveCount(6);
-   for(const part of [fill(t.keepChecklists,'1'),fill(t.keepLabels,'1'),fill(t.keepMembers,'1'),fill(t.keepAttachments,'2'),fill(t.keepComments,'1'),fill(t.keepStickers,'1')])
-    await expect(copying.getByRole('checkbox',{name:part})).toBeChecked();
+   await expect(copying.locator('fieldset.keep label')).toHaveText(keepList);
    await copying.getByRole('textbox',{name:t.cardTitle}).fill('Brief for them');
+   await copying.getByRole('checkbox',{name:fill(t.keepComments,'1')}).check();
    await copying.getByRole('checkbox',{name:fill(t.keepMembers,'1')}).uncheck();
    await copying.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
    await expect(copying.getByRole('combobox',{name:t.list})).toHaveValue(wall);
@@ -617,6 +638,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await sharing.getByRole('button',{name:t.showQr}).click();
    await expect(sharing.getByRole('img',{name:t.qrCode}).locator('svg path.qr-dark')).toHaveCount(1);
    await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
+   // Its footer says when it was added beside its number, as Trello's does, in the reader's language (#2940).
+   const added=(await call(request,'GET',`cards/${cards.Brief}`)).body.added as string;
+   expect(laneRows(`select created_at=$$${added}$$::timestamptz as same from plan_board.cards where id='${cards.Brief}'`)).toEqual([{same:true}]);
+   const addedSaid=await inner.locator('body').evaluate((_,at)=>new Intl.DateTimeFormat(document.documentElement.lang==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(at)),added);
+   await expect(sharing.locator('.card-foot')).toHaveText(`${fill(t.cardNumber,'1')}${fill(t.cardAdded,addedSaid)}`);
    // The person's own address for the card, as the lane's install receives email (#1396): the card's id, theirs, and a mark.
    await expect(sharing.getByRole('textbox',{name:t.cardEmail})).toHaveValue(/^[a-z2-7]{26}\.[a-z2-7]{26}\.[a-z2-7]{10}@in\.e2e\.example\.com$/);
    const download=page.waitForEvent('download');
@@ -711,3 +737,72 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+test('Move\'s Drawer tab puts the open card at the top of the person\'s own Drawer, taking off its members who cannot read it, and a Guest or a Viewer, who has no Drawer, sees no tab (#2940)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const guest=await browser.newContext({viewport:{width:1280,height:900}});
+ let viewerContext:BrowserContext|undefined;
+ try {
+  const {request}=page;
+  const board=(await call(request,'POST','boards',{name:'Moving to the Drawer'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'For me later'})).body.id as string;
+  const guestCard=(await call(request,'POST',`lists/${list}/cards`,{name:'For the Guest'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  await call(request,'POST',`cards/${card}/members`,{person:reviewer});
+  await call(request,'POST',`cards/${card}/members`,{person:manager});
+  // The Drawer has a card already: the one moved goes above it.
+  const drawer=(await call(request,'GET','me/drawer')).body as {list:string,cards:{id:string}[]};
+  const already=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Already here'})).body.id as string;
+
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'For me later'});
+  await open.getByRole('button',{name:en.actions,exact:true}).click();
+  await open.getByRole('group',{name:en.actions}).getByRole('button',{name:en.moveAction}).click();
+  const moving=open.getByRole('dialog',{name:en.moveCard});
+  // Trello's two tabs, the board's form first; the Drawer's says it is the person's alone.
+  await expect(moving.getByRole('tab')).toHaveText([en.drawer,en.boardLabel]);
+  await expect(moving.getByRole('tab',{name:en.boardLabel})).toHaveAttribute('aria-selected','true');
+  await expect(moving.getByRole('combobox',{name:en.boardLabel})).toBeVisible();
+  await moving.getByRole('tab',{name:en.drawer}).click();
+  await expect(moving.getByRole('tab',{name:en.drawer})).toHaveAttribute('aria-selected','true');
+  await expect(moving.getByRole('tabpanel')).toContainText(en.drawerOnlyYou);
+  await expect(moving.getByRole('combobox')).toHaveCount(0);
+  await moving.getByRole('button',{name:en.move,exact:true}).click();
+  await expect(open).toHaveCount(0);
+  await expect(inner.locator('#status')).toHaveText(en.movedToDrawer);
+  await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['For the Guest']);
+  // At the top of the Drawer, the other member taken off it, as a move to a board they cannot read takes them off.
+  await expect.poll(async()=>((await call(request,'GET','me/drawer')).body as {cards:{id:string}[]}).cards.map(one=>one.id)).toEqual([card,already]);
+  const moved=((await call(request,'GET','me/drawer')).body as {cards:{id:string,members:string[]}[]}).cards[0];
+  expect(moved.members).toEqual([reviewer]);
+
+  // A Guest Member of the board: Move offers the board's form alone.
+  const email='drawer.guest@example.com', password='guest-password-2940';
+  const invited=await call(request,'POST',`boards/${board}/guests`,{email,role:'member'});
+  expect(invited.status).toBe(201);
+  const code=/^\/join#code=([a-f0-9]{64})$/.exec(invited.body.link)?.[1]??'';
+  expect((await guest.request.post('/join/submit',{form:{code,name:'Drawer Guest',email,password,confirm:password,language:'en'},maxRedirects:0})).status()).toBe(303);
+  expect((await call(guest.request,'GET','me/drawer')).status).toBe(403);
+  const guestPage=await guest.newPage();
+  await guestPage.goto(`${frame}/c/${guestCard}`);
+  const theirs=inside(guestPage).getByRole('dialog',{name:'For the Guest'});
+  await theirs.getByRole('button',{name:en.actions,exact:true}).click();
+  await theirs.getByRole('group',{name:en.actions}).getByRole('button',{name:en.moveAction}).click();
+  const guestMoving=theirs.getByRole('dialog',{name:en.moveCard});
+  await expect(guestMoving.getByRole('combobox',{name:en.boardLabel})).toBeVisible();
+  await expect(guestMoving.getByRole('tab')).toHaveCount(0);
+
+  // A Company Viewer on the board, who has no Drawer either and reads it as an Observer: no Move, so no Drawer tab.
+  expect((await call(request,'POST',`boards/${board}/members`,{person:viewer,role:'member'})).status).toBe(201);
+  const watching=await signedIn(browser,'viewer@example.com');
+  viewerContext=watching.context;
+  expect((await call(watching.page.request,'GET','me/drawer')).status).toBe(403);
+  await watching.page.goto(`${frame}/c/${guestCard}`);
+  const read=inside(watching.page).getByRole('dialog',{name:'For the Guest'});
+  await expect(read).toBeVisible();
+  await expect(read.getByRole('button',{name:en.moveAction})).toHaveCount(0);
+  await expect(read.getByRole('tab',{name:en.drawer})).toHaveCount(0);
+ } finally { await Promise.all([context.close(),guest.close(),viewerContext?.close()]); }
+});

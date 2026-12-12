@@ -14,8 +14,9 @@ export function liveSocket(server,{key,store}) {
  // The board's live socket, /live?board=<id>&page=<the page's name>: open while gtmworks's gate lets it be (it closes it
  // when the person's Role, membership or session ends). It says hello, then carries every change anyone makes to the
  // board, each once it is written and in the board's activity (db.mjs `watch`, #1369): its activity entry, whether it
- // came from this same page, and where the neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
- // up to a change and takes every later one from here. /live alone, with no board, says hello and then carries the person's
+ // came from this same page, and where the neighbours the store spread out stand now. Its hello says the board's newest
+ // change once it watched it (`lastChange`, #3081): a page reads the board beside its socket, and reads it again only
+ // when what it read is older than that, so it holds the board up to a change and takes every later one from here. /live alone, with no board, says hello and then carries the person's
  // notifications (#1377), for the bell every page of theirs shows.
  // A WebSocket of the RFC 6455 shape, written here so the Add-on's image needs nothing beyond Node.
  /** @param {number} opcode @param {Buffer} payload */
@@ -70,8 +71,13 @@ export function liveSocket(server,{key,store}) {
    let watched=true;
    const unwatch=()=>{ if(watched) { watched=false; watching(); } };
    socket.once('close',unwatch);
-   let board;
-   try { board=boardAsked===null?null:await store.board(by,boardAsked); } catch(error) { unwatch(); throw error; }
+   let board, lastChange;
+   try {
+    board=boardAsked===null?null:await store.board(by,boardAsked);
+    // The board's newest change, read once it is watched (#3081): every later one comes on this socket, so a page that
+    // read the board beside it, up to that change or a later one, misses none; one that read less reads it again.
+    if(board?.reads&&store.lastChange) lastChange=await store.lastChange(by,board.id);
+   } catch(error) { unwatch(); throw error; }
    if(boardAsked!==null&&!board?.reads||socket.destroyed) { unwatch(); return socket.destroyed?undefined:refuse(socket,404); }
    const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
@@ -99,7 +105,7 @@ export function liveSocket(server,{key,store}) {
    socket.once('close',()=>{ unwatch(); unnotice(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
    // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
-   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role,...(store.noticed?{beat:beatEvery}:{})});
+   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery,...(lastChange===undefined?{}:{lastChange})}:{kind:'hello',role:at.role,...(store.noticed?{beat:beatEvery}:{})});
    // What was held while the board was read: one that may narrow what the person may do closes the socket after the hello,
    // as the role read may be one they no longer have (the page opens another and is told its role as it is now); the others
    // are sent, filtered by the role read, and every later change as it comes.

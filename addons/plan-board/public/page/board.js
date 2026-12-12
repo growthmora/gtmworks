@@ -30,6 +30,22 @@ Object.assign(held, { loading: false, loadAgain: false, lastChange: 0, since: un
 // A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
 // shown may be missing some made before them).
 export let readTries = 0, readAgain = 0, behind = false;
+/**
+ * The board is read beside its socket, not after its hello (#3081), so its lists and Plan cards are drawn without
+ * waiting for it. The hello says the board's newest change once the socket watched it (`upTo`): every later change comes
+ * on the socket, so a read that holds that change, or a later one, misses none, and one begun before the hello that
+ * holds less is read again, once. A card that mirrors another board's (#1379) is not told of a change of that card made
+ * before the socket watched: a board that shows one is read again too. `socketFrom` is null until a hello is heard.
+ */
+Object.assign(held, { socketFrom: null });
+const showsMirror = () => held.board.lists.some(list => list.cards.some(card => card.mirrorOf));
+const missesSome = () => held.socketFrom !== null && (held.lastChange < held.socketFrom || showsMirror());
+/** The board's socket said hello: from `upTo` on, every change of the board comes on it. @param {number} upTo */
+export const heardFrom = upTo => {
+  held.socketFrom = upTo;
+  // A read on its way is checked once it is back; a board read before the hello is read again if it may miss a change.
+  if (!held.loading && held.board && missesSome()) refresh();
+};
 export const busy = () => held.dragging || held.renaming !== null;
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
@@ -43,6 +59,8 @@ export const load = () => {
   if (busy() || held.waiting > 0) { held.stale = true; return; }
   held.loading = true;
   const writesBefore = held.writesMade;
+  // Begun before the socket said hello: what it reads may be older than the first change the socket carries.
+  const beforeHello = held.socketFrom === null;
   const done = hold('board');
   api('GET', `boards/${boardId}`).then(read => {
     if (busy()) { held.stale = true; return; }
@@ -55,6 +73,8 @@ export const load = () => {
     held.lastChange = read.lastChange ?? 0;
     // Undo, redo and repeat (#1391) read the acts made since the page first read the board.
     held.since ??= held.lastChange;
+    // Read before the hello, and older than what the socket carries from: it is drawn, and read again at once.
+    if (beforeHello && missesSome()) held.loadAgain = true;
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;
