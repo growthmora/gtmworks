@@ -359,11 +359,12 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
  await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
  expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);
- // Each row is the thread's own address for the same file, with the same bytes.
- const thread=await page.locator('.msg [data-file]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-file')));
+ // Each row is the thread's own address for the same file, with the same bytes. The panel and the thread are read apart,
+ // so the panel can be drawn before the thread's messages are (#2652): the thread's files are waited for, never read once.
  const listed=await rows.getByRole('link').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')));
  const gone=await rows.nth(2).getAttribute('data-file');
- expect(listed.map(href=>href?.split('/').at(-1)).sort()).toEqual(thread.filter(key=>key!==gone).sort());
+ await expect.poll(async()=>(await page.locator('.msg [data-file]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-file')))).filter(key=>key!==gone).sort(),{timeout:20000})
+  .toEqual(listed.map(href=>href?.split('/').at(-1)).sort());
  const pdf=await page.request.get(listed[0]!);
  expect(pdf.headers()['content-disposition']).toMatch(/^attachment;/);
  expect(await pdf.text()).toBe('%PDF the plan');
