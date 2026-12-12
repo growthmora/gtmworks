@@ -13,6 +13,10 @@ export const starts = { when: 'board' };
 // button (a Viewer has no edit button and no ⋯). A finger's long press keeps carrying the card (touch-drag.js): only a
 // mouse or a pen opens anything here.
 let lastPointer = 'mouse';
+/** Whether a selection covered where the pointer last went down: read then, before a press can collapse it. */
+let selectedAtDown = false;
+/** Whether the page's selection covers `node`; a card's text is `user-select: none`, so its text can read empty. */
+const covers = node => { const picked = getSelection(); return Boolean(picked && !picked.isCollapsed && node instanceof Node && picked.containsNode(node, true)); };
 /** Where the pointer last opened a list's actions, for list-menu.js placeMenu; cleared when the menu opens from its ⋯. */
 Object.assign(held, { menuAt: null });
 
@@ -21,8 +25,7 @@ function browsers(event) {
   if (event.shiftKey || lastPointer === 'touch' || held.dragging) return true;
   const target = event.target;
   if (!(target instanceof Element) || target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true;
-  const picked = getSelection();
-  return Boolean(picked && !picked.isCollapsed && picked.toString().trim() && picked.containsNode(target, true));
+  return selectedAtDown || covers(target);
 }
 
 /** What a right-click at `event` opens, or nothing when the browser's menu stays. */
@@ -53,6 +56,6 @@ export function rightClicked(event) {
 }
 
 export function start() {
-  document.addEventListener('pointerdown', event => { lastPointer = event.pointerType || 'mouse'; }, true);
+  document.addEventListener('pointerdown', event => { lastPointer = event.pointerType || 'mouse'; selectedAtDown = event.button === 2 && covers(event.target); }, true);
   canvas.addEventListener('contextmenu', event => { if (rightClicked(event)) event.preventDefault(); });
 }

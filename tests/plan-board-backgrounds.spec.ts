@@ -515,7 +515,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   query(`update public.people set language='${language}' where id='20000000-0000-0000-0000-000000000003'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   try {
-   const home=page.frameLocator('iframe');
+   await page.goto(frame);
+   const home=inside(page);
    await home.locator('#create-board-button').click();
    const pop=home.locator('#create-board');
    await expect(pop.locator('#create-photos')).toBeVisible();
