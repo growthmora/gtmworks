@@ -112,6 +112,7 @@ test('failed first-run tests print only the last 40 matching server lines; passi
   './sign-in':{},
   './dialog-exit':{},
   './contrast':{},
+  './page-quiet':{},
  },{console:{log:line=>output.push(line)}});
  await afterEach({},{status:'passed',expectedStatus:'passed'});
  assert.equal(reads,0);
