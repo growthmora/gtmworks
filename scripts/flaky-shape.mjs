@@ -2,7 +2,9 @@
 // the test: the recorder writes `Shape: unknown`, the pull request that closes the issue sets it, `check` fails a closing
 // pull request that leaves it unknown, and a shape set on 3 flaky issues closed within 14 days opens one `priority:p0`
 // design issue asking for that shape's source to be fixed, instead of a fourth fix in a fourth place. The shapes, each with
-// its example, and the rules: docs/testing.md, "The shape of a flaky issue".
+// its example, and the rules: docs/testing.md, "The shape of a flaky issue". A cause that fits none of the five is set as
+// `Shape: other: <the cause it found, in one line>` (#2891, #2902): `check` accepts `other` only with its cause, and `other`
+// counts toward no design issue.
 //
 //   node scripts/flaky-shape.mjs set <issue> "<shape>"
 //       reads the issue, sets its `Shape:` line (the way a closing pull request sets it); needs GH_TOKEN and REPO
@@ -55,9 +57,12 @@ export const SHAPES = [
 ];
 
 export const UNKNOWN = 'unknown';
+/** A cause that fits none of the five: written `other: <the cause, in one line>`, never counted toward a design issue. */
+export const OTHER = 'other';
+export const OTHER_FORM = 'other: <the cause it found, in one line>';
 export const SHAPE_NAMES = SHAPES.map(shape => shape.name);
 /** What a closing pull request may set the shape to. */
-const CHOICES = SHAPE_NAMES.map(name => `"${name}"`).join(', ');
+const CHOICES = `${SHAPE_NAMES.map(name => `"${name}"`).join(', ')}, or "${OTHER_FORM}" when the cause fits none of them`;
 
 /** The days a shape is counted over, how many issues of it ask for a design issue, and the label that makes it first. */
 export const WINDOW_DAYS = 14;
@@ -68,21 +73,39 @@ const DAY = 24 * 60 * 60 * 1000;
 const shapeLine = /^[ \t]*Shape:[ \t]*(.*?)[ \t]*$/im;
 const stampLine = /^[ \t]*Fix closed:[ \t]*(\S+)[ \t]*$/im;
 
-/** The shape an issue's body names: one of `SHAPE_NAMES`, or `unknown` when the line is missing, empty, or names none of
- * them (a shape of another spelling is no shape). Case and spacing do not matter. */
+const otherLine = /^other[ \t]*:[ \t]*(\S.*?)[ \t]*$/i;
+
+/** The shape an issue's body names: one of `SHAPE_NAMES`, `other` when it is written `other: <cause>` with a cause, or
+ * `unknown` when the line is missing, empty, names none of them (a shape of another spelling is no shape), or is `other`
+ * with no cause. Case and spacing do not matter. */
 export function shapeOf(body) {
-  const written = String(body ?? '').match(shapeLine)?.[1].toLowerCase().replace(/\s+/g, ' ');
+  const line = String(body ?? '').match(shapeLine)?.[1] ?? '';
+  if (otherLine.test(line)) return OTHER;
+  const written = line.toLowerCase().replace(/\s+/g, ' ');
   return SHAPES.find(shape => shape.name.toLowerCase() === written)?.name ?? UNKNOWN;
 }
 
+/** The cause an `other` shape names, or undefined. */
+export function causeOf(body) {
+  return String(body ?? '').match(shapeLine)?.[1].match(otherLine)?.[1];
+}
+
+/** Whether the line is `other` with no cause after it: the one form `check` names back. */
+export function bareOther(body) {
+  return /^other[ \t]*:?[ \t]*$/i.test(String(body ?? '').match(shapeLine)?.[1] ?? '-');
+}
+
 /** The body with its `Shape:` line set to `shape`, added after the first paragraph when it has none. A name that is not a
- * shape (or `unknown`) is refused. */
+ * shape (or `unknown`, or `other: <cause>` on one line) is refused. */
 export function withShape(body, shape) {
-  if (shape !== UNKNOWN && !SHAPE_NAMES.includes(shape)) throw new Error(`"${shape}" is not a shape: it is one of ${CHOICES}`);
+  const other = String(shape).match(otherLine);
+  if (other && /[\r\n]/.test(other[1])) throw new Error(`the cause of "other" is one line: ${OTHER_FORM}`);
+  if (!other && shape !== UNKNOWN && !SHAPE_NAMES.includes(shape)) throw new Error(`"${shape}" is not a shape: it is one of ${CHOICES}`);
+  const line = other ? `${OTHER}: ${other[1]}` : shape;
   const text = String(body ?? '');
-  if (shapeLine.test(text)) return text.replace(shapeLine, `Shape: ${shape}`);
+  if (shapeLine.test(text)) return text.replace(shapeLine, () => `Shape: ${line}`);
   const [first, ...rest] = text.split(/\n\s*\n/);
-  return [first, `Shape: ${shape}`, ...rest].filter(part => part !== '').join('\n\n');
+  return [first, `Shape: ${line}`, ...rest].filter(part => part !== '').join('\n\n');
 }
 
 /** The body with the time its fix closed it, the line the count reads (a reopened and closed issue is counted from its last
@@ -110,9 +133,13 @@ export function unknownShapes(body, issues, options) {
 }
 
 /** The message for each issue a closing pull request leaves with its shape unknown: it names every shape, and the command
- * that sets one. */
-export function shapeMessages(numbers) {
-  return numbers.map(number => `#${number} is a flaky issue this pull request closes, and its shape is unknown. Set it to the shape of the fault you fixed, one of ${CHOICES}, with \`node scripts/flaky-shape.mjs set ${number} "<shape>"\` (docs/testing.md, "The shape of a flaky issue"), then push or edit this pull request so the check reads it again.`);
+ * that sets one. An issue set to `other` with no cause (from `issues`, as read) is told the form `other` takes. */
+export function shapeMessages(numbers, issues = []) {
+  const bare = new Set(issues.filter(issue => bareOther(issue.body)).map(issue => issue.number));
+  const how = number => `with \`node scripts/flaky-shape.mjs set ${number} "<shape>"\` (docs/testing.md, "The shape of a flaky issue"), then push or edit this pull request so the check reads it again.`;
+  return numbers.map(number => bare.has(number)
+    ? `#${number} is a flaky issue this pull request closes, and its shape is "other" with no cause. Write it as "Shape: ${OTHER_FORM}", ${how(number)}`
+    : `#${number} is a flaky issue this pull request closes, and its shape is unknown. Set it to the shape of the fault you fixed, one of ${CHOICES}, ${how(number)}`);
 }
 
 const marker = shape => `<!-- flaky-shape: ${shape} -->`;
@@ -209,7 +236,7 @@ function checkPullRequest(env) {
   const numbers = closedIssues(env.PR_BODY, { repo: env.REPO });
   const issues = numbers.map(number => readIssue(env.REPO, number)).filter(Boolean);
   const unknown = unknownShapes(env.PR_BODY, issues, { repo: env.REPO });
-  for (const message of shapeMessages(unknown)) console.log(`::error::${message}`);
+  for (const message of shapeMessages(unknown, issues)) console.log(`::error::${message}`);
   if (unknown.length > 0) process.exitCode = 1;
   else console.log('No flaky issue this pull request closes leaves its shape unknown.');
 }
@@ -239,8 +266,8 @@ function stamp(env) {
   const { issue: event } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const issue = readIssue(env.REPO, event.number);
   if (!issue || shapeOf(issue.body) === UNKNOWN) { console.log(`#${event.number} closed with its shape unknown: it counts toward no shape.`); return; }
-  // The watch (flaky-watch.yml) reopens the issue for 7 days, so GitHub's own closed time is gone by the time the next one
-  // is counted: the stamp is the issue's own record of this close.
+  // The stamp is the issue's own record of this close: a later reopen (the recorder's, when the fix did not hold, #2902)
+  // takes GitHub's own closed time away, and the count still reads it.
   const stamped = withStamp(issue.body, event.closed_at);
   if (stamped !== issue.body) patchBody(env.REPO, issue.number, stamped);
   console.log(`#${issue.number}: Shape: ${shapeOf(issue.body)}, fix closed ${event.closed_at}.`);

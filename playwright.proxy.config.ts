@@ -2,10 +2,12 @@ import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 // Offline by default (#266): the runner and its workers refuse outside connections and name the host.
 import { freshLog, ownsLog } from './tests/offline.mjs';
+import { proxyPort } from './tests/lane.mjs';
 if (!process.env.TEST_WORKER_INDEX && !ownsLog()) freshLog();
 const host = 'app.gtmworks.test';
 // The same pages as the main suite, reached the way people reach them on the server: https, a public-looking host
-// name, a reverse proxy in front of the production image (scripts/proxy-stack.sh).
+// name, a reverse proxy in front of the production image (scripts/proxy-stack.sh), on a port of the test stacks' own
+// range rather than 443 (tests/lane.mjs, #2921).
 export default defineConfig({
   testDir: './tests/proxy',
   testMatch: '*.spec.ts',
@@ -14,9 +16,10 @@ export default defineConfig({
   timeout: 90000,
   workers: 1,
   reporter: [['list'], ...(process.env.CI ? [['github'] as const] : [])],
-  use: { baseURL: `https://${host}`, ignoreHTTPSErrors: true, launchOptions: { args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] } },
+  use: { baseURL: `https://${host}:${proxyPort}`, ignoreHTTPSErrors: true, launchOptions: { args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] } },
   webServer: {
     command: 'bash scripts/proxy-stack.sh',
+    env: { PROXY_PORT: String(proxyPort) },
     wait: { stdout: /PROXY STACK READY/ },
     stdout: 'pipe',
     stderr: 'pipe',

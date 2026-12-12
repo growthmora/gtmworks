@@ -28,6 +28,7 @@
     "@tailwindcss/typography"
   ],
   "ignoreBinaries": [
-    "ssh-keygen"
+    "ssh-keygen",
+    "jq"
   ]
 }

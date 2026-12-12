@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { existsSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { answerWindow, namedAnswers } from '../lib/team-chat-answers.mjs';
+
+// #2834, ADR 0041 items 6 and 7: a Team chat's past question and Permission request are drawn from the Bot Chat's session as
+// settled cards once the Turn moved on, for a reload and for a Member who opens the chat later, and each names who answered it
+// from the rows gtmworks keeps (team_chat_answers), joined to the card by the moment since the session's rows carry no prompt id.
+// The reader imports its neighbours without `.ts`, as Next resolves them, and `server-only` is Next's.
+const root=pathToFileURL(`${process.cwd()}/`);
+const file=url=>existsSync(url)&&statSync(url).isFile();
+registerHooks({resolve(specifier,context,next) {
+ if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
+ const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
+ if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
+ return next(specifier,context);
+}});
+const {drawn,answeredNames}=await import('../lib/team-chat.ts');
+
+const start=Date.UTC(2026,11,12,10,0,0)/1000;
+let row=0;
+const at=(seconds)=>({id:++row,timestamp:start+seconds});
+const person=(text,seconds)=>({role:'user',content:`Message from Mona: ${text}`,...at(seconds)});
+const call=(id,name,args,seconds)=>({role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id,type:'function',function:{name,arguments:JSON.stringify(args)}}],...at(seconds)});
+const result=(id,name,content,seconds)=>({role:'tool',tool_call_id:id,tool_name:name,content:JSON.stringify(content),...at(seconds)});
+const reply=(text,seconds)=>({role:'assistant',content:text,finish_reason:'stop',...at(seconds)});
+const iso=seconds=>new Date((start+seconds)*1000).toISOString();
+const read=(session,newest=true)=>{ const waits=new Map(); const messages=drawn({messages:session,context:session,from:0,newest,names:new Map(),agentName:'Lead',agents:new Map(),waits}); return {messages,waits}; };
+const cardOf=message=>message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
+const shown=messages=>messages.map(message=>{ const card=cardOf(message); return card?`${card.kind} ${card.kind==='question'?card.question:card.title}: ${card.state}${card.state==='answered'?` ${card.answer}`:''}${card.state==='decided'?` ${card.choice}`:''}${message.answeredBy?` · ${message.answeredBy}`:''}`:`${message.author} ${message.body}`; });
+// A database that answers the read of who answered with these rows, as team_chat_answers_since does.
+const rows=answers=>({calls:[],async rpc(name,args) { this.calls.push({name,args}); return name==='team_chat_answers_since'?{data:answers.map(([seconds,name])=>({prompt_id:`p${seconds}`,answered_at:iso(seconds),name})),error:null}:{data:null,error:{message:'unexpected'}}; }});
+
+const turn=()=>[
+ person('pick a plan and clean up',0),
+ call('q1','clarify',{question:'Which plan?',choices:['Starter','Team']},5),
+ result('q1','clarify',{responses:[{question:'Which plan?',choices_offered:['Starter','Team'],status:'answered',user_response:'Team'}],outcome:'submitted'},40),
+ call('t1','terminal',{command:'rm -rf /work/old'},45),
+ result('t1','terminal',{output:'',exit_code:0,error:null,approval:'Command required approval (delete in root path) and was approved by the user.'},70),
+ call('t2','terminal',{command:'rm -rf /work/older'},75),
+ result('t2','terminal',{output:'',exit_code:-1,error:'BLOCKED: Command denied by user. The user has NOT consented.',status:'blocked'},90),
+ call('t3','terminal',{command:'rm -rf /work/oldest'},95),
+ result('t3','terminal',{output:'',exit_code:-1,error:'BLOCKED: Command timed out without user response. Silence is not consent.',status:'blocked'},400),
+ reply('Done: Team, and the old folder is gone.',405),
+];
+
+test('after its Turn, an answered question and a Permission request allowed or denied are drawn settled where they were asked, and one nobody answered closed',()=>{
+ const {messages}=read(turn());
+ assert.deepEqual(shown(messages),[
+  'person pick a plan and clean up',
+  'question Which plan?: answered Team',
+  'permission delete in root path: allowed',
+  'permission rm -rf /work/older: decided deny',
+  'permission rm -rf /work/oldest: closed',
+  'agent Done: Team, and the old folder is gone.',
+ ]);
+ const allowed=cardOf(messages[2]);
+ assert.equal(allowed.command,'rm -rf /work/old','the command asked for is the card\'s');
+ assert.equal(allowed.at,iso(70),'allowed when its result came');
+});
+
+test('a question the Turn still waits on is the live read\'s card alone, and a call that asked nobody draws none',()=>{
+ const session=[person('pick',0),call('q1','clarify',{question:'Which plan?',choices:['Starter','Team']},5)];
+ assert.deepEqual(shown(read(session).messages),['person pick']);
+ const plain=[person('list',0),call('s1','skills_list',{},1),result('s1','skills_list',{skills:[]},2),reply('None.',3)];
+ assert.deepEqual(shown(read(plain).messages),['person list','agent None.']);
+});
+
+test('who answered each is read from the rows since the first card and joined by the moment; a card no row names is drawn with no name',async()=>{
+ const {messages,waits}=read(turn());
+ assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false],'the answered question, the request allowed and the one denied may be named; the closed one takes part and names nobody');
+ // Omar answered the question 1 s after the Engine took it; Nour allowed the first command; the denial came from elsewhere.
+ const db=rows([[41,'Omar'],[69,'Nour']]);
+ const named=await answeredNames(db,{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ assert.deepEqual(shown(named).slice(1,5),[
+  'question Which plan?: answered Team · Omar',
+  'permission delete in root path: allowed · Nour',
+  'permission rm -rf /work/older: decided deny',
+  'permission rm -rf /work/oldest: closed',
+ ]);
+ assert.deepEqual(db.calls,[{name:'team_chat_answers_since',args:{c:'c',agent:'a',since:new Date((start+5)*1000-answerWindow).toISOString()}}],'one read, from the first card\'s ask less the window');
+});
+
+test('a read of who answered that fails leaves every card unnamed',async()=>{
+ const {messages,waits}=read(turn());
+ const named=await answeredNames({async rpc() { return {data:null,error:{message:'down'}}; }},{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ assert.ok(named.every(message=>!message.answeredBy));
+});
+
+test('an answer is joined to the card whose wait holds it, nearest first, never to a neighbour that no row names',()=>{
+ const cards=[{id:1,from:iso(0),to:iso(30)},{id:2,from:iso(31),to:iso(60)}];
+ assert.deepEqual([...namedAnswers(cards,[{at:iso(45),name:'Omar'}])],[[2,'Omar']],'inside the second card\'s wait');
+ assert.deepEqual([...namedAnswers(cards,[{at:iso(30.5),name:'Omar'}])],[],'equally near both: neither');
+ assert.deepEqual([...namedAnswers([{id:1,from:iso(0),to:iso(10)}],[{at:iso(10+90),name:'Omar'}])],[[1,'Omar']],'kept a minute and a half after the result');
+ assert.deepEqual([...namedAnswers([{id:1,from:iso(0),to:iso(10)}],[{at:iso(10+91),name:'Omar'}])],[],'but no later');
+ assert.deepEqual([...namedAnswers(cards,[{at:iso(5),name:'Omar'},{at:iso(50),name:'Nour'}])],[[1,'Omar'],[2,'Nour']],'each answer names one card');
+ assert.deepEqual([...namedAnswers(cards,[{at:'no time',name:'Omar'},{at:iso(5),name:''}])],[],'a row with no time or no name names nothing');
+});
+
+test('a page with earlier or later messages unread names no answer near its edge',()=>{
+ const cards=[{id:1,from:iso(0),to:iso(10)}];
+ assert.deepEqual([...namedAnswers(cards,[{at:iso(5),name:'Omar'}],{from:Date.parse(iso(60))})],[],'an answer before the page\'s reach may be an older card\'s');
+ assert.deepEqual([...namedAnswers(cards,[{at:iso(5),name:'Omar'}],{to:Date.parse(iso(4))})],[],'one after it a newer card\'s');
+});
+
+test('a card nobody answered keeps the answer nearest it from naming the card beside it, and names nobody itself',async()=>{
+ // The request closed with nobody's answer at 95–400 s; a Member's answer kept at 396 s (it reached the Engine as the wait ended)
+ // is that card's, never the reply's neighbour answered elsewhere just after.
+ const session=[...turn().slice(0,-1),
+  call('q2','clarify',{question:'Post it now?',choices:['Yes','No']},401),
+  result('q2','clarify',{responses:[{question:'Post it now?',choices_offered:['Yes','No'],status:'answered',user_response:'Yes'}],outcome:'submitted'},410),
+  reply('Posted.',412)];
+ const {messages,waits}=read(session);
+ const named=await answeredNames(rows([[396,'Omar']]),{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ assert.deepEqual(shown(named).slice(4,6),['permission rm -rf /work/oldest: closed','question Post it now?: answered Yes'],'neither the closed card nor the next one is named');
+});

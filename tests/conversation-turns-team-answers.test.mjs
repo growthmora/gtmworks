@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, followTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -168,4 +168,30 @@ test('with no watch attached an answer is told unreachable, and one for no promp
  assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:'abc123',answer:'x',by:named('Nour')}),{state:'gone'});
  assert.equal(fake.settings.teamCalls.length,0);
  reader.leave();
+});
+
+// #2844: an answer after the Agent moved is told the Turn is gone, never sent to the old chat.
+test('an answer to a prompt the old chat asked, after the Agent moved, is told gone and reaches nothing',async()=>{
+ fake.settings.questions=()=>[{question:'Which plan?',choices:['Starter','Team']}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: pick a plan.');
+ await until(()=>asks().length===1,'the question to be asked');
+ const [ask]=asks();
+ fake.settings.profiles.set('moved',{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const made=await fetch(`${fake.address}/p/moved/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
+ fake.settings.botChats.set('moved',{id:(await made.json()).session.id,title:'Bot Chat'});
+ const moved={...connection,profile:'moved'};
+ // The live route's check moved the watch first: the answer waits for it to attach where the Agent is now, and is told gone.
+ followTeamChat(moved,agent);
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Mona')},moved),{state:'gone'});
+ assert.equal(teamChatAsk(agent,ask.id,moved),null,'the old chat\'s prompt is not read as the Agent\'s');
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the old chat');
+ // Moved back, the watch is opened on that chat again and its waiting prompt is the Agent's once more.
+ const back=watchTeamChat(connection,{agent,company});
+ await until(()=>teamChatAsk(agent,ask.id,connection)!==null,'the prompt to be read again on the chat the Agent is back on');
+ assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Mona')},connection),{state:'answered',name:'Mona'});
+ assert.deepEqual(fake.settings.teamCalls.map(call=>[call.profile,call.method]),[[PROFILE,'clarify']]);
+ await until(ended,'the Turn to end');
+ back.leave(); reader.leave();
 });

@@ -91,6 +91,16 @@ test.each(['en', 'ar'] as const)('in the %s interface, a press another tab was f
  expect(group.element().classList.contains('is-just')).toBe(false);
 });
 
+// #2834: a Team chat's past request the Engine's session says was allowed, which keeps no choice: "Allowed", its icon and time.
+test.each([['en', 'Allowed'], ['ar', 'اتسمح بيه']] as const)('in the %s interface, a past request allowed with no choice kept is drawn allowed with its icon and its time, and no button', async (language, allowed) => {
+ const at = new Date().toISOString();
+ const screen = await drawn(request({ state: 'allowed', at } as Partial<Request>), language);
+ const group = screen.getByRole('group', { name: words[language].label });
+ await expect.poll(() => outcomeOf(group)).toBe(`${allowed} · ${timeOf(at, language)}`);
+ expect(group.element().querySelectorAll('button').length).toBe(0);
+ expect(group.element().querySelector('.card__outcome .gw-icon path')?.getAttribute('d')).toBe('M5 12.5l4.5 4.5L19 7.5');
+});
+
 test.each([['en', 'once'], ['en', 'deny'], ['ar', 'always'], ['ar', 'deny']] as const)('in the %s interface, a request decided %s is drawn on load with its outcome, its icon and its time, and no button', async (language, choice) => {
  const at = new Date().toISOString();
  const screen = await drawn(request({ state: 'decided', choice, at } as Partial<Request>), language, async () => ({ state: 'closed', first: false }));

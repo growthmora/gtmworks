@@ -1122,9 +1122,13 @@ export async function postMessage(body:object,path='/api/conversations') {
 }
 // The same post, with what an accepted one answered: a message the Engine took names its Run, and whether the Engine
 // queued it behind another (#877).
-export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null}> {
+// `lost` (#2878): no answer came at all, so the server may have taken the send; a caller that cannot read the session
+// says it may have gone, never that it did not.
+export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null,lost?:true}> {
+ let response:Response;
+ try { response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+ catch { return {failure:'conversationFailed',answer:null,lost:true}; }
  try {
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
   return {failure:null,answer:await response.json().catch(()=>null) as Accepted|null};
  } catch { return {failure:'conversationFailed',answer:null}; }

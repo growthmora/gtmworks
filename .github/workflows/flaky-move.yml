@@ -1,0 +1,37 @@
+# The one-time move of the open flaky issues to the ledger (#2902). Each open `flaky` issue that no `ready-for-agent`,
+# `ready-for-human` or `priority:*` label holds has its recordings of the last 14 days written to the flaky test ledger, then
+# closes as not planned with one comment saying where they went; one whose test the ledger then shows due (3 recordings within
+# 7 days) moves to `ready-for-agent` instead. The rules: docs/testing.md, "Recording an unstable test"; the code:
+# scripts/flaky-move.mjs. It runs when this file or its script lands on `main` (so once) and on demand, and a second run
+# changes nothing. A push runs this file from the default branch, so a change here takes effect on merge.
+name: Flaky move
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/flaky-move.yml, scripts/flaky-move.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# One at a time: two moves at once would each comment on the same issue.
+concurrency:
+  group: flaky-move
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: move the open flaky issues nobody holds to the ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/flaky-move.mjs

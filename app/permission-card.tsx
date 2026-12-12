@@ -3,7 +3,8 @@
 // OUTCOME, kvHTML, waitLineHTML, decide): the tile, the Engine's description as the title (its command when there is
 // none), the command as a row, and "Don't allow", "Always allow" and "Allow once" as far as the Engine offers them and
 // the person's role may send them. Someone who may not decide sees the reference's wait line instead. Decided: the
-// outcome and its time. Closed: the Engine stopped waiting before an answer reached it. The Engine names no app, so the
+// outcome and its time; a Team chat's past request allowed, the Engine keeping no choice, "Allowed" and its time (#2834).
+// Closed: the Engine stopped waiting before an answer reached it. The Engine names no app, so the
 // tile is the reference's plain one; its words keep their own direction, and the card follows the interface's, as the
 // reference's approval card does. The reference's line under the title has no source in the Engine and is not drawn.
 // `permission-<id>` is where "Waiting on you" opens it (#165).
@@ -36,7 +37,7 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
   return ()=>clearTimeout(timer);
  },[just]);
  // The record has the last word once it has one; until then, what the press was answered.
- const shown=card.state==='decided'?{state:'decided' as const,choice:card.choice,at:card.at}:card.state==='closed'?{state:'closed' as const}:pressed;
+ const shown=card.state==='decided'?{state:'decided' as const,choice:card.choice,at:card.at}:card.state==='closed'?{state:'closed' as const}:card.state==='allowed'?{state:'allowed' as const,at:card.at}:pressed;
  const press=async(choice:PermissionChoice)=>{
   if(busy.current||!decide) return;
   busy.current=true; setPending(choice); setError('');
@@ -53,6 +54,8 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
    <div className="card__titles"><span className="card__title" dir="auto">{title}</span></div></div>
   {command&&<dl className="kv"><div className="kv__row"><dt>{t('permissionCommand')}</dt><dd><bdi dir="auto">{command}</bdi></dd></div></dl>}
   {shown?.state==='decided'?line(shown.choice==='deny'?'x':'check',<>{t(outcomes[shown.choice])} · <ReaderTime at={shown.at} orDay/></>)
+   // A Team chat's past request the Engine says was allowed, with no choice kept (#2834).
+   :shown?.state==='allowed'?line('check',<>{t('permissionAllowed')} · <ReaderTime at={shown.at} orDay/></>)
    :shown?.state==='closed'?line('clock',t('permissionClosed'))
    :decide&&offered.length?<div className="card__actions" aria-busy={pending?true:undefined}>{offered.map(choice=>
     <button key={choice} type="button" className={`btn ${choice==='once'?'btn--primary':'btn--secondary'}`} disabled={!!pending} aria-busy={pending===choice||undefined} onClick={()=>void press(choice)}>{t(labels[choice])}</button>)}</div>

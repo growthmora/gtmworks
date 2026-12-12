@@ -44,6 +44,12 @@ async function slowListener() {
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  return {state,address:`http://127.0.0.1:${/** @type {any} */(server.address()).port}`,close:()=>new Promise(resolve=>{ server.closeAllConnections(); server.close(resolve); })};
 }
+// Makes the slow listener time out one call that reached it, and returns that call's failure. The call's deadline,
+// `reachesListener`, is long enough for the request to arrive on a busy runner: at 50 ms it could time out before the
+// listener's handler saw it, and a test counting arrivals then counted none (#2907). The listener answers after 5 s,
+// well past that deadline, so the call still times out; the listener stays slow until a test sets its delay again.
+const reachesListener=400;
+const timeOutOnce=(engine,at)=>{ engine.state.delay=5000; return failureOf(engineRequest(at,{path:'/health',deadline:reachesListener})); };
 const stateLines=logged=>logged.mock.calls.map(call=>JSON.parse(String(call.arguments[0]))).filter(line=>line.event==='engine_state').map(({state,cause,listener})=>[state,cause,listener]);
 
 test('a listener that timed out is asked less often by every caller until it answers, and one answer restores it', async()=>{
@@ -51,8 +57,7 @@ test('a listener that timed out is asked less often by every caller until it ans
  const logged=mock.method(console,'log',()=>{});
  try {
   const at={address:engine.address,key:'k'}; const other={address:engine.address,key:'another caller'};
-  engine.state.delay=5000;
-  const late=await failureOf(engineRequest(at,{path:'/health',deadline:50}));
+  const late=await timeOutOnce(engine,at);
   const firstFailed=Date.now();
   assert.ok(late instanceof EngineFailure);
   assert.equal(late.cause,'timedOut');
@@ -88,8 +93,7 @@ test('a call that cannot wait out a slow listener fails at once, even behind a c
  const logged=mock.method(console,'log',()=>{});
  try {
   const at={address:engine.address,key:'k'};
-  engine.state.delay=5000;
-  await failureOf(engineRequest(at,{path:'/health',deadline:50}));
+  await timeOutOnce(engine,at);
   engine.state.delay=0;
   // One call waits out the 250 ms, holding the one turn a slow listener gives.
   const waiting=engineRequest(at,{path:'/health',deadline:3000});
@@ -108,8 +112,7 @@ test('a Run\'s start and what a person tells a Run are sent at their turn withou
  const logged=mock.method(console,'log',()=>{});
  try {
   const at={address:engine.address,key:'k'};
-  engine.state.delay=5000;
-  await failureOf(engineRequest(at,{path:'/health',deadline:50}));
+  await timeOutOnce(engine,at);
   engine.state.delay=0;
   // The Run lifecycle holds its claim on the turn while it starts, so a start is never held behind the wait.
   const began=Date.now();
@@ -120,8 +123,7 @@ test('a Run\'s start and what a person tells a Run are sent at their turn withou
   // It answered, so the listener answers again and nothing waits.
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});
   // Slow again: a read waits out the wait, as before.
-  engine.state.delay=5000;
-  await failureOf(engineRequest(at,{path:'/health',deadline:50}));
+  await timeOutOnce(engine,at);
   engine.state.delay=0;
   const read=Date.now(); await engineRequest(at,{path:'/health',deadline:3000});
   assert.ok(Date.now()-read>=200,`the read waited (${Date.now()-read} ms)`);

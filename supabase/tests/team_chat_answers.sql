@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(24);
 -- #2083: who answered an Agent's question or Permission request in its team chat is one row by the Engine's id of the prompt,
 -- written by gtmworks's server alone through write_team_chat_answer (service role: it takes the Member, who must be an active
 -- Member who is not a Viewer, on an Agent they may see) and read through team_chat_answers_of, which names the Member. No
@@ -43,10 +43,14 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004'
 select is((select count(*)::int from public.team_chat_answers),3,'a Viewer reads the rows of the Agents they see');
 select is((select name from public.team_chat_answers_of('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000001',array['6483cea2b7'])),(select name from public.people where id='20000000-0000-0000-0000-000000000001'),'and the name of who answered each');
 select is((select count(*)::int from public.team_chat_answers_of('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000002',array['aa11'])),0,'but none of the hidden Agent''s');
+-- #2911 (#2834): since a moment, as a past Turn's cards are named by the moment.
+select is((select count(*)::int from public.team_chat_answers_since('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000001','2000-01-01')),3,'and who answered each since a moment, with the names');
+select is((select count(*)::int from public.team_chat_answers_since('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000002','2000-01-01')),0,'but none of the hidden Agent''s since then either');
 
 select set_config('request.jwt.claim.sub','b2083000-0000-0000-0000-000000000001',true);
 select is((select count(*)::int from public.team_chat_answers),0,'a Member of another Company reads no row');
 select is((select count(*)::int from public.team_chat_answers_of('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000001',array['6483cea2b7','bb22','dd44'])),0,'and no name');
+select is((select count(*)::int from public.team_chat_answers_since('10000000-0000-0000-0000-000000000001','a2083000-0000-0000-0000-000000000001','2000-01-01')),0,'nor any since a moment');
 reset role;
 set local role anon;
 select throws_ok($$select count(*) from public.team_chat_answers$$,'42501',null,'a signed-out caller reads nothing');
