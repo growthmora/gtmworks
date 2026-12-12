@@ -198,6 +198,9 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
   query(`update public.people set language='ar' where id='${reviewer}'`);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  // The page turns right to left before the card is drawn again, so its sizes are read once it is there.
+  await expect(open).toBeVisible();
+  await expect(page.locator('.card-side')).toBeVisible();
   const mirrored=await box('.card-window.card-back'), mirroredMain=await box('.card-main'), mirroredSide=await box('.card-side');
   expect(Math.abs(mirrored.x-180),'the card is at x 180 in Arabic too').toBeLessThanOrEqual(2);
   expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
