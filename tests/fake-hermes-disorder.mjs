@@ -12,7 +12,9 @@
 //
 // The same seed gives the same delays: each delay is drawn from the seed, what is delayed (an event's type, a call's
 // method, a request's method and path with its ids taken out) and how many of those came before, never from the clock or
-// from what else ran, so a failure replays with its seed on the first run.
+// from what else ran, so a failure replays with its seed. The page keeps its own speed, so a race that hangs on both the
+// seed and how fast the page drew may need its command run again (a broken answer order in #2756 failed under its seed on
+// the first replay, and again on the next).
 
 /** The longest a frame or an answer is held, in milliseconds: inside a test's own waits, as a slow network's jitter is. */
 export const MOST = 250;
