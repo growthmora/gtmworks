@@ -14,6 +14,7 @@ import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
+import { forgetKept } from '../lib/settings-part-kept.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -110,7 +111,8 @@ test('only an Owner connects, follows or disconnects an app; a Member reads the 
 
   const omar=sessions(fake,{person:owner,isOwner:true,signIns});
   const change=(action,app='klaviyo')=>withDriver(DRIVER,driver,()=>changeCompanyApp(omar.db,{company,agent:lead,person:owner,app,action}));
-  assert.deepEqual(await change('connect','nope'),{status:400,body:{error:'appsInvalid'}},'a key the catalogue does not hold');
+  // A key no profile holds is an App removed meanwhile (#2614): said so, never as a wrong request.
+  assert.deepEqual(await change('connect','nope'),{status:409,body:{error:'appsGone'}},'a key no profile holds');
   const started=await change('connect');
   assert.equal(started.status,200);
   assert.deepEqual(Object.keys(started.body),['url']);
@@ -183,6 +185,8 @@ test('the list is read without a test, each app on reads checking, and its own t
   const tested=await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'}));
   assert.deepEqual(tested,{state:'connected',agents:[{id:lead,state:'connected'},{id:writer,state:'waiting'},{id:analyst,state:'off'},{id:helper,state:'connected'}]});
   // A refused server carries the Engine's own short reason beside each Agent it refused (#947, #1025).
+  // A test's verdict is kept for the Company for a while (#2612); the server's answer below changes behind gtmworks's back.
+  forgetKept();
   fake.settings.appErrors.klaviyo='Invalid key';
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'})),{state:'attention',agents:[
    {id:lead,state:'attention',reason:'Invalid key'},{id:writer,state:'attention',reason:'Invalid key'},{id:analyst,state:'off'},{id:helper,state:'attention',reason:'Invalid key'}]});
@@ -365,7 +369,8 @@ test('only an Owner adds or tests an own server, and a command beside an address
   for(const [command,args] of [['',[]],['node server.js',[]],['node','server.js'],['node',['a\nb']],[undefined,[]]]) {
    assert.deepEqual(await add({kind:'command',url:undefined,command,args}),{status:400,body:{error:'appsServerInvalid'}},String(command));
   }
-  assert.deepEqual(await add({name:'Stripe'}),{status:400,body:{error:'appsServerInvalid'}},'a catalogue name is never a made server');
+  // #2607: a catalogue name is taken, and the answer names that App so its page can be opened.
+  assert.deepEqual(await add({name:'Stripe'}),{status:409,body:{error:'appsNameTaken',key:'stripe'}},'a catalogue name is never a made server');
   assert.deepEqual(await add({url:'ftp://crm.example/mcp'}),{status:400,body:{error:'appsServerInvalid'}});
   assert.deepEqual(await add({url:'https://user:pass@crm.example/mcp'}),{status:400,body:{error:'appsServerInvalid'}});
   assert.deepEqual(await add({kind:'header'}),{status:400,body:{error:'appsTokenInvalid'}});
@@ -399,7 +404,7 @@ test('a command server is handed to the Engine as ssh into the work sandbox, fro
  } finally { await fake.close(); }
 });
 
-test('Test probes a command server without leaving it, and a changed command replaces the server', async () => {
+test('Test probes a command server without leaving it, and Add never replaces a server of that name with another command', async () => {
  const fake=await engineServing(company);
  // The plugin arrives with the install (#1056): a server saved again asks it to restart the live one (#1108).
  fake.settings.bundledPlugin=true;
@@ -412,8 +417,12 @@ test('Test probes a command server without leaving it, and a changed command rep
   assert.equal(tested.body.state,'connected');
   assert.deepEqual(serversOf(fake,companyProfile(company)),{},'the profile is unchanged');
   assert.equal((await ask('add',['mcp'])).status,200);
-  assert.equal((await ask('add',['mcp','--daemon-url','http://127.0.0.1:7456'])).status,200);
-  assert.match(serversOf(fake,companyProfile(company))['design-tool'].args.at(-1),/exec 'od' 'mcp' '--daemon-url' 'http:\/\/127\.0\.0\.1:7456'$/);
+  // #2607: the same name with another command is another server: refused with that App named, the first one kept.
+  assert.deepEqual(await ask('add',['mcp','--daemon-url','http://127.0.0.1:7456']),{status:409,body:{error:'appsNameTaken',key:'design-tool'}});
+  assert.match(serversOf(fake,companyProfile(company))['design-tool'].args.at(-1),/exec 'od' 'mcp'$/);
+  // The same server again is one this Agent has: nothing is written and no line says it was added again (#2609).
+  assert.deepEqual(await ask('add',['mcp']),{status:200,body:{key:'design-tool',state:'had'}});
+  assert.equal(omar.logged.length,1);
  } finally { await fake.close(); }
 });
 
@@ -1109,10 +1118,15 @@ test('connecting a made server uses its target Agent\'s own address, and refuses
  try {
   for(const name of [companyProfile(company),agentProfile(writer),agentProfile(analyst)]) makeProfile(fake,name);
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow,analystRow]});
-  for(const [agent,url] of [[lead,'https://one.example/mcp'],[writer,'https://two.example/mcp']]) assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent,action:'add',name:'My CRM',url,kind:'none'})).status,200);
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://one.example/mcp',kind:'none'})).status,200);
+  // #2607: Add never puts another server under a name in use; the person is sent to that App.
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:writer,action:'add',name:'My CRM',url:'https://two.example/mcp',kind:'none'}),{status:409,body:{error:'appsNameTaken',key:'my-crm'}});
+  assert.equal(serversOf(fake,agentProfile(writer))['my-crm'],undefined,'nothing was written for Writer');
+  // A Company already split by an earlier version: each Agent keeps its own, and the switch says the Agents disagree.
+  fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={'my-crm':{url:'https://two.example/mcp',enabled:false}};
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'my-crm',action:'connect'}),{status:200,body:{status:'connected'}});
   assert.equal(serversOf(fake,agentProfile(writer))['my-crm'].url,'https://two.example/mcp','its own address, not the other profile\'s');
-  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:analyst,app:'my-crm',action:'connect'}),{status:400,body:{error:'appsServerInvalid'}},'the other profiles disagree');
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:analyst,app:'my-crm',action:'connect'}),{status:409,body:{error:'appsServerSplit'}},'the other profiles disagree');
  } finally { await fake.close(); }
 });
 
@@ -1233,4 +1247,126 @@ test('a Company\'s app tests reach its Engine one at a time, from two tabs at on
   assert.equal(fake.settings.appTestsAtOnce,1,'the Engine never held two tests of the Company at once');
   assert.equal((await otherTested)?.state,'connected');
  } finally { release(); await fake.close(); await otherFake.close(); }
+});
+
+// #2908: adding, testing and removing an App says what happened for every Agent, and leaves nothing it promised to remove.
+const callsOf=(session,name)=>session.calls.filter(([called])=>called===name).map(([,args])=>args);
+
+// #2850: Hermes keeps a token server's token in the profile's .env (MCP_<NAME>_API_KEY) and its remove route leaves it
+// there; Remove and the end of a Test delete it through the Engine's own env route, from every Agent that had it.
+test('Remove takes a Token App\'s token off every Agent that had it, and a Test of one leaves no copy behind', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const ask=(agent,action,token)=>changeCompanyServer(omar.db,{company,person:owner,agent,action,name:'Client KB',url:'https://kb.example/mcp',kind:'header',token});
+  const envOf=profile=>fake.settings.profiles.get(profile).env??{};
+  assert.equal((await ask(writer,'test','probe-token')).body.state,'connected');
+  assert.deepEqual(Object.keys(envOf(agentProfile(writer))).filter(name=>name.startsWith('MCP_')),[],'the probe\'s token went with the probe');
+  for(const agent of [lead,writer]) assert.equal((await ask(agent,'add','mon-1')).body.state,'connected');
+  assert.equal(envOf(agentProfile(writer)).MCP_CLIENT_KB_API_KEY,'mon-1');
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
+  for(const profile of [companyProfile(company),agentProfile(writer)]) {
+   assert.equal(serversOf(fake,profile)['client-kb'],undefined);
+   assert.equal(envOf(profile).MCP_CLIENT_KB_API_KEY,undefined,`${profile} keeps no token`);
+  }
+  // A leftover from before this fix goes with the next Remove of that name, even with no entry left.
+  envOf(agentProfile(writer)).MCP_CLIENT_KB_API_KEY='left-over';
+  fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={'client-kb':{url:'https://kb.example/mcp',headers:{Authorization:'Bearer ${MCP_CLIENT_KB_API_KEY}'},enabled:true}};
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.equal(envOf(agentProfile(writer)).MCP_CLIENT_KB_API_KEY,undefined);
+ } finally { await fake.close(); }
+});
+
+// #2851: one new token goes to every Agent that has the App on, through the Engine's own server route, and the log names
+// the key replaced, never the value; an Agent with it off keeps its switch, which asks for a token anyway.
+test('a Token App\'s new token replaces the old one for each Agent that has it on, logged by name only', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer),agentProfile(analyst)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow,analystRow]});
+  for(const agent of [lead,writer,analyst]) assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent,action:'add',name:'Client KB',url:'https://kb.example/mcp',kind:'header',token:'mon-1'})).status,200);
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:analyst,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
+  const rotate=agent=>changeCompanyApp(omar.db,{company,person:owner,agent,app:'client-kb',action:'rotate',token:'wed-2'});
+  for(const agent of [lead,writer]) assert.deepEqual(await rotate(agent),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await rotate(analyst),{status:409,body:{error:'appsKeysOff'}},'an Agent with it off is left to its switch');
+  assert.deepEqual([companyProfile(company),agentProfile(writer),agentProfile(analyst)].map(profile=>fake.settings.profiles.get(profile).env.MCP_CLIENT_KB_API_KEY),['wed-2','wed-2','mon-1']);
+  assert.deepEqual(callsOf(omar,'record_app_keys_replaced'),[lead,writer].map(agent=>({c:company,app_key:'client-kb',agent,env_names:['MCP_CLIENT_KB_API_KEY']})));
+  assert.equal(JSON.stringify(omar.calls).includes('wed-2'),false,'no database call holds the token');
+ } finally { await fake.close(); }
+});
+
+// #2609, #2614: a line is written only for what changed, saying what the profile held before; a removal or a switch-off
+// of an App the profile no longer holds writes none and tells the page it is gone.
+test('the Activity log is written from what the profile held, and nothing is logged for an App already gone', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const add=agent=>changeCompanyServer(omar.db,{company,person:owner,agent,action:'add',name:'Client Docs',url:'https://docs.example/mcp',kind:'none'});
+  assert.equal((await add(lead)).body.state,'connected');
+  assert.deepEqual(await add(lead),{status:200,body:{key:'client-docs',state:'had'}},'added again, nothing is replaced');
+  const change=(agent,action)=>changeCompanyApp(omar.db,{company,person:owner,agent,app:'client-docs',action});
+  assert.deepEqual(await change(lead,'disconnect'),{status:200,body:{status:'off'}});
+  assert.deepEqual(await change(lead,'disconnect'),{status:200,body:{status:'off'}},'already off');
+  assert.deepEqual(await change(lead,'connect'),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await change(writer,'disconnect'),{status:200,body:{status:'gone'}},'Writer never had it');
+  assert.deepEqual(callsOf(omar,'record_app_connected').map(args=>args.was),['absent','off']);
+  assert.deepEqual(callsOf(omar,'record_app_disconnected').map(({was,now})=>[was,now]),[['on','off']]);
+  // Removed in another tab: the stale page's Remove and switch write nothing more.
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-docs',action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.deepEqual(callsOf(omar,'record_app_disconnected').map(({was,now})=>[was,now]),[['on','off'],['on','absent']]);
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-docs',action:'disconnect'}),{status:200,body:{status:'gone'}});
+  assert.deepEqual(await change(lead,'disconnect'),{status:200,body:{status:'gone'}});
+  assert.deepEqual(await change(writer,'connect'),{status:409,body:{error:'appsGone'}});
+  assert.equal(callsOf(omar,'record_app_disconnected').length,2,'no line for what was already gone');
+ } finally { await fake.close(); }
+});
+
+// #2608: an Add whose server was written is an Add, whatever its test says: never "the engine didn't answer".
+test('an App added whose test the Engine does not answer is added and unchecked, never a failure', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  fake.settings.managedFail=(method,path)=>method==='POST'&&path.startsWith('/api/mcp/servers/slow-docs/test')?503:null;
+  assert.deepEqual(await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Slow docs',url:'https://slow.example/mcp',kind:'none'}),{status:200,body:{key:'slow-docs',state:'unchecked'}});
+  assert.equal(serversOf(fake,companyProfile(company))['slow-docs'].enabled,true);
+  assert.equal(callsOf(omar,'record_app_connected').length,1);
+ } finally { await fake.close(); }
+});
+
+// #2613: the Engine's key is made of English letters, digits and hyphens; a name with none is refused for what it is.
+test('a name with no English letter or digit is refused as a name, and a mixed one becomes its English key', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const add=name=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name,url:'https://docs.example/mcp',kind:'none'});
+  assert.deepEqual(await add('مستندات العميل'),{status:400,body:{error:'appsNameInvalid'}});
+  assert.deepEqual((await add('مستندات العميل docs')).body,{key:'docs',state:'connected'});
+ } finally { await fake.close(); }
+});
+
+// #2612: an App's test is kept for the Company: a second open, tab or person is answered without asking the Engine, and a
+// write to the Engine asks it again.
+test('an App\'s test is asked of the Engine once for every reader, until a write to the Engine', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  fake.settings.profiles.get(companyProfile(company)).config.mcp_servers={'client-docs':{url:'https://docs.example/mcp',enabled:true}};
+  fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={'client-docs':{url:'https://docs.example/mcp',enabled:true}};
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const mona=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow,writerRow]});
+  const tests=()=>fake.settings.managementRequests.filter(request=>request.method==='POST'&&/\/test(\?|$)/.test(request.path||'')).length;
+  const before=tests();
+  const answers=await Promise.all([testCompanyApp(omar.db,{company,app:'client-docs'}),testCompanyApp(mona.db,{company,app:'client-docs'})]);
+  assert.deepEqual(answers.map(answer=>answer?.state),['connected','connected']);
+  assert.equal(tests()-before,2,'one test per profile, shared by two readers asking at once');
+  assert.equal((await testAgentTool(mona.db,{company,agent:writer,app:'client-docs'}))?.state,'connected');
+  assert.equal(tests()-before,2,'an Agent\'s Connected tools reads the same kept test');
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-docs',action:'disconnect'}),{status:200,body:{status:'off'}});
+  await testCompanyApp(omar.db,{company,app:'client-docs'});
+  assert.equal(tests()-before,3,'after a write the profile that still has it is tested again');
+ } finally { await fake.close(); }
 });

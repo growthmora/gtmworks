@@ -132,7 +132,7 @@ test('a ready-made remote server is added through the Engine’s server route, s
   assert.equal('tools' in servers()['meta-ads'],false);
 
   assert.equal(await prepareApp(target,'x',null,{token:'x-token-value'}),null);
-  assert.deepEqual(servers().x,{url:'https://api.x.com/mcp',headers:{Authorization:'Bearer MCP_BEARER_TOKEN'},enabled:true});
+  assert.deepEqual(servers().x,{url:'https://api.x.com/mcp',headers:{Authorization:'Bearer ${MCP_X_API_KEY}'},enabled:true});
   assert.equal(JSON.stringify(servers()).includes('x-token-value'),false,'the token is not in the profile config');
   assert.equal(fake.settings.serverTokens.get(`${target.profile}:x`),'x-token-value');
  } finally { await fake.close(); }
@@ -229,7 +229,7 @@ test('a server the Owner added is removed from its profile, and an unknown key c
  try {
   await prepareApp(target,'meta-ads',back('meta-ads'));
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
-  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'my-crm')).state,'disconnected');
   assert.equal(servers()['my-crm'],undefined);
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
   const read=await readApps(target);
@@ -315,7 +315,7 @@ test('a server added, changed, turned off or removed asks the plugin to reload t
   assert.deepEqual(asked(),['my-crm','my-crm'],'a changed address is asked for');
   assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
   assert.deepEqual(asked(),['my-crm','my-crm','my-crm'],'turning it off is asked for');
-  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'my-crm')).state,'disconnected');
   assert.deepEqual(asked(),['my-crm','my-crm','my-crm','my-crm'],'removing it is asked for');
  } finally { await fake.close(); }
 });
@@ -416,7 +416,7 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
   assert.equal(entryKey(profile,'odoo','GA4_TOKEN'),undefined,'the key row taken away is gone');
   assert.equal(refsOf(servers().odoo).length,1);
   assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools:['get_odoo','delete_odoo']});
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'odoo')).state,'disconnected');
   assert.equal(entryKey(profile,'odoo','ODOO_API_KEY'),undefined);
   assert.equal(servers().odoo,undefined);
   // A bad key row never reaches the Engine.
@@ -457,7 +457,7 @@ test('a command server probed with keys leaves neither the server nor its keys b
   assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
   assert.equal(profile.env[entryKey(profile,'odoo_probe','ODOO_API_KEY')],b64('probe-secret-value'));
   assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
-  assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'odoo_probe')).state,'disconnected');
   assert.equal(entryKey(profile,'odoo_probe','ODOO_API_KEY'),undefined);
   assert.equal(servers().odoo_probe,undefined);
  } finally { await fake.close(); }
@@ -474,7 +474,7 @@ test('removing a server leaves the keys of another server whose name begins with
   assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-value'}]}),null);
   assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-again'}]}),null);
   assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'a save of the first keeps the second\'s key');
-  assert.deepEqual(await disconnectApp(target,first),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,first)).state,'disconnected');
   assert.equal(entryKey(profile,first,'TOKEN'),undefined);
   assert.equal(servers()[first],undefined);
   assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'removing the first keeps the second\'s key');
@@ -598,7 +598,7 @@ test('a failed Remove leaves the server and its keys, and a retry removes both',
   assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
   assert.equal(servers().odoo.command,'ssh','the server stays');
   assert.equal(profile.env[at],b64('keep-me'),'its key stays');
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'odoo')).state,'disconnected');
   assert.equal(servers().odoo,undefined);
   assert.equal(profile.env[at],undefined);
  } finally { await fake.close(); }
@@ -617,7 +617,7 @@ test('a failed key cleanup after the server left puts the card back for the next
   assert.equal(servers().odoo.enabled,false,'and switched off, so no Run starts it without its key');
   assert.equal(profile.env[at],b64('keep-me'),'the key is still there');
   fake.settings.envDeleteFail.clear();
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'odoo')).state,'disconnected');
   assert.equal(servers().odoo,undefined);
   assert.equal(profile.env[at],undefined);
  } finally { await fake.close(); }
@@ -789,7 +789,7 @@ test('Open Design is a preset of the command card: a form until its server is ad
    {source:'custom',name:'Open Design',auth:'command',command:'node',args:preset.preset.args,docs:openDesignGuide,installed:true});
   assert.deepEqual(await turnOffApp(target,'open-design'),{state:'disconnected'},'off for one Agent keeps it, as for any server the Owner added');
   assert.equal(servers()['open-design'].enabled,false);
-  assert.deepEqual(await disconnectApp(target,'open-design'),{state:'disconnected'});
+  assert.equal((await disconnectApp(target,'open-design')).state,'disconnected');
   assert.equal(servers()['open-design'],undefined);
   assert.equal((await readApps(target,{test:false})).apps.find(app=>app.key==='open-design')?.source,'own','the form is back');
   const named=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`).filter(request=>/od-|\/api\/profiles(?:\?|$)/.test(request));

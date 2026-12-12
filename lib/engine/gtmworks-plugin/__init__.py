@@ -502,7 +502,7 @@ def make_agent(args: dict, **kwargs) -> str:
     except Exception:  # noqa: BLE001 - the Agent is made; its Apps are said not given
         unread = True
     else:
-        unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
+        unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path, made=True)
     reload_failed = bool(unlogged.get("reload_error"))
     if unnamed:
         unlogged = {"activity_log_error": " ".join([unnamed, *unlogged.values()])}
@@ -791,8 +791,9 @@ def _team(profiles) -> list:
             if str(getattr(one, "name", "")).startswith("ag-") and (getattr(one, "display_name", "") or "").strip()]
 
 
-def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> dict:
-    """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. The Apps
+def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None, made=False) -> dict:
+    """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it; an App
+    given as the make tool made the Agent says so by its old value `made` (#2593), so the log names the main Agent. The Apps
     the Agent has are asked into its next turn's reload (servers.py), the ones it already had too, so a second give
     retries a request the Engine did not take. Answers the Apps whose act could not be written (#1447), and a reload
     request the Engine did not take, or nothing when every one was."""
@@ -810,7 +811,7 @@ def _given(session: str, person: str, profile: str, name: str, given: list[dict]
         if one["state"] == apps.HAD:
             continue
         try:
-            acts.add(GIVE_TOOL, session, person, profile, name, one["app"], new=one["state"])
+            acts.add(GIVE_TOOL, session, person, profile, name, one["app"], old="made" if made else None, new=one["state"])
         except Exception:  # noqa: BLE001 - the App is already given; said in the answer, never dropped
             missed.append(one["app"])
     answer = _unlogged(f"{', '.join(missed)} {'is' if len(missed) == 1 else 'are'} given to {name}") if missed else {}

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(60);
+select plan(65);
 -- Only the Owner connects and disconnects a Company's apps (#30); a Manager, a Contributor and a Viewer are refused.
 -- Each connect and disconnect is one row of the Company's log with who did it and the app; a refusal writes none. A
 -- sign-in is finished only by the person who started it while they are still the Company's Owner, and nobody writes
@@ -140,6 +140,18 @@ select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-00
 select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000021',array[]::text[])$$,'22023','appsInvalid','a key replaced names at least one key');
 select throws_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000021',null)$$,'22023','appsInvalid','a keyed turn-off names its keys');
 select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000031',array['ODOO_API_KEY'])$$,'42501','appsAgentNotOwn','a key is replaced only for an Agent on its own profile');
+-- #2609: a line written since says what the Agent's profile held before (`was`) and after a turn-off or removal (`now`),
+-- as gtmworks read it from the profile; a row that names neither reads as before.
+select lives_ok($$select public.record_app_connected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',was=>'absent')$$,'a first turn-on says the profile held nothing');
+select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',was=>'on',now=>'off')$$,'a switch-off says it was on and is off');
+select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',was=>'off',now=>'absent')$$,'a removal says it was off and is gone');
+select is((select jsonb_agg(jsonb_build_array(action,details) order by id) from public.company_log
+  where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app'='docs'),
+ jsonb_build_array(jsonb_build_array('app_connected',jsonb_build_object('app','docs','agent_name','Writer','was','absent')),
+  jsonb_build_array('app_disconnected',jsonb_build_object('app','docs','agent_name','Writer','was','on','now','off')),
+  jsonb_build_array('app_disconnected',jsonb_build_object('app','docs','agent_name','Writer','was','off','now','absent'))),
+ 'each line carries what the profile held before and after');
+select throws_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',was=>'absent')$$,'22023','appsInvalid','nothing is removed from a profile that held nothing');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000021',array['ODOO_API_KEY'])$$,'42501','appsNotAllowed','a Manager cannot replace a key');
 select * from finish();

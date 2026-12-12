@@ -6840,6 +6840,7 @@ begin
     when new.action in ('app_connected','app_disconnected','app_keys_replaced') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
      ||case when new.env_names is null then '{}'::jsonb else jsonb_build_object('keys',to_jsonb(new.env_names)) end
+     ||jsonb_strip_nulls(jsonb_build_object('was',new.app_was,'now',new.app_now))
     when new.action in ('tool_key_entered','tool_key_replaced','tool_key_removed') then jsonb_build_object('keys',to_jsonb(new.env_names))
     when new.action='business_line_made' then jsonb_build_object('slug',new.line_slug,'name',new.new_name)
     when new.action='business_line_edited' then jsonb_build_object('slug',new.line_slug,'old_name',new.old_name,'name',new.new_name)
@@ -9397,40 +9398,24 @@ end $_$;
 ALTER FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) OWNER TO postgres;
 
 --
--- Name: record_app_connected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_app_connected(uuid, text, uuid, text[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) RETURNS void
+CREATE FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[] DEFAULT '{}'::text[], was text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
  if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names)) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if was is not null and was not in ('absent','off','on') then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id) values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent);
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was)
+  values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,nullif(record_app_connected.env_names,'{}'),record_app_connected.was);
 end $_$;
 
-ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) OWNER TO postgres;
-
---
--- Name: record_app_connected(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
-begin
- if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
- if env_names is null or (cardinality(env_names) not between 1 and 20 or array_position(env_names,null) is not null
-  or array_to_string(env_names,' ') !~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$') then raise exception 'appsInvalid' using errcode='22023'; end if;
- if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names) values (c,auth.uid(),'app_connected',app_key,record_app_connected.agent,record_app_connected.env_names);
-end $_$;
-
-ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) OWNER TO postgres;
 
 --
 -- Name: record_app_disconnected(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9449,38 +9434,24 @@ end $_$;
 ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text) OWNER TO postgres;
 
 --
--- Name: record_app_disconnected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_app_disconnected(uuid, text, uuid, text[], text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid) RETURNS void
+CREATE FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[] DEFAULT '{}'::text[], was text DEFAULT NULL::text, now text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names))
+  then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id) values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent);
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now);
 end $_$;
 
-ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid) OWNER TO postgres;
-
---
--- Name: record_app_disconnected(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[]) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
-begin
- if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or not public.app_env_names_ok(env_names) then raise exception 'appsInvalid' using errcode='22023'; end if;
- if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names) values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,record_app_disconnected.env_names);
-end $_$;
-
-ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) OWNER TO postgres;
 
 --
 -- Name: record_app_keys_replaced(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9627,16 +9598,16 @@ $$;
 ALTER FUNCTION public.record_lead_soul(c uuid, engine_profile text) OWNER TO postgres;
 
 --
--- Name: record_main_agent_app(uuid, text, uuid, uuid, text, boolean, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_main_agent_app(uuid, text, uuid, uuid, text, boolean, double precision, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision DEFAULT NULL::double precision) RETURNS boolean
+CREATE FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision DEFAULT NULL::double precision, made boolean DEFAULT false) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or waiting is null then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or waiting is null or made is null then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
   then raise exception 'appsAgentUnknown' using errcode='P0002'; end if;
  -- A Conversation's live read and the slow pass can read the same act at once: one decision, one row.
@@ -9664,12 +9635,14 @@ begin
   values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
    'company',agent,'app_connected',
    jsonb_build_object('app',app_key,'agent_name',(select name from public.hermes_agents where id=agent),'given',true,'act',act)
-    ||case when waiting then jsonb_build_object('waiting',true) else '{}'::jsonb end,
+    ||case when waiting then jsonb_build_object('waiting',true) else '{}'::jsonb end
+    ||case when made then jsonb_build_object('made',true)||jsonb_strip_nulls(jsonb_build_object('main_name',
+      (select a.name from public.hermes_agents a where a.company_id=c and a.is_default order by a.created_at limit 1))) else '{}'::jsonb end,
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;
 end $_$;
 
-ALTER FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision) OWNER TO postgres;
+ALTER FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision, made boolean) OWNER TO postgres;
 
 --
 -- Name: record_main_agent_removal(uuid, text, uuid, uuid, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13673,7 +13646,10 @@ CREATE TABLE public.company_audit (
     line_slug text,
     skill text,
     board_slug text,
+    app_was text,
+    app_now text,
     CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text, 'live_voice_on'::text, 'live_voice_off'::text, 'board_made'::text, 'board_renamed'::text, 'board_deleted'::text, 'board_exported'::text, 'board_imported'::text]))),
+    CONSTRAINT company_audit_app_states CHECK ((((app_was IS NULL) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text])) AND (app_was = ANY (ARRAY['absent'::text, 'off'::text, 'on'::text])))) AND ((app_now IS NULL) OR ((action = 'app_disconnected'::text) AND (app_now = ANY (ARRAY['absent'::text, 'off'::text])))))),
     CONSTRAINT company_audit_board_slug CHECK (
 CASE
     WHEN (action = ANY (ARRAY['board_made'::text, 'board_renamed'::text, 'board_deleted'::text, 'board_exported'::text, 'board_imported'::text])) THEN ((board_slug IS NOT NULL) AND (board_slug ~ '^[a-z0-9][a-z0-9_-]{0,63}$'::text))
@@ -22213,18 +22189,11 @@ REVOKE ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, 
 GRANT ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) TO service_role;
 
 --
--- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_disconnected(c uuid, app_key text); Type: ACL; Schema: public; Owner: postgres
@@ -22234,18 +22203,11 @@ REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text) FROM
 GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text) TO authenticated;
 
 --
--- Name: FUNCTION record_app_disconnected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid) TO authenticated;
-
---
--- Name: FUNCTION record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_keys_replaced(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
@@ -22297,11 +22259,11 @@ REVOKE ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) FROM
 GRANT ALL ON FUNCTION public.record_lead_soul(c uuid, engine_profile text) TO service_role;
 
 --
--- Name: FUNCTION record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision, made boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision) TO service_role;
+REVOKE ALL ON FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision, made boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean, acted_at double precision, made boolean) TO service_role;
 
 --
 -- Name: FUNCTION record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
