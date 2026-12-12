@@ -1414,8 +1414,9 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      # The job reads this commit's check runs (#2407).
+      # The job reads this commit's check runs (#2407), and which of its workflow runs ended cancelled (#2648).
       checks: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
@@ -1460,6 +1461,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          # Only this pull request's runs supersede it, not another's on the same branch (#2881).
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           # An edit's run is in a group of its own (the concurrency above): only a newer edit supersedes it on its head.
           EDIT_RUN: ${{ github.event.action == 'edited' && github.event.changes.base == null }}
         run: node scripts/ci-verdict.mjs superseded
