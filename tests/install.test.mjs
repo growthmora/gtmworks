@@ -536,7 +536,7 @@ test('the install job backs up and restores every Company Engine, refuses an inc
  // Company's own Engine, and backs up once.
  const verify=at('- verify "$marker" < scripts/check-install-profiles.mjs');
  const memory=at('code="backup-${company//-/}"');
- const everyBackup=at("sh scripts/install.sh backup || fail 'backup of every Engine'");
+ const everyBackup=at('GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup');
  const restore=at("sh scripts/install.sh restore \"$every_engine\"");
  const runs=at('check-install-engines.mjs');
  for(const [index,name] of [[verify,'the two-Engine profiles'],[memory,'a code word in each Engine'],[everyBackup,'the every-Engine backup'],[restore,'the every-Engine restore'],[runs,'a Run on each Engine']]) assert.ok(index>=0,`the job runs ${name}`);
@@ -600,7 +600,7 @@ test('the backup areas make the install, the Companies and the archives they nee
  const atEngines=order(areaOf('backup_engines() {','# proxy:'));
  assert.ok(atEngines('reset_install\ninstall_source backup-engines-install.log')<atEngines('complete_setup ||'));
  assert.ok(atEngines('complete_setup ||')<atEngines('second_company scripts/install.sh --memory'));
- assert.ok(atEngines('second_company scripts/install.sh --memory')<atEngines("sh scripts/install.sh backup || fail 'backup of every Engine'"));
+ assert.ok(atEngines('second_company scripts/install.sh --memory')<atEngines('GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup'));
  assert.ok(atEngines("fail 'backup of every Engine'")<atEngines('sh scripts/install.sh restore "$every_engine"'));
 });
 
