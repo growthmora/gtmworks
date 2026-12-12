@@ -41,49 +41,77 @@ const rewrittenWrongly = (read, list = sources) => {
 };
 
 const isHookName = name => /^use[A-Z0-9]/.test(name);
-const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : undefined;
-/** The member a function is, when it is one: an object's or a class's method or property. */
-const memberNameOf = fn => {
- if (ts.isMethodDeclaration(fn) || ts.isGetAccessor(fn) || ts.isSetAccessor(fn)) return nameOf(fn.name);
- const parent = fn.parent;
- if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) && parent.initializer === fn) return nameOf(parent.name);
+const isComponentName = name => /^[A-Z]/.test(name);
+/** A name as written, a computed one included when it is a string (`['read']()`). */
+const nameOf = node => {
+ if (!node) return undefined;
+ if (ts.isComputedPropertyName(node)) return nameOf(node.expression);
+ return ts.isIdentifier(node) || ts.isStringLiteralLike(node) || ts.isPrivateIdentifier(node) ? node.text : undefined;
+};
+/** The member called: `store.use` and `store['use']` alike. */
+const calledMember = callee => ts.isPropertyAccessExpression(callee) ? [callee.expression, callee.name.text]
+ : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? [callee.expression, callee.argumentExpression.text] : undefined;
+/** The member a function is, when it is one: an object's or a class's method or property, through any parentheses. */
+const memberOf = fn => {
+ if (ts.isMethodDeclaration(fn) || ts.isGetAccessor(fn) || ts.isSetAccessor(fn)) return { name: nameOf(fn.name), inClass: ts.isClassLike(fn.parent) };
+ let parent = fn.parent;
+ while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
+ if (ts.isPropertyAssignment(parent)) return { name: nameOf(parent.name), inClass: false };
+ if (ts.isPropertyDeclaration(parent)) return { name: nameOf(parent.name), inClass: true };
  return undefined;
 };
+/** The local names `react` is imported under as a whole (`import * as R`, `import React`), and `React` itself. */
+const reactNamespaces = source => {
+ const names = new Set(['React']);
+ for (const statement of source.statements) {
+  if (!ts.isImportDeclaration(statement) || statement.moduleSpecifier.text !== 'react' || !statement.importClause) continue;
+  const { name, namedBindings } = statement.importClause;
+  if (name) names.add(name.text);
+  if (namedBindings && ts.isNamespaceImport(namedBindings)) names.add(namedBindings.name.text);
+ }
+ return names;
+};
 const isHookCallee = name => name === 'use' || isHookName(name);
-const isHookCall = call => {
+const isHookCall = (call, react) => {
  const callee = call.expression;
  if (ts.isIdentifier(callee)) return isHookCallee(callee.text);
- return ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) === 'React' && isHookCallee(callee.name.text);
+ const member = calledMember(callee);
+ return Boolean(member) && react.has(nameOf(member[0])) && isHookCallee(member[1]);
 };
-/** The name of the nearest enclosing function that has one, and whether it is a member; a hook in a callback counts for it. */
-const namedFunctionOf = node => {
+/**
+ * The member a hook call is made for: the nearest enclosing member, past any callback in it (named or not), unless a
+ * function named as a hook or a component comes first, which may call hooks itself.
+ */
+const memberCallingHook = node => {
  for (let fn = node.parent; fn; fn = fn.parent) {
   if (!ts.isFunctionLike(fn)) continue;
-  const member = memberNameOf(fn);
-  if (member !== undefined) return { name: member, member: true };
+  const member = memberOf(fn);
+  if (member && member.name !== undefined) return member;
   const own = nameOf(fn.name) ?? (ts.isVariableDeclaration(fn.parent) ? nameOf(fn.parent.name) : undefined);
-  if (own !== undefined) return { name: own, member: false };
+  if (own !== undefined && (isHookName(own) || isComponentName(own))) return undefined;
  }
  return undefined;
 };
 /**
  * A hook called inside a member whose name is not a hook's, and a call of such a member (or of any member named `use`,
- * which never is a hook). A member named with a capital is a component, as the compiler reads it, and may call hooks.
+ * which never is a hook). An object's member named with a capital is a component, as the compiler reads it, and may
+ * call hooks; a class's member never may.
  */
 const hooksInMembers = texts => {
  const found = [], plainMembers = new Set(['use']), calls = [];
  for (const [file, text] of texts) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const react = reactNamespaces(source);
   const at = node => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
   const visit = node => {
    if (ts.isCallExpression(node)) {
-    const fn = isHookCall(node) && namedFunctionOf(node);
-    if (fn && fn.member && !isHookName(fn.name) && !/^[A-Z]/.test(fn.name)) {
-     plainMembers.add(fn.name);
-     found.push(`${at(node)}: a hook called in the member \`${fn.name}\`, which the compiler takes for a plain function (name it use…)`);
+    const member = isHookCall(node, react) && memberCallingHook(node);
+    if (member && !isHookName(member.name) && (member.inClass || !isComponentName(member.name))) {
+     plainMembers.add(member.name);
+     found.push(`${at(node)}: a hook called in the member \`${member.name}\`, which the compiler takes for a plain function (name it use…)`);
     }
-    const callee = node.expression;
-    if (ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) !== 'React') calls.push([at(node), callee.name.text]);
+    const called = calledMember(node.expression);
+    if (called && !react.has(nameOf(called[0]))) calls.push([at(node), called[1]]);
    }
    ts.forEachChild(node, visit);
   };
@@ -104,6 +132,13 @@ test('a hook called in a member not named as a hook, and a call of such a member
    'class Box { get value(){ return React.useContext(Ctx); } }',
    'function Row(){ const {dragged}=store.use(); const v=store.read(); return null; }',
    'export const list={ rows(){ return ids.map(id=>useRow(id)); } };',
+   'export const more={ wrapped:(()=>useState(0)), [\'keyed\'](){ return useState(0); }, named(){ return ids.map(function row(id){ return useRow(id); }); } };',
+   'class Panel { Draw(){ return useState(0); } }',
+   'function Other(){ store[\'use\'](); return Hooks.useContext(Ctx); }',
+  ].join('\n'),
+  'app/c.tsx': [
+   'import * as Hooks from \'react\';',
+   'export const aliased={ read(){ return Hooks.useSyncExternalStore(subscribe,read,read); } };',
   ].join('\n'),
   'app/b.tsx': [
    'export const useStore=()=>useSyncExternalStore(subscribe,read,read);',
@@ -117,8 +152,14 @@ test('a hook called in a member not named as a hook, and a call of such a member
   'app/a.tsx:3: a hook called in the member `read`, which the compiler takes for a plain function (name it use…)',
   'app/a.tsx:6: a hook called in the member `value`, which the compiler takes for a plain function (name it use…)',
   'app/a.tsx:8: a hook called in the member `rows`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:9: a hook called in the member `wrapped`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:9: a hook called in the member `keyed`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:9: a hook called in the member `named`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:10: a hook called in the member `Draw`, which the compiler takes for a plain function (name it use…)',
+  'app/c.tsx:2: a hook called in the member `read`, which the compiler takes for a plain function (name it use…)',
   'app/a.tsx:7: a call of the member `use`, which the compiler takes for a plain call (call a use… hook)',
   'app/a.tsx:7: a call of the member `read`, which the compiler takes for a plain call (call a use… hook)',
+  'app/a.tsx:11: a call of the member `use`, which the compiler takes for a plain call (call a use… hook)',
  ]);
 });
 

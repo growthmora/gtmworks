@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { encryptSecret } from '../lib/agent-crypto.mjs';
-import { dbContainerOf, hermesHostOf, lane, originOf, portOf } from '../tests/lane.mjs';
+import { hermesHostOf, lane, originOf, portOf } from '../tests/lane.mjs';
 const root=process.cwd();
 // The local stacks point the waiting Engine record at their own fake Hermes (#380): the record is the only place the app
 // and worker read its address and key, and a first-run reset starts from an install the installer would have registered.
@@ -20,7 +20,13 @@ export function assertLocalTarget(baseURL, apiURL=process.env.NEXT_PUBLIC_SUPABA
 }
 // psql in the lane's own database container, over its socket: one call is a tenth of a second, where `npx supabase db query`
 // spent more than one starting the CLI, and a browser test that reads the database ten times sat near its timeout (#2833).
-const psql=(user,flags,sql)=>execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i',dbContainerOf(),'psql','-X','-h','/var/run/postgresql','-U',user,'-d','postgres','-v','ON_ERROR_STOP=1',...flags,'--file=-'],{cwd:root,encoding:'utf8',input:sql});
+// The container is named from supabase/config.toml's project_id, as the stack that serves the app was started from it.
+const container=()=>{
+ const project=readFileSync(join(root,'supabase/config.toml'),'utf8').match(/^project_id\s*=\s*"([a-zA-Z0-9_-]+)"/m)?.[1];
+ if(!project) throw new Error('Local Supabase project_id is missing or invalid');
+ return `supabase_db_${project}${lane?`-lane-${lane}`:''}`;
+};
+const psql=(user,flags,sql)=>execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i',container(),'psql','-X','-h','/var/run/postgresql','-U',user,'-d','postgres','-v','ON_ERROR_STOP=1',...flags,'--file=-'],{cwd:root,encoding:'utf8',input:sql});
 // The rows come back as one JSON array, each value in its JSON type; a statement that writes and returns rows is a CTE the
 // array is read from, as Postgres runs a writing statement only at the top of a WITH.
 function localRun(sql,baseURL) {
