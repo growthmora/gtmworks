@@ -115,11 +115,28 @@ test('with no tag published yet there is no image to pair with, and a tag list i
   });
 });
 
-test('check runs it on a pull request only, before the verdict, and the Release pair gate is unchanged', () => {
+test('a group of the merge queue is diffed against its base, so a contract change two commits back still counts', () => {
+  withRepository({}, repo => {
+    const work = join(repo.root, 'work');
+    const groupBase = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: work, encoding: 'utf8' }).trim();
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
+    repo.commit('first pull request of the group changes the contract');
+    repo.write('README.md', 'gtmworks, changed\n');
+    repo.commit('second pull request of the group');
+    assert.equal(repo.check().status, 0, 'against its first parent alone the head leaves the contract as it is');
+    const result = repo.check(groupBase);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /addons\/plan-board\/contract\.mjs/);
+  });
+});
+
+test('check runs it on a pull request and in a group of the merge queue, before the verdict, and the Release pair gate is unchanged', () => {
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
-  const step = check.steps.find(s => s.run === 'node scripts/check-plan-board-version.mjs');
+  const step = check.steps.find(s => String(s.run).includes('node scripts/check-plan-board-version.mjs'));
   assert.ok(step, 'check has the Plan board version step');
-  assert.equal(step.if, "${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}");
+  assert.equal(step.if, "${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.superseded.outputs.by == '' }}", 'a group of the merge queue reads the tags again');
+  assert.equal(step.env.GROUP_BASE, '${{ github.event.merge_group.base_sha }}');
+  assert.match(step.run, /git fetch -q --depth=1 origin "\$GROUP_BASE"; node scripts\/check-plan-board-version\.mjs "\$GROUP_BASE"/, "a group is diffed against its base, so every pull request in it counts");
   assert.ok(check.steps.indexOf(step) < check.steps.length - 1, 'the verdict stays the last step');
   const checkout = check.steps.find(s => String(s.uses).startsWith('actions/checkout@'));
   assert.ok(checkout.with['fetch-depth'] >= 2, "the merge commit's first parent is the base the diff is read against");

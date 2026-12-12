@@ -1520,11 +1520,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/flaky-shape.mjs check-pr
       # #2892: a change to the Plan board contract raises the Add-on's version, or every Release run refuses main after the
-      # merge (#2888). The diff is read against the merge commit's first parent and the tags from origin; the Release's own
-      # pair gate (scripts/check-plan-board-pair.mjs) stays as it is.
+      # merge (#2888). On a pull request the diff is read against the merge commit's first parent; in a group of the merge
+      # queue against the group's base, so a tag published while it waits is read again and every pull request of the group
+      # is in the diff. The tags are read from origin; the Release's own pair gate (scripts/check-plan-board-pair.mjs) stays
+      # as it is.
       - name: a change to the Plan board contract raises the Add-on's version
-        if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
-        run: node scripts/check-plan-board-version.mjs
+        if: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.superseded.outputs.by == '' }}
+        env:
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [[ -n $GROUP_BASE ]]; then git fetch -q --depth=1 origin "$GROUP_BASE"; node scripts/check-plan-board-version.mjs "$GROUP_BASE"
+          else node scripts/check-plan-board-version.mjs; fi
       # #2747: a group of the merge queue says which tests it skipped, with their issues.
       - name: the tests this merge-queue run skips
         if: ${{ github.event_name == 'merge_group' }}
