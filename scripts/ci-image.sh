@@ -27,15 +27,18 @@ for attempt in $(seq 1 30); do
   fi
   sleep 1
 done
-# The worker proves a finished poll by the line it logs after its first error-free pass (#2807), never by a fixed wait:
-# /api/health reads the database with the anon key, so it can answer while the worker still retries `setup_is_open` for
-# up to a minute before any loop starts. The deadline covers that minute and a pass; the proof fails without the line, and
-# when the worker exits or logs a worker error.
+# The worker proves a finished poll by the line it logs after the Agent replies loop's first error-free pass (#2807), never
+# by a fixed wait: /api/health reads the database with the anon key, so it can answer while the worker still retries
+# `setup_is_open` for up to a minute before any loop starts, and another loop's first pass says nothing of that loop's
+# outcome. The deadline covers that minute and a pass; the proof fails without the line, at once on the loop's error, and
+# when the worker exits.
 worker_seconds=${CI_IMAGE_WORKER_SECONDS:-90}
 worker_deadline=$((SECONDS + worker_seconds))
 polled=false
 while [[ "$healthy" == true ]] && (( SECONDS < worker_deadline )); do
-  if docker logs gtmworks-worker-ci 2>&1 | grep -q '^worker: first pass finished'; then polled=true; break; fi
+  worker_log=$(docker logs gtmworks-worker-ci 2>&1)
+  if grep -q '^worker: first pass finished (Agent replies)$' <<<"$worker_log"; then polled=true; break; fi
+  grep -q 'Agent replies worker:' <<<"$worker_log" && break
   [[ $(docker inspect -f '{{.State.Running}}' gtmworks-worker-ci) == true ]] || break
   sleep 1
 done
