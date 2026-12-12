@@ -114,17 +114,29 @@ test('each change is saved as it is made, and the description is written by hand
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_promote_children:false});
  expect(fake.settings.kanban.orchestration).toMatchObject({orchestrator_profile:adsProfile,default_assignee:adsProfile,auto_decompose:false,auto_promote_children:false});
+ // The read after the save is held until the next change has begun, so that change drops it, as it did when Generate was
+ // pressed before the read came back (#2474). That change is a describe the Engine makes whose answer is lost on the way:
+ // the held read is let go and comes back first, then the answer is lost, so the read the failure makes is sent after it.
+ const letSavedReadGo=Promise.withResolvers<void>();
+ let savedReadHeld=false, describeLost=false;
+ await page.route(url=>url.pathname.startsWith('/api/board/orchestration'),async route=>{
+  const request=route.request();
+  if(request.method()==='GET'&&!savedReadHeld) { savedReadHeld=true; await letSavedReadGo.promise; return route.continue(); }
+  if(request.method()==='POST'&&request.url().endsWith('/description')&&!describeLost) {
+   describeLost=true; await route.fetch();
+   const savedReadLanded=page.waitForEvent('requestfinished',done=>done.method()==='GET'&&done.url().includes('/api/board/orchestration?company='));
+   letSavedReadGo.resolve(); await savedReadLanded;
+   return route.fulfill({status:502,body:'Bad gateway'});
+  }
+  return route.fallback();
+ });
  // Written by hand: the Engine's own profile record holds it, with description_auto false.
  await agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'}).fill('Runs the Meta and Google ads.');
  await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
- // A describe the Engine made whose answer was lost on the way (#2474): the screen says it failed and reads again, and
- // the field the person had not written in takes the Engine's new description, so Save does not offer the old one.
- await page.route(url=>url.pathname==='/api/board/orchestration/description',async route=>{
-  if(route.request().method()!=='POST') return route.fallback();
-  await route.fetch(); await route.fulfill({status:502,body:'Bad gateway'});
- },{times:1});
+ // The describe's answer lost (#2474): the screen says it failed and reads again, and the field the person had not
+ // written in takes the Engine's new description, so Save does not offer the old one.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
  await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t generate a description: Try again'})).toBeVisible();
  await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);

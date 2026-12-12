@@ -29,8 +29,10 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
  // dropped: the read every change ends with draws it instead (#2474). Drawn, it would put back the tick a person had just
  // taken off.
  const changesBegun=useRef(0);
- // Each Agent's description as the last read drew it.
+ // Each Agent's description as the Engine was last known to hold it: by the last read drawn, or by a save or describe's
+ // answer, since the read after that change can be dropped by the next one.
  const drawn=useRef<Record<string,string>>({});
+ const engineHolds=(agent:string,description:string)=>{ drawn.current={...drawn.current,[agent]:description}; setDrafts(now=>({...now,[agent]:description})); };
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  // The settings and the roster are read each time the dialog opens and after each change. A read is not awaited before
  // the dialog draws: it says it is reading meanwhile.
@@ -79,7 +81,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   const result=await answer(response);
   if(result.ok) {
    const kept=result.body?.saved?.description;
-   if(typeof kept==='string') setDrafts(now=>({...now,[agent.id]:kept}));
+   if(typeof kept==='string') engineHolds(agent.id,kept);
    return saved(result.body?.logged);
   }
   setBusy(''); reload(); setNotice({ok:false,text:t('orchestrationSaveFailed')});
@@ -90,7 +92,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
    body:JSON.stringify({company,agent:agent.id,overwrite:true})}).catch(()=>null);
   const result=await answer(response);
   if(result.ok&&result.body?.described===true) {
-   if(typeof result.body.description==='string') setDrafts(now=>({...now,[agent.id]:result.body?.description as string}));
+   if(typeof result.body.description==='string') engineHolds(agent.id,result.body.description);
    return saved(result.body?.logged);
   }
   setBusy(''); reload();
