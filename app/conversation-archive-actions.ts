@@ -70,11 +70,14 @@ export const deleteConversation=withActionLog('deleteConversation',async functio
 // Pinned or takes them out; `read` marks them read (opening one reads it too) or unread. Only the signed-in person's own
 // rows change (pin_conversations, read_conversations); the answer names the ones that did, so an Undo puts back exactly
 // those. Nothing is written on the Engine: both marks are about the person.
+// A read is timed by this server's clock as well as the database's (#2904): the Conversation's activity is often a time
+// this server heard, so a read now must not fall behind it when this server's clock runs ahead of the database's. It is
+// `Date.now()`, the clock that activity is timed by (the browser suite moves only it, lib/test-hooks.mjs).
 export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean):Promise<{state:'done',done:string[]}|{state:'refused'}> {
  const db=await supabase();
  const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
  if(mark!=='pin'&&mark!=='read'||typeof on!=='boolean'||!ids.length||!await actionAllowed(db,'markConversations',company)) return {state:'refused'};
- const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on});
+ const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on,server_now:new Date(Date.now()).toISOString()});
  if(error) { logActionFailure('markConversations',error); return {state:'refused'}; }
  const done=((data||[]) as unknown[]).filter((id):id is string=>typeof id==='string');
  return done.length?{state:'done',done}:{state:'refused'};

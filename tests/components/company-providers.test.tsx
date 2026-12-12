@@ -27,10 +27,10 @@ const keys = (extra: Partial<ProviderKeysData> = {}): ProviderKeysData => ({
   keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }, { provider: 'anthropic', label: 'Anthropic', set: true }],
   waiting: null, leftover: null, unknown: null, ...extra,
 });
-type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null, accounts?: SubscriptionAccount[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null };
-const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts, names, order }: Props = {}, language: 'en' | 'ar' = 'en') =>
+type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null, accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null };
+const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts, keysOut, names, order }: Props = {}, language: 'en' | 'ar' = 'en') =>
   <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="sov"><div className="sov-page sov-page--models"><LanguageProvider language={language}>
-    <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} subscriptions={{ available, signIns: signed, accounts, noEngine }}/>
+    <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
   </LanguageProvider></div></div></div>;
 const providers = async (props: Props = {}, language: 'en' | 'ar' = 'en', width = 1440) => {
@@ -41,6 +41,18 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv
 const shown = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].filter(detail => !detail.hidden).map(detail => detail.id);
 const visible = (selector: string) => { const node = document.querySelector<HTMLElement>(selector); return !!node && node.getClientRects().length > 0; };
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
+
+// #2702: a key whose usage ran out is not "Key saved": its row and its details say it is out, as a subscription's do.
+test('a key the Engine\'s pool found out of usage reads Out of quota, in its row and its details, in both languages', async () => {
+  const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keysOut: ['anthropic'] });
+  expect(rows()).toEqual([`Anthropic ${en.providersKey} · ${en.providersExhausted}`, en.providersAdd]);
+  expect(document.querySelector('#pv-row-key-anthropic .pv-dot')?.classList.contains('pv-dot--part')).toBe(true);
+  expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.providersKeyOut);
+  await screen.unmount();
+  await providers({ signIns: signIns('notConnected', 'notConnected'), keysOut: ['anthropic'] }, 'ar');
+  expect(rows()).toEqual([`Anthropic ${ar.providersKey} · ${ar.providersExhausted}`, ar.providersAdd]);
+  expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(ar.providersKeyOut);
+});
 
 test('the list shows each connected subscription and held key with its type and status, and a desktop shows the first one\'s details beside it', async () => {
   const screen = await providers({ signIns: signIns('connected', 'mainAgentOnly') });

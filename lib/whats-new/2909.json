@@ -1,0 +1,6 @@
+{
+ "issue": 2909,
+ "date": "2026-12-12",
+ "en": { "title": "Settings › Providers tells the truth on a busy morning", "body": "A slow agent engine now reads as being read again, not as an engine that isn't running; the Default and Fallback model offer only the models your provider serves, never embedding models; models and side jobs are named in words, not engine ids; and a key whose usage ran out says so once the engine marks it." },
+ "ar": { "title": "الإعدادات › المزوّدين بتقول الحقيقة في الصبح الزحمة", "body": "المحرك لما يبقى بطيء بقى بيتقري تاني، مش بيتقال إنه مش شغّال؛ والموديل الأساسي والبديل بيعرضوا بس الموديلات اللي المزوّد بيقدّمها، ومن غير موديلات الـembedding؛ والموديلات والشغلانات الجانبية بقت بأسامي مفهومة مش أكواد المحرك؛ والمفتاح اللي حصته خلصت بيقول كده أول ما المحرك يعلّم عليه." }
+}

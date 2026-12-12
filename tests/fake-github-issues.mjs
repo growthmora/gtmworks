@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+
+/** The repository's `area:` labels on 2026-12-12 (Omar's decision 0178), with what each covers. */
+export const AREA_LABELS = [
+  ['area:account', 'Sign-in, Members and the install\'s ownership'],
+  ['area:activity-log', 'The Activity log'],
+  ['area:agents', 'An Agent\'s page and details, and the ready-made gallery'],
+  ['area:apps', 'Settings › Apps, Connect apps, own tools (MCP) and Token Apps'],
+  ['area:ci', 'Workflows, check, CI scripts, flaky tooling, build and release pipeline'],
+  ['area:conversation', 'A Conversation, All conversations and the sidebar'],
+  ['area:docs', 'ROADMAP and the docs'],
+  ['area:install', 'The install, updates, images and the release to a live copy'],
+  ['area:kanban-board', 'The Kanban board: Tasks and their Runs'],
+  ['area:outside-assistant', 'The outside assistant'],
+  ['area:plan-board', 'The Plan board Add-on'],
+  ['area:providers', 'Settings › Providers: keys and models'],
+  ['area:settings', 'Every other Settings section'],
+  ['area:team-chat', 'The Team chat'],
+  ['area:tests', 'Test helpers and specs'],
+].map(([name, description]) => ({ name, description }));
+
+// A stand-in `gh` for scripts/finding.mjs (#2903): it answers the REST calls the script makes over a map of issues and the
+// labels of the repository `o/r`, fails any other call and any GraphQL (a cloud session's `gh issue` fails), and records
+// each call with what it was given on stdin. A list filtered by `labels=a,b` holds the issues that carry every one, as
+// GitHub's does.
+export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }] } = {}) => {
+  const calls = [];
+  // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
+  const lagging = new Set();
+  let next = Math.max(100, ...Object.keys(issues).map(Number)) + 1;
+  const page = (items, number) => JSON.stringify(items.slice((number - 1) * 100, number * 100));
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    assert.equal(args[0], 'api', 'every call is a REST call');
+    assert.ok(!args.includes('graphql'), 'no GraphQL');
+    const line = args.join(' ');
+    const labelList = line.match(/^api repos\/o\/r\/labels\?per_page=100&page=(\d+)$/);
+    if (labelList) return page(labels, Number(labelList[1]));
+    const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=([^&]+)&per_page=100&page=(\d+)$/);
+    if (list) {
+      const wanted = list[1].split(',').map(decodeURIComponent);
+      const open = Object.entries(issues).filter(([number, issue]) => !lagging.has(Number(number)) && issue.state === 'open' && wanted.every(name => issue.labels.includes(name)))
+        .map(([number, issue]) => ({ number: Number(number), title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${number}` }));
+      return page(open, Number(list[2]));
+    }
+    const read = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
+    if (read) {
+      const issue = issues[read[1]];
+      return JSON.stringify({ number: Number(read[1]), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${read[1]}` });
+    }
+    const data = input === undefined ? undefined : JSON.parse(input);
+    if (line === 'api --method POST repos/o/r/issues --input -') {
+      const number = next++;
+      issues[number] = { title: data.title, body: data.body, labels: data.labels, state: 'open', comments: [] };
+      return JSON.stringify({ number, html_url: `https://example.test/${number}` });
+    }
+    const close = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
+    if (close && data.state) { issues[close[1]].state = data.state; issues[close[1]].state_reason = data.state_reason; return '{}'; }
+    const edit = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
+    if (edit) { issues[edit[1]].body = data.body; return '{}'; }
+    const comment = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/comments --input -$/);
+    if (comment) { issues[comment[1]].comments.push(data.body); return JSON.stringify({ html_url: `https://example.test/${comment[1]}#c` }); }
+    throw new Error(`unexpected call: ${line}`);
+  };
+  // This stand-in shows every issue at once unless told to lag, so a filing need not wait for it.
+  gh.settle = () => {};
+  return { gh, calls, issues, lagging };
+};

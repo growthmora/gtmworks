@@ -1,0 +1,30 @@
+# No issue stays without a state (#2903): an issue opened with none of `needs-triage`, `needs-info`, `ready-for-agent`,
+# `ready-for-human` and `wontfix` gets `needs-triage`; a `flaky` issue is left to its recorder (#2902). The decision is
+# `needsState` in scripts/issue-state.mjs, tested by tests/issue-state.test.mjs. One read of the issue and at most one
+# write: the bots share one hourly limit. A failed read or write turns the run red, so the stateless issue is seen. An
+# issue opened with GITHUB_TOKEN starts no workflow, so a workflow that opens issues gives them their state itself
+# (scripts/finding.mjs opens each with `needs-triage`).
+# `issues` events run this file from the default branch, so a change here takes effect on merge.
+name: Issue state
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/issue-state.mjs
+          sparse-checkout-cone-mode: false
+      - name: give a stateless issue needs-triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-state.mjs

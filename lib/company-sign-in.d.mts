@@ -6,6 +6,6 @@ import type { SignInProvider } from './engine/providers.mjs';
 export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notConnected';
 // One subscription account of the root's (#618): the Engine's id for it, never a credential or the Engine's label.
 export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean};
-export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,noEngine?:boolean,unread?:boolean};
+export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine?:boolean,unread?:boolean};
 export function readCompanySignIns(db:SupabaseClient,request:{company:string}):Promise<CompanySignIns>;
 export function changeCompanySignIn(db:SupabaseClient,request:{company:string,provider:unknown,intent:unknown,session?:unknown,account?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;

@@ -14,7 +14,8 @@ type Read<T>=PartRead<T>;
 // is a failed read, never a value to keep.
 type Parts={signIns:CompanySignIns,models:{models:ModelsData|null},keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
 const good:{[part in Part]:(data:Parts[part])=>boolean}={
- signIns:data=>data.profiles!=null,
+ // A read whose sign-ins are unknown (an Engine that is up but did not answer in time, #2610) is a failed read, asked again.
+ signIns:data=>data.profiles!=null&&data.signIns!=null,
  models:data=>data.models!=null,
  keys:data=>data!=null&&data.keys!=null,
  providers:data=>data!=null,
@@ -43,10 +44,11 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
  const subs=signIns.data;
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
-  subscriptions={{available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,noEngine:subs?.noEngine===true}}/>:<Line>{t('settingsPartReading')}</Line>;
+  subscriptions={{available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut:subs?.keysOut??null,noEngine:subs?.noEngine===true}}/>:<Line>{t('settingsPartReading')}</Line>;
  const choices=models.kept?models.data?.models??null:null;
  return <>
-  {list}{again(signIns)??again(keys)??again(providers)}
+  {/* A Company whose Engine is made says, even before any read was good, that it is being read again (#2610). */}
+  {list}{again(signIns)??(listed&&signIns.state==='failed'&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again">{t('settingsPartReadAgain')}</p>:null)??again(keys)??again(providers)}
   {choices?<DefaultModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
   {again(models)}
   {choices?<FallbackModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:null}

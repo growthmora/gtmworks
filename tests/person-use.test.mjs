@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { personAction } from '../lib/person-use.mjs';
+import { personAction, pollHeader } from '../lib/person-use.mjs';
 
 // #2889, ADR 0020: an automatic update waits for a quiet hour, and quiet means no person's action in the app. A request a
 // person makes (a message, a click that writes, opening a page) is an action; an open tab that only polls is not.
@@ -21,6 +21,8 @@ test('opening a page is a person\'s action, typed, reloaded or followed from out
 });
 
 test('an open tab that only polls is not use', () => {
+ // A page's POST on a timer following a sign-in until it is connected says it is a poll.
+ assert.equal(personAction(request('POST',{'sec-fetch-mode':'cors',[pollHeader]:'1'})),false);
  // A page's own reads on a timer: fetch GETs, the conversation's stream, a HEAD.
  assert.equal(personAction(request('GET',{'sec-fetch-mode':'cors','sec-fetch-dest':'empty'})),false);
  assert.equal(personAction(request('GET',{accept:'text/event-stream'})),false);

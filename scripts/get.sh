@@ -1083,16 +1083,20 @@ wait_line() {
 # last saw one, or began watching). While quiet, each run installs whatever is newer, so versions published one after another go in on the
 # runs after them, with no hourly gap. An update due for 24 hours with no quiet hour runs at 04:00, server time, once no
 # Agent is working, and never within 5 minutes of a person's action. Returns 0 when the update runs now.
+# Whether an Agent is working now, and the time one was last seen working; a watch just begun (automatic updates turned
+# on) counts from now, so the Engines are seen idle for the whole hour before it counts as quiet.
+look_quiet() {
+  busy=$(engines_busy)
+  [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || date +%s > "$busy_file"
+}
 auto_due() {
   now=$(date +%s)
   quiet_wait=$(seconds "${GTMWORKS_UPDATE_QUIET_WAIT:-}" 3600)
   fallback_wait=$(seconds "${GTMWORKS_UPDATE_FALLBACK_WAIT:-}" 86400)
-  fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4)
+  # An hour written as `date +%H` writes it (08) is read in base ten, not as an octal number.
+  fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4 | sed 's/^0*\([0-9]\)/\1/')
   fallback_hour=$(printf '%02d' "$((fallback_hour % 24))")
-  busy=$(engines_busy)
-  # The time an Agent was last seen working; a watch just begun (automatic updates turned on) counts from now, so the
-  # Engines are seen idle for the whole hour before it counts as quiet.
-  [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || printf '%s\n' "$now" > "$busy_file"
+  look_quiet
   # For an hour after a failed automatic update nothing is asked (ADR 0020's pause after one failure).
   failed_at=$(number_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
@@ -1101,16 +1105,25 @@ auto_due() {
   # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
   [ "$out" -ne 1 ] || rm -f "$due_file"
   [ "$out" -eq 0 ] || return 1
+  # The pull can take minutes: a person who acted or an Agent that started meanwhile is seen before the update begins.
+  look_quiet
+  row=$(updates read 2> /dev/null) || return 1
+  IFS='|' read -r _ _ _ used <<ROW
+$row
+ROW
+  case "$used" in *[!0-9]*) used=;; esac
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
   busy_at=$(number_in "$busy_file")
   person_quiet=yes agents_quiet=yes
-  [ -z "$used" ] || [ "$used" -ge "$quiet_wait" ] || person_quiet=
+  # The app writes the time of use at most once a minute, so a person may have acted up to a minute after it: each wait
+  # on a person's use is a minute longer than it reads.
+  [ -z "$used" ] || [ "$used" -ge $((quiet_wait + 60)) ] || person_quiet=
   [ $((now - busy_at)) -ge "$quiet_wait" ] || agents_quiet=
   [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
   overdue=
   if [ $((now - since)) -ge "$fallback_wait" ]; then
-    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$busy" ] && { [ -z "$used" ] || [ "$used" -ge 300 ]; }; then
+    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$busy" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
       fallback=yes
       return 0
     fi
@@ -1146,8 +1159,13 @@ ROW
   busy_file=$dir/.gtmworks-busy-at
   checked_file=$dir/.gtmworks-auto-checked
   failed_file=$dir/.gtmworks-auto-failed
-  # This updater holds its lock, so an update still marked running belongs to one the machine stopped.
-  if [ "$state" = updating ]; then updates failed "$(running_version)" > /dev/null; return 0; fi
+  # This updater holds its lock, so an update still marked running belongs to one the machine stopped. It failed, so it
+  # holds the automatic update for an hour from now, as any failed update does (ADR 0020).
+  if [ "$state" = updating ]; then
+    updates failed "$(running_version)" > /dev/null
+    date +%s > "$failed_file"
+    return 0
+  fi
   if [ "$state" = requested ] && [ "$button" != t ]; then
     updates ignore > /dev/null
     say 'An update was asked for while the Update now button is off (gtmworks update-button off): ignored.'
@@ -1182,14 +1200,11 @@ ROW
     say "Another install step holds the install lock, and the updater could not record that the update waits: see $log." >&2
     return 1
   fi
-  # An update that had to run ends the wait, whether it worked or failed. A failed automatic one pauses the next for an
-  # hour, as a failed Update now does (ADR 0020), and the build behind the tag it read is not tried again until the tag
-  # moves: a quiet install never repeats a backup-and-restore cycle every minute.
+  # An update that had to run ends the wait, whether it worked or failed. A failed one, automatic or Update now, pauses
+  # the next automatic one for an hour from when it ended, as a failed Update now pauses the button (ADR 0020): a quiet
+  # install never repeats a backup-and-restore cycle every minute.
   rm -f "$due_file"
-  if [ "$status" -ne 0 ] && [ "$why" = auto ]; then
-    date +%s > "$failed_file"
-    [ -z "$probed" ] || printf '%s\n' "$probed" > "$checked_file"
-  fi
+  [ "$status" -eq 0 ] || date +%s > "$failed_file"
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
       # Nothing newer behind the tag it read: that tag is not asked about again until it moves.

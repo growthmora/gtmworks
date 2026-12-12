@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { load } from 'js-yaml';
-import { disorderSpecs, nightSeeds, disorderTickets, disorderTitle, replay, SEEDS } from '../scripts/disorder.mjs';
-import { recordingIssue } from '../scripts/flaky-record.mjs';
+import { disorderSpecs, nightSeeds, disorderFindings, disorderTitle, fileDisorder, replay, SEEDS } from '../scripts/disorder.mjs';
+import { fakeGithub } from './fake-github-issues.mjs';
 
 // #2756 (spec #2749): the disorderly fake Engine runs nightly over the Conversation and Settings › Apps specs under several
-// seeds, and a failure opens or updates one issue naming the spec, the seed and the command that replays it.
+// seeds, and each failing test is a finding naming the spec, the seed and the command that replays it, filed in the
+// `area:tests` one triage issue (#2903, scripts/finding.mjs).
 
 test('the run takes every Conversation spec and every Settings › Apps spec, and nothing else', () => {
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
@@ -30,30 +31,56 @@ const report = failure => ({ suites: [{ title: 'conversation-send.spec.ts', file
   { title: 'another', line: 80, tests: [{ status: 'expected', results: [{ status: 'passed' }] }] },
 ] }] });
 
-test('a failing test is one issue naming the spec, each seed it failed under and the command that replays it', () => {
-  const tickets = disorderTickets({ runs: [{ seed: '20261211-2', report: report(true) }, { seed: '20261211-4', report: report(true) }, { seed: '20261211-5', report: report(false) }], sha: 'abc123', runUrl: 'https://example.test/run/1' });
-  assert.equal(tickets.length, 1);
-  const [one] = tickets;
+test('a failing test is one finding of area:tests naming the spec, each seed it failed under and the command that replays it', () => {
+  const findings = disorderFindings({ runs: [{ seed: '20261211-2', report: report(true) }, { seed: '20261211-4', report: report(true) }, { seed: '20261211-5', report: report(false) }], sha: 'abc123', runUrl: 'https://example.test/run/1' });
+  assert.equal(findings.length, 1);
+  const [one] = findings;
+  assert.equal(one.area, 'area:tests');
+  assert.equal(one.category, 'bug');
   assert.equal(one.title, 'Disorderly Engine fails: conversation-send.spec.ts › a sent message stays');
+  assert.equal(one.source, 'the nightly run at abc123, https://example.test/run/1');
   assert.match(one.body, /`tests\/conversation-send\.spec\.ts:42`/);
-  for (const seed of ['20261211-2', '20261211-4']) {
-    assert.ok(one.body.includes(`\`FAKE_ENGINE_DISORDER=${seed} npx playwright test tests/conversation-send.spec.ts --retries=0\``), seed);
-    assert.ok(one.comment.includes(`seed \`${seed}\``), seed);
-  }
+  for (const seed of ['20261211-2', '20261211-4']) assert.ok(one.body.includes(`\`FAKE_ENGINE_DISORDER=${seed} npx playwright test tests/conversation-send.spec.ts --retries=0\``), seed);
   assert.ok(!one.body.includes('20261211-5'), 'a seed it passed under is not named');
   assert.match(one.body, /Error: expect\(locator\)\.toHaveText\(\)/);
-  assert.match(one.comment, /^Failed again at abc123/);
-  assert.match(one.body, /## Hermes charter/, 'it carries the charter every ticket carries');
   assert.equal(replay('7', 'tests/a.spec.ts'), 'FAKE_ENGINE_DISORDER=7 npx playwright test tests/a.spec.ts --retries=0');
-  assert.deepEqual(disorderTickets({ runs: [{ seed: '1', report: report(false) }], sha: 'abc', runUrl: 'u' }), []);
+  assert.deepEqual(disorderFindings({ runs: [{ seed: '1', report: report(false) }], sha: 'abc', runUrl: 'u' }), []);
+  assert.ok(disorderTitle('x'.repeat(400)).length <= 256);
+  assert.ok(disorderTitle(`${'a'.repeat(229)}😀b`).isWellFormed(), 'a cut never splits an emoji');
 });
 
-test('a test that failed before is a comment on its open issue, not a second issue', () => {
-  const title = disorderTitle('conversation-send.spec.ts › a sent message stays');
-  const open = [{ number: 9, title: 'Flaky browser test: conversation-send.spec.ts › a sent message stays', body: '' }, { number: 12, title, body: '' }];
-  assert.equal(recordingIssue(title, open), 12);
-  assert.equal(recordingIssue(disorderTitle('another'), open), undefined);
-  assert.ok(disorderTitle('x'.repeat(400)).length <= 256);
+test('each failing test is filed in the area\'s one triage issue, and a test filed before is a comment there, not a second line', () => {
+  const { gh, issues } = fakeGithub();
+  const night = sha => ({ runs: [{ seed: '20261211-2', report: report(true) }], sha, runUrl: `https://example.test/run/${sha}`, repository: 'o/r', gh });
+  const first = fileDisorder(night('abc123'));
+  assert.deepEqual(first.failed, []);
+  assert.equal(Object.keys(issues).length, 1);
+  const [number] = Object.keys(issues);
+  assert.equal(issues[number].title, 'Findings to triage: area:tests');
+  assert.deepEqual(issues[number].labels, ['needs-triage', 'area:tests', 'bug'], 'a failing test is a bug of the tests\' area');
+  assert.match(issues[number].body, /- \[ \] Disorderly Engine fails: conversation-send\.spec\.ts › a sent message stays — from the nightly run at abc123/);
+  const second = fileDisorder(night('def456'));
+  assert.deepEqual(second.filed.map(filed => filed.action), ['commented']);
+  assert.equal(Object.keys(issues).length, 1);
+  assert.equal(issues[number].body.split('Disorderly Engine fails:').length - 1, 1, 'one line');
+  assert.equal(issues[number].comments.length, 2);
+  assert.match(issues[number].comments[1], /met again/);
+  assert.match(issues[number].comments[1], /def456/);
+  assert.match(issues[number].comments[1], /FAKE_ENGINE_DISORDER=20261211-2/);
+});
+
+test('a finding that could not be filed is named and the rest are still filed', t => {
+  t.mock.method(console, 'log', () => {});
+  const { gh: working } = fakeGithub();
+  let calls = 0;
+  const gh = Object.assign((args, input) => { if (++calls === 2) throw Object.assign(new Error('boom'), { stderr: 'HTTP 502' }); return working(args, input); }, { settle: working.settle });
+  const two = { suites: [{ title: 'a.spec.ts', file: 'a.spec.ts', specs: [
+    { title: 'one', line: 1, tests: [{ status: 'unexpected', results: [{ status: 'failed', error: { message: 'x' } }] }] },
+    { title: 'two', line: 2, tests: [{ status: 'unexpected', results: [{ status: 'failed', error: { message: 'y' } }] }] },
+  ] }] };
+  const result = fileDisorder({ runs: [{ seed: '1', report: two }], sha: 's', runUrl: 'u', repository: 'o/r', gh });
+  assert.equal(result.failed.length, 1);
+  assert.equal(result.filed.length, 1);
 });
 
 test('the workflow runs nightly under the night\'s seeds, each seed a job, and only main\'s runs file issues', () => {
@@ -64,12 +91,12 @@ test('the workflow runs nightly under the night\'s seeds, each seed a job, and o
   assert.equal(workflow.jobs.run.strategy.matrix.seed, '${{ fromJSON(needs.seeds.outputs.seeds) }}');
   assert.equal(workflow.jobs.run.strategy['fail-fast'], false);
   assert.ok(workflow.jobs.run.steps.some(step => step.run === './ci.sh disorder "$SEED"'));
-  assert.match(workflow.jobs.issues.if, /github\.ref == 'refs\/heads\/main'/);
-  const filing = workflow.jobs.issues.steps.map(step => step.run ?? '').join('\n');
-  assert.match(filing, /node scripts\/disorder\.mjs tickets/);
-  assert.match(filing, /node scripts\/disorder\.mjs --issue/);
+  assert.match(workflow.jobs.findings.if, /github\.ref == 'refs\/heads\/main'/);
+  const filing = workflow.jobs.findings.steps.map(step => step.run ?? '').join('\n');
+  assert.match(filing, /node scripts\/disorder\.mjs file "\$RUNNER_TEMP\/disorder" "\$GITHUB_SHA" "\$RUN_URL"/);
+  assert.doesNotMatch(filing, /gh (issue|api)/, 'the script files, the workflow does not');
   assert.deepEqual(workflow.permissions, { contents: 'read' }, 'only the issue job writes');
-  assert.equal(workflow.jobs.issues.permissions.issues, 'write');
+  assert.equal(workflow.jobs.findings.permissions.issues, 'write');
   // ci.sh runs the list under the seed with no retry, so a race fails at once.
   const stage = readFileSync('ci.sh', 'utf8').split('\n disorder)')[1].split('\n  ;;')[0];
   assert.match(stage, /FAKE_ENGINE_DISORDER=\$seed/);

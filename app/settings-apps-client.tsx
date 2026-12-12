@@ -16,6 +16,7 @@ import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
+import { pollHeader } from '@/lib/person-use.mjs';
 import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
 import { useSaidWhen } from './agent-made';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
@@ -164,7 +165,7 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
 
 async function ask(body:Record<string,unknown>) {
  try {
-  const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'action')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json().catch(()=>({})) as Record<string,unknown>};
  } catch { return {ok:false,body:{}}; }
 }

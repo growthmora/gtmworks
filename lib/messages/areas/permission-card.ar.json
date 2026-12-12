@@ -12,5 +12,6 @@
   "permissionWaitTeam": "مستني موافقة حد من الفريق",
   "permissionClosed": "اتقفل من غير رد",
   "permissionFailed": "معرفناش نبعتها. جرّب تاني.",
-  "permissionRevokeBusy": "ما اتبعتتش: صلاحيات الوكيل ده بتتغير دلوقتي. جرّب تاني بعد شوية."
+  "permissionRevokeBusy": "ما اتبعتتش: صلاحيات الوكيل ده بتتغير دلوقتي. جرّب تاني بعد شوية.",
+  "permissionAllowed": "اتسمح بيه"
 }

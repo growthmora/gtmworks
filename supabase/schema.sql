@@ -9302,20 +9302,22 @@ end $$;
 ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO postgres;
 
 --
--- Name: read_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: read_conversations(uuid, uuid[], boolean, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) RETURNS SETOF uuid
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) RETURNS SETOF uuid
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- update public.conversations v set read_at=case when read_conversations.seen then greatest(coalesce(v.read_at, now()), now()) end
+ update public.conversations v set read_at=case when read_conversations.seen
+   then greatest(coalesce(v.read_at, now()), now(),
+    least(coalesce(read_conversations.server_now, now()), now()+interval '1 hour')) end
   where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
    and public.can_see_agent(c, v.agent_id)
   returning v.id;
 $$;
 
-ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) OWNER TO postgres;
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12332,6 +12334,22 @@ CREATE FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) 
 $$;
 
 ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) OWNER TO postgres;
+
+--
+-- Name: team_chat_answers_since(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_since.agent and a.created_at>=team_chat_answers_since.since
+   and public.can_see_agent(c, team_chat_answers_since.agent)
+  order by a.created_at;
+$$;
+
+ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22194,11 +22212,11 @@ REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
 
 --
--- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres
@@ -23099,6 +23117,13 @@ GRANT ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) TO authenti
 
 REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres

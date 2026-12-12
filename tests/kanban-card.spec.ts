@@ -48,6 +48,13 @@ test.beforeAll(async({},testInfo)=>{
  kanban.event(cards.report,'claimed',{run_id:finished.id},finished.id);
  kanban.event(cards.report,'completed',null,finished.id);
  cards.hidden=kanban.task({title:'Seo keywords for the diploma',status:'ready',assignee:seoProfile}).id;
+ // #2794: a Run the provider's usage limit stopped; the Engine put the Task back to Ready and waits out the cooldown.
+ cards.limited=kanban.task({title:'Facebook post draft',status:'ready',assignee:adsProfile}).id;
+ const limited=kanban.run(cards.limited,{profile:adsProfile,status:'rate_limited',outcome:'rate_limited',error:'pid 54835 exited rate-limited (quota wall)',ended_at:Math.floor(Date.now()/1000)});
+ kanban.event(cards.limited,'claimed',{run_id:limited.id},limited.id);
+ kanban.event(cards.limited,'rate_limited',null,limited.id);
+ kanban.event(cards.limited,'respawn_guarded',{reason:'rate_limit_cooldown'});
+ kanban.event(cards.limited,'respawn_guarded',{reason:'rate_limit_cooldown'});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -170,6 +177,18 @@ test('a done Card shows its summary above the tabs, and its comments, activity a
  await expect(sheet.getByRole('tab',{name:'Runs 2'})).toHaveAttribute('aria-selected','true');
  await expect(panel.locator('.cw-run__t')).toHaveText(['#2 · Ads · Finished','#1 · Ads · Stopped on a question']);
  await expect(panel.locator('.cw-run__n')).toHaveText(['Sent the weekly report for 29 Oct to 4 Nov to the team.','Which week should I cover?']);
+});
+
+test('a Run the provider\'s usage limit stopped reads so in its Runs and once in the Activity, never as Finished',async({page})=>{
+ await signIn(page,'omar@example.com',`${board}?card=${cards.limited}`);
+ const sheet=windowOf(page);
+ const panel=sheet.getByRole('tabpanel');
+ await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Stopped by the provider\'s usage limit: it tries again once the limit resets']);
+ await expect(panel.locator('[data-event="rate_limited"] .lg-meta')).toContainText('Ads');
+ await sheet.getByRole('tab',{name:'Runs 1'}).click();
+ await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider\'s usage limit']);
+ await expect(sheet).not.toContainText('pid 54835');
 });
 
 test('a Viewer opens the window and is offered nothing that writes; a Card of an Agent hidden from them, or of another Company, does not open',async({page})=>{

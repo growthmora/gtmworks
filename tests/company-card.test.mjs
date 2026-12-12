@@ -83,6 +83,30 @@ test('a done Card is read with its description, summary, comments under their au
  } finally { await fake.close(); }
 });
 
+// #2794 (fault class L): a Run the provider's usage limit stopped is the Engine's `rate_limited`, not a finish. It reads as
+// stopped by the limit, its Activity says so once (the Engine's per-tick cooldown is no step of the work), and a Run
+// whose outcome gtmworks does not know reads as ended, never as finished.
+test('a Run the provider\'s usage limit stopped reads so, with one Activity line, and an unknown outcome is not "Finished"', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Facebook post',status:'ready',assignee:profileOf(ads)}).id;
+  const limited=kanban.run(id,{profile:profileOf(ads),status:'rate_limited',outcome:'rate_limited',error:'pid 54835 exited rate-limited (quota wall)',ended_at:1});
+  kanban.event(id,'claimed',{lock:'host:1',run_id:limited.id},limited.id);
+  kanban.event(id,'worker_result',{exit_code:75},limited.id);
+  kanban.event(id,'rate_limited',null,limited.id);
+  kanban.event(id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+  kanban.event(id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+  kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'some_new_outcome',ended_at:2});
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.card.runs.map(run=>[run.n,run.state]),[[1,'limited'],[2,'ended']]);
+  assert.deepEqual(read.card.activity.map(event=>[event.kind,event.agent?.name??null]),[['created',null],['claimed','Ads'],['rate_limited','Ads']]);
+  // The Engine's own error line names a process and is not sent.
+  assert.ok(!JSON.stringify(read).includes('pid 54835'));
+ } finally { await fake.close(); }
+});
+
 test('a Card names the Cards it waits for and those waiting for it, a hidden one without its title', async () => {
  const fake=await engineServing(company);
  try {
