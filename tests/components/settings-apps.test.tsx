@@ -14,6 +14,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 vi.mock('@/app/toast', () => ({ toast }));
 afterEach(() => { replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals(); });
+afterEach(() => { expect(refresh, 'Apps never call router.refresh() (#3063)').not.toHaveBeenCalled(); });
+// #3063: Settings at their address draw again by a replace to the address they show (here, the test page's own), never
+// with router.refresh(); a move to another address is one replace, read afresh there only once the address shows it,
+// which the test page's address never does.
+const here = () => `${location.pathname}${location.search}${location.hash}`;
+const redrawn = () => replace.mock.calls.filter(([href]) => href === here()).length;
+const moved = (href: string) => [href];
 
 const text: Record<string, string> = en;
 // Lead keeps the Company's profile, Writer has its own, Helper has not moved and shares Lead's.
@@ -205,7 +212,7 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   await expect.poll(() => opened.location.href).toBe('https://auth.canva.example/authorize?state=s');
   expect(opened.opener).toBeNull();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
-  await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
+  await expect.poll(() => redrawn(), { timeout: 8000 }).toBe(1);
   // The read follows the web process's kept list, which is asked for first (#2498).
   await expect.poll(() => reads, { message: 'the sidebar\'s count is read again too' }).toBe(1);
   expect(sent.map(body => body.action)).toEqual(['connect', 'poll', 'poll']);
@@ -230,10 +237,10 @@ test('Disconnect asks first, naming the Agents that lose it, then turns the app 
   await expect.element(screen.getByText('Disconnect Klaviyo? Lead won’t be able to reach it until you connect it again.')).toBeVisible();
   expect(sent).toEqual([]);
   await screen.getByRole('button', { name: 'Disconnect', exact: true }).click();
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps'));
   expect(sent).toEqual([{ company: 'c-1', app: 'klaviyo', action: 'disconnect' }]);
   expect(toast.mock.calls).toEqual([['Klaviyo disconnected', { icon: 'x' }]]);
-  expect([refresh.mock.calls.length, reads]).toEqual([1, 1]);
+  expect(reads).toBe(1);
 });
 
 test('a connected app\'s card shows the faces of the Agents that use it', async () => {
@@ -266,11 +273,11 @@ test('turning an Agent on signs in for that Agent alone, and off turns it off fo
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Klaviyo in its window.');
   await expect.element(screen.getByRole('switch', { name: 'Lead' })).toHaveAttribute('aria-disabled', 'true');
   await expect.element(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
-  await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
+  await expect.poll(() => redrawn(), { timeout: 8000 }).toBe(1);
   expect(toast.mock.calls).toEqual([['Writer can use Klaviyo']]);
   await expect.poll(() => document.activeElement?.id).toBe(`app-ag-${writer}`);
   await screen.getByRole('switch', { name: 'Lead' }).click();
-  await expect.poll(() => refresh.mock.calls.length).toBe(2);
+  await expect.poll(() => redrawn()).toBe(2);
   expect(toast.mock.calls[1]).toEqual(['Lead can no longer use Klaviyo', { icon: 'x' }]);
   expect(sent).toEqual([{ company: 'c-1', agent: writer, app: 'klaviyo', action: 'connect' }, { company: 'c-1', agent: writer, app: 'klaviyo', action: 'poll' },
     { company: 'c-1', agent: lead, app: 'klaviyo', action: 'disconnect' }]);
@@ -369,9 +376,9 @@ test('who gets access: none picked is said and nothing is sent; each picked Agen
   await expect.element(screen.getByText('Pick at least one agent.')).not.toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByRole('button', { name: 'Connect for Writer' }), { timeout: 8000 }).toBeVisible();
-  expect(refresh).not.toHaveBeenCalled();
+  expect(redrawn()).toBe(0);
   await screen.getByRole('button', { name: 'Connect for Writer' }).click();
-  await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
+  await expect.poll(() => redrawn(), { timeout: 8000 }).toBe(1);
   expect(sent.map(body => [body.agent, body.action])).toEqual([[lead, 'connect'], [lead, 'poll'], [writer, 'connect'], [writer, 'poll']]);
   expect(toast.mock.calls).toEqual([['Gamma connected · Lead, Writer']]);
 });
@@ -469,7 +476,7 @@ test('the own-tool card tests a server and adds it with no sign-in', async () =>
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, action: 'add', name: 'My CRM', url: 'https://crm.example/mcp', kind: 'none' });
   // #2696: the new App's own page opens, not the list's bottom.
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=my-crm']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-crm'));
   expect(toast.mock.calls).toEqual([['My CRM added']]);
 });
 
@@ -499,7 +506,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], keys: [] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ action: 'add', kind: 'command', command: 'od' });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=design-tool']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=design-tool'));
   expect(toast.mock.calls).toEqual([['Design tool added']]);
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
@@ -551,7 +558,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=odoo']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=odoo'));
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
@@ -811,7 +818,8 @@ test('the own-tool card keeps its form when the engine cannot reach the server i
   // #2608: the Agent's own line says it was added and did not answer.
   await expect.element(screen.getByText('Lead: added, but the tool did not answer the engine')).toBeVisible();
   expect(toast).not.toHaveBeenCalled();
-  expect(replace).not.toHaveBeenCalled();
+  // The page is drawn again where it is, never moved to the App's page.
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual([here()]);
   await expect.element(screen.getByRole('heading', { name: 'Your own tool (MCP)' })).toBeVisible();
 });
 
@@ -886,7 +894,7 @@ test('a made server has the per-Agent switches and turns on for another Agent', 
   await expect.element(screen.getByRole('link', { name: 'Done' })).toBeVisible();
   await screen.getByRole('switch', { name: 'Writer' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: writer, app: 'my-crm', action: 'connect' });
-  await expect.poll(() => refresh.mock.calls.length).toBe(1);
+  await expect.poll(() => redrawn()).toBe(1);
   await screen.unmount();
   const attention: AppItem = { ...custom, state: 'attention', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'attention'), agent(helper, 'Helper', false, 'connected')] };
   const again = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={attention} text={text} failed={false}/>);
@@ -930,7 +938,7 @@ test('the own-tool OAuth queue retries a failed Agent first and finishes after e
   await screen.getByRole('button', { name: 'Add for Lead' }).click();
   await expect.element(screen.getByRole('button', { name: 'Add for Writer' })).toBeVisible();
   await screen.getByRole('button', { name: 'Add for Writer' }).click();
-  await expect.poll(() => replace.mock.calls.map(([href]) => href), { timeout: 8000 }).toEqual(['/c/rs-learning/settings?section=apps&app=my-oauth']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
   expect(adds).toEqual([lead, lead, writer]);
 });
 
@@ -1090,7 +1098,7 @@ test('an Add for several Agents goes on past a failing one and says what happene
   await expect.poll(() => document.activeElement?.id).toBe('own-results');
   expect(screen.getByRole('alert').elements()).toHaveLength(0);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
-  expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=my-crm']);
+  expect(replace.mock.calls.map(([href]) => href)).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
 });
 
 // #2607: a name another App holds is refused before anything is written, and that App's page is offered.
@@ -1106,7 +1114,7 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
   await expect.poll(() => document.getElementById('own-err')?.textContent).toBe(`${text['error.appsNameTaken']} Open client-docs`);
   await expect.poll(() => document.activeElement?.id).toBe('own-err');
   await screen.getByRole('button', { name: 'Open client-docs' }).click();
-  expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=client-docs']);
+  expect(replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=client-docs'));
 });
 
 // #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with
