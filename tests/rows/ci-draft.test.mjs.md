@@ -9,7 +9,9 @@ promise: The image answer `check` reads agrees with the image job's own conditio
 promise: It also reads the image handover (#403, #406): one job builds the app image for the whole suite (`docker/build-push-action`, layer cache kept, tagged `gtmworks:ci`) and uploads it as the `gtmworks-image` artifact, and the gate's boot proof builds its own from that cache, loaded on its runner, writing no cache (#2800); `integration` waits for that job, downloads the artifact and `docker load`s it, and builds no image of its own; the image job runs when the full browser suite or the install proof is asked for, and on every manual run, where the measurement runs, never for a pull request (#2494) or in the queue's fast gate (#2800)
 promise; and the image build passes `NEXT_SKIP_CHECKS=true` while `next.config.mjs` skips lint and types only for it, the `Dockerfile` build stage defaulting to keeping both.
 promise: (#405, replacing the draft rule of #333; #403, #406, #408, #411, #2407, #2494)
+promise: On Next 16 the build no longer lints, so only the type check is skipped, and no lint setting is left in the config (#2886).
 runtime: 1 s
 also guarded by: —
 decision: new
 decision, extended (#2800): the queue and main run the fast gate; the whole suite runs when CI is called with `full`.
+decision, extended (#2886): the lint half of the skip went with Next 16.

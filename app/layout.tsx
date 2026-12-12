@@ -14,7 +14,7 @@ const vazirmatn = Vazirmatn({subsets:['arabic'],weight:'variable',display:'swap'
 // The approved reference's face for the shell and the Agent Conversation (app/tokens.css: --gw-font).
 const plex = IBM_Plex_Sans_Arabic({subsets:['arabic','latin'],weight:['400','600'],display:'swap',variable:'--font-plex-arabic'});
 export const metadata = { title: 'gtmworks' };
-// The manifest's theme colour, where Next 15 reads it (#453).
+// The manifest's theme colour, where Next reads it (#453).
 export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // The early Enter's script (lib/early-enter, #1417) is first in the body, so it is there before any Message box is drawn.
 export default async function Layout({children}:{children:React.ReactNode}) { const {language,theme}=await getI18n(); return <html lang={language} dir={language==='ar'?'rtl':'ltr'} data-theme={theme} className={`${vazirmatn.variable} ${plex.variable}`}><body><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><LanguageProvider language={language}><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}</LanguageProvider></body></html>; }

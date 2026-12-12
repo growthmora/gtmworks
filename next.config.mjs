@@ -1,10 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import { libraryUploadLimit } from './lib/library-rules.mjs';
 import { foreignFormRoom, foreignLogLimit } from './lib/foreign-log.mjs';
 import { boardArchiveFormRoom, boardArchiveLimit } from './lib/board-archive-limit.mjs';
 
-// The CI image build sets NEXT_SKIP_CHECKS=true: the fast job already ran the lint and the type check, and `next build`
-// runs both by default (#403). A release image and a local build leave it unset, so both keep the checks.
+// The CI image build sets NEXT_SKIP_CHECKS=true: the fast job already ran the type check, and `next build` runs it by
+// default (#403); Next 16's build no longer lints. A release image and a local build leave it unset, so both keep the checks.
 const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
 
 /** @type {import('next').NextConfig} */
@@ -23,21 +22,15 @@ const nextConfig = {
   // a minute, and that rebuilds the client code the Company layout shares: the page a person is on reloads itself and
   // the press it was answering is lost (the cloud journey's first-run answer stayed on Home, scripts/cloud-verify.mjs).
   onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000 },
-  // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
-  // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session file brought from another
-  // app (#1498) up to the Engine's importer's, with its form, so the middleware passes either whole.
   // The React Compiler memoises every component and hook of the app (#2751), so a callback or a value keeps its identity
   // between renders without a hand-written useCallback or useMemo, and a store fed from an effect cannot loop on a new one
   // each render (#2225). The component tests build with the same compiler (vitest.config.mts).
-  experimental: { reactCompiler: true, staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
-  // React's own fix for an element replayed while the page hydrates, given to the React Next 15 bundles for the browser
-  // (#2813, scripts/react-replay-fix-loader.mjs): without it a long page, the Activity log first, could report its own
-  // HTML as a mismatch (React #418) and be drawn again in the browser. It is webpack's: a build moved to Turbopack must
-  // carry it there, or move to a Next that has the fix (#2886).
-  webpack(config) {
-    config.module.rules.push({ test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom(-experimental)?[\\/]cjs[\\/]react-dom-(client|profiling)\.[a-z]+\.js$/, use: [{ loader: fileURLToPath(new URL('./scripts/react-replay-fix-loader.mjs', import.meta.url)) }] });
-    return config;
-  },
-  ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
+  reactCompiler: true,
+  // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
+  // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session file brought from another
+  // app (#1498) up to the Engine's importer's, with its form, so the middleware passes either whole. Next 16 names the
+  // option after its new name for a middleware, the proxy (#2955).
+  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, proxyClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
+  ...(skipChecks ? { typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

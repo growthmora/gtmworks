@@ -11,8 +11,8 @@ COPY package.json package-lock.json ./
 RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; npm ci --omit=dev
 
 FROM dependencies AS build
-# The CI image build passes NEXT_SKIP_CHECKS=true: the fast job already linted and type-checked this change, so `next
-# build` does neither (#403). Its default keeps both in a release image or a local build.
+# The CI image build passes NEXT_SKIP_CHECKS=true: the fast job already type-checked this change, so `next build` does
+# not (#403). Its default keeps the check in a release image or a local build.
 ARG NEXT_SKIP_CHECKS=false
 COPY . .
 RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; npm run build

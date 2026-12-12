@@ -66,7 +66,7 @@ test('no file of the app holds a form the compiler rewrites wrongly', () => {
 });
 
 test('the compiler is on in the Next.js config and in the component tests\' build', () => {
- assert.equal(nextConfig.experimental.reactCompiler, true);
+ assert.equal(nextConfig.reactCompiler, true);
  const vitest = readFileSync('vitest.config.mts', 'utf8');
  assert.match(vitest, /reactCompilerPreset\(\)/);
  assert.match(vitest, /plugins:\s*\[react\(\),\s*babel\(/);

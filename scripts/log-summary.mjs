@@ -28,6 +28,9 @@ export function summarise(service,text,{appDirectory,packages,envNames}) {
   const page=path.match(/^\.next\/server\/app\/(.+)\/([a-z-]+\.js)$/);
   if(page&&nextFiles.has(page[2])&&routeExists(page[1])) return `.next/server/app/${page[1]}/${page[2]}${place}`;
   if(/^\.next\/server\/(chunks\/(ssr\/)?\d{1,6}|webpack-runtime|middleware|instrumentation)\.js$/.test(path)) return path+place;
+  // Turbopack (Next 16) names a chunk after the modules in it, so the name is a field only as a kind, never as written.
+  if(/^\.next\/server\/chunks\/(ssr\/)?\[turbopack\]_runtime\.js$/.test(path)) return path+place;
+  if(/^\.next\/server\/chunks\/(ssr\/)?[^/]+\._\.js$/.test(path)) return '.next/server/chunks/turbopack';
   const pkg=path.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//);
   if(pkg&&packages.has(pkg[1])) return `node_modules/${pkg[1]}`;
   return 'other';
