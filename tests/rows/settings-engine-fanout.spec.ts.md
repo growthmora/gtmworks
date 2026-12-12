@@ -1,5 +1,5 @@
 file: `settings-engine-fanout.spec.ts`
-promise: #2478: with a seeded Company of 20 Agents, each with its own profile, and a fake Engine whose every call takes 150 ms, each Settings section (Models, Apps, Company, Learning, Routines, Company knowledge) has no «Reading…» left, and no read of its parts still open, one second after its page drew (the spec runs in project `alone`, one worker, #1945).
+promise: #2478: with a seeded Company of 20 Agents, each with its own profile, and a fake Engine whose every call takes 150 ms, each Settings section (Models, Apps, Company, Learning, Routines, Company knowledge) has no «Reading…» left, and no read of its parts still open, one second after its page drew, with every profile holding the Company's OpenCode Go key and the Engine's reveal route admitting five reveals per 30 seconds, as production's does (#2478, the reading after the one call) (the spec runs in project `alone`, one worker, #1945).
 runtime: 30 s
 also guarded by: engine-read-plans.test.mjs (one call per part)
 also guarded by, plugin-profile-reads.test.mjs

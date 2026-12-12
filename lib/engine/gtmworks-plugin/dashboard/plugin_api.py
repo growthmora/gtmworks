@@ -28,7 +28,6 @@ import os
 import pathlib
 from contextlib import asynccontextmanager
 from typing import Optional
-from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
@@ -341,15 +340,24 @@ async def reads(request: Request, body: Reads):
     kept = {name: value for name, value in request.headers.items()
             if name.lower() not in ("content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
     transport = httpx.ASGITransport(app=request.app)
+
+    async def env_of(profile: str) -> dict:
+        # The profile's .env as the Engine's reveal route reads it: its own load_env under its own profile scope, on a
+        # worker thread (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var). Not the route itself, which admits
+        # five reveals per 30 s for the whole process (profile_reads.py); an unknown profile is the scope's own 404.
+        from hermes_cli.config import load_env
+        from hermes_cli.web_routers._common import scoped_to_thread
+        return await scoped_to_thread(profile, load_env)
+
     async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
         async def call(path: str):
             if path.startswith("/api/env/reveal?"):
-                # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499):
-                # the Engine's own reveal route, which answers a POST.
-                revealed = parse_qs(urlsplit(path).query)
-                answer = await client.post("/api/env/reveal", json={"key": revealed["key"][0], "profile": revealed["profile"][0]})
-            else:
-                answer = await client.get(path)
+                # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499).
+                try:
+                    return await profile_reads.reveal(path, env_of)
+                except HTTPException as refused:
+                    return refused.status_code, {"detail": refused.detail}
+            answer = await client.get(path)
             try:
                 return answer.status_code, answer.json()
             except ValueError:

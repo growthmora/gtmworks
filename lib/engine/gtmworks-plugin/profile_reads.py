@@ -8,14 +8,21 @@ network between (the dashboard's application called in process), so every answer
 would have been, status and body. A part reads the Engine's answers exactly as it read the single ones.
 
 Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
-the one reveal below, a POST of the Engine's own route): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of a secret. The one reveal a
-batch carries is a profile's key and address for a provider that lists its own models (REVEALED, #2499): the Models page
-reads the list a key is served from the provider (lib/served-models.mjs), and asking the Engine for each profile's key
-and address one call at a time grew with the number of profiles. Each is the Engine's own reveal route (POST
-/api/env/reveal) asked in process, named as `/api/env/reveal?profile=<name>&key=<variable>`, and the answer leaves this
-process as the route's own answer does.
+the one reveal below): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of
+a secret. The one reveal a batch carries is a profile's key and address for a provider that lists its own models
+(REVEALED, #2499): the Models page reads the list a key is served from the provider (lib/served-models.mjs), and asking
+the Engine for each profile's key and address one call at a time grew with the number of profiles. It is named as
+`/api/env/reveal?profile=<name>&key=<variable>` and answered as the Engine's own reveal route (POST /api/env/reveal)
+answers, status and body, from the profile's .env read by the Engine's own `load_env` under the Engine's own profile
+scope (`reveal`, given that read by dashboard/plugin_api.py). Not through the route itself: it admits five reveals per 30
+seconds for the whole process (v0.23.0 hermes_cli/web_routers/config_env.py `_REVEAL_MAX_PER_WINDOW`), a guard for the
+browser's session token, so a batch of a Company's 19 profiles came back with 33 of its 38 reveals refused (429), every
+Settings part that read a served list read it as unread, and the browser asked again after 3, 10 and 30 seconds (#2478,
+measured on the pinned image). This route is behind the Engine's own key and reveals only REVEALED.
 The requests run at most LIMIT at a time across every batch asked of this process, so no number of batches holds every
-worker of the dashboard, as the web process's own gate held eight calls to the dashboard at once.
+worker of the dashboard. The routes are mostly the dashboard's own work in this one Python process: a profile's model
+options take about 70 ms alone, and 19 of them took 1.2 s one at a time, 1.9 s two at a time, 2.4 s four at a time and
+3.3 s eight at a time (#2478, the pinned image with 19 profiles), so few at once is faster, not slower.
 
 This module needs no web framework: `read` is given the function that makes one request (dashboard/plugin_api.py gives
 it the dashboard's application), so it is tested alone."""
@@ -25,10 +32,11 @@ import asyncio
 import re
 import weakref
 from typing import Awaitable, Callable
+from urllib.parse import parse_qs, urlsplit
 
 # How many routes one call may name, and how many are asked of the Engine's own application at once.
 MAX = 600
-LIMIT = 8
+LIMIT = 2
 # How long one route may take, from the moment it holds one of the LIMIT places, before its answer is a 504; the others are
 # still answered. The web side gives the whole call 20 s (lib/engine/read-batch.mjs `deadline`), and a stalled route holds
 # its place for all of SECONDS while the other places answer the rest, so SECONDS must be well under that: at most half
@@ -62,6 +70,8 @@ ALLOWED = re.compile(
 )
 
 Call = Callable[[str], Awaitable[tuple[int, object]]]
+# A profile's .env as the Engine's own `load_env` reads it under the profile's scope (dashboard/plugin_api.py).
+EnvOf = Callable[[str], Awaitable[dict]]
 
 # One gate for every batch asked in this process's event loop: made when first used, inside the running loop.
 _gates: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, tuple[int, asyncio.Semaphore]]" = weakref.WeakKeyDictionary()
@@ -105,3 +115,16 @@ async def read(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECOND
         return {"path": path, "status": status, "body": body}
 
     return list(await asyncio.gather(*(one(path) for path in asked)))
+
+
+async def reveal(path: str, env_of: EnvOf) -> tuple[int, object]:
+    """A reveal path of the list answered as the Engine's reveal route answers it: the value, or the route's own 404 when
+    the profile's .env holds no such variable. `path` has passed `check`, so it names a profile and one of REVEALED."""
+    asked = parse_qs(urlsplit(path).query)
+    profile, key = asked["profile"][0], asked["key"][0]
+    if key not in REVEALED:
+        raise ValueError("not a variable this route reveals")
+    value = (await env_of(profile)).get(key)
+    if value is None:
+        return 404, {"detail": f"{key} not found in .env"}
+    return 200, {"key": key, "value": value}
