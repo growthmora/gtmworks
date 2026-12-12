@@ -391,8 +391,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await adding.getByRole('button',{name:t.addChecklistButton}).click();
    await open.getByRole('textbox',{name:t.addItemPlaceholder}).press('Escape');
    const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
-   // The move is saved before the next drag: the card window is drawn again once it is, and a drag under way would lose its drop.
-   const checklistMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/checklists\/[^/]+$/.test(answer.url()));
+   // Each answer to a write draws the card window again (saveCard), and one drawn while dragTo presses the mark loses the
+   // drop: Playwright's check that the press hits the mark stops the press, presses again with the button still down, and
+   // lets go without a drop, and dragTo passes (#1911). So a drag waits until the answer before it is drawn: Later's add
+   // until Later has its saved id on the page, the move until its answer is read whole, a moment before it is drawn.
+   await expect(later).not.toHaveAttribute('data-checklist',/^pending-/);
+   const checklistMoved=page.waitForEvent('requestfinished',done=>done.method()==='PATCH'&&/\/checklists\/[^/]+$/.test(done.url()));
    await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
    await checklistMoved;
    await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
