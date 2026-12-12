@@ -1,0 +1,6 @@
+{
+ "issue": 2474,
+ "date": "2026-12-12",
+ "en": { "title": "A quick change in the board’s orchestration settings stays as you made it", "body": "When you change one of the Kanban board’s orchestration settings right after another, the screen no longer puts your last choice back for a moment while it reads the settings again." },
+ "ar": { "title": "التغيير السريع في إعدادات تنظيم الشغل بيفضل زي ما عملته", "body": "لما تغيّر إعداد من إعدادات تنظيم الشغل في الكانبان بورد ورا التاني على طول، الشاشة مبقتش ترجّع اختيارك الأخير لحظة وهي بتقرا الإعدادات تاني." }
+}
