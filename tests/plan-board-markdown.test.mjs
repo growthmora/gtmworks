@@ -54,3 +54,22 @@ test('paragraphs keep their lines, and nothing a person typed is lost or read as
  assert.deepEqual(read('#hashtag'),[paragraph(text('#hashtag'))]);
  assert.deepEqual(read('\r\n# Title\r\n'),[{kind:'heading',level:1,inline:[text('Title')]}]);
 });
+
+test('a mention of a Plan card or a board reads as its id, is kept with no title, and a comment box writes it by name (#2455)',async()=>{
+ const { linksIn, neutralLinks } = await import('../addons/plan-board/comments.mjs');
+ const card='72000000-0000-4000-8000-000000000001', board='70000000-0000-4000-8000-000000000001';
+ assert.deepEqual(read(`See [@Launch](card:${card}) on [@board](BOARD:${board.toUpperCase()})`),[paragraph(text('See '),{kind:'card',card},text(' on '),{kind:'board',board})]);
+ // One with no @, no id, or in code is not one.
+ assert.deepEqual(read(`[Launch](card:${card}) [@x](card:nope) \`[@x](card:${card})\``),[paragraph(text(`[Launch](card:${card}) [@x](card:nope) `),{kind:'code',text:`[@x](card:${card})`})]);
+ // Kept, its title is never in the text.
+ assert.equal(neutralLinks(`[@Secret plan](card:${card.toUpperCase()}) and [@Q4](board:${board})`),`[@card](card:${card}) and [@board](board:${board})`);
+ assert.deepEqual(linksIn(`[@card](card:${card}) [@card](card:${card}) [@board](board:${board}) \`[@card](card:${board})\``),{cards:[card],boards:[board]});
+ // The comment box writes it as @ and its name while typed, and keeps it by its id.
+ const names={[`card:${card}`]:'Launch',[`board:${board}`]:'Plans'};
+ const box=globalThis.planBoardMarkdown.mentions(key=>names[key]);
+ assert.equal(box.written(`Read [@card](card:${card}) in [@board](board:${board})`),'Read @Launch in @Plans');
+ assert.equal(box.kept('Read @Launch in @Plans'),`Read [@Launch](card:${card}) in [@Plans](board:${board})`);
+ const picked=globalThis.planBoardMarkdown.mentions(key=>names[key]);
+ assert.equal(picked.handle({kind:'card',id:card,name:'Launch'}),'Launch');
+ assert.equal(picked.kept('@Launch now'),`[@Launch](card:${card}) now`);
+});

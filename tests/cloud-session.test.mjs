@@ -257,3 +257,22 @@ test('the journey compiles the routes a Conversation asks for before it walks',(
  for(const route of ['conversations','conversation-shelf','conversation-live','agent-face','agent-screen','agent-routines','agent-permissions','company-apps','waits']) assert.match(warmed,new RegExp(`'${route}'`),route);
  assert.match(journey,/await signIn\(page,seeded\.email,seeded\.password\);\n  await compileJourneyRoutes\(page\);\n  for\(const path of journeyPages/);
 });
+
+// #2868: a session ran browser specs through a throwaway playwright.local.config.ts against the cloud:up app, which has no
+// email, photos or maps, and lost about 40 minutes to an email assertion. A spec runs on the suite's own lane instead.
+test('one browser spec runs on its own lane, never through a local Playwright config against the cloud:up app',()=>{
+ const agents=readFileSync(join(root,'AGENTS.md'),'utf8');
+ const line=agents.split('\n').find(l=>l.startsWith('- Browser spec, run locally:'));
+ assert.ok(line,'AGENTS.md has a "Browser spec, run locally:" pointer line');
+ assert.match(line,/`npx playwright test <file>`/);
+ assert.match(line,/playwright\.config\.ts/);
+ assert.match(line,/`cloud:up` is for using the app by hand/);
+ assert.match(line,/report[^\n]*green[^\n]*\.$/);
+ const verify=readFileSync(join(root,'docs/agents/cloud-verify.md'),'utf8');
+ assert.match(verify,/no email, photos or maps[^\n]*`npx playwright test <file>`/);
+ for(const file of ['playwright.local.config.ts','playwright.config.local.ts','playwright.mine.local.ts']){
+  const ignored=spawnSync('git',['check-ignore','-q','--no-index',file],{cwd:root});
+  assert.equal(ignored.status,0,`${file} is ignored`);
+ }
+ assert.notEqual(spawnSync('git',['check-ignore','-q','--no-index','playwright.config.ts'],{cwd:root}).status,0,'the suite config is kept');
+});

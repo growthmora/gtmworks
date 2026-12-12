@@ -99,7 +99,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
   verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
   fails, naming the result still running. A code run that has registered no judged job yet is waited for the same way
-  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required
+  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. A cancelled run
+  is no code result while another run tested the head, and an edit's run never is, finished or cancelled (#2866); a head whose
+  only runs were cancelled is waited for the same way and fails at the bound with "cancelled, rerun the code". The required
   `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
@@ -299,11 +301,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `-f full=true` (#2494) asks for the whole suite at once, as `Full suite after merge` runs it: every shard, the chat's open time, the cloud walk
   and every install area, on the branch's own head. Its `check` shows on the pull request like a pull request run's, so a
   session reads one verdict before it queues. The profile-size measurement and the image it loads run on every manual run,
-  except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its entries name.
+  except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its planner counts (#2865).
 - `check` is the one required check (like Hermes `all-checks-pass`): a suite `changes` did not ask for passes only when
   it was skipped; one it asked for must succeed; a failed or cancelled stage is red; it lists each step of the fast job
-  and every step must succeed (`scripts/ci-verdict.mjs`). The install proof is one stage (#406): its matrix is red when
-  any area failed or was cancelled, and it passes skipped only when the install proof was not asked for. The chat's open
+  and every step must succeed (`scripts/ci-verdict.mjs`). A pull request run a newer one superseded (a newer head, or a
+  newer edit for an edit's run) passes naming it, which judges the pull request; any other cancel is red (#2867).
+  The install proof is one stage (#406): its matrix is red when any area failed or was cancelled, and it passes skipped only when the install proof was not asked for. The chat's open
   time is one stage too (#421): it passes skipped only when the full browser suite was not asked for; a pull request
   asks for neither it nor the cloud walk (#2494). The
   profile-size measurement is no stage: `check` never waits for it (#408). On a pull request, `check` first fails a
@@ -641,10 +644,12 @@ gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f re
 ```
 
 Each entry of `repeat` is a spec file and, after a colon, a Playwright `--grep` pattern that narrows it to some of its tests
-(a grep may hold spaces; a word that is no spec file belongs to the grep before it). Each entry runs on a shard of its own, so
-a list names no more entries than the browser suite has shards, and the run fails at its first job, naming the limit, when it
-does. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
-`settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry `repeat_each` times (20 when the input is left out) with `--retries=0` and
+(a grep may hold spaces; a word that is no spec file belongs to the grep before it). The planner splits by time (#2865): each
+entry's repeats go over as many shards as keep each shard under 35 minutes of tests, by the file's time in
+`tests/browser-shard-times.json` on four lanes (a file it has not measured counts as 900 s a pass), so a 50-run proof of ten
+specs needs one dispatch and no split by hand (as many run at once as on any other run, the rest waiting for a free leg); a plan past GitHub's 256 matrix jobs fails at the run's first job, naming the
+limit. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
+`settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry its share of `repeat_each` (20 when the input is left out) with `--retries=0` and
 `--trace retain-on-failure`, in the same image, with the same four lanes, as the merge queue's shards; Playwright's own report
 names how many repeats failed, and the report and the traces of the failed ones are uploaded with the run. The fast job and the
 image run beside them; the database, the chat's open time, the cloud walk, the install proof and the budgets do not. A run with

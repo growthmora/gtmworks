@@ -1,4 +1,5 @@
 import { api, say, t } from './shared.js';
+import './workspace.js';
 
 // The boards home's own page script (#2360): Trello's Create new board popover, opened beside its tile, and the star on a
 // board's tile, the person's own (store/board-menu.mjs). The page itself is drawn by the server (pages.mjs homePage).
@@ -28,6 +29,8 @@ function showCreate(open, focus = true) {
   if (focus) document.getElementById('board-name')?.focus();
 }
 createButton?.addEventListener('click', () => showCreate(createPop?.hidden ?? false));
+// The library's photos arrive after it opens (#2458) and make it taller: placed again, its foot stays on the screen.
+if (createPop) new ResizeObserver(() => { if (!createPop.hidden) placeCreate(); }).observe(createPop);
 createClose?.addEventListener('click', () => showCreate(false));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && createPop && !createPop.hidden) { event.preventDefault(); showCreate(false); }

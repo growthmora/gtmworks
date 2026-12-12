@@ -87,6 +87,12 @@ export const eraseStore=({pool})=>({
      // So does the feedback people sent from the Automation panel (#2595), by the same cutoff.
      await client.query(`delete from plan_board.automation_feedback f using public.addon_erasures e
       where e.id=$1 and f.company_id=e.company_id and f.made_at<=e.requested_at`,[id]);
+     // So do the reports people sent from a board's menu (#2450), by the same cutoff.
+     await client.query(`delete from plan_board.abuse_reports r using public.addon_erasures e
+      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
+     // So does the list of the Company's workspace exports (#2458), by the same cutoff.
+     await client.query(`delete from plan_board.workspace_exports x using public.addon_erasures e
+      where e.id=$1 and x.company_id=e.company_id and x.made_at<=e.requested_at`,[id]);
      // So do the copy request keys (#1814), by the same cutoff.
      await client.query(`delete from plan_board.copy_requests r using public.addon_erasures e
       where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);

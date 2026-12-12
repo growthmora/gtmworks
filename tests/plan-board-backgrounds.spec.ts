@@ -507,3 +507,29 @@ test('a Viewer reads a board\'s background and its credit, prints and exports it
   await expect(menu.getByRole('button',{name:en.boardBackground})).toHaveCount(0);
  } finally { await Promise.all([context.close(),viewer.context.close()]); }
 });
+
+// #2458: Create new board offers the install's library photos beside its colours and gradients while the photo key is set
+// (as on this lane); the board is made with the photo chosen as its background, read from the library by the gate.
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member makes a board in Create new board with a library photo as its background, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='20000000-0000-0000-0000-000000000003'`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  try {
+   await page.goto(frame);
+   const home=inside(page);
+   await home.locator('#create-board-button').click();
+   const pop=home.locator('#create-board');
+   await expect(pop.locator('#create-photos')).toBeVisible();
+   await pop.getByRole('radio',{name:fill(t.usePhotoBy,'Laila Fawzy')}).click();
+   await expect(pop.getByRole('radio',{name:fill(t.usePhotoBy,'Laila Fawzy')})).toHaveAttribute('aria-checked','true');
+   await pop.locator('#board-name').fill(`Photo board ${language}`);
+   await pop.screenshot({path:test.info().outputPath(`create-board-photo-${language}.png`)});
+   await pop.getByRole('button',{name:t.create,exact:true}).click();
+   await expect(home.locator('#board-name')).toHaveText(`Photo board ${language}`);
+   const id=/\/b\/([0-9a-f-]{36})/.exec(page.frames().map(one=>one.url()).find(url=>/\/b\//.test(url))??'')?.[1];
+   expect(id).toBeTruthy();
+   const read=(await call(page.request,'GET',`boards/${id}`)).body;
+   expect(read.background.photo).toMatchObject({id:'new1',by:'Laila Fawzy'});
+  } finally { await context.close(); }
+ });
+}

@@ -460,7 +460,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The Drawer opened beside the board: a card added at its top, then another, Enter keeping the composer open.
    await bar.getByRole('button',{name:t.drawer}).click();
    const drawer=inner.locator('#drawer-panel');
-   await expect(drawer.getByRole('heading',{name:t.drawerTitle})).toBeVisible();
+   // Exact: the empty Drawer's own heading, "Nothing in your Drawer.", holds the title's words too, and a Drawer read
+   // that answers before this line draws both (#2491).
+   await expect(drawer.getByRole('heading',{name:t.drawerTitle,exact:true})).toBeVisible();
    await expect(drawer.getByText(t.drawerSaid)).toBeVisible();
    await drawer.getByRole('button',{name:t.addCard,exact:true}).click();
    const composer=drawer.getByLabel(t.drawerAdd);

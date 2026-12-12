@@ -11,9 +11,11 @@ promise: In the browser, in English and in Arabic right to left: a Member writes
 promise, edits it (marked edited)
 promise, opens Show details to see the card's change made between the comment and the reply shown between them, copies a comment's link (gtmworks's own address) which opens the card scrolled to that comment, deletes it once they confirm, and watches the card (marked on its front) and a list, each kept after a reload and none of them the other person's.
 promise: An Observer reads a card's comments, is offered no box to comment in, and watches the card.
+promise: Through the gate, a mention of a card or a board is kept as its id alone with no title, written only by someone who reads it, and named only to a reader who reads it; in the browser, in English and in Arabic right to left, a Member picks a card and a board from the @ list of a comment and of a description, each drawn as a link that opens it, and a reader who may not see one reads no title (#2455).
 runtime: 90 s
 also guarded by: plan-board-addon.test.mjs (a comment's Markdown and mentions read, a Viewer's comment writes refused before the board is asked)
 decision: new (#1376)
+decision, extended (#2455)
 
 ## Cases
 | `plan-board-comments.spec.ts` "through the gate, comments are written, mentioned, reacted to, edited and deleted by whom the board lets, and watching is each person's own" | stays | The gate passes who the person is and their Role from the real sign-in; the Add-on checks board roles and mentions against its own schema of the real database. |
@@ -22,3 +24,5 @@ decision: new (#1376)
 | `plan-board-comments.spec.ts` "a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list, in English" | stays | Two signed-in people's pages, the comment box's focus and the clipboard are the browser's, and a change reaches the other page on the board's socket through gtmworks's web server; the older comments read a page at a time, a refresh keeps them, and a link to the oldest comment opens the card at it. |
 | `plan-board-comments.spec.ts` "a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list, in Arabic" | stays | As above, right to left. |
 | `plan-board-comments.spec.ts` "an Observer reads a card's comments and watches it, and is offered no box to comment in" | stays | The Observer's board role reaches the page through the gate and the Add-on's read of the real database. |
+| `plan-board-comments.spec.ts` "through the gate, a card or board mention is kept with no title, written only by one who reads it, and named only to a reader who reads it (#2455)" | stays | Who reads a board is its members and the Role the gate passes from the real database. |
+| `plan-board-comments.spec.ts` "a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title, in ${language} (#2455)" | stays | The @ list, a link's press and the frame's navigation are the browser's. |

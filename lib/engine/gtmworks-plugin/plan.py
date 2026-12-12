@@ -13,7 +13,7 @@ folder, and taken back once the Run ended.
 - ``gtmworks_plan_board``: the rest of its board, as the Member reads it;
 - ``gtmworks_plan_comment``: a comment on the card, under the Agent's name, with files from the Company's work folder;
 - ``gtmworks_plan_suggest``: in an AI act's Run (#1385), what the Agent suggests for it (a summary, a checklist, a card,
-  or the image it made for a cover), offered to the person who asked, who adds it or not. In an act's Run the card tool
+  a board to make (#2451), or the image it made for a cover), offered to the person who asked, who adds it or not. In an act's Run the card tool
   reads what the act is about, and for a card made from an image it saves that image where the Agent's vision tool
   reads it.
 
@@ -104,8 +104,9 @@ SUGGEST_SCHEMA = {
     "name": SUGGEST_TOOL,
     "description": ("Hand your result for the AI act a Member asked of you on a Plan card: it is offered to them as a "
                     "suggestion, and they add it or not. Give the one field the act asks for: `summary` (summarise a "
-                    "card), `checklist` (suggest a checklist), `card` (make a card from an image) or `image` (make a "
-                    "cover image: the path of the PNG, JPEG, GIF or WebP image you made). Handing it again replaces the earlier one. "
+                    "card), `checklist` (suggest a checklist), `card` (make a card from an image), `plan` (propose a new "
+                    "board) or `image` (make a cover image: the path of the PNG, JPEG, GIF or WebP image you made). Handing it "
+                    "again replaces the earlier one. "
                     "Nothing on the board changes until the Member adds it. Works only in the Run that act started."),
     "parameters": {
         "type": "object",
@@ -118,6 +119,17 @@ SUGGEST_SCHEMA = {
             "card": {"type": "object", "description": "The card made from the image.",
                      "properties": {"name": {"type": "string"}, "description": {"type": "string", "description": "In Markdown."}},
                      "required": ["name"]},
+            "plan": {"type": "object", "description": "The board you propose: its name and its lists in order, each with its cards.",
+                     "properties": {"name": {"type": "string"},
+                                    "lists": {"type": "array", "description": "At most 12 lists.",
+                                              "items": {"type": "object", "properties": {
+                                                  "name": {"type": "string"},
+                                                  "cards": {"type": "array", "description": "At most 20 cards in a list, 100 in all.",
+                                                            "items": {"type": "object", "properties": {"name": {"type": "string"},
+                                                                                                        "description": {"type": "string", "description": "In Markdown."}},
+                                                                      "required": ["name"]}}},
+                                                  "required": ["name"]}}},
+                     "required": ["name", "lists"]},
             "image": {"type": "string", "description": "The path of the cover image you made, at most 10 MB."},
         },
         "required": [],
@@ -403,9 +415,9 @@ def suggest(args: dict, **kwargs) -> str:
         name, data, kind = found
         status, read = _ask(grant, "POST", "suggestion/image", data, {"Content-Type": kind, "X-Plan-Board-Upload": urllib.parse.quote(name)})
         return _answer(True, suggested="image") if status == 201 else _refusal(status, read)
-    body = {key: args[key] for key in ("summary", "checklist", "card") if args.get(key) not in (None, "", {})}
+    body = {key: args[key] for key in ("summary", "checklist", "card", "plan") if args.get(key) not in (None, "", {})}
     if len(body) != 1:
-        return _answer(False, error="Give exactly one of summary, checklist, card or image: the one the act asks for.")
+        return _answer(False, error="Give exactly one of summary, checklist, card, plan or image: the one the act asks for.")
     status, read = _ask(grant, "POST", "suggestion", json.dumps({**body, "board": grant["board"]}).encode(), {"Content-Type": "application/json"})
     return _answer(True, suggested=next(iter(body))) if status == 201 else _refusal(status, read)
 

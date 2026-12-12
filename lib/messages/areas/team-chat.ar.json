@@ -25,5 +25,6 @@
   "teamChatAnsweredBy": "ردّ عليه {0}",
   "teamChatAnswerTaken": "عضو تاني ردّ عليه قبلك.",
   "teamChatAnswerFailed": "الرد مابعتش. جرّب تاني.",
-  "teamChatFilesRefused": "محرّك الوكيل ماخدش الملفات، فالرسالة مابعتتش. جرّب تاني."
+  "teamChatFilesRefused": "محرّك الوكيل ماخدش الملفات، فالرسالة مابعتتش. جرّب تاني.",
+  "teamChatMaybeSent": "الرسالة دي ممكن تكون اتبعتت قبل كده. بُص على الشات قبل ما تبعتها تاني."
 }

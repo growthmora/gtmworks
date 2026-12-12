@@ -3,7 +3,8 @@
 // is ever read as HTML. It reads what the description editor writes: headings, bulleted and numbered lists (nested by
 // indent), quotes, code blocks, dividers, bold, italic, struck-through and code text, links, images the card holds
 // (`files/<id>`, under the Add-on's own address), and mentions of the board's people
-// (`[@Name](mention:<person id>)`) and of an Agent (`[@Name](agent:<Agent id>)`, #1384). A link to anything but the web or mail, and an image that is not one of the card's
+// (`[@Name](mention:<person id>)`), of an Agent (`[@Name](agent:<Agent id>)`, #1384) and of a Plan card or a board
+// (`[@card](card:<card id>)`, `[@board](board:<board id>)`, #2455: the Add-on keeps no title in the text). A link to anything but the web or mail, and an image that is not one of the card's
 // own files, are kept as the text they were. Beside it, the emoji the editor offers by name, and a comment box's mentions
 // (`mentions`). A plain script, read by the page and by the Add-on's node tests alike.
 (() => {
@@ -11,6 +12,7 @@
   const fileAddress = new RegExp(`^files/${uuid}$`, 'i');
   const mentionAddress = new RegExp(`^mention:(${uuid})$`, 'i');
   const agentAddress = new RegExp(`^agent:(${uuid})$`, 'i');
+  const linkAddress = new RegExp(`^(card|board):(${uuid})$`, 'i');
   const webAddress = /^https?:\/\/[^\s<>"]+$/i;
   const mailAddress = /^mailto:[^\s<>"]+$/i;
   const punctuation = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
@@ -98,6 +100,8 @@
           if (person && label.startsWith('@') && label.length > 1) { pieces.push({ kind: 'mention', person: person[1].toLowerCase(), name: label.slice(1) }); at = end + 1; continue; }
           const agent = agentAddress.exec(href);
           if (agent && label.startsWith('@') && label.length > 1) { pieces.push({ kind: 'agent', agent: agent[1].toLowerCase(), name: label.slice(1) }); at = end + 1; continue; }
+          const linked = linkAddress.exec(href);
+          if (linked && label.startsWith('@') && label.length > 1) { const kind = linked[1].toLowerCase(); pieces.push({ kind, [kind]: linked[2].toLowerCase() }); at = end + 1; continue; }
           if (webAddress.test(href) || mailAddress.test(href)) { pieces.push({ kind: 'link', href, inline: inline(label) }); at = end + 1; continue; }
           text(source.slice(at, end + 1)); at = end + 1; continue;
         }
@@ -236,12 +240,14 @@
    * person, `[@Name](mention:<id>)`, when saved, as a description keeps one. When two people mentioned have one name,
    * the later is written with a number, "Name (2)", so each mention stays its own person. `nameOf` is a person's name
    * by their id. An Agent (#1384) is mentioned the same way, picked as `{ id, name, agent: true }` and kept as
-   * `[@Name](agent:<id>)`; `nameOf` is given its id as `agent:<id>`.
+   * `[@Name](agent:<id>)`; `nameOf` is given its id as `agent:<id>`. A Plan card or a board (#2455) is picked as
+   * `{ id, name, kind: 'card' | 'board' }`, kept as `[@Name](card:<id>)` or `[@Name](board:<id>)` (the Add-on writes
+   * `@card` or `@board` in place of its name), and `nameOf` is given `card:<id>` or `board:<id>`.
    */
   function mentions(nameOf) {
-    /** Each mention written, by what follows its @, and who it is: a person's id, or `agent:` and an Agent's. */
+    /** Each mention written, by what follows its @, and who it is: a person's id, or `agent:`, `card:` or `board:` and its id. */
     const picked = new Map();
-    const keyOf = one => one.agent ? `agent:${one.id}` : one.id;
+    const keyOf = one => one.agent ? `agent:${one.id}` : one.kind ? `${one.kind}:${one.id}` : one.id;
     /** What follows the @ of a mention (the same each time they are mentioned in the box). */
     const handle = person => {
       const key = keyOf(person);
@@ -252,21 +258,22 @@
       return written;
     };
     const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const stored = new RegExp(`\\[@[^\\]\\n]*\\]\\((mention|agent):(${uuid})\\)`, 'gi');
+    const stored = new RegExp(`\\[@[^\\]\\n]*\\]\\((mention|agent|card|board):(${uuid})\\)`, 'gi');
     return {
       handle,
       /** A saved comment's text as the box shows it. */
       written: body => String(body).replace(stored, (_, kind, id) => {
-        const one = { id: id.toLowerCase(), agent: kind.toLowerCase() === 'agent' };
+        const said = kind.toLowerCase();
+        const one = { id: id.toLowerCase(), agent: said === 'agent', kind: said === 'card' || said === 'board' ? said : undefined };
         return `@${handle({ ...one, name: nameOf(keyOf(one)) })}`;
       }),
-      /** The box's text as kept: each mention whose name is still written after an @, as a mention of the person or Agent. */
+      /** The box's text as kept: each mention whose name is still written after an @, as a mention of the person, Agent, card or board. */
       kept: text => {
         let out = String(text).trim();
         for (const [written, key] of [...picked].sort((one, other) => other[0].length - one[0].length)) {
           // A mention starts a word: the @ of an address (team@Sara.example) is not one.
           out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}_.+\\-\\[])@${escape(written)}(?![\\p{L}\\p{N}_])`, 'gu'),
-            () => `[@${nameOf(key).replace(/[[\]]/g, '')}](${key.startsWith('agent:') ? key : `mention:${key}`})`);
+            () => `[@${nameOf(key).replace(/[[\]]/g, '')}](${/^(agent|card|board):/.test(key) ? key : `mention:${key}`})`);
         }
         return out;
       },

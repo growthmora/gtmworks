@@ -4,6 +4,7 @@ import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { aboutCard, iso } from './rows.mjs';
+import { linksChecked } from './mention-links.mjs';
 
 // A Plan card's comments, its history and watching it (#1376, #1701).
 /** @typedef {import('./frame.mjs').Asker} Asker */
@@ -94,11 +95,17 @@ const lockedComment=async(db,by,id,{anyone=false}={})=>{
  * writer (#1384, plan_board.agent_picks) or, for an edit, mentioned by it already. A Guest is offered no Agent: an Agent
  * a Guest's text names is kept as its words and mentions no one, so it starts nothing; so does an Agent's own comment
  * (`by` null), which mentions no Agent. @param {Connection} db @param {Asker|null} by @param {string} board
- * @param {unknown} value @param {{people?:string[],agents?:string[]}} [kept] whom the comment mentioned before
+ * @param {unknown} value @param {{people?:string[],agents?:string[],body?:string}} [kept] whom the comment mentioned before, and its text
+ * A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title (store/mention-links.mjs):
+ * `writer`, the person whose comment it is, who is `by` unless the text is an Agent's a person adds as theirs (a summary).
+ * @param {Asker|null} [writer]
  */
-export const commentBody=async(db,by,board,value,kept={})=>{
+export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
  if(typeof value!=='string'||!value.trim()) throw new Refused(400,'commentMissing');
- const body=value.replace(/\r\n?/g,'\n').trim();
+ const written=value.replace(/\r\n?/g,'\n').trim();
+ // Too long is refused before its Markdown is read for mentions, which reads text no longer than a comment kept (#2455).
+ if([...written].length>longestComment) throw new Refused(400,'commentTooLong');
+ const body=await linksChecked(db,writer,written,kept.body);
  if([...body].length>longestComment) throw new Refused(400,'commentTooLong');
  const mentions=mentionsIn(body);
  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));
@@ -232,7 +239,7 @@ export const commentsStore=({inCompany})=>({
    */
   editComment:(by,commentId,body)=>inCompany(by,async db=>{
    const {comment,card}=await lockedComment(db,by,commentId);
-   const said=await commentBody(db,by,card.board,body.body,{people:comment.mentions,agents:comment.agents});
+   const said=await commentBody(db,by,card.board,body.body,{people:comment.mentions,agents:comment.agents,body:comment.body});
    if(said.body!==comment.body) {
     await db.query('update plan_board.comments set body=$2,mentions=$3,agents=$4,edited_at=now() where id=$1',[comment.id,said.body,said.mentions,said.agents]);
     // An Agent the edit mentions for the first time is asked as a new comment would ask it; one already asked is not.

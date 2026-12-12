@@ -249,6 +249,14 @@
   --pb-switch-thumb-w: 40px;
   --pb-switch-thumb-h: 32px;
   --pb-planner-hour-h: 48px;
+  --pb-feed-aside-w: 280px;
+  --pb-feed-gap: 40px;
+  --pb-home-ws-w: 248px;
+  --pb-home-row-h: 36px;
+  --pb-due-pill-h: 24px;
+  --pb-chip-h: 32px;
+  --pb-create-photos-h: 180px;
+  --pb-mention-mark: 24px;
   --pb-pop-w: 304px;
   --pb-info-w: 360px;
   --pb-filter-w: 384px;

@@ -13,5 +13,13 @@
   "companyViewsSaved": "بيبان {0} كارت.",
   "companyViewsMore": "ظاهر أول {0} كارت حسب الميعاد النهائي. اختار بوردات أقل عشان تشوف الباقي.",
   "filter": "فلتر",
-  "companyViewsCount": "{0} كارت"
+  "companyViewsCount": "{0} كارت",
+  "companyDueTitle": "الميعاد",
+  "companyDueAny": "أي ميعاد",
+  "companyDueOverdue": "متأخر",
+  "companyDueWeek": "ميعاده الأسبوع الجاي",
+  "companyDueNone": "من غير ميعاد",
+  "companyShowCompleted": "اعرض الكروت اللي خلصت",
+  "dueInvalid": "فلتر الميعاد ده مش من الاختيارات.",
+  "completedInvalid": "اعرض الكروت اللي خلصت يا شغال يا مقفول."
 }

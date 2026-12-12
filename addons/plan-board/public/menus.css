@@ -36,3 +36,40 @@
   background: var(--pb-input-bg); display: inline-grid; place-items: center; cursor: pointer; }
 .menu-choice input[type="radio"]:checked { border-color: var(--pb-primary-bg); }
 .menu-choice input[type="radio"]:checked::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-primary-bg); }
+
+/* The header's states #2451 added: Create board with AI, What's new, the information menu's tip, and the apps switcher. */
+.menu-pop[data-kind="news"] { width: var(--pb-info-w); }
+.menu-pad { margin: 0; padding: 4px 12px 8px; }
+.ai-body { display: grid; gap: 8px; padding: 0 12px 4px; }
+.menu-field-label { font: 600 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.ai-text { width: 100%; min-height: 80px; padding: 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); resize: vertical;
+  background: var(--pb-input-bg); color: var(--pb-list-fg); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.ai-text:focus-visible { outline: 2px solid var(--pb-focus-ring); outline-offset: 0; }
+.ai-body .btn { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-btn-bg); color: var(--pb-btn-fg);
+  font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
+.ai-body .btn:hover { background: var(--pb-btn-hover); }
+.ai-body .btn-primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.ai-body .btn-primary:hover { background: var(--pb-primary-hover); }
+.ai-body .btn[disabled] { opacity: .6; cursor: not-allowed; }
+.ai-body .btn-block { width: 100%; }
+.ai-said { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.ai-name { margin: 0; font: 600 var(--pb-fs-16, 16px)/var(--pb-lh-20) var(--pb-font); overflow-wrap: anywhere; }
+.ai-proposal .menu-section { padding-inline: 0; }
+.ai-lists { margin: 4px 0; padding-inline-start: 20px; max-height: 240px; overflow-y: auto; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.ai-list-name { font-weight: 600; }
+.ai-cards { margin: 0 0 4px; padding-inline-start: 16px; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.ai-card-description { margin: 0 0 2px; white-space: pre-line; overflow-wrap: anywhere; }
+.ai-actions { display: flex; gap: 8px; }
+.menu-tip { display: flex; align-items: center; gap: 12px; padding: 4px 12px; }
+.menu-tip-art { flex: none; }
+.menu-tip-text { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.menu-link-button { margin: 4px 12px; padding: 0; border: 0; background: none; color: var(--pb-link, var(--pb-primary-bg)); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font);
+  text-decoration: underline; cursor: pointer; }
+.menu-footer-links { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 12px 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.menu-footer-links a { color: var(--pb-list-fg-subtle); }
+.menu-news { margin: 0; padding: 0 12px; list-style: none; display: grid; gap: 12px; }
+.menu-news-entry { display: grid; gap: 2px; }
+.menu-news-title { margin: 0; font: 600 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.menu-news-entry p.menu-sub { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.menu-person-name { font-size: var(--pb-fs-14); overflow-wrap: anywhere; }
+.menu-item[aria-current="page"] .menu-end { gap: 8px; }

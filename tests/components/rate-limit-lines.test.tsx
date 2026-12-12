@@ -10,7 +10,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 // A provider's usage limit (#2520): the Engine's own wait line stands in the working line in place of "Thinking…", a reset
-// today shows its time, one on another day shows its day and says the allowance ran out, and a limit a day or more away
+// under a day away shows its time, one a day or more away shows its day and says the allowance ran out (#2854), and a limit a day or more away
 // is retried only when the person presses Retry at the reset.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -68,4 +68,21 @@ test.each([
  expect(note('rate-limit')?.textContent).not.toContain(resetsAt);
  await screen.getByRole('button', { name: arm, exact: true }).click();
  expect(armed).toHaveBeenCalledOnce();
+});
+
+// A reset minutes away is a rate limit, also when it falls past the reader's midnight (#2854): under a day, its clock time
+// names one moment, the next that reads so, and only a reset a day or more away says the allowance ran out (#2520).
+test.each([
+ ['en', 'hit the rate limit of its model’s provider. Retrying at', 'The limit resets at', 'ran out of its allowance'],
+ ['ar', 'وصل لحد الطلبات عند مزوّد النموذج بتاعه. هيحاول تاني الساعة', 'الحد هيتجدّد الساعة', 'خلّص الحصة بتاعته'],
+] as const)('in the %s interface, at 23:55 a reset ten minutes away past midnight is the rate limit with its count, not the allowance', async (language, retrying, resetsAt, out) => {
+ vi.setSystemTime(new Date(2026, 11, 11, 23, 55, 0));
+ const soon = Date.now() + 10 * 60_000;
+ const screen = await render(page(language, <RetryLine at={soon} agent="Ads" cancel={() => {}}/>));
+ await expect.poll(() => note('retry-at')?.textContent).toContain(retrying);
+ expect(note('retry-at')?.querySelector('[data-left]')).not.toBeNull();
+ expect(note('retry-at')?.textContent).not.toContain(out);
+ await screen.rerender(page(language, <LimitLine agent="Ads" resets={new Date(soon).toISOString()} again={() => {}}/>));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain(resetsAt);
+ expect(note('rate-limit')?.textContent).not.toContain(out);
 });

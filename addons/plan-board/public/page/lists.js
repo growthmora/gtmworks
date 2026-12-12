@@ -3,7 +3,7 @@ import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
-import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
+import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
@@ -69,8 +69,13 @@ const openedByFilter = new Set();
 /** A changed filter draws its lists as they are again (#1866). */
 export const forgetFilterOpened = () => openedByFilter.clear();
 
+/**
+ * A list's card limit as the board shows it: its own while the board has List Limits on (#2449), none while it is off,
+ * though the list keeps it for when the feature is turned on again.
+ */
+const limitOf = list => held.board?.features?.listLimits ? list.cardLimit ?? null : null;
 function drawList(list) {
-  const over = list.cardLimit != null && list.cards.length > list.cardLimit;
+  const over = limitOf(list) != null && list.cards.length > limitOf(list);
   const byFilter = collapsedByFilter(list);
   const folded = (list.collapsed || byFilter) && !openedHere.has(list.id) && !openedByFilter.has(list.id);
   const look = { class: `list${list.pinned ? ' pinned' : ''}${folded ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
@@ -402,7 +407,7 @@ function badgesOf(card, mirror = null) {
   // A mirror's location is its card's, shown when the person reads that card's board (#1389).
   const place = mirror ? !mirror.hidden && mirror.location && locationBadge({ location: mirror.location }) : locationBadge(card);
   if (place) badges.push(place);
-  if (held.board.features?.voting && card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
+  if (held.board.features?.voting && card.voters?.length > 0 && !votesHiddenFrom(card)) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));
   // The Custom Fields the board shows on fronts, each with a value (#1386).
   if (!mirror) badges.push(...fieldBadges(card));
@@ -416,10 +421,11 @@ function badgesOf(card, mirror = null) {
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }
 /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
-export const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
+export const warnPast = list => { if (limitOf(list) != null && list.cards.length > limitOf(list)) say(t('passedLimit', list.name)); };
 /** How many cards a list holds against its card limit, when it has one. */
 function countOf(list) {
-  const limit = list.cardLimit == null ? null : el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+  const cap = limitOf(list);
+  const limit = cap == null ? null : el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, cap), text: t('cardCount', list.cards.length, cap) });
   // A filtered list says how many of its cards match of how many it holds, as Trello's `m/n` (#2353); a card limit it
   // also has keeps its own count beside it (#2460).
   if (filterOn(held.filter)) {
@@ -428,7 +434,7 @@ function countOf(list) {
     return limit ? el('span', { class: 'counts' }, matching, limit) : matching;
   }
   // A list's head says how many cards it holds when it is collapsed, or when the board shows card counts (#1381).
-  if (list.cardLimit == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': t('cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
+  if (cap == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': t('cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
   return limit;
 }
 
@@ -446,7 +452,7 @@ function headOf(list) {
   return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-haspopup': 'menu', 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
     onclick: () => {
       const open = held.menu !== list.id;
-      held.menu = open ? list.id : null; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true;
+      held.menu = open ? list.id : null; held.menuAt = null; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true;
       draw(open ? '.list-menu .mi' : `[data-list="${list.id}"] .list-menu-button`);
     } })];
 }

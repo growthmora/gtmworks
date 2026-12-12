@@ -14,10 +14,12 @@ promise: the flaky repeat is a stage of its own (#2545): `changes` reads the iss
 promise; it takes the tests as a file and runs `./ci.sh flaky-repeat`, its ceiling is a hang's, and `check` is red when it was asked for and not green.
 promise: `ci.sh integration` turns `--shard` into the shard's spec files, passes every other argument on without one, and refuses them beside it, where Playwright would run the shard's files and theirs alike (#653).
 promise: (#69, #76, #258, #259, #335, #403, #404, #405, #406, #408, #410, #411, #421, #653, #1221, #2494, #2407)
-runtime: 3 s
+promise: a pull request run a newer run of the same pull request superseded (a newer head, or a newer edit for an edit's run; a same-named branch elsewhere is not it) passes naming that run, and any other cancel is still red, a push run followed only by an edit included (#2867); `check` asks only when a stage was cancelled, before any step can fail, with `actions: read`, and skips every judging step on a superseded run; the step's read of the branch's runs is proved through the real process with a `gh` stub.
+runtime: 4.5 s
 also guarded by: —
 decision: keep
 decision, extended
 decision, extended (#2317): a pull request over the specs budget is judged by the browser suite, the image, the chat's open time and the cloud walk, with the repeat skipped.
 decision, extended (#2600)
 decision, extended (#2800): the smoke set and the boot proof are stages of their own, which the fast gate asks for and the whole suite does not; the gate passes with every stage of the whole suite skipped and is red when either is not green.
+decision, extended (#2867)

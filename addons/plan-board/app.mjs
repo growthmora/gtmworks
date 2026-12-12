@@ -4,7 +4,9 @@ import { fileAt, keptHeaders } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
+import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
+import { templateCategories } from './workspace-pages.mjs';
 import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
@@ -238,16 +240,28 @@ export function planBoardServer({key,store}) {
    * The Company's boards page: its boards (in one collection when one is chosen, #1383), its gallery of templates, its
    * closed boards and its collections. @param {number} [status] @param {string} [said] what went wrong, in the person's words
    */
-  const home=async(status=200,said='')=>{
-   const chosen=new URL(request.url??'/','http://plan-board').searchParams.get('collection')||null;
+  const home=async(status=200,said='',view=/** @type {'boards'|'home'|'templates'|'export'} */('boards'))=>{
+   const asked=new URL(request.url??'/','http://plan-board').searchParams;
+   const chosen=asked.get('collection')||null;
    const all=await store.boards(by), collections=store.collections?await store.collections(by):[];
    const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
    const shown=collection?await store.boards(by,{collection:collection.id}):all;
    const recent=store.recent?await store.recent(by):[];
    const {layout,shortcuts}=await settingsOf(at);
-   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout,shortcuts,recent}),status);
+   // Its own states (#2458): Home's feed, the gallery in one category, the workspace's past exports, and whether the
+   // person put Most popular templates away.
+   const dismissed=store.templatesDismissed?await store.templatesDismissed(by):false;
+   const upNext=view==='home'&&store.upNext?await store.upNext(by):[];
+   const category=view==='templates'&&templateCategories.includes(asked.get('category')??'')?asked.get('category'):null;
+   const exports=view==='export'&&store.workspaceExports?await store.workspaceExports(by):[];
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout,shortcuts,recent,view,upNext,dismissed,category,exports}),status);
   };
   if(reading&&path==='/') return home();
+  // Home's feed and the full gallery of templates (#2458), for anyone signed in with a standing in the Company; the
+  // workspace's Export for a Company Administrator alone, the missing page to anyone else.
+  const homeView=reading&&/^\/(home|templates|export)$/.exec(path);
+  if(homeView&&at.person&&(homeView[1]!=='export'||at.role==='owner')) return home(200,'',/** @type {'home'|'templates'|'export'} */(homeView[1]));
+  if(homeView) return missing(response);
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
   // Profile and Visibility (#2362) reads the person's name, username and bio, Help and Privacy (#2582) read nothing, and Account and Switch accounts (#2583) read the name and username for the face they show.
   // Applications, AI Settings and Labs (#2584): Applications names the board its Power-Up admin portal opens (the person's first
@@ -282,6 +296,8 @@ export function planBoardServer({key,store}) {
    const embed=new URL(request.url??'/','http://plan-board').searchParams.has('embed');
    if(!board.reads) return embed?missing(response):send(privatePage(at,board,(await settingsOf(at)).shortcuts));
    await viewed(by,board.id);
+   // The card opened by its own address is the latest of the person's recent cards (#2451): a note, as the board's is.
+   if(!embed) await store.cardViewed?.(by,card[1]).catch(error=>console.error(error));
    if(!embed) return send(boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)));
    if(!store.card) return missing(response);
    try { return send(cardEmbedPage(at,await store.card(by,card[1]))); }
@@ -312,6 +328,25 @@ export function planBoardServer({key,store}) {
    if(at.role!=='owner') return missing(response);
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
    return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
+  }
+  // The Company's report queue (#2450), for a Company Administrator alone, as the Guests page is: anyone else gets the
+  // missing page. A report marked handled comes back to the queue, which says so.
+  if(path==='/abuse-reports'&&reading&&store.abuseReports) {
+   if(at.role!=='owner') return missing(response);
+   const asked=new URL(request.url??'/','http://plan-board').searchParams;
+   const before=asked.get('before');
+   // A `before` that names no report is the missing page, as a wrong id is anywhere here.
+   const reports=await store.abuseReports(by,{before}).catch(error=>{ if(error instanceof Refused&&error.status===404) return null; throw error; });
+   if(!reports) return missing(response);
+   return send(abuseReportsPage(at,reports,asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts,Boolean(before)));
+  }
+  const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
+  if(handling&&store.handleAbuseReport) {
+   if(at.role!=='owner') return missing(response);
+   request.resume();
+   try { await store.handleAbuseReport(by,handling[1]); }
+   catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
+   return seeOther('abuse-reports?handled=1');
   }
   // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
   if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at,(await settingsOf(at)).shortcuts)):missing(response);

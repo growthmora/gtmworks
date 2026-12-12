@@ -1,0 +1,15 @@
+{
+  "recentAttachTitle": "Recently viewed",
+  "recentCardOn": "{0} · Viewed {1}",
+  "recentBoardViewed": "Board · Viewed {0}",
+  "recentLinkAttached": "{0} · Attached {1}",
+  "recentAttach": "Attach {0}",
+  "cardPowerUpsDirectory": "Open the board's Power-Ups",
+  "cardAutomationSaid": "Card buttons run a set of actions on this card in one click; the board's rules act on it by themselves.",
+  "cardAutomationButtons": "Card buttons",
+  "cardAutomationNoButtons": "This board has no card buttons yet.",
+  "cardAutomationRules": "Rules that act on this card",
+  "cardAutomationReading": "Reading the board's rules…",
+  "cardAutomationNoRules": "No rule acts on this card.",
+  "cardAutomationPages": "Open Automation"
+}

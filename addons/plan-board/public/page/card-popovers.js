@@ -15,6 +15,7 @@ import { held } from './state.js';
 import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
+import { drawCardAutomation, drawCardPowerUps } from './card-bar.js';
 
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
 // The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
@@ -26,7 +27,10 @@ export function drawPopover(card, list) {
     // Delete asked from the archived card's banner gives its focus back to that button (#2357).
     const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
     // A panel the menu opened leaves the menu closed, so focus goes back to the ⋯ that opened it.
-    (cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`) ?? (held.fromMenu ? cardWindow.querySelector('[data-focus="actions"]') : null))?.focus();
+    // The floating bar's Power-Ups and Automation (#2551) give it back to the bar's button that opened them.
+    const bar = { cardPowerUps: 'nav-pu', cardAutomation: 'nav-auto' }[was];
+    (cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`)
+      ?? (bar ? cardWindow.querySelector(`[data-focus="${bar}"]`) : null) ?? (held.fromMenu ? cardWindow.querySelector('[data-focus="actions"]') : null))?.focus();
   };
   const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
   // A popover: its head (with a back button when it is a step of another's) and its body, which scrolls when the window is short.
@@ -44,6 +48,9 @@ export function drawPopover(card, list) {
   const matches = text => text.toLocaleLowerCase().includes(held.search.trim().toLocaleLowerCase());
   // A card's location (#1389), in its own area.
   if (held.popover === 'location') return drawLocationPopover(card, shell);
+  // The floating bar's Power-Ups and Automation (#2551), in their own area.
+  if (held.popover === 'cardPowerUps') return drawCardPowerUps(card, shell);
+  if (held.popover === 'cardAutomation') return drawCardAutomation(card, list, shell);
 
   if (held.popover === 'members') {
     const people = held.board.people.filter(person => matches(person.name));

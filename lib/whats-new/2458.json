@@ -1,0 +1,6 @@
+{
+ "issue": 2458,
+ "date": "2026-12-12",
+ "en": { "title": "The Plan board's Home, template categories and Workspace export", "body": "Home shows the cards due next and your recent boards, templates are filed in categories you can filter and put away, an Administrator exports every board as CSV or JSON, and Create new board offers library photos once the photo key is set." },
+ "ar": { "title": "صفحة الرئيسية في بورد الخطة، وتصنيفات القوالب، وتصدير مساحة العمل", "body": "الرئيسية بتوريك الكارتات اللي ميعادها جاي والبوردات اللي فتحتها قريب، والقوالب متقسمة تصنيفات تفلترها وتخفيها، والأدمن بيصدّر كل البوردات CSV أو JSON، وإنشاء بورد جديد بيعرض صور المكتبة لما مفتاح الصور يتظبط." }
+}

@@ -80,6 +80,9 @@ export function openCard(id, { push = true, replace = false } = {}) {
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
+  // Opened anew, the card is the latest of the person's recent cards (#2451), which the search box offers: only a note,
+  // so a failure to write it changes nothing on the page.
+  if (another && !visitor) api('POST', `cards/${id}/viewed`).catch(() => {});
   forgetChecklists();
   if (push) address(`c/${id}`, replace);
   drawCard();
@@ -320,10 +323,15 @@ export function drawCard() {
   const voted = card.voters.includes(myself);
   // Offered nowhere while the board has Voting off (#1386): drawn hidden, so it comes back when Voting does.
   const voting = !held.board.features?.voting;
+  // Voting's settings (#2449): with votes hidden, a person sees a card's votes once they voted on it; with votes from the
+  // Company, anyone of it who reads the board and changes boards votes, as the store lets them.
+  const hiddenVotes = votesHiddenFrom(card);
+  const votesFromCompany = held.board.settings?.votingFrom === 'company' && !['viewer', 'guest', 'visitor'].includes(document.body.dataset.role);
+  const mayVote = live || (votesFromCompany && !found.archived && !held.board.closed);
   const votes = el('section', { class: 'card-field card-data-item', 'aria-labelledby': 'card-votes', 'data-feature': 'voting', hidden: voting }, el('h3', { id: 'card-votes', class: 'card-data-title', text: t('votes') }),
-    el('p', { class: 'vote-count', text: votesSaid(card.voters.length) }),
-    el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })),
-    live ? el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'vote', 'data-feature': 'voting', hidden: voting, 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }) : null);
+    el('p', { class: 'vote-count', text: hiddenVotes ? t('votesHiddenUntil') : votesSaid(card.voters.length) }),
+    hiddenVotes ? null : el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })),
+    mayVote ? el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'vote', 'data-feature': 'voting', hidden: voting, 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }) : null);
   // The card's place, while the board has the Map on (#1389).
   const locationButton = live ? locationAction() : null;
   locationButton?.classList.add('card-back-button');
@@ -393,14 +401,11 @@ export function drawCard() {
   if (held.droppingOver && live) box.append(el('div', { class: 'drop-here', text: t('dropFiles') }));
   // The card's floating bar (#2355): Power-Ups, Automations and a Comments toggle that puts the pane away.
   if (!visiting) box.append(el('nav', { class: 'card-nav', 'aria-label': t('actions') },
-    live ? el('button', { type: 'button', 'data-focus': 'nav-pu', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'stickers'),
-      onclick: () => { readMyStickers(); openPopover('stickers'); } }, icon('plug'), el('span', { class: 'card-nav-label', text: t('powerUps') })) : null,
-    live ? el('button', { type: 'button', 'data-focus': 'nav-auto', onclick: () => {
-      const target = box.querySelector('.card-buttons, .card-acts');
-      if (!target) return;
-      target.scrollIntoView({ block: 'start' });
-      target.querySelector('button:not([disabled])')?.focus();
-    } }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
+    // Each opens its popover above the bar (card-bar.js, #2551): the card's Power-Ups, Stickers a step of it, and its Automation.
+    live ? el('button', { type: 'button', 'data-focus': 'nav-pu', 'aria-haspopup': 'dialog', 'aria-expanded': String(['cardPowerUps', 'stickers'].includes(held.popover)),
+      onclick: () => openPopover('cardPowerUps') }, icon('plug'), el('span', { class: 'card-nav-label', text: t('powerUps') })) : null,
+    live ? el('button', { type: 'button', 'data-focus': 'nav-auto', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'cardAutomation'),
+      onclick: () => openPopover('cardAutomation') }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
     live ? el('span', { class: 'vsep', 'aria-hidden': 'true' }) : null,
     el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => { held.pane = !held.pane; drawCard(); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus(); } },
       icon('comment'), el('span', { class: 'card-nav-label', text: t('comments') }))));
@@ -471,6 +476,8 @@ export function setTemplate(card) {
   draw();
   saveCard(card, '', 'PATCH', { template: card.template });
 }
+/** Whether a card's votes are hidden from the person (#2449): the board hides them until they vote, and they have not. */
+export const votesHiddenFrom = card => Boolean(held.board?.settings?.votesHidden) && !card.voters.includes(myself);
 /** The person's vote on the card, given or taken back. */
 export function vote(card) {
   const on = !card.voters.includes(myself);
@@ -551,6 +558,9 @@ export function openPopover(name, about = null, from = null, viaMenu = false) {
   held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();
+  // Attachment › Recent and the card's Automation are read anew each time they open (card-bar.js, #2551).
+  if (held.popover === 'attach') held.recentAttach = null;
+  if (held.popover === 'cardAutomation') held.cardRules = null;
   drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
 }
 

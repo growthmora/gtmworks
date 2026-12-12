@@ -14585,7 +14585,7 @@ CREATE TABLE public.plan_board_acts (
     withdrawn_at timestamp with time zone,
     ended_at timestamp with time zone,
     outcome text,
-    CONSTRAINT plan_board_acts_act_check CHECK ((act = ANY (ARRAY['summary'::text, 'checklist'::text, 'cover'::text, 'card'::text]))),
+    CONSTRAINT plan_board_acts_act_check CHECK ((act = ANY (ARRAY['summary'::text, 'checklist'::text, 'cover'::text, 'card'::text, 'board'::text]))),
     CONSTRAINT plan_board_acts_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_acts_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT plan_board_acts_input_check CHECK (((length(input) >= 1) AND (length(input) <= 6000))),
@@ -14597,6 +14597,7 @@ CREATE TABLE public.plan_board_acts (
     CONSTRAINT plan_board_acts_where CHECK (
 CASE
     WHEN (act = 'card'::text) THEN ((card_id IS NULL) AND (list_id IS NOT NULL))
+    WHEN (act = 'board'::text) THEN ((card_id IS NULL) AND (list_id IS NULL) AND (prompt IS NOT NULL))
     ELSE ((card_id IS NOT NULL) AND (list_id IS NULL))
 END)
 );
