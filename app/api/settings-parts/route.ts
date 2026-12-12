@@ -55,7 +55,7 @@ type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:stri
 // Each part: the section it is drawn in (read only by a Role that section opens for), the least Role it is read by when
 // that is more than the section's, whether it needs an Agent (or a Skill), and its read.
 const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
- signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company})},
+ signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company,keysOut:true})},
  models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
  keys:{section:'models',read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{section:'models',read:({db,company})=>readProviderModels(db,{company})},

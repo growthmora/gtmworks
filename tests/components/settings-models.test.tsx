@@ -732,6 +732,16 @@ test('after an apply most Agents did not take, the picker keeps the value applie
   expect(engine.sent[1].body).toEqual({ company: '20000000-0000-0000-0000-000000000940', value: opus });
 });
 
+// #2965: a chain someone gave a profile in the Engine with several entries names each entry by its own model.
+test('a Fallback chain of several entries names each model by its own name', async () => {
+  const chain = `${opus}, openrouter/openai/gpt-5.5`;
+  const screen = await renderNode(<AgentFallbackModel company={company} agent="fb-chain" fallback={{ model: chain }} readAt={Date.now()}/>);
+  await expect.element(screen.getByText(`${opusName}, openai/gpt-5.5`)).toBeVisible();
+  await screen.unmount();
+  await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000002965" owner={false} agents={team([{ model: chain }, { model: chain }])} options={options}/>);
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', `${opusName}, openai/gpt-5.5`));
+});
+
 test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
   const held = await renderNode(<AgentFallbackModel company={company} agent="fb-page" fallback={{ model: opus }} readAt={Date.now()}/>);
   await expect.element(held.getByText(opusName)).toBeVisible();

@@ -15,7 +15,8 @@ type Read<T>=PartRead<T>;
 type Parts={signIns:CompanySignIns,models:{models:ModelsData|null},keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
 const good:{[part in Part]:(data:Parts[part])=>boolean}={
  // A read whose sign-ins are unknown (an Engine that is up but did not answer in time, #2610) is a failed read, asked again.
- signIns:data=>data.profiles!=null&&data.signIns!=null,
+ // A sign-in read whose key pool could not be read (`keysOut` null) is not finished either: it is asked again (#2965).
+ signIns:data=>data.profiles!=null&&data.signIns!=null&&data.keysOut!=null,
  models:data=>data.models!=null,
  keys:data=>data!=null&&data.keys!=null,
  providers:data=>data!=null,
