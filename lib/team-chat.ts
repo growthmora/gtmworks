@@ -16,7 +16,7 @@ import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assis
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
-import { pastCards } from './team-chat-cards';
+import { pastCards, type CardWait } from './team-chat-cards';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -132,9 +132,11 @@ async function stoppedNames(db:Database,{company,agent,messages,older,newer}:{co
 /** Who answered each past question and Permission request on this page (#2834), read through the rows gtmworks keeps for each
  * answer and joined to the card by the moment (lib/team-chat-answers.mjs). A card no row names (answered elsewhere, or a name
  * that could not be kept) is drawn with no name, never another's. @param {Database} db */
-export async function answeredNames(db:Database,{company,agent,messages,waits,older,newer}:{company:string,agent:string,messages:ConversationMessage[],waits:Map<number,{from:string,to:string}>,older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
+export async function answeredNames(db:Database,{company,agent,messages,waits,older,newer}:{company:string,agent:string,messages:ConversationMessage[],waits:Map<number,CardWait>,older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
+ // Every card takes part in the join, a closed one too: it names nobody, yet the answer nearest it is its own and never another
+ // card's (a Member's answer that reached the Engine after the card closed, or one no card is drawn for, stays unnamed).
  const cards=messages.flatMap(message=>{ const wait=waits.get(message.id); return wait?[{id:message.id,...wait}]:[]; });
- if(!cards.length) return messages;
+ if(!cards.some(card=>card.settled)) return messages;
  const since=new Date(Math.min(...cards.map(card=>Date.parse(card.from)).filter(Number.isFinite))-answerWindow);
  if(!Number.isFinite(since.getTime())) return messages;
  const {data,error}=await db.rpc('team_chat_answers_since',{c:company,agent,since:since.toISOString()});
@@ -144,7 +146,7 @@ export async function answeredNames(db:Database,{company,agent,messages,waits,ol
  // names none here, rather than the nearer of the cards in view.
  const times=messages.map(message=>Date.parse(message.created_at)).filter(Number.isFinite);
  const named=namedAnswers(cards,answers,{from:older&&times.length?Math.min(...times)+answerWindow:undefined,to:newer&&times.length?Math.max(...times)-answerWindow:undefined});
- return messages.map(message=>{ const name=named.get(message.id); return name?{...message,answeredBy:name}:message; });
+ return messages.map(message=>{ const name=named.get(message.id); return name&&waits.get(message.id)?.settled?{...message,answeredBy:name}:message; });
 }
 
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
@@ -175,9 +177,9 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 
 // `context` is the page with the messages read beside it (an ask's answer from the tool may be on the newer page), which
 // are read only to resolve an ask and never drawn; the page starts at `from` in it. `newest`: the page is the chat's newest.
-// `waits` is filled with the wait of each card a Member settled, by its message id, which who answered is joined to.
-/** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,{from:string,to:string}>}} read */
-export function drawn({messages,context,from,newest,names,agentName,agents,waits}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,{from:string,to:string}>}):ConversationMessage[] {
+// `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
+/** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>}} read */
+export function drawn({messages,context,from,newest,names,agentName,agents,waits}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>}):ConversationMessage[] {
  return messages.flatMap((message,at):ConversationMessage[]=>{
   const exchanged=agentLines(message,context,{agents,agentName});
   if(exchanged) return exchanged;
@@ -214,7 +216,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   // A call that asked a question or a Member's permission is drawn as its card once the Turn moved on (#2834).
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
   if(cards.length) {
-   for(const card of cards) if(card.settled) waits.set(card.message.id,{from:card.from,to:card.to});
+   for(const card of cards) waits.set(card.message.id,{from:card.from,to:card.to,settled:card.settled});
    return cards.map(card=>card.message);
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
@@ -269,7 +271,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // name only when the reader may see it, and as a plain line naming its profile otherwise.
  const shown=await seenAgents(db,company)??[];
  const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
- const waits=new Map<number,{from:string,to:string}>();
+ const waits=new Map<number,CardWait>();
  const thread=drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],from:read.prefix.length,newest:offset===0,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents,waits});
  const messages=await answeredNames(db,{company,agent,messages:await stoppedNames(db,{company,agent,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names

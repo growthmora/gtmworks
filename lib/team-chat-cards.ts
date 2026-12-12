@@ -23,9 +23,11 @@ const cardId=(key:string)=>Number.parseInt(createHash('sha1').update(key).digest
 const reasonOf=(text:string)=>/required approval \(([^)\n]{1,200})\)/.exec(text)?.[1]??'';
 const deniedBy=/^BLOCKED: (?:Command|Action) denied by user/;
 
-/** A past card as the thread draws it: an Agent's turn of its own (`asked`), where the call asked it, and the moments its wait
- * ran from and to, which who answered is joined to. `settled`: a Member answered it, so it may be named. */
-export type PastCard={message:ConversationMessage,from:string,to:string,settled:boolean};
+/** The moments a card's wait ran from and to, which who answered is joined to. `settled`: a Member answered it, so it may be
+ * named. */
+export type CardWait={from:string,to:string,settled:boolean};
+/** A past card as the thread draws it: an Agent's turn of its own (`asked`), where the call asked it, and its wait. */
+export type PastCard=CardWait&{message:ConversationMessage};
 
 /** The settled questions and Permission requests the session message at `index` of `all` asked, in order. `newest`: no message
  * is newer than `all`. @param {SessionMessage[]} all @param {number} index @param {boolean} newest @param {string} agentName */

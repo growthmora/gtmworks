@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { watchTeamChat, followTeamChat, answerTeamChatPrompt, teamChatAsk, teamChatAnswered, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 
@@ -182,6 +182,8 @@ test('an answer to a prompt the old chat asked, after the Agent moved, is told g
  const made=await fetch(`${fake.address}/p/moved/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  fake.settings.botChats.set('moved',{id:(await made.json()).session.id,title:'Bot Chat'});
  const moved={...connection,profile:'moved'};
+ // The live route's check moved the watch first: the answer waits for it to attach where the Agent is now, and is told gone.
+ followTeamChat(moved,agent);
  assert.deepEqual(await answerTeamChatPrompt(agent,{prompt:ask.id,answer:'Team',by:named('Mona')},moved),{state:'gone'});
  assert.equal(teamChatAsk(agent,ask.id,moved),null,'the old chat\'s prompt is not read as the Agent\'s');
  assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the old chat');

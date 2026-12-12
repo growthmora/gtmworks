@@ -70,7 +70,7 @@ test('a question the Turn still waits on is the live read\'s card alone, and a c
 
 test('who answered each is read from the rows since the first card and joined by the moment; a card no row names is drawn with no name',async()=>{
  const {messages,waits}=read(turn());
- assert.equal(waits.size,3,'the answered question, the request allowed and the one denied wait for a name; the closed one does not');
+ assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false],'the answered question, the request allowed and the one denied may be named; the closed one takes part and names nobody');
  // Omar answered the question 1 s after the Engine took it; Nour allowed the first command; the denial came from elsewhere.
  const db=rows([[41,'Omar'],[69,'Nour']]);
  const named=await answeredNames(db,{company:'c',agent:'a',messages,waits,older:false,newer:false});
@@ -103,4 +103,16 @@ test('a page with earlier or later messages unread names no answer near its edge
  const cards=[{id:1,from:iso(0),to:iso(10)}];
  assert.deepEqual([...namedAnswers(cards,[{at:iso(5),name:'Omar'}],{from:Date.parse(iso(60))})],[],'an answer before the page\'s reach may be an older card\'s');
  assert.deepEqual([...namedAnswers(cards,[{at:iso(5),name:'Omar'}],{to:Date.parse(iso(4))})],[],'one after it a newer card\'s');
+});
+
+test('a card nobody answered keeps the answer nearest it from naming the card beside it, and names nobody itself',async()=>{
+ // The request closed with nobody's answer at 95–400 s; a Member's answer kept at 396 s (it reached the Engine as the wait ended)
+ // is that card's, never the reply's neighbour answered elsewhere just after.
+ const session=[...turn().slice(0,-1),
+  call('q2','clarify',{question:'Post it now?',choices:['Yes','No']},401),
+  result('q2','clarify',{responses:[{question:'Post it now?',choices_offered:['Yes','No'],status:'answered',user_response:'Yes'}],outcome:'submitted'},410),
+  reply('Posted.',412)];
+ const {messages,waits}=read(session);
+ const named=await answeredNames(rows([[396,'Omar']]),{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ assert.deepEqual(shown(named).slice(4,6),['permission rm -rf /work/oldest: closed','question Post it now?: answered Yes'],'neither the closed card nor the next one is named');
 });
