@@ -82,14 +82,14 @@ export function parseEach(text) {
  * the whole file's even when a grep narrows it, so a narrowed entry is planned long, never short. A pass longer than the
  * budget runs one repeat a shard, the smallest piece a split by count makes. Throws past GitHub's matrix limit. */
 export function planShards(entries, each, times = shardTimes()) {
-  const shards = entries.flatMap(entry => {
+  // Counted before any shard is made, so a huge repeat_each fails with the limit rather than filling the memory.
+  const counts = entries.map(entry => {
     const pass = times[entry.file.replace(/^.*\//, '')] ?? UNMEASURED_SECONDS;
-    const perShard = Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES);
-    const shardCount = Math.ceil(each / perShard);
-    return Array.from({ length: shardCount }, (_, index) => ({ entry, each: Math.floor(each / shardCount) + (index < each % shardCount ? 1 : 0) }));
+    return Math.ceil(each / Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES));
   });
-  if (shards.length > MAX_SHARDS) throw new Error(`repeat: ${shards.length} shards to fit each one's repeats in the job's hour, past GitHub's ${MAX_SHARDS}; name fewer entries or a smaller repeat_each`);
-  return shards;
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total > MAX_SHARDS) throw new Error(`repeat: ${total} shards to fit each one's repeats in the job's hour, past GitHub's ${MAX_SHARDS}; name fewer entries or a smaller repeat_each`);
+  return entries.flatMap((entry, n) => Array.from({ length: counts[n] }, (_, index) => ({ entry, each: Math.floor(each / counts[n]) + (index < each % counts[n] ? 1 : 0) })));
 }
 
 /** The Playwright arguments of one entry: its file as a path filter (a regex, so escaped), its grep, and the repeats with no

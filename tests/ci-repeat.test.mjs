@@ -76,6 +76,10 @@ test('entries are not limited to the ten shards, but a plan past GitHub\'s matri
   const many = Array.from({ length: SHARDS + 1 }, (_, index) => `tests/s${index}.spec.ts`).join(' ');
   assert.equal(parseRepeat(many).length, SHARDS + 1);
   assert.throws(() => planShards(parseRepeat(many), 200, {}), /past GitHub's 256/);
+  // Counted before a shard is made: a billion repeats fails at once with the limit.
+  assert.throws(() => planShards(parseRepeat('tests/a.spec.ts'), 1e9, {}), /125000000 shards.*past GitHub's 256/);
+  // However many shards a plan has, ten run at a time, as many as the queue's own run: the rest wait for a free leg.
+  assert.equal(workflow().jobs.integration.strategy['max-parallel'], 10);
 });
 
 test('an input that cannot be placed fails with what to change', () => {

@@ -728,6 +728,9 @@ jobs:
     strategy:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
+      # A repeat plan can hold up to 256 shards (#2865); ten run at a time, as many as any other run's, so a diagnostic run
+      # never takes more runners than the merge queue's own shards need.
+      max-parallel: 10
       matrix:
         # A manual run with `repeat` (#2566) runs the shards `changes` answers: each entry's repeats split by measured time
         # so a shard fits the hour below (#2865, scripts/ci-repeat.mjs).
