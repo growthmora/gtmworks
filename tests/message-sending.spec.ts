@@ -64,3 +64,27 @@ test('a message sent while the Engine is slow to take it is on screen at once, t
  await expect(mine).toHaveCount(1);
  await expect(mine).not.toHaveAttribute('data-kind','sending');
 });
+
+// #2784: a new chat's first message is drawn the moment Send is pressed, with "Thinking…", while the server opens the
+// Engine's session and the Engine is slow to take the message; the page moves to the Conversation once the send is
+// answered, and the message is there once after the reply.
+test('a new chat\'s first message is drawn at once, with Thinking, while the Engine is slow to take it, and once on its Conversation',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ let answerSend=()=>{};
+ fake.settings.chat.beforeSubmit=new Promise<void>(resolve=>{ answerSend=resolve; });
+ const text=`The first words of a new chat ${Date.now()}`;
+ await page.getByLabel('Message',{exact:true}).fill(text);
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ const mine=page.locator('.turn--user').filter({hasText:text});
+ await expect(mine).toBeVisible();
+ await expect(mine).toHaveAttribute('data-kind','sending');
+ await expect(page.locator('.activity .activity__t')).toHaveText('Thinking…');
+ await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
+ // Still the New chat: the Engine has not taken the message, so the server has not answered.
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${lead}$`));
+ answerSend();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`})).toBeVisible({timeout:30000});
+ await expect(mine).toHaveCount(1);
+});
