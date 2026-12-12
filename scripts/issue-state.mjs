@@ -3,7 +3,7 @@
 // recorder's (scripts/flaky-record.mjs, #2902). Run by `.github/workflows/issue-state.yml` on `issues: opened`, with `gh`
 // and a GITHUB_TOKEN of `issues: write`. The labels are read from the issue as it is now, not from the event, so a state a
 // person added in the seconds after opening it is seen. A failed read or write is a warning: the issue stays as it was and
-// is seen at the next triage.
+// is seen at the next triage. No title is read: an issue's area is its `area:` label, set at triage.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

@@ -4,21 +4,23 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { areaKey, fileFinding, openAreas } from '../scripts/finding.mjs';
-import { fakeGithub } from './fake-github-issues.mjs';
+import { areas, fileFinding } from '../scripts/finding.mjs';
+import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
-// #2903: a finding a session or a workflow files lands in its area's one open `needs-triage` issue, proved over a stand-in
-// `gh` that answers only REST calls (tests/fake-github-issues.mjs).
-const finding = (more = {}) => ({ area: 'Settings › Apps', title: 'The key field loses its focus on save', body: 'Seen on the Apps page: the field blurs.', source: 'review thread https://example.test/pr/5#r1', ...more });
+// #2903: a finding a session or a workflow files lands in its area's one open `needs-triage` issue. An area is one of the
+// repository's `area:` labels (decision 0178), and the issue is found by its labels, never its title. Proved over a
+// stand-in `gh` that answers only REST calls (tests/fake-github-issues.mjs).
+
+const finding = (more = {}) => ({ area: 'area:apps', title: 'The key field loses its focus on save', body: 'Seen on the Apps page: the field blurs.', source: 'review thread https://example.test/pr/5#r1', ...more });
 const lines = body => body.split('\n').filter(line => /^- \[[ x]\] /.test(line) && !line.includes('**Home.**') && !/^- \[ \] (Nothing|Hermes's|Anything)/.test(line));
 
-test('an area with no triage issue gets one, titled for its area, labelled needs-triage, the finding its one line and its body a comment', () => {
+test('an area with no triage issue gets one, titled for its area, labelled needs-triage and its area, the finding its one line and its body a comment', () => {
   const { gh, issues } = fakeGithub();
   const filed = fileFinding({ repository: 'o/r', finding: finding(), gh });
   assert.equal(filed.action, 'opened');
   const issue = issues[filed.number];
-  assert.equal(issue.title, 'Settings › Apps: findings to triage');
-  assert.deepEqual(issue.labels, ['needs-triage']);
+  assert.equal(issue.title, 'Findings to triage: area:apps');
+  assert.deepEqual(issue.labels, ['needs-triage', 'area:apps']);
   assert.deepEqual(lines(issue.body), ['- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1']);
   assert.match(issue.body, /## Hermes charter/, 'it carries the charter every ticket carries');
   assert.equal(issue.comments.length, 1);
@@ -38,8 +40,7 @@ test('a second finding of the area is one more line on the same issue and one mo
     '- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1',
     '- [ ] The list jumps when a key is added — from PR #7, round 2',
   ]);
-  assert.match(issues[first.number].body, /## Hermes charter/, 'the line goes in the list, the charter stays after it');
-  assert.ok(issues[first.number].body.indexOf('The list jumps') < issues[first.number].body.indexOf('## Hermes charter'));
+  assert.ok(issues[first.number].body.indexOf('The list jumps') < issues[first.number].body.indexOf('## Hermes charter'), 'the line goes in the list, the charter stays after it');
   assert.equal(issues[first.number].comments.length, 2);
   assert.match(issues[first.number].comments[1], /It jumps\./);
 });
@@ -56,37 +57,52 @@ test('a finding already listed gets a comment on the issue, not a second line', 
   assert.match(issues[first.number].comments[1], /run https:\/\/example\.test\/run\/9/);
 });
 
-test('area names that differ only in case or spacing find the same issue', () => {
-  assert.equal(areaKey('Settings › Apps'), areaKey(' settings›apps '));
-  assert.equal(areaKey('Plan board'), areaKey('plan  Board'));
-  assert.notEqual(areaKey('Plan board'), areaKey('Team chat'));
-  const { gh, issues } = fakeGithub();
-  const first = fileFinding({ repository: 'o/r', finding: finding({ area: 'Plan board' }), gh });
-  const second = fileFinding({ repository: 'o/r', finding: finding({ area: 'plan  BOARD', title: 'Another' }), gh });
-  assert.equal(second.number, first.number);
-  assert.equal(Object.keys(issues).length, 1);
-  assert.equal(issues[first.number].title, 'Plan board: findings to triage', 'the issue keeps the name it was opened with');
+test('an area that is no area: label is refused before anything is written, with the list of labels', () => {
+  const { gh, issues, calls } = fakeGithub();
+  for (const wrong of ['Settings › Apps', 'area:apps-old', 'Disorderly Engine']) {
+    assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ area: wrong }), gh }), error => {
+      for (const { name } of AREA_LABELS) assert.ok(error.message.includes(name), name);
+      assert.match(error.message, /Test helpers and specs/, 'what each covers');
+      return true;
+    });
+  }
+  assert.deepEqual(issues, {});
+  assert.ok(calls.every(({ args }) => !args.includes('--method')), 'no write');
 });
 
-test('the issue is found by its marker, not by its title', () => {
+test('the labels are read from GitHub: a label made at triage is an area at once', () => {
+  const { gh, issues } = fakeGithub({}, { labels: [{ name: 'area:billing', description: 'Billing' }, { name: 'needs-triage', description: '' }] });
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ area: 'area:billing' }), gh });
+  assert.deepEqual(issues[filed.number].labels, ['needs-triage', 'area:billing']);
+  assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ area: 'area:apps' }), gh }), /area:billing/);
+});
+
+test('an area may be named without its prefix or in capitals, and is filed under its label', () => {
+  const { gh, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding({ area: 'area:plan-board' }), gh });
+  const second = fileFinding({ repository: 'o/r', finding: finding({ area: ' Plan-Board ', title: 'Another' }), gh });
+  assert.equal(second.number, first.number);
+  assert.equal(Object.keys(issues).length, 1);
+});
+
+test('an area\'s triage issue is found by its labels, whatever its title, and an issue of another area or with no area is not it', () => {
   const { gh, issues } = fakeGithub({
-    40: { title: 'Settings › Apps: findings to triage', body: 'written by a person, no marker', labels: ['needs-triage'], state: 'open', comments: [] },
+    40: { title: 'Findings to triage: area:apps', body: 'labelled for another area', labels: ['needs-triage', 'area:settings'], state: 'open', comments: [] },
+    41: { title: 'Findings to triage: area:apps', body: 'no area label', labels: ['needs-triage'], state: 'open', comments: [] },
+    42: { title: 'Renamed by a person', body: '## Acceptance\n\n- [ ] Old — from PR #1\n\n## Hermes charter\n', labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] },
   });
   const filed = fileFinding({ repository: 'o/r', finding: finding(), gh });
-  assert.equal(filed.action, 'opened');
-  assert.notEqual(filed.number, 40);
-  const renamed = fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh });
-  issues[filed.number].title = 'Renamed by triage';
-  const afterRename = fileFinding({ repository: 'o/r', finding: finding({ title: 'Third' }), gh });
-  assert.equal(renamed.number, filed.number);
-  assert.equal(afterRename.number, filed.number);
+  assert.equal(filed.action, 'added');
+  assert.equal(filed.number, 42);
+  assert.deepEqual(lines(issues[42].body), ['- [ ] Old — from PR #1', '- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1']);
+  assert.equal(issues[40].comments.length + issues[41].comments.length, 0);
 });
 
 for (const [moved, change] of [
-  ['ready-for-agent', issue => { issue.labels = ['ready-for-agent', 'enhancement']; }],
-  ['needs-info', issue => { issue.labels = ['needs-info']; }],
-  ['wontfix', issue => { issue.labels = ['wontfix']; }],
-  ['ready-for-agent beside a needs-triage left on it', issue => { issue.labels = ['needs-triage', 'ready-for-agent']; }],
+  ['ready-for-agent', issue => { issue.labels = ['ready-for-agent', 'area:apps', 'enhancement']; }],
+  ['needs-info', issue => { issue.labels = ['needs-info', 'area:apps']; }],
+  ['wontfix', issue => { issue.labels = ['wontfix', 'area:apps']; }],
+  ['ready-for-agent beside a needs-triage left on it', issue => { issue.labels = ['needs-triage', 'area:apps', 'ready-for-agent']; }],
   ['closed', issue => { issue.state = 'closed'; }],
 ]) {
   test(`an area whose issue was moved on (${moved}) gets a new triage issue, and the one moved on is not changed`, () => {
@@ -94,17 +110,17 @@ for (const [moved, change] of [
     const first = fileFinding({ repository: 'o/r', finding: finding(), gh });
     change(issues[first.number]);
     const before = JSON.stringify(issues[first.number]);
-    const writesBefore = calls.length;
+    const callsBefore = calls.length;
     const next = fileFinding({ repository: 'o/r', finding: finding(), gh });
     assert.equal(next.action, 'opened', 'the same title in an issue moved on is a new finding of the new issue');
     assert.notEqual(next.number, first.number);
     assert.equal(JSON.stringify(issues[first.number]), before);
-    assert.ok(calls.slice(writesBefore).every(({ args }) => !args.some(arg => arg.includes(`/issues/${first.number}`))), 'no call names the issue being built');
+    assert.ok(calls.slice(callsBefore).every(({ args }) => !args.some(arg => arg.includes(`/issues/${first.number}`))), 'no call names the issue being built');
   });
 }
 
 test('an issue on a later page of the open list is still found', () => {
-  const crowd = Object.fromEntries(Array.from({ length: 150 }, (_, n) => [n + 1, { title: `old ${n}`, body: '', labels: ['needs-triage'], state: 'open', comments: [] }]));
+  const crowd = Object.fromEntries(Array.from({ length: 150 }, (_, n) => [n + 1, { title: `old ${n}`, body: '', labels: ['needs-triage', 'area:apps', 'needs-info'], state: 'open', comments: [] }]));
   const { gh, issues } = fakeGithub(crowd);
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh });
   assert.ok(first.number > 150);
@@ -113,17 +129,15 @@ test('an issue on a later page of the open list is still found', () => {
   assert.equal(lines(issues[first.number].body).length, 2);
 });
 
-test('the open areas are listed, each once, so a session reuses a name instead of spelling a new one', () => {
+test('the areas are every area: label with what it covers and its open triage issue, if it has one', () => {
   const { gh, issues } = fakeGithub();
-  fileFinding({ repository: 'o/r', finding: finding({ area: 'Team chat' }), gh });
-  const plan = fileFinding({ repository: 'o/r', finding: finding({ area: 'Plan board' }), gh });
-  fileFinding({ repository: 'o/r', finding: finding({ area: 'plan board', title: 'b' }), gh });
-  const moved = fileFinding({ repository: 'o/r', finding: finding({ area: 'ci' }), gh });
-  issues[moved.number].labels = ['ready-for-agent'];
-  assert.deepEqual(openAreas({ repository: 'o/r', gh }), [
-    { area: 'Plan board', number: plan.number, url: `https://example.test/${plan.number}` },
-    { area: 'Team chat', number: plan.number - 1, url: `https://example.test/${plan.number - 1}` },
-  ]);
+  const chat = fileFinding({ repository: 'o/r', finding: finding({ area: 'area:team-chat' }), gh });
+  const moved = fileFinding({ repository: 'o/r', finding: finding({ area: 'area:ci' }), gh });
+  issues[moved.number].labels = ['ready-for-agent', 'area:ci'];
+  const listed = areas({ repository: 'o/r', gh });
+  assert.deepEqual(listed.map(({ name }) => name), AREA_LABELS.map(({ name }) => name), 'the labels only, needs-triage and bug left out');
+  assert.deepEqual(listed.find(({ name }) => name === 'area:team-chat'), { name: 'area:team-chat', description: 'The Team chat', issue: { number: chat.number, url: `https://example.test/${chat.number}` } });
+  assert.equal(listed.find(({ name }) => name === 'area:ci').issue, undefined, 'an issue moved on is no triage issue');
 });
 
 test('a finding with no area, title or source is refused before any call, and a title is kept to one line', () => {
@@ -137,7 +151,7 @@ test('a finding with no area, title or source is refused before any call, and a 
 test('a finding may name its category, which the issue it opens carries, and any other category is refused', () => {
   const { gh, issues } = fakeGithub();
   const filed = fileFinding({ repository: 'o/r', finding: finding({ category: 'bug' }), gh });
-  assert.deepEqual(issues[filed.number].labels, ['needs-triage', 'bug']);
+  assert.deepEqual(issues[filed.number].labels, ['needs-triage', 'area:apps', 'bug']);
   assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ category: 'flaky' }), gh }), /category/);
 });
 
@@ -158,7 +172,7 @@ test('a body longer than GitHub keeps is cut in its comment, with a line that sa
 });
 
 // The command line, with a `gh` on PATH that records its arguments and what it was given on stdin.
-test('the command files a finding with the body read from a file, and lists the areas, through gh api alone', () => {
+test('the command files a finding with the body read from a file, lists the areas and refuses an unknown one, through gh api alone', () => {
   const dir = mkdtempSync(join(tmpdir(), 'finding-'));
   try {
     const log = join(dir, 'calls.jsonl');
@@ -167,25 +181,29 @@ const fs = require('node:fs');
 const input = process.argv.includes('--input') ? fs.readFileSync(0, 'utf8') : undefined;
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');
 const line = process.argv.slice(2).join(' ');
-if (line.includes('labels=needs-triage')) process.stdout.write('[]');
+if (line.includes('/labels?')) process.stdout.write(JSON.stringify([{ name: 'area:team-chat', description: 'The Team chat' }, { name: 'bug', description: '' }]));
+else if (line.includes('/issues?')) process.stdout.write('[]');
 else if (line.endsWith('/comments --input -')) process.stdout.write('{"html_url":"https://example.test/77#c"}');
 else process.stdout.write('{"number":77,"html_url":"https://example.test/77"}');
 `);
     chmodSync(join(dir, 'gh'), 0o755);
     writeFileSync(join(dir, 'body.md'), 'The body, from a file.\n`with` a backtick.');
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r' };
-    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'Team chat', '--title', 'A title', '--source', 'PR #3', '--body-file', join(dir, 'body.md')], { encoding: 'utf8', env });
+    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'area:team-chat', '--title', 'A title', '--source', 'PR #3', '--body-file', join(dir, 'body.md')], { encoding: 'utf8', env });
     assert.equal(filed.status, 0, filed.stderr);
     assert.match(filed.stdout, /opened #77/);
     const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     assert.ok(calls.every(call => call.args[0] === 'api'));
     const created = JSON.parse(calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues --input -').input);
-    assert.equal(created.title, 'Team chat: findings to triage');
+    assert.equal(created.title, 'Findings to triage: area:team-chat');
     const comment = JSON.parse(calls.find(call => call.args.join(' ').endsWith('/comments --input -')).input);
     assert.match(comment.body, /`with` a backtick\./);
     const listed = spawnSync('node', ['scripts/finding.mjs', 'areas'], { encoding: 'utf8', env });
     assert.equal(listed.status, 0, listed.stderr);
-    assert.match(listed.stdout, /no area has an open triage issue/i);
+    assert.equal(listed.stdout.trim(), 'area:team-chat\tThe Team chat\tno triage issue open');
+    const unknown = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'Team chat ui', '--title', 'A', '--source', 'B'], { encoding: 'utf8', env });
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /area:team-chat\s+The Team chat/);
     const wrong = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'x'], { encoding: 'utf8', env });
     assert.notEqual(wrong.status, 0);
   } finally {

@@ -112,7 +112,7 @@ The queue checks review threads when the pull request enters it and, as seen on 
 (#1346). Omar's rule of 2026-11-15 (`AGENTS.md`, Merge) stands: a session arms auto-merge once its pull request is
 ready and does not wait for CodeRabbit to post. A thread opened after the pull request was queued or merged is still
 answered in its thread by the session that built the pull request. A finding that is real is filed in its area's
-triage issue with `node scripts/finding.mjs file --area <area> --title <one line> --source <the thread's link> --body-file
+triage issue with `node scripts/finding.mjs file --area <area:label> --title <one line> --source <the thread's link> --body-file
 <file>` (#2903), and the thread is answered with that issue and resolved; triage makes it a ticket and a session fixes it
 in a new pull request. A finding the session fixes in its own pull request is not filed. If Omar decides
 that reviews must finish before a pull request is armed, this rule and the merge line of `AGENTS.md` change with it.

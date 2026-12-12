@@ -7,7 +7,7 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
 // Settings › Apps specs, each seed a run of its own with `FAKE_ENGINE_DISORDER` set to it (tests/fake-hermes-disorder.mjs),
-// so a race in the page fails with a seed that replays it. Each failing test is a finding of the `Disorderly Engine` area,
+// so a race in the page fails with a seed that replays it. Each failing test is a finding of the `area:tests` area, a bug,
 // naming the spec, the seed and the command that replays it, filed in the area's one triage issue (scripts/finding.mjs,
 // #2903): a new line there, or a comment when the test is listed already. A fake Engine is started per spec file
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
@@ -40,7 +40,7 @@ export function nightSeeds(day) {
 /** The command that replays a failure: the whole spec file, as its fake Engine drew from the file's start. */
 export const replay = (seed, file) => `FAKE_ENGINE_DISORDER=${seed} npx playwright test ${file} --retries=0`;
 
-export const AREA = 'Disorderly Engine';
+export const AREA = 'area:tests';
 
 /** A finding's title, the same on every run, so a test met again is found listed: a long one is cut the same way each time. */
 export function disorderTitle(name) {

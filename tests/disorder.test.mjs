@@ -7,7 +7,7 @@ import { fakeGithub } from './fake-github-issues.mjs';
 
 // #2756 (spec #2749): the disorderly fake Engine runs nightly over the Conversation and Settings › Apps specs under several
 // seeds, and each failing test is a finding naming the spec, the seed and the command that replays it, filed in the
-// `Disorderly Engine` area's one triage issue (#2903, scripts/finding.mjs).
+// `area:tests` one triage issue (#2903, scripts/finding.mjs).
 
 test('the run takes every Conversation spec and every Settings › Apps spec, and nothing else', () => {
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
@@ -31,11 +31,11 @@ const report = failure => ({ suites: [{ title: 'conversation-send.spec.ts', file
   { title: 'another', line: 80, tests: [{ status: 'expected', results: [{ status: 'passed' }] }] },
 ] }] });
 
-test('a failing test is one finding of the Disorderly Engine naming the spec, each seed it failed under and the command that replays it', () => {
+test('a failing test is one finding of area:tests naming the spec, each seed it failed under and the command that replays it', () => {
   const findings = disorderFindings({ runs: [{ seed: '20261211-2', report: report(true) }, { seed: '20261211-4', report: report(true) }, { seed: '20261211-5', report: report(false) }], sha: 'abc123', runUrl: 'https://example.test/run/1' });
   assert.equal(findings.length, 1);
   const [one] = findings;
-  assert.equal(one.area, 'Disorderly Engine');
+  assert.equal(one.area, 'area:tests');
   assert.equal(one.category, 'bug');
   assert.equal(one.title, 'Disorderly Engine fails: conversation-send.spec.ts › a sent message stays');
   assert.equal(one.source, 'the nightly run at abc123, https://example.test/run/1');
@@ -55,8 +55,8 @@ test('each failing test is filed in the area\'s one triage issue, and a test fil
   assert.deepEqual(first.failed, []);
   assert.equal(Object.keys(issues).length, 1);
   const [number] = Object.keys(issues);
-  assert.equal(issues[number].title, 'Disorderly Engine: findings to triage');
-  assert.deepEqual(issues[number].labels, ['needs-triage', 'bug'], 'a failing test is a bug');
+  assert.equal(issues[number].title, 'Findings to triage: area:tests');
+  assert.deepEqual(issues[number].labels, ['needs-triage', 'area:tests', 'bug'], 'a failing test is a bug of the tests\' area');
   assert.match(issues[number].body, /- \[ \] Disorderly Engine fails: conversation-send\.spec\.ts › a sent message stays — from the nightly run at abc123/);
   const second = fileDisorder(night('def456'));
   assert.deepEqual(second.filed.map(filed => filed.action), ['commented']);

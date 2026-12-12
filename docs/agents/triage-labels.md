@@ -32,8 +32,32 @@ A `good first issue` needs no deep knowledge of the Engine. Its body says the fi
 
 ## The triage rules (Omar, 2026-12-12, #2903)
 
-- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`). An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`); a `flaky` issue is left to its recorder (#2902).
-- Each area has at most one issue in `needs-triage`, made by `scripts/finding.mjs` (a finding here is work found in this repository, not a Weak point of a Company's Diagnosis, `GLOSSARY.md`): every finding of the area (what a build session meets outside its ticket, a real finding of a late review, a failing test of the nightly `Disorderly Engine` run) is one line of its acceptance list and one comment, never an issue of its own. The area is the title prefix tickets use (`Plan board`, `Settings › Apps`, `Team chat`, `ci`, `test`), matched without regard to case or spacing; `node scripts/finding.mjs areas` lists the areas that have one. A finding may name its category (`--category bug`, `enhancement` or `wish`), which the issue it opens carries; triage sets the category of one opened without. Once triage moves the issue on (to `ready-for-agent`, `needs-info`, `wontfix`, or closed), the next finding of the area opens a new one, and the one being built is never changed under its session.
+- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`), and every ticket one `area:` label. An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`, which reads no title); a `flaky` issue is left to its recorder (#2902).
+- The cloud dispatcher reads a ticket's area from its `area:` label, for its one-session-per-area hold and its bundling; only a ticket with no `area:` label falls back to its title's prefix. A `flaky` issue and a round of wishes carry no area.
+- A `flaky` issue is opened only when its test needs a fix (#2902).
+- Each area has at most one issue in `needs-triage`, made by `scripts/finding.mjs` (a finding here is work found in this repository, not a Weak point of a Company's Diagnosis, `GLOSSARY.md`): every finding of the area (what a build session meets outside its ticket, a real finding of a late review, a failing test of the nightly `Disorderly Engine` run, filed in `area:tests`) is one line of its acceptance list and one comment, never an issue of its own. The script refuses an area that is no `area:` label, printing the list, and finds the area's issue by `needs-triage` and that label, whatever its title; the issue it opens is titled `Findings to triage: <area>`. A finding may name its category (`--category bug`, `enhancement` or `wish`), which the issue it opens carries; triage sets the category of one opened without. Once triage moves the issue on (to `ready-for-agent`, `needs-info`, `wontfix`, or closed), the next finding of the area opens a new one, and the one being built is never changed under its session.
 - Triage groups an area's issues into one ticket that lists each one's ask as an acceptance line, and closes the others as duplicates of it (`gh issue close <n> --duplicate-of <ticket>`; a cloud session, whose `gh issue` fails, uses `gh api --method PATCH repos/growthmora/gtmworks/issues/<n> -f state=closed -f state_reason=duplicate`). The ticket gets its category, and its Hermes charter's Home line is filled in before it gets `ready-for-agent`.
 - The person who triages sets `effort:high` on a large ticket and leaves a medium one unlabelled.
 - The labels `accessibility`, `invalid`, `question`, `documentation` and `duplicate` were removed on 2026-12-12; a duplicate is GitHub's close reason.
+
+## The areas
+
+An area is one of these labels (Omar, decision 0178, 2026-12-12). A new area is a new label, made at triage; `node scripts/finding.mjs areas` prints the labels as GitHub holds them, with each one's open triage issue.
+
+| Label | What it covers |
+| --- | --- |
+| `area:account` | Sign-in, Members and the install's ownership |
+| `area:activity-log` | The Activity log |
+| `area:agents` | An Agent's page and details, and the ready-made gallery |
+| `area:apps` | Settings › Apps, Connect apps, own tools (MCP) and Token Apps |
+| `area:ci` | Workflows, `check`, CI scripts, flaky tooling, build and release pipeline |
+| `area:conversation` | A Conversation, All conversations and the sidebar |
+| `area:docs` | `ROADMAP.md` and the docs |
+| `area:install` | The install, updates, images and the release to a live copy |
+| `area:kanban-board` | The Kanban board: Tasks and their Runs |
+| `area:outside-assistant` | The outside assistant |
+| `area:plan-board` | The Plan board Add-on |
+| `area:providers` | Settings › Providers: keys and models |
+| `area:settings` | Every other Settings section |
+| `area:team-chat` | The Team chat |
+| `area:tests` | Test helpers and specs |
