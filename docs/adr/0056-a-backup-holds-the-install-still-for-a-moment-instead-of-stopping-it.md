@@ -70,3 +70,13 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
   made after it restores with releases before it.
 - `GTMWORKS_BACKUP_SLOW_PREPARE` and `GTMWORKS_BACKUP_SLOW_COMPRESS` (seconds, tests only) slow the live copy and the
   compression, so a proof can read the app while a backup runs.
+- The held copy copies again whole every file that changed while the live copy ran, a database relation segment of up
+  to 1 GB included, so a busy database holds the install longer. The backup says how long it held, and the every-Engine
+  install area measures the longest wait a Member meets.
+- A socket (an Engine's `gateway.sock`) is the door of a running process, not data, and is no entry of the archive.
+- The first update onto the release that brings this decision backs up with the installer of the release before it,
+  which stops the install for its copy, and its updater does not check again after the quiet hour: both come with the
+  files of this release, so they hold from the update after it.
+- An automatic update checks for the last time right before the installer starts. An installer that then takes its
+  own backup (a release whose migrations drop tables, ADR 0036) takes it after that check; it serves while it copies,
+  and a check inside the installer would need the Engines' busy read there too.

@@ -1909,9 +1909,9 @@ backup_archive() {
   held_at=$(date +%s)
   if backup_hold; then
     backup_copy held || copied=$?
-    backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
+    backup_let_go || return 1
   else
-    backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
+    backup_let_go || return 1
     # Docker could not pause one of them: everything stops for the held copy and starts again as it was, as every backup
     # did before #3079.
     echo 'Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were.'
@@ -1927,7 +1927,7 @@ backup_archive() {
     backup_copy held || copied=$?
     started_again || return 1
   fi
-  [ "$copied" -eq 0 ] || { echo 'The backup could not copy the held install (is the disk full? the copy needs about the size of the data free where Docker keeps its volumes), so nothing was archived; everything it held runs again.' >&2; return 1; }
+  [ "$copied" -eq 0 ] || { echo 'The backup could not copy the held install (the lines above say why; most often the disk is full: the copy needs about the size of the data free where Docker keeps its volumes), so nothing was archived; everything it held runs again.' >&2; return 1; }
   held_for=$(( $(date +%s) - held_at ))
   backup_ready || return 1
   echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
@@ -1935,6 +1935,9 @@ backup_archive() {
   archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
   mv .install-lock/backup.tgz "$archive" || return 1
   backup_unstage
+}
+backup_let_go() {
+  backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
 }
 # The containers that write what a backup copies, running now, in the order the backup holds them: the database first, so
 # nothing the copy holds can name what the database does not, then the stored files, then each Engine and its sandbox.
@@ -1961,7 +1964,9 @@ backup_hold() {
     [ "$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null)" = true ] || return 1
   done < .install-lock/writers
 }
-# One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro). $1 is `live` or
+# One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro). Tests only
+# (#3079): GTMWORKS_BACKUP_SLOW_PREPARE, a number of seconds, holds the live copy that long after its record, so the
+# install area reads a Conversation through a backup slower than a small install's. $1 is `live` or
 # `held`. The live copy keeps, for each file, what it was just before the copy began (its device and inode, size, mode,
 # owner, links, modification and change times) and the second the copy began; what did not reach the staging volume
 # whole is dropped from that record. The held copy copies again every file whose record differs, that is new, or whose
@@ -1980,20 +1985,26 @@ backup_copy() {
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
       roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
       find $roots \( "$@" \) -prune -o -name "*
-*" -print > /tmp/broken
+*" -print > /tmp/broken || [ "$BACKUP_PASS" = live ]
       if [ -s /tmp/broken ]; then
         echo "A file name holds a line break, so the backup cannot hold it: rename it, then back up again. $(head -c 300 /tmp/broken)" >&2
         exit 1
       fi
       [ "$BACKUP_PASS" = held ] || date +%s > /staging/began
-      # Each walk is written whole before it is read, so one that fails stops the backup instead of leaving a part out.
-      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered
+      # Each walk is written whole before it is read. While everything runs a file can go away between its folder being
+      # read and its own read (a database temporary file, an Engine journal): the live copy goes on with what it found,
+      # since the held copy walks everything again and copies what the live one missed. The held copy walks a still
+      # install, so a walk of it that fails stops the backup instead of leaving a part out.
+      walked() { [ "$BACKUP_PASS" = live ]; }
+      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered || walked
       # Every name of a file with several but its first.
       sort /tmp/numbered | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
-      find engines work \( "$@" \) -prune -o ! -type l -print > /tmp/found
+      # A socket (the gateway.sock of an Engine) is the door of a running process, not data: tar copies none, and no restore needs
+      # one, so it is no entry.
+      find engines work \( "$@" \) -prune -o ! -type l ! -type s -print > /tmp/found || walked
       {
         find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list \
-          ! -path var/lib/postgresql/data/postmaster.pid
+          ! -path var/lib/postgresql/data/postmaster.pid ! -type s || walked
         awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names /tmp/found
       } > /tmp/entries
       mkdir -p /staging/data
@@ -2064,7 +2075,8 @@ backup_ready() {
     done
   done < .install-lock/writers
 }
-# The archive, compressed from the staging volume with the held copy's list, while everything serves.
+# The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
+# (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
 backup_compress() {
   docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" alpine:3.21 sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
@@ -2682,11 +2694,12 @@ ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e E
 # configuration), and the app's health answers 503 meanwhile: the probes try again once a second, 60 tries in all, and
 # fail naming the address and its last answer when 200 never comes.
 # Every Company's Engine answers too, not only the first (#3079): the install is not reported ready, and an update does not
-# record the release it runs, while the app answers and a Company's Engine is still starting.
+# record the release it runs, while the app answers and a Company's Engine is still starting. Each address has its own
+# minute, so many Companies do not share the app's.
 engine_healths=
 for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine_project "$name"):8642/health'"; done
 [ -n "$engine_healths" ] || engine_healths=",'$engine_address/health'"
-compose exec -T web node -e "let tries=60; for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { for(;;) { let answer; try { answer=(await fetch(url)).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
+compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url)).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
 # The cutover (ADR 0023): the migrations the release this one replaced could not run against apply now that this release's
 # app answers its health check and its worker runs in place of the previous one (the `up --wait` above fails unless it
 # does). What the cutover removes only the previous release calls; this release's worker records through the first

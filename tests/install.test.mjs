@@ -876,6 +876,12 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  // Links anywhere else in an Engine's volume are left out as a work folder's are: one inside it, one that climbs out of
  // it and one to an absolute path; a file with two names keeps its first.
  symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/latest.md'));
+ // A running Engine's sockets (#3079): left as files by a process that did not close them, as an Engine's gateway.sock is
+ // while it runs. tar copies none, so the archive names none, or its compression would look for one it never copied.
+ for(const socket of ['gateway.sock','agents/loop.sock']) {
+  const made=spawnSync(process.execPath,['-e',`require('net').createServer().listen(${JSON.stringify(join(directory,'volumes',firstVolume,socket))},()=>process.exit(0))`]);
+  assert.equal(made.status,0,String(made.stderr));
+ }
  symlinkSync('../../../etc',join(directory,'volumes',firstVolume,'agents/climbs'));
  symlinkSync('/etc/passwd',join(directory,'volumes',firstVolume,'agents/absolute'));
  linkSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),join(directory,'volumes',firstVolume,'agents','SOUL.md.copy'));
@@ -1009,6 +1015,14 @@ if(args[0]==='compose') {
  process.exit(child.status ?? 1);
 }
 `,{mode:0o755});
+ // A file that goes away while a copy walks the install (a database temporary file, an Engine journal): find reads its
+ // folder, then cannot read it, and fails. VANISH names the copy that meets one.
+ const realFind=spawnSync('sh',['-c','command -v find'],{encoding:'utf8'}).stdout.trim();
+ writeFileSync(join(directory,'bin/find'),`#!/bin/sh
+"${realFind}" "$@"; status=$?
+if [ -n "\${BACKUP_PASS:-}" ] && [ "\${VANISH:-}" = "$BACKUP_PASS" ]; then echo "find: gone.tmp: No such file or directory" >&2; exit 1; fi
+exit $status
+`,{mode:0o755});
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`};
  const run=(...args)=>spawnSync('sh',['scripts/install.sh',...args],{cwd:directory,env,encoding:'utf8'});
  // Writes at the boundary (#3079): what an Agent and the database change between the live copy and the hold, made the
@@ -1025,7 +1039,8 @@ if(args[0]==='compose') {
  // The held copy copies again only what changed since the live copy began: what changed more than a second before it,
  // as everything written above is by now, is taken from the live copy.
  spawnSync('sleep',['2']);
- const backup=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,AT_PAUSE:boundary},encoding:'utf8'});
+ // The live copy meets files that go away as it walks, and goes on: the held copy walks everything again.
+ const backup=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,AT_PAUSE:boundary,VANISH:'live'},encoding:'utf8'});
  assert.equal(backup.status,0,backup.stderr);
  const [,again,total]=backup.stdout.match(/^The held copy copied ([0-9]+) of ([0-9]+) entries again\.$/m)??[];
  assert.ok(Number(again)>0&&Number(again)<Number(total),backup.stdout);
@@ -1050,6 +1065,15 @@ if(args[0]==='compose') {
  assert.equal(existsSync(join(directory,'paused'))?readFileSync(join(directory,'paused'),'utf8').trim():'','','nothing stays paused');
  assert.equal(existsSync(join(directory,'.install-paused')),false);
  assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed');
+ // A walk of the held install must be whole: one that fails stops the backup, lets everything run again and archives
+ // nothing, so no archive leaves out what it could not read.
+ const unread=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,VANISH:'held'},encoding:'utf8'});
+ assert.notEqual(unread.status,0);
+ assert.match(unread.stderr,/^find: gone\.tmp: No such file or directory$/m);
+ assert.match(unread.stderr,/could not copy the held install \(the lines above say why/);
+ assert.deepEqual(readdirSync(join(directory,'backups')),[archive.slice('backups/'.length)],'no second archive');
+ assert.equal(existsSync(join(directory,'paused'))?readFileSync(join(directory,'paused'),'utf8').trim():'','','nothing stays paused after a failed walk');
+ assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed after a failed walk');
  // Both Engine volumes are in the archive, each under its own folder, their files under their own names and modes.
  const listed=spawnSync('tar',['-tzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(listed.status,0,listed.stderr);
@@ -1071,6 +1095,7 @@ if(args[0]==='compose') {
  assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
  for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
  for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ for(const socket of ['engines/first/gateway.sock','engines/first/agents/loop.sock']) assert.ok(!entries.includes(socket),`the archive names no socket: ${socket}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
  assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
@@ -2548,10 +2573,18 @@ test('the every-Engine backup area reads a Conversation through a slowed backup,
  const area=check.slice(check.indexOf('\nbackup_engines() {'),check.indexOf('\ndashboard_theme() {'));
  const step=area.slice(area.indexOf('check-install-conversation.mjs'),area.indexOf('every_engine=$(find backups'));
  assert.ok(step.length>0,'the area holds the serving step before its archive is read');
- assert.match(step,/BACKUP_SERVING="\$\(tail -n 1 serving-conversation\.log\)" web node --input-type=module -\s*\\\n\s*< scripts\/check-install-backup-serving\.mjs/);
+ // From the app's own image on the host network, through the public address a browser uses.
+ assert.match(step,/docker run --rm -i --name gtmworks-backup-serving --network host --entrypoint node -w \/app /);
+ assert.match(step,/-e SERVING_ORIGIN=http:\/\/localhost:3000 /);
+ assert.match(step,/BACKUP_SERVING="\$\(tail -n 1 serving-conversation\.log\)" "\$\(web_image_tag\)" --input-type=module - \\\n\s*< scripts\/check-install-backup-serving\.mjs > backup-serving\.log 2>&1 &/);
+ // The database and a work folder are written through the backup, and the restore brings back one moment of each.
+ assert.match(step,/insert into ci_boundary\.writes values/);
+ assert.match(step,/boundary\/\$n\.txt/);
+ assert.match(area,/select count\(\*\) = max\(n\) and min\(n\) = 1 from ci_boundary\.writes/);
+ assert.ok(area.indexOf('ci_boundary.writes\') == t ]]')>area.indexOf('sh scripts/install.sh restore "$every_engine"'),'the writes are read after the restore');
  assert.match(step,/GTMWORKS_BACKUP_SLOW_PREPARE=\$slow_prepare GTMWORKS_BACKUP_SLOW_COMPRESS=\d+ sh scripts\/install\.sh backup/);
  // The watch starts before the backup and is stopped and read after it.
- const at=['/tmp/backup-serving.watching','sh scripts/install.sh backup','touch /tmp/backup-serving.stop','wait "$watcher"'].map(text=>step.indexOf(text));
+ const at=['/tmp/backup-serving.watching','db_writer=$!','sh scripts/install.sh backup','touch boundary.stop','touch /tmp/backup-serving.stop','wait "$watcher"'].map(text=>step.indexOf(text));
  assert.ok(at.every((index,i)=>index>=0&&(i===0||index>at[i-1])),at.join(' < '));
  assert.match(step,/\(\( longest < slow_prepare \* 1000 \)\) \|\| fail/);
  assert.match(step,/GITHUB_STEP_SUMMARY/);
@@ -2561,7 +2594,7 @@ test('the every-Engine backup area reads a Conversation through a slowed backup,
  assert.ok(step.includes(`${said[1]}\\([0-9]*\\)${said[2]}\\([0-9]*\\)${said[3].replace('.','\\.')}`),'the area reads the installer\'s own words');
  const serving=readFileSync('scripts/check-install-backup-serving.mjs','utf8');
  // The three things a returning Member asks for, through the gateway as a browser does, signed in with the ssr cookie.
- assert.match(serving,/const gateway='http:\/\/gateway:8080';/);
+ assert.match(serving,/const gateway=process\.env\.SERVING_ORIGIN\|\|'http:\/\/gateway:8080';/);
  for(const path of ["'/api/health'",'`/c/${slug}/conversations/${conversation}`','`/api/conversations?company=${company}&conversation=${conversation}&intent=read`']) assert.ok(serving.includes(`path:${path}`),path);
  assert.match(serving,/createChunks\(cookieName/);
  // The read must hold the reply; nothing is retried; a gateway page and an unanswered end fail.

@@ -484,7 +484,9 @@ answered, and a Turn is held, never cut. Everything runs again before the archiv
 compressed and checked as a restore checks it, and the backup says how many seconds it
 held the install. The copy needs free space where Docker keeps its volumes, about the size
 of the data, beside the archive. Where Docker cannot pause a container, the stack stops for
-the second copy and starts again as it was.
+the second copy and starts again as it was. The update that brings this backs up with the
+installer of the release before it, which stops the stack while it copies; the updates
+after it keep serving.
 It leaves out the tool caches an Agent's commands leave in a work folder (folders named
 `.cache`, `node_modules` or `__pycache__`), which a command makes again, the links an
 Agent made in a work folder (a symbolic link, and the second name of a file with two,

@@ -1,15 +1,17 @@
-// CI runs this on stdin inside /app in the installed web container while `install.sh backup` runs (#3079, ADR 0056): a
-// Member coming back during a backup still opens a populated Conversation and reads its messages. It signs in as first
-// run's Owner, as the browser's own sign-in leaves the session (the @supabase/ssr cookie), and until the area writes
-// /tmp/backup-serving.stop it asks the gateway, as the browser does, again and again for three things: the app's health,
+// CI runs this in /app of the installed app's image, on the install machine's host network, while `install.sh backup`
+// runs (#3079, ADR 0056): a Member coming back during a backup still opens a populated Conversation and reads its
+// messages. It signs in as first run's Owner through the install's public address, as the browser's own sign-in leaves
+// the session (the @supabase/ssr cookie), and until the area writes /tmp/backup-serving.stop it asks that address, as the
+// browser does, again and again for three things: the app's health,
 // the Conversation's page, and the Conversation's messages, which the app reads from the Company's Engine (an
 // Engine-dependent read). Each ask waits for its answer; nothing is retried. It prints one JSON line: for each thing,
 // how often it was asked and answered, the longest time from one answer to the next (the disruption a person would
 // meet), and every answer the gateway itself made (a raw 502, 503 or 504 page, which a person would see in place of
 // gtmworks). It fails on any gateway answer, on a read that does not hold the Conversation's reply, and on an ask that
 // was never answered by the end.
-// Environment: BACKUP_SERVING (the JSON line check-install-conversation.mjs printed: company and conversation),
-// SERVING_REPLY (words of the reply the read must hold).
+// Environment: SERVING_ORIGIN (the public address, the app's own NEXT_PUBLIC_SUPABASE_URL too), BACKUP_SERVING (the JSON
+// line check-install-conversation.mjs printed: company and conversation), SERVING_REPLY (words of the reply the read
+// must hold), and the app's NEXT_PUBLIC_SUPABASE_ANON_KEY and GTMWORKS_SELF_HOSTED, which name its session cookie.
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 
@@ -19,7 +21,7 @@ const {company,conversation}=JSON.parse(process.env.BACKUP_SERVING||'{}');
 assert.ok(company&&conversation,'the Conversation to read is named');
 const reply=process.env.SERVING_REPLY||'هذا رد من النموذج التجريبي';
 const settings=supabaseSettings();
-const gateway='http://gateway:8080';
+const gateway=process.env.SERVING_ORIGIN||'http://gateway:8080';
 const signedIn=await fetch(`${settings.url}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:settings.anonKey,'Content-Type':'application/json'},
  body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})});
 assert.equal(signedIn.status,200,'the auth server signs the Owner in');

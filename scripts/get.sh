@@ -709,22 +709,29 @@ automatic_quiet() {
     waiting="an Agent began working after it was decided ($busy)"
     return 1
   fi
-  row=$(updates read 2> /dev/null) || { waiting='the database did not answer when it was asked who used gtmworks'; return 1; }
-  IFS='|' read -r _ _ _ used <<ROW
-$row
-ROW
-  case "$used" in *[!0-9]*) used=;; esac
+  last_use || { waiting='the database did not answer when it was asked who used gtmworks'; return 1; }
   if [ -n "$used" ] && [ "$used" -le $(( $(date +%s) - GTMWORKS_AUTOMATIC_UPDATE )) ]; then
     waiting="someone used gtmworks $(minutes "$used") ago, after it was decided"
     return 1
   fi
   return 0
 }
-# Held: nothing was switched, the release that runs keeps serving as it was, and the updater keeps the update due (exit
-# 76, which only an automatic update returns). A backup already taken is kept, and named.
+# Held: nothing was switched, the release that runs keeps serving as it was, and the updater keeps the update due. Its
+# exit status is waits_status, which only an automatic update returns and the updater reads as a wait, not a failure
+# (75 is the installer's: another install held the lock). A backup already taken is kept, and named.
+waits_status=76
 automatic_waits() {
   say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${1:+ The backup it took is kept: $1}"
-  exit 76
+  exit "$waits_status"
+}
+# The time someone last used gtmworks, in seconds, as the app wrote it into $used (empty when nobody has yet); fails when
+# the database does not answer.
+last_use() {
+  row=$(updates read 2> /dev/null) || return 1
+  IFS='|' read -r _ _ _ used <<ROW
+$row
+ROW
+  case "$used" in *[!0-9]*) used=;; esac
 }
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {
@@ -1203,11 +1210,7 @@ auto_due() {
   [ "$out" -eq 0 ] || return 1
   # The pull can take minutes: a person who acted or an Agent that started meanwhile is seen before the update begins.
   look_quiet
-  row=$(updates read 2> /dev/null) || return 1
-  IFS='|' read -r _ _ _ used <<ROW
-$row
-ROW
-  case "$used" in *[!0-9]*) used=;; esac
+  last_use || return 1
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
   busy_at=$(number_in "$busy_file")
@@ -1303,7 +1306,7 @@ ROW
   GTMWORKS_AUTOMATIC_UPDATE=$decided sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
-  if [ "$status" -eq 76 ] && [ "$why" = auto ]; then
+  if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
     say "$(grep '^The automatic update waits: ' "$log" | tail -n 1)"
     return 0
   fi
