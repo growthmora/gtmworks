@@ -22,7 +22,9 @@ promise; a top-level name of the page's files' shape that is no file of `public/
 promise: Every answer, a page, an API route, a file and the missing page, refuses to be framed by another site (#1954).
 promise: A Guest who reads a board, and a Company Viewer, are refused its copy before the board is read, and a Member of the Company's copy is made with its maker its Admin, its uploaded background a file of the copy's own waiting for the worker, copied from the source's file (#1768, #1774).
 promise: A hidden mirror names no card in the board read, a card's own read or its `card.created` entry, and making a board private wakes the boards holding its mirrors with a read (#1688).
+promise: Create new board offers library photos only while the install's photo key is set and only to whoever makes boards, and Create Workspace only to the install owner (#2458).
 runtime: 0.5 s
 also guarded by: plan-board.spec.ts (through gtmworks's gate)
 decision: new (#1366)
 decision, extended (#1367, #1368, #1369, #1370, #1371, #1372, #1373, #1374, #1376, #1379, #1381, #1628, #1829, #1954, #1768, #1688, #1774)
+decision, extended (#2458)

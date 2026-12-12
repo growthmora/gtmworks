@@ -324,3 +324,182 @@ for(const language of ['en','ar'] as const) {
   }
  });
 }
+
+// #2458 (spec #2350): the boards home's and the workspace's own states. Home's feed is the cards due next the person reads
+// (theirs or watched first) beside their recent boards; a template has a category, the gallery filters by it, and a
+// person's dismissal of Most popular templates is their own, undone from the gallery; an Administrator exports every
+// board they read as CSV or JSON, listed with who and when, and nobody else may; Create Workspace is the install owner's
+// alone; Company views filter by due date and by completed cards.
+test('through the gate, Home\'s feed, template categories and dismissal, the workspace export, Create Workspace and Company views\' due filters keep to what each person may (#2458)',async({browser})=>{
+ const owner=await signedIn(browser,'omar@example.com');
+ const member=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=(await call(member.request,'POST','boards',{name:'Feed plan'})).body.id as string;
+  const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const card=async(request:APIRequestContext,on:string,name:string,at:string|null,mine=false)=>{
+   const id=(await call(request,'POST',`lists/${on}/cards`,{name})).body.id as string;
+   if(at) expect((await call(request,'PATCH',`cards/${id}`,due(at))).status).toBe(200);
+   if(mine) expect((await call(request,'POST',`cards/${id}/members`,{person:people.reviewer})).status).toBe(200);
+   return id;
+  };
+  await card(member.request,list,'Soon, not mine',inHours(2));
+  await card(member.request,list,'Later, mine',inHours(48),true);
+  await card(member.request,list,'Undated',null);
+  const done=await card(member.request,list,'Done already',inHours(-3));
+  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true})).status).toBe(200);
+  // A private board of the Administrator's with a card due soon: never in the Member's feed.
+  const hidden=(await call(owner.request,'POST','boards',{name:'Owner only',visibility:'private'})).body.id as string;
+  const hiddenList=(await call(owner.request,'POST',`boards/${hidden}/lists`,{name:'Secret'})).body.id as string;
+  await card(owner.request,hiddenList,'Secret launch',inHours(1));
+  const feed=await (await member.request.get(`${addon}/home`)).text();
+  const upNext=[...(/<ul class="hm-upnext">[^]*?<\/ul>/.exec(feed)?.[0]??'').matchAll(/<bdi>([^<]*)<\/bdi><span class="where">/g)].map(found=>found[1]);
+  expect(upNext).toEqual(['Later, mine','Soon, not mine']);
+  expect(feed).not.toContain('Secret launch');
+
+  // A template's category: its Admins set it from the list, or none; anything else is refused, and so is a board that is no template.
+  expect((await call(member.request,'PUT',`boards/${board}/template-category`,{category:'marketing'}))).toEqual({status:400,body:{error:'notTemplate'}});
+  expect((await call(member.request,'PUT',`boards/${board}/template`,{template:true})).status).toBe(200);
+  expect((await call(member.request,'PUT',`boards/${board}/template-category`,{category:'cooking'}))).toEqual({status:400,body:{error:'categoryInvalid'}});
+  expect((await call(member.request,'PUT',`boards/${board}/template-category`,{category:'marketing'})).body).toEqual({id:board,templateCategory:'marketing'});
+  expect((await call(viewer.request,'PUT',`boards/${board}/template-category`,{category:'design'})).status).toBe(403);
+  const gallery=await (await member.request.get(`${addon}/templates?category=marketing`)).text();
+  expect(gallery).toContain(`data-template="${board}" data-category="marketing"`);
+  expect(await (await member.request.get(`${addon}/templates?category=design`)).text()).not.toContain(`data-template="${board}"`);
+  // A dismissal is the person's own: the Viewer puts Most popular templates away, the Member still has it, and the Viewer shows it again.
+  expect((await call(viewer.request,'PUT','me/templates-dismissed',{dismissed:'yes'}))).toEqual({status:400,body:{error:'dismissedInvalid'}});
+  expect((await call(viewer.request,'PUT','me/templates-dismissed',{dismissed:true})).body).toEqual({dismissed:true});
+  expect(await (await viewer.request.get(`${addon}/`)).text()).not.toContain('id="templates-dismiss"');
+  expect(await (await member.request.get(`${addon}/`)).text()).toContain('id="templates-dismiss"');
+  expect(await (await viewer.request.get(`${addon}/templates`)).text()).toContain('id="templates-show"');
+  expect((await call(viewer.request,'PUT','me/templates-dismissed',{dismissed:false})).body).toEqual({dismissed:false});
+  expect(await (await viewer.request.get(`${addon}/`)).text()).toContain('id="templates-dismiss"');
+
+  // The workspace's export: the Administrator's alone, every board they read as CSV and JSON, each kept on the list.
+  const csv=await owner.request.get(`${addon}/api/workspace/export.csv`);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()['content-disposition']).toMatch(/^attachment; filename\*=UTF-8''.+\.csv$/);
+  const rows=(await csv.text()).split('\r\n');
+  expect(rows[0]).toMatch(/^﻿Board,Card ID,/);
+  expect(rows.some(row=>row.startsWith('Feed plan,')&&row.includes('"Later, mine"'))).toBe(true);
+  expect(rows.some(row=>row.startsWith('Owner only,'))).toBe(true);
+  const json=(await call(owner.request,'GET','workspace/export.json')).body as {exportedAt:string,boards:Array<{id:string,name:string,lists:unknown[],activity:unknown[]}>};
+  expect(json.boards.map(one=>one.name)).toEqual(expect.arrayContaining(['Feed plan','Owner only']));
+  expect(json.boards.find(one=>one.id===board)).toMatchObject({name:'Feed plan',lists:expect.any(Array),activity:expect.any(Array)});
+  const exports=(await call(owner.request,'GET','workspace/exports')).body as Array<{format:string,boards:number,by:string,madeAt:string}>;
+  expect(exports.slice(0,2).map(one=>one.format)).toEqual(['json','csv']);
+  expect(exports[0].boards).toBe(json.boards.length);
+  expect(exports[0].by).toBeTruthy();
+  for(const asker of [member,viewer]) {
+   expect((await call(asker.request,'GET','workspace/exports')).status).toBe(404);
+   expect((await asker.request.get(`${addon}/api/workspace/export.csv`)).status()).toBe(404);
+   expect((await asker.request.get(`${addon}/export`)).status()).toBe(404);
+   expect(await (await asker.request.get(`${addon}/`)).text()).not.toContain('href="export"');
+  }
+  expect(await (await owner.request.get(`${addon}/`)).text()).toContain('href="export"');
+  expect(laneRows(`select count(*)::int as n from plan_board.workspace_exports where person_id='${people.owner}'`)[0].n).toBeGreaterThanOrEqual(2);
+
+  // Create Workspace: offered to the install owner, who makes a Company on the server; to nobody else.
+  expect(await (await owner.request.get(`${addon}/`)).text()).toContain('id="create-workspace"');
+  for(const asker of [member,viewer]) expect(await (await asker.request.get(`${addon}/`)).text()).not.toContain('id="create-workspace"');
+
+  // Company views: the cards due within the filter's stretch, and the completed ones only while they are shown.
+  const names=async(due:string,completed:boolean)=>((await call(member.request,'PUT','company-views',{boards:[board],view:'table',due,completed})).body.cards as Array<{name:string}>).map(one=>one.name).sort();
+  expect(await names('any',true)).toEqual(['Done already','Later, mine','Soon, not mine','Undated']);
+  expect(await names('any',false)).toEqual(['Later, mine','Soon, not mine','Undated']);
+  expect(await names('week',true)).toEqual(['Later, mine','Soon, not mine']);
+  expect(await names('none',true)).toEqual(['Undated']);
+  expect(await names('overdue',true)).toEqual([]);
+  expect((await call(member.request,'GET','company-views')).body).toMatchObject({due:'overdue',completed:true});
+  expect((await call(member.request,'PUT','company-views',{boards:[board],view:'table',due:'month'}))).toEqual({status:400,body:{error:'dueInvalid'}});
+  expect((await call(member.request,'PUT','company-views',{boards:[board],view:'table',completed:'no'}))).toEqual({status:400,body:{error:'completedInvalid'}});
+ } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
+});
+
+for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) {
+ test(`an Administrator reads Home's feed, files and filters templates, puts Most popular templates away and back, exports the workspace and reads Create Workspace, in ${language==='en'?'English':'Arabic'} (#2458)`,async({browser},testInfo)=>{
+  query(`update public.people set language='${language}',theme='device' where id='${people.owner}'`);
+  const {context,page,request}=await signedIn(browser,'omar@example.com',frame,{colorScheme:scheme});
+  try {
+   const board=(await call(request,'POST','boards',{name:`Weekly ${language}`})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Due soon ${language}`})).body.id as string;
+   await call(request,'PATCH',`cards/${card}`,due(inHours(20)));
+   await call(request,'POST',`cards/${card}/members`,{person:people.owner});
+   expect((await call(request,'PUT',`boards/${board}/template`,{template:true})).status).toBe(200);
+   const inner=page.frameLocator('iframe');
+   const nav=inner.locator('.hm-side');
+
+   // Home's feed: the card due next, opened from there.
+   await nav.getByRole('link',{name:t.homeTab,exact:true}).click();
+   await expect(inner.getByRole('heading',{name:t.upNext})).toBeVisible();
+   const next=inner.locator('.hm-upnext a').filter({hasText:`Due soon ${language}`});
+   await expect(next.locator('.due-pill')).toHaveClass(/soon/);
+   await testInfo.attach(`home-feed-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+   await next.click();
+   await expect(inner.getByRole('dialog',{name:`Due soon ${language}`})).toBeVisible();
+
+   // The template filed under a category from its banner, then the gallery filtered by it.
+   await page.keyboard.press('Escape');
+   await expect(inner.locator('#template-category')).toBeVisible();
+   await inner.locator('#template-category').selectOption('marketing');
+   await expect.poll(async()=>laneRows(`select template_category from plan_board.boards where id='${board}'`)[0].template_category).toBe('marketing');
+   await page.goto(frame);
+   await nav.getByRole('link',{name:t.templates,exact:true}).click();
+   const chip=inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true});
+   await chip.click();
+   await expect(inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true})).toHaveAttribute('aria-pressed','true');
+   await expect(inner.locator(`[data-template="${board}"]`)).toBeVisible();
+   await inner.getByRole('link',{name:t.templateCategoryDesign,exact:true}).click();
+   await expect(inner.locator(`[data-template="${board}"]`)).toHaveCount(0);
+   await expect(inner.getByText(t.noTemplatesInCategory)).toBeVisible();
+
+   // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
+   await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
+   const popular=inner.locator('#templates');
+   await popular.getByLabel(t.templatesLede).selectOption('marketing');
+   await expect(popular.locator(`[data-template="${board}"]`)).toBeVisible();
+   await testInfo.attach(`popular-templates-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+   await inner.getByRole('button',{name:t.dismissTemplates}).click();
+   await expect(inner.locator('#templates')).toHaveCount(0);
+   await inner.getByRole('button',{name:t.undo,exact:true}).click();
+   await expect(inner.locator('#templates')).toBeVisible();
+   await inner.getByRole('button',{name:t.dismissTemplates}).click();
+   await expect(inner.locator('#templates-hidden')).toBeVisible();
+   await page.reload();
+   await expect(inner.locator('#templates')).toHaveCount(0);
+   await nav.getByRole('link',{name:t.templates,exact:true}).click();
+   await inner.getByRole('button',{name:t.showTemplatesOnHome}).click();
+   await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
+   await expect(inner.locator('#templates')).toBeVisible();
+
+   // The workspace's Export: a CSV saved, then listed with who made it.
+   await inner.locator('.hm-ws summary').click();
+   await nav.getByRole('link',{name:t.exportNav,exact:true}).click();
+   await expect(inner.getByRole('heading',{name:t.exportWorkspace})).toBeVisible();
+   const before=await inner.locator('#exports li').count();
+   const saved=page.waitForEvent('download');
+   await inner.getByRole('button',{name:t.exportAsCsv}).click();
+   expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
+   await expect(inner.locator('#exports li')).toHaveCount(before+1);
+   await expect(inner.locator('#exports li').first()).toContainText('CSV');
+   await testInfo.attach(`export-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+
+   // Create Workspace: the install owner's popover says how gtmworks makes a Company.
+   await inner.getByRole('button',{name:t.createWorkspace}).click();
+   const how=inner.getByRole('dialog',{name:t.createWorkspace});
+   await expect(how).toContainText('gtmworks company add');
+   await testInfo.attach(`create-workspace-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+   await page.keyboard.press('Escape');
+   await expect(how).toBeHidden();
+
+   // Company views' Due and Show completed filters.
+   await page.goto(`${frame}/views`);
+   await inner.locator('#company-views-filter').click();
+   await inner.locator('#due-week').check();
+   await inner.locator('#company-completed').uncheck();
+   await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
+   await testInfo.attach(`company-filters-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
+  } finally { await context.close(); }
+ });
+}
