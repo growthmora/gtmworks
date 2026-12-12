@@ -17,7 +17,7 @@ export const companyViews=Object.freeze(/** @type {const} */(['table','calendar'
 /** The Due filter's choices (#2458): any card, those overdue, those due within the next week, those with no dates. */
 export const companyDues=Object.freeze(/** @type {const} */(['any','overdue','week','none']));
 /** Each Due choice as a condition on a card `c`, an incomplete card's due date for the two that ask one. */
-const dueSql=/** @type {Record<string,string>} */({any:'true',overdue:'(c.due_at<now() and not c.complete)',week:"(c.due_at>=now() and c.due_at<now()+interval '7 days' and not c.complete)",none:'(c.due_at is null and c.start_at is null)'});
+const dueSql=/** @type {Record<string,string>} */({any:'true',overdue:'(c.due_at<now() and not c.complete)',week:"(c.due_at>=now() and c.due_at<now()+interval '7 days' and not c.complete)",none:'c.due_at is null'});
 /** The most boards a person picks, and the most cards the views show at once (`more` says there are others). */
 const mostBoards=100, mostCards=2000;
 /** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
