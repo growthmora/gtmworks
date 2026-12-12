@@ -112,9 +112,8 @@ test('in Arabic the Administrator\'s /agent reads «اعمل وكيل جديد»
  await expect.element(screen.getByRole('menuitem', { name: 'اعمل وكيل جديد /agent' })).toBeVisible();
 });
 
-// #1608 (design-reference-conversation: "The + menu"): the product's own rows come first, Attach a file then Add a link,
-// the Agents and Commands follow after a line, and Connect apps and Read replies aloud stay last.
-// #2707: Connect apps comes right after Attach a file and Add a link, before the Agents.
+// #1608, #2707 (design-reference-conversation: "The + menu"): the product's own rows come first, Attach a file, Add a link
+// and Connect apps, the Agents and Commands follow after a line, and Read replies aloud stays last.
 test('the "+" menu orders Attach a file, Add a link, Connect apps, Call an agent, Commands, Read replies aloud', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000aa' }; engine(place.company);
  const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
