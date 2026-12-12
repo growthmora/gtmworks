@@ -81,7 +81,7 @@ const liveOf=async(conversation:string)=>{ const stored=await storedOf(conversat
 
 test('the Owner\'s menu of a team Company has no New channel or Model, and Connect apps counts the connected app and opens the apps sheet',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone, commands');
+ await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone, commands');
  await plus(page).click();
  const apps=menu(page).getByRole('menuitem',{name:/^Connect apps/});
  await expect(apps.locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected');
@@ -111,7 +111,7 @@ test('a Manager has no New channel, only the count, and no Model; a Contributor 
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${lead}`);
  // Only an Administrator has Commands (#1202).
- await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone');
+ await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone');
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^New channel/})).toHaveCount(0);
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('1 connected');
@@ -170,7 +170,7 @@ test('in a Company worked alone the Owner has no New channel',async({page})=>{
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${sage}','${alone}','${connection}','Sage',true,'co-${alone.replaceAll('-','')}');
  end $$;`);
  await signIn(page,'omar@example.com',`/c/rs-consultations/chat/${sage}`);
- await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone, commands');
+ await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone, commands');
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/})).toBeVisible();
  await expect(menu(page).getByRole('menuitem',{name:/^New channel/})).toHaveCount(0);
@@ -183,7 +183,7 @@ test('a Conversation that held a model of its own before the update runs on its 
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
  // As an install from before the update holds it: the column stays, with the choice.
  await laneRunAsync(`update public.conversations set model='{"provider":"openrouter","model":"openai/gpt-5.5"}' where id='${conversation}'`);
- await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone, commands');
+ await expect(plus(page)).toHaveAttribute('aria-label','More: attach, add a link, connect apps, call someone, commands');
  await plus(page).click();
  await expect(menu(page).getByText('Model',{exact:true})).toHaveCount(0);
  await expect(menu(page).getByRole('menuitemradio')).toHaveCount(0);

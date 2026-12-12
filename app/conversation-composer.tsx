@@ -1089,8 +1089,10 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
   else if(event.key==='Tab') setOpen(false);
  };
- // design-reference: plusLabel. It names only what the menu holds for this Member, in the menu's order (#1608).
- const label=`${t('chatMore')}: ${[attach&&t('plusPartAttach'),agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands')].filter(Boolean).join(t('plusPartsJoin'))}`;
+ // design-reference: plusLabel. It names only what the menu holds for this Member, in the menu's order (#1608): Attach,
+ // Add a link and Connect apps first (#2707), then the Agents and the Commands.
+ const parts=[attach&&t('plusPartAttach'),attach&&anyFile&&link&&t('plusPartLink'),place&&t('plusPartApps'),agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands')];
+ const label=`${t('chatMore')}: ${parts.filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
    {/* design-reference-conversation: "The + menu" (#1608, #2707). Attach a file and Add a link come first, with the limits
