@@ -82,9 +82,9 @@ grant execute on function public.record_app_disconnected(uuid,text,uuid,text[],t
 
 -- #2593: an App the main Agent gave a new Agent as it made it (the plugin's act names it `made`) says so: the line names the
 -- main Agent, as it is called now, beside the person who asked for the Agent, the row's actor as before.
-drop function public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision);
+drop function public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,float8);
 create function public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean,
-  acted_at double precision default null, made boolean default false) returns boolean
+  acted_at float8 default null, made boolean default false) returns boolean
  language plpgsql security definer set search_path='' as $$
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'appsInvalid' using errcode='22023'; end if;

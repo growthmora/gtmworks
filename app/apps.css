@@ -134,7 +134,7 @@
 /* #2696: a field the press refused carries the danger colour, as the new Task form's does; the result of a press (the
    error, the tools a Test lists, each Agent's outcome of an Add) is moved into view and focused, never left below the
    Agents' list. #2607: a server the Owner added names its address on its page, each Agent's when they differ. */
-.gw :is(.sov-apps, .apps-sheet) .own-form :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--gw-danger-text); box-shadow: 0 0 0 1px var(--gw-danger-text); }
+.gw :is(.sov-apps, .apps-sheet) .own-form :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--gw-danger-text); }
 .gw :is(.sov-apps, .apps-sheet) :is(#own-err, #own-results, #own-tools-sec) { scroll-margin-block: var(--s6); }
 .gw :is(.sov-apps, .apps-sheet) :is(#own-err, #own-results, #own-tools-sec):focus { outline: none; }
 .gw :is(.sov-apps, .apps-sheet) .own-results { display: grid; gap: 6px; margin: 0; padding: var(--s3); list-style: none; font-size: var(--gw-fs-sm); line-height: 1.5; }
