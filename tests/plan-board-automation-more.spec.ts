@@ -65,6 +65,11 @@ test('through the gate, a board\'s Admin sends feedback that is kept for the Com
   expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[0].id}`)).body.map((one:{id:string})=>one.id)).toEqual([read.body[1].id]);
   expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[1].id}`)).body).toEqual([]);
   for(const by of [admin,member,viewer]) expect(await call(by.request,'GET','automation-feedback')).toEqual({status:403,body:{error:'adminOnly'}});
+  // The database refuses them the rows too (#2692): the Add-on's own role reads them for the Company's Administrator alone,
+  // and for its own work, which names nobody (an erasure).
+  const readAs=(reader:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qtA'],{encoding:'utf8',stdio:['pipe','pipe','pipe'],
+   input:`begin; set local role plan_board; select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',true); select set_config('plan_board.reader','${reader}',true);\nselect count(*) from plan_board.automation_feedback;\nrollback;`}).trim().split('\n').at(-1);
+  expect([readAs(people.omar),readAs(people.reviewer),readAs(people.manager),readAs('20000000-0000-0000-0000-000000000004'),readAs('')]).toEqual(['2','0','0','0','2']);
  // A rule is made on unless it is asked off with a boolean: the copy of a rule that is off is made off in the same write, and a value that is no boolean is refused, as changing a rule refuses it.
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const rule={name:'Created',trigger:{kind:'card',event:'added',list,by:'anyone'},actions:[{do:'complete',on:true}]};

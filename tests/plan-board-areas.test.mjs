@@ -88,7 +88,10 @@ test('a new area of the Plan board is added by its own files alone: its route an
    for(const [language,said] of [['en','A demo area'],['ar','مساحة تجريبية']]) {
     const home=await (await ask('/',language)).text();
     assert.ok(home.includes(said),`${language}: the area's words are on the page`);
-    assert.ok(home.includes(`<link rel="stylesheet" href="${assetsPath}/demo-area.css">`),`${language}: the area's look is linked`);
+    // The page's one stylesheet (#2801) holds the area's look, joined in after the board's own.
+    const sheet=/<link rel="stylesheet" href="([^"]+)">/.exec(home)?.[1]??'';
+    assert.ok(sheet.startsWith(`${assetsPath}/sheets`),`${language}: the page links its one stylesheet`);
+    assert.ok((await (await ask(`/${sheet}`,language)).text()).includes('/* demo-area.css */\n.demo-area { color: inherit; }'),`${language}: the area's look is in the page's stylesheet`);
     assert.ok(home.includes(`<script type="module" src="${assetsPath}/app.js">`),`${language}: the page's script is linked under the files' name`);
    }
    const script=await ask('/page/demo-area.js');

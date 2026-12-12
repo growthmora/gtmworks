@@ -151,7 +151,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
   +preloadsOf(modules)
-  +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(module=>`<script type="module" src="${assetsPath}${module}"></script>`).join('')}</head>`
+  +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(named=>`<script type="module" src="${assetsPath}${named}"></script>`).join('')}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`

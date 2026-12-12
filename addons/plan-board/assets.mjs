@@ -33,7 +33,7 @@ try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())
  * The board's own look is one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade
  * is unchanged.
  */
-export const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
+const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
 const boardLook=['tokens.css',...styleParts.map(area=>`styles/${area}.css`)];
 const sheets=[...boardLook,...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
 /**

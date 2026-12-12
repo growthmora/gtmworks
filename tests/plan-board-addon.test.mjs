@@ -995,16 +995,16 @@ test('a page opened cold asks for one stylesheet, and names every module its scr
   // Every module its scripts import, each named once in the head, so none waits for the module that imports it.
   const preloaded=[...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(found=>found[1]);
   const scripts=[...html.matchAll(/<script type="module" src="([^"]+)"><\/script>/g)].map(found=>/** @type {string} */(found[1]).slice(assetsPath.length));
-  assert.deepEqual(preloaded,modulesOf(scripts).map(module=>`${assetsPath}${module}`),path);
-  for(const module of ['/page/areas.js','/page/lists.js','/page/shared.js','/card-filter.mjs']) assert.ok(preloaded.includes(`${assetsPath}${module}`),`${path} ${module}`);
+  assert.deepEqual(preloaded,modulesOf(scripts).map(named=>`${assetsPath}${named}`),path);
+  for(const named of ['/page/areas.js','/page/lists.js','/page/shared.js','/card-filter.mjs']) assert.ok(preloaded.includes(`${assetsPath}${named}`),`${path} ${named}`);
   assert.equal(new Set(preloaded).size,preloaded.length);
   assert.ok(!preloaded.includes(`${assetsPath}/page/saved-searches.js`),'a module imported only when needed waits until then');
  }
  // Every module a module imports is in the set, read from the files themselves.
  const modules=modulesOf(['/app.js','/page/start.js']);
- for(const module of modules) {
-  const code=/** @type {any} */(fileAt(module)).file.body.toString('utf8');
-  for(const found of code.matchAll(/^import [^'"]*?from '(\.{1,2}\/[^']+)';$/gm)) assert.ok(modules.includes(new URL(found[1],`http://plan-board${module}`).pathname),`${module} imports ${found[1]}`);
+ for(const named of modules) {
+  const code=/** @type {any} */(fileAt(named)).file.body.toString('utf8');
+  for(const found of code.matchAll(/^import [^'"]*?from '(\.{1,2}\/[^']+)';$/gm)) assert.ok(modules.includes(new URL(found[1],`http://plan-board${named}`).pathname),`${named} imports ${found[1]}`);
  }
 });
 
