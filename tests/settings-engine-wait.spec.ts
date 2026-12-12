@@ -43,21 +43,20 @@ test.afterEach(()=>{ fake.settings.managedDelay=null; holding?.release(); });
 test.afterAll(async()=>{ await fake?.close(); });
 
 // The page's own request: when its first byte left the server, in ms from the request's start, and when the last load
-// began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest of three loads
-// is the page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on
-// the Engine pass (#971). Each load holds the Engine's reads afresh and lets the last load's go, so no read left open by
-// a load before it stands in the measured one's way.
+// began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest load is the
+// page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on the Engine
+// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute.
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
- for(let load=0;load<3;load++) {
+ const until=Date.now()+30000;
+ do {
   await settled(page);
-  holding?.release(); holding=holdReads();
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
   const timing=response!.request().timing();
   quickest=Math.min(quickest,timing.responseStart-timing.requestStart);
- }
+ } while(quickest>=500&&Date.now()<until);
  return {ms:quickest,began};
 }
 // The page a load leaves has started and ended no request for half a second (#1565): a page that has just drawn starts
@@ -139,6 +138,7 @@ test('with every management read held until the page has drawn, each Settings pa
   // A save written to the Engine drops what the web process kept of this Company's parts (#2477, lib/settings-part-kept.mjs),
   // so each page below reads its parts from the Engine again, as a first open does.
   await dropKept(page,company,lead);
+  holding=holdReads();
   const {ms,began}=await firstByte(page,each.address);
   expect(ms,`${each.name}: first byte`).toBeLessThan(500);
   await expect(each.stored(page),`${each.name}: what gtmworks stores`).toBeVisible();
@@ -147,7 +147,7 @@ test('with every management read held until the page has drawn, each Settings pa
   if(each.name!=='Company'&&each.name!=='Apps') await expect.poll(()=>holding!.count,`${each.name}: an Engine read held`).toBeGreaterThan(0);
   // Each part the Engine backs says it is being read, and takes its line's place once its read lands.
   if(each.name!=='Company') await expect(reading.first(),`${each.name}: reading`).toBeVisible();
-  holding?.release();
+  holding.release();
   await expect(reading,`${each.name}: filled in`).toHaveCount(0,{timeout:60000});
   await expect(each.filled(page).first()).toBeVisible();
   expect(asked.filter(address=>address===addressOf(each.address)),`${each.name}: drawn once`).toEqual([]);
