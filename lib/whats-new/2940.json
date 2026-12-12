@@ -1,6 +1,12 @@
 {
  "issue": 2940,
  "date": "2026-12-12",
- "en": { "title": "Move to your Drawer, copy Custom Fields, and the main agent first in @", "body": "An open card’s Move has a Drawer tab, Copy keeps Custom Fields when you leave them checked, Share says when the card was added, the @ list offers your main agent first, and the empty Drawer offers only Email and a web page." },
- "ar": { "title": "انقل للدرج، وانسخ الحقول الخاصة، والوكيل الرئيسي الأول في @", "body": "«انقل» في الكارت المفتوح بقى فيه تبويب للدرج، و«انسخ» بيحتفظ بالحقول الخاصة لو سبتها متعلّمة، و«شارك» بيقول الكارت اتضاف إمتى، وقايمة @ بتعرض الوكيل الرئيسي بتاعك الأول، والدرج الفاضي بيعرض الإيميل وصفحة الويب بس." }
+ "en": {
+  "title": "Move to your Drawer, copy Custom Fields, and the main Agent first in @",
+  "body": "An open card’s Move has a Drawer tab, Copy keeps Custom Fields when you leave them checked, Share says when the card was added, the @ list offers the Agent you chose, else the Company’s main Agent, first, and the empty Drawer offers only Email and a web page."
+ },
+ "ar": {
+  "title": "انقل للدرج، وانسخ الحقول الخاصة، والوكيل الرئيسي الأول في @",
+  "body": "«انقل» في الكارت المفتوح بقى فيه تبويب للدرج، و«انسخ» بيحتفظ بالحقول الخاصة لو سبتها متعلّمة، و«شارك» بيقول الكارت اتضاف إمتى، وقايمة @ بتعرض الوكيل اللي اخترته، أو الوكيل الرئيسي للشركة لو ما اخترتش، الأول، والدرج الفاضي بيعرض الإيميل وصفحة الويب بس."
+ }
 }

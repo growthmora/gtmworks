@@ -492,6 +492,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await call(request,'POST',`cards/${cards.Brief}/stickers`,{sticker:'star',x:12.5,y:80,rotate:-30});
    await call(request,'PATCH',`cards/${cards.Brief}`,{dates:{start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}});
    // A Custom Field's value (#2940): Copy offers it, as Trello's does, and a copy on the board keeps it only when checked.
+   expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
    const platform=(await call(request,'POST',`boards/${board}/fields`,{name:'Platform',kind:'text'})).body.fields.find((one:{name:string})=>one.name==='Platform').id as string;
    expect((await call(request,'PUT',`cards/${cards.Brief}/fields/${platform}`,{value:'Instagram'})).status).toBe(200);
    const said=(await call(commenter.page.request,'POST',`cards/${cards.Brief}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string};
@@ -640,7 +641,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
    // Its footer says when it was added beside its number, as Trello's does, in the reader's language (#2940).
    const added=(await call(request,'GET',`cards/${cards.Brief}`)).body.added as string;
-   expect(laneRows(`select created_at=$$${added}$$::timestamptz as same from plan_board.cards where id='${cards.Brief}'`)).toEqual([{same:true}]);
+   expect(laneRows(`select date_trunc('milliseconds',created_at)=$$${added}$$::timestamptz as same from plan_board.cards where id='${cards.Brief}'`)).toEqual([{same:true}]);
    const addedSaid=await inner.locator('body').evaluate((_,at)=>new Intl.DateTimeFormat(document.documentElement.lang==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(at)),added);
    await expect(sharing.locator('.card-foot')).toHaveText(`${fill(t.cardNumber,'1')}${fill(t.cardAdded,addedSaid)}`);
    // The person's own address for the card, as the lane's install receives email (#1396): the card's id, theirs, and a mark.
@@ -795,7 +796,7 @@ test('Move\'s Drawer tab puts the open card at the top of the person\'s own Draw
   await expect(guestMoving.getByRole('tab')).toHaveCount(0);
 
   // A Company Viewer on the board, who has no Drawer either and reads it as an Observer: no Move, so no Drawer tab.
-  expect((await call(request,'POST',`boards/${board}/members`,{person:viewer,role:'member'})).status).toBe(201);
+  expect((await call(request,'POST',`boards/${board}/members`,{person:viewer,role:'observer'})).status).toBe(201);
   const watching=await signedIn(browser,'viewer@example.com');
   viewerContext=watching.context;
   expect((await call(watching.page.request,'GET','me/drawer')).status).toBe(403);

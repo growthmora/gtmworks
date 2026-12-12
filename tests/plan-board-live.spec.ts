@@ -575,7 +575,12 @@ async function slowPanels(context:import('@playwright/test').BrowserContext,boar
  return release;
 }
 
-test('a board\'s lists and Plan cards are shown and open while its socket\'s hello and every other read wait, and a later change comes on the socket with no second read (#3081)',async({browser})=>{
+// What waits is held one at a time and together: the hello alone, the page's other reads alone, and both.
+for(const holding of [
+ {what:'its socket\'s hello waits',hello:true,reads:false},
+ {what:'every other read of the page waits',hello:false,reads:true},
+ {what:'its socket\'s hello and every other read wait',hello:true,reads:true},
+]) test(`a board's lists and Plan cards are shown and open while ${holding.what}, and a later change comes on the socket with no second read (#3081)`,async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
  let panels=()=>{};
@@ -584,14 +589,15 @@ test('a board\'s lists and Plan cards are shown and open while its socket\'s hel
   await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'});
   const socket=await heldSocket(other.context);
   socket.connect();
-  panels=await slowPanels(other.context,board);
+  if(!holding.hello) socket.release();
+  if(holding.reads) panels=await slowPanels(other.context,board);
   const reads=boardReads(other.page,board);
   await other.page.goto(`${frame}/b/${board}`);
   const theirs=inside(other.page);
-  // The board, drawn and settled, while the hello and the panels still wait.
+  // The board, drawn and settled, while what is held still waits.
   await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One','Two']],['Doing',[]]]);
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
-  await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
+  if(holding.hello) await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
   // A card opens.
   await theirs.locator(`#canvas [data-card="${card}"]`).click();
   await expect(theirs.getByRole('dialog',{name:'One'})).toBeVisible();

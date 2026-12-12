@@ -12,7 +12,7 @@ const live = document.getElementById('live');
 // The person's Role in the Company, as the page was drawn for it (`role` is their role on this board).
 const companyRole = document.body.dataset.role;
 const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
-let tries = 0, over = false, silenceAfter = 40000, helloHeard = false;
+let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
 const stayClosed = () => { over = true; show('closed'); if (!held.board && !held.loading) load(); };
 function connect() {
@@ -40,9 +40,8 @@ function connect() {
       // The first hello: the board read beside the socket is read again only if it may miss a change the socket does
       // not carry (board.js heardFrom, #3081). A hello after a drop: the board is read again, which holds every change
       // made while the socket was down, mirrors' included.
-      if (!helloHeard && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
+      if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
       else refresh();
-      helloHeard = true;
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
     else if (message.kind === 'mirror') refresh();

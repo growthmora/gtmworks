@@ -269,11 +269,11 @@ test('the @ list offers the Agent the person chose, else the Company\'s main Age
   const names=async(request:APIRequestContext)=>((await call(request,'GET','me/agents')).body as Array<{id:string,name:string}>).map(agent=>agent.name);
   expect(await names(manager.request)).toEqual(['Nour','Mia']);
   expect(await names(reviewer.request)).toEqual(['Nour','Hidden','Mia']);
-  // The Agent chosen comes first, the main Agent next.
+  // The Agent chosen comes first in place of the main Agent, and the rest by name.
   expect((await call(manager.request,'PUT','me/settings',{aiAgent:mia})).status).toBe(200);
   expect(await names(manager.request)).toEqual(['Mia','Nour']);
   expect((await call(reviewer.request,'PUT','me/settings',{aiAgent:hidden})).status).toBe(200);
-  expect(await names(reviewer.request)).toEqual(['Hidden','Nour','Mia']);
+  expect(await names(reviewer.request)).toEqual(['Hidden','Mia','Nour']);
   expect((await call(manager.request,'PUT','me/settings',{aiAgent:null})).status).toBe(200);
   expect(await names(manager.request)).toEqual(['Nour','Mia']);
 

@@ -134,7 +134,7 @@ export function drawPopover(card, list) {
         });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
-    // Trello's Move has an Inbox tab (#2940): here the person's own Drawer, which a Company Viewer and a Guest do not have,
+    // Trello's Move has a tab for its Inbox (#2940), here the person's own Drawer, which a Company Viewer and a Guest do not have,
     // offered on any board but the Drawer itself. It moves the card to its top; a card moved into the private Drawer
     // loses the members who cannot read it, as any move to another board does (store/cards.mjs).
     const drawerTab = hasDrawer && !drawerBoard;
@@ -178,10 +178,10 @@ export function drawPopover(card, list) {
     name.value = fromTemplate ? '' : card.name;
     // Trello's Keep list (#2940, the approved prototype of decision 0158): each part the card has, counted, checked but
     // its comments, and its Custom Fields' values a part the copy follows. Its stickers always come with it, as before.
-    const values = Object.values(card.fields ?? {}).filter(value => value !== null && value !== undefined && value !== '' && value !== false).length;
+    const fieldsSet = Object.values(card.fields ?? {}).filter(value => value !== null && value !== undefined && value !== '' && value !== false).length;
     const parts = [['checklists', 'keepChecklists', (card.checklists ?? []).length], ['labels', 'keepLabels', card.labels.length],
       ['members', 'keepMembers', card.members.length], ['attachments', 'keepAttachments', (card.attachments ?? []).length],
-      ['comments', 'keepComments', card.comments ?? 0, false], ['fields', 'keepFields', values]]
+      ['comments', 'keepComments', card.comments ?? 0, false], ['fields', 'keepFields', fieldsSet]]
       .filter(([, , count]) => count > 0)
       .map(([part, key, count, checked = true]) => ({ part, box: el('input', { type: 'checkbox', checked, 'data-focus': `keep-${part}` }), text: t(key, String(count)) }));
     const place = drawPlace(card, list, 'copy');

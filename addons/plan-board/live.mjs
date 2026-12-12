@@ -64,7 +64,8 @@ export function liveSocket(server,{key,store}) {
     // A change that may have been missed (a commit whose answer was lost) closes the socket, so its page reads the board again.
     lost:()=>socket.destroy(),
     // A card a mirror on this board shows was changed (#1379): the page reads the board again, which shows it as it is
-    // now to whoever may see it. One before the hello is in the board the page reads after it.
+    // now to whoever may see it. One before the hello may be missing from the board the page read beside the socket: a
+    // board that shows a mirror is read once more when the hello comes (public/page/board.js heardFrom, #3081).
     mirror:()=>{ if(!held) send({kind:'mirror'}); },
    });
    // Unwatched once, whichever comes first: the socket closing (even while the board is read) or the read refusing it.

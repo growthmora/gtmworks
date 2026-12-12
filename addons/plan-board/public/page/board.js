@@ -43,8 +43,9 @@ const missesSome = () => held.socketFrom !== null && (held.lastChange < held.soc
 /** The board's socket said hello: from `upTo` on, every change of the board comes on it. @param {number} upTo */
 export const heardFrom = upTo => {
   held.socketFrom = upTo;
-  // A read on its way is checked once it is back; a board read before the hello is read again if it may miss a change.
-  if (!held.loading && held.board && missesSome()) refresh();
+  // A read on its way is checked once it is back; a board read before the hello is read again if it may miss a change,
+  // and one that failed and waits to be tried again is tried at once.
+  if (!held.loading && (behind || (held.board && missesSome()))) refresh();
 };
 export const busy = () => held.dragging || held.renaming !== null;
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
