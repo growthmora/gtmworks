@@ -271,3 +271,51 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
   }
  });
 }
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['light','dark'] as const) {
+ test(`the Company's Administrator reads the Automation feedback in the Administrators' screen, newest first and a page at a time, and a Member and a Viewer find none, in ${language==='en'?'English':'Arabic'}, ${scheme} (#2692)`,async({browser})=>{
+  test.setTimeout(120000);
+  query(`update public.people set language='${language}' where id in ('${people.omar}','${people.manager}')`);
+  const owner=await signedIn(browser,'omar@example.com',scheme);
+  const member=await signedIn(browser,'manager@example.com',scheme);
+  const viewer=await signedIn(browser,'viewer@example.com',scheme);
+  const name=`Feedback ${language} ${scheme}`;
+  try {
+   const board=(await call(owner.request,'POST','boards',{name,visibility:'company'})).body.id as string;
+   // Fifty-one pieces, each a second apart: the newest fifty on the first page, the oldest on the next.
+   query(`delete from plan_board.automation_feedback where company_id='10000000-0000-0000-0000-000000000001';
+    insert into plan_board.automation_feedback(company_id,board_id,person_id,body,made_at)
+    select '10000000-0000-0000-0000-000000000001','${board}','${people.reviewer}','Piece '||n,now()-make_interval(secs=>100-n) from generate_series(1,51) n`);
+   await owner.page.goto(`${frame}/abuse-reports`);
+   const inner=inside(owner.page);
+   const section=inner.locator('#feedback-kept');
+   await expect(section.getByRole('heading',{name:t.feedbackKeptTitle})).toBeVisible();
+   const pieces=section.locator('#feedback-kept-list > li');
+   await expect(pieces).toHaveCount(50);
+   // Newest first, each with its words, who sent it and when, and its board, linked.
+   await expect(pieces.first().locator('.abuse-text')).toHaveText('Piece 51');
+   await expect(pieces.first()).toContainText('Reviewer');
+   await expect(pieces.first().getByRole('link',{name})).toHaveAttribute('href',`b/${board}`);
+   await expect(pieces.last().locator('.abuse-text')).toHaveText('Piece 2');
+   await owner.page.screenshot({path:test.info().outputPath(`feedback-kept-${language}-${scheme}.png`),fullPage:true});
+   // Older pages are read, and the first page linked back to; the report queue is left where it was.
+   await section.locator('#feedback-kept-older').click();
+   await expect(inner.locator('#feedback-kept-list > li')).toHaveCount(1);
+   await expect(inner.locator('#feedback-kept-list > li .abuse-text')).toHaveText('Piece 1');
+   await expect(inner.locator('#feedback-kept-older')).toHaveCount(0);
+   await expect(inner.locator('#abuse-reports-first')).toHaveCount(0);
+   await inner.locator('#feedback-kept-first').click();
+   await expect(inner.locator('#feedback-kept-list > li')).toHaveCount(50);
+   // A cursor that names no piece is the missing page, not an empty one.
+   expect((await owner.request.get(`${addon}/abuse-reports?feedback=00000000-0000-4000-8000-000000000000`)).status()).toBe(404);
+   // A Member and a Viewer find no such screen, and are refused the rows.
+   for(const one of [member,viewer]) {
+    expect((await one.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
+    expect(await call(one.request,'GET','automation-feedback')).toEqual({status:403,body:{error:'adminOnly'}});
+   }
+  } finally {
+   query(`update public.people set language='en' where id in ('${people.omar}','${people.manager}')`);
+   for(const one of [owner,member,viewer]) await one.context.close();
+  }
+ });
+}

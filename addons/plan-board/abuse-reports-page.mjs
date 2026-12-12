@@ -1,20 +1,32 @@
 import { escape, page, wordsOf } from './pages.mjs';
 import { reportsAtOnce } from './store/abuse-reports.mjs';
+import { feedbackAtOnce } from './store/feedback.mjs';
 
 // The Company's report queue (#2450, spec #2350): what people reported from a board's ⋯ menu, for the Company's
 // Administrators alone (app.mjs answers anyone else with the missing page), beside the Guests page and the import on the
 // boards home, so the Plan board's own administration is in one place. Kept inside gtmworks and never mailed (Omar,
 // 2026-12-11). Each report says who sent it, when, its reason, its words and the board (and card) it is about, linked;
 // an open one is marked handled with one press (a form, no script), and a handled one says who marked it and when.
+// Beside the queue, the feedback board Admins sent from Automation (#2692, store/feedback.mjs): its words, its board,
+// who sent it and when, newest first, paged on its own, so each list's older pages are read with the other where it was.
 /** The words each reason is said by (store/abuse-reports.mjs abuseReasons). */
 const reasonWords=Object.freeze({spam:'reportReasonSpam',harassment:'reportReasonHarassment',inappropriate:'reportReasonInappropriate',private:'reportReasonPrivate',other:'reportReasonOther'});
 
 /**
- * The queue page. @param {import('./contract.mjs').GateAt} at @param {import('./store/abuse-reports.mjs').AbuseReport[]} reports
+ * The queue page, with the Automation feedback beside it (#2692). @param {import('./contract.mjs').GateAt} at
+ * @param {{reports:import('./store/abuse-reports.mjs').AbuseReport[],feedback:import('./store/feedback.mjs').Feedback[],before?:string|null,feedbackBefore?:string|null}} read
+ * each list's page and the cursor it was read after, when it is one after the first, which then links back to the first
  * @param {string} [said] what the last press did @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
- * @param {boolean} [later] whether this page is one after the first, which then links back to it
  */
-export function abuseReportsPage(at,reports,said='',shortcuts=true,later=false) {
+export function abuseReportsPage(at,{reports,feedback,before=null,feedbackBefore=null},said='',shortcuts=true) {
+ const later=Boolean(before);
+ /** The page with each list after the cursor given (null for its first page). @param {string|null} reportsAfter @param {string|null} feedbackAfter */
+ const pageAt=(reportsAfter,feedbackAfter)=>{
+  const asked=new URLSearchParams();
+  if(reportsAfter) asked.set('before',reportsAfter);
+  if(feedbackAfter) asked.set('feedback',feedbackAfter);
+  return `abuse-reports${asked.size?`?${asked}`:''}`;
+ };
  const t=wordsOf(at.language);
  const when=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(at.language==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(iso));
  const someone=(/** @type {{name:string|null}} */ person)=>person.name??t('reportSomeone');
@@ -34,6 +46,28 @@ export function abuseReportsPage(at,reports,said='',shortcuts=true,later=false) 
   +`<p>${escape(t('reportsSaid'))}</p><p class="note" id="abuse-reports-open">${escape(t('reportsOpen',String(open)))}</p>`
   +`${said?`<p class="said" role="status">${escape(said)}</p>`:''}${list}`
   // A full page has more after it: the next ones, read after its last (store/abuse-reports.mjs).
-  +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="abuse-reports?before=${escape(reports[reports.length-1].id)}">${escape(t('reportsOlder'))}</a></p>`:''}`
-  +`${later?`<p><a id="abuse-reports-first" href="abuse-reports">${escape(t('reportsFirst'))}</a></p>`:''}</main>`,undefined,'',null,shortcuts);
+  +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="${escape(pageAt(reports[reports.length-1].id,feedbackBefore))}">${escape(t('reportsOlder'))}</a></p>`:''}`
+  +`${later?`<p><a id="abuse-reports-first" href="${escape(pageAt(null,feedbackBefore))}">${escape(t('reportsFirst'))}</a></p>`:''}`
+  +feedbackSection(t,when,someone,feedback,{older:feedback.length===feedbackAtOnce?pageAt(before,feedback[feedback.length-1].id):null,first:feedbackBefore?pageAt(before,null):null})
+  +`</main>`,undefined,'',null,shortcuts);
+}
+
+/**
+ * The Automation feedback, newest first (#2692): each piece's words, who sent it and when, and the board it came from,
+ * linked while it is there. @param {(name:string,...values:string[])=>string} t @param {(iso:string)=>string} when
+ * @param {(person:{name:string|null})=>string} someone @param {import('./store/feedback.mjs').Feedback[]} feedback
+ * @param {{older:string|null,first:string|null}} links the page of older pieces, and the first page from a later one
+ */
+function feedbackSection(t,when,someone,feedback,{older,first}) {
+ const row=(/** @type {import('./store/feedback.mjs').Feedback} */ piece)=>`<li class="automation-feedback" data-feedback="${escape(piece.id)}">`
+  +`<p class="abuse-head"><span class="note">${escape(t('feedbackKeptFrom',someone(piece.person),when(piece.at)))}</span></p>`
+  +`<p class="abuse-text" dir="auto">${escape(piece.text)}</p>`
+  +`<p class="abuse-where">${piece.board.name===null?`<span class="note">${escape(t('feedbackKeptBoardGone'))}</span>`
+   :`<a href="b/${escape(piece.board.id)}"><bdi>${escape(piece.board.name)}</bdi></a>`}</p></li>`;
+ return `<section class="feedback-kept" id="feedback-kept" aria-labelledby="feedback-kept-title"><h2 id="feedback-kept-title">${escape(t('feedbackKeptTitle'))}</h2>`
+  +`<p>${escape(t('feedbackKeptSaid'))}</p>`
+  +(feedback.length?`<ul class="abuse-reports" id="feedback-kept-list">${feedback.map(row).join('')}</ul>`:`<p class="empty" id="feedback-kept-none">${escape(t('feedbackKeptNone'))}</p>`)
+  +(older?`<p><a id="feedback-kept-older" href="${escape(older)}">${escape(t('feedbackKeptOlder'))}</a></p>`:'')
+  +(first?`<p><a id="feedback-kept-first" href="${escape(first)}">${escape(t('feedbackKeptFirst'))}</a></p>`:'')
+  +`</section>`;
 }

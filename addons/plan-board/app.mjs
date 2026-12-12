@@ -346,10 +346,14 @@ export function planBoardServer({key,store}) {
    if(at.role!=='owner') return missing(response);
    const asked=new URL(request.url??'/','http://plan-board').searchParams;
    const before=asked.get('before');
-   // A `before` that names no report is the missing page, as a wrong id is anywhere here.
-   const reports=await store.abuseReports(by,{before}).catch(error=>{ if(error instanceof Refused&&error.status===404) return null; throw error; });
-   if(!reports) return missing(response);
-   return send(abuseReportsPage(at,reports,asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts,Boolean(before)));
+   // The Automation feedback beside the queue (#2692), paged on its own by `feedback`, the last piece read.
+   const feedbackBefore=asked.get('feedback');
+   // A `before` that names no report is the missing page, as a wrong id is anywhere here; and a `feedback` that names no piece.
+   const absent=(/** @type {unknown} */ error)=>{ if(error instanceof Refused&&error.status===404) return null; throw error; };
+   const reports=await store.abuseReports(by,{before}).catch(absent);
+   const feedback=store.feedbackKept?await store.feedbackKept(by,{before:feedbackBefore}).catch(absent):[];
+   if(!reports||!feedback) return missing(response);
+   return send(abuseReportsPage(at,{reports,feedback,before,feedbackBefore},asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
   }
   const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
   if(handling&&store.handleAbuseReport) {
