@@ -371,7 +371,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    const answer=await ask({company,agent:agent.id,app:item.key,action:'rotate',token});
    if(!answer.ok) { setReplacing(false); setError(`error.${String(answer.body.error||'appsFailed')}`); if(done.length) toast(say('tokenReplaced',names(done))); refreshApps(); return; }
    done.push(agent.id);
-   if(answer.body.status!=='connected') { setReplacing(false); setError({key:'connectAttention',reason:reasonIn(answer.body)}); toast(say('tokenReplaced',names(done))); refreshApps(); return; }
+   // A server that refused the new token stops the round: the Agents after it keep the token that works. One the Engine
+   // has not tested yet holds the new token too, so the round goes on (#2851).
+   if(answer.body.status==='attention') { setReplacing(false); setError({key:'connectAttention',reason:reasonIn(answer.body)}); toast(say('tokenReplaced',names(done))); refreshApps(); return; }
   }
   setReplacing(false); setToken('');
   if(done.length) toast(say('tokenReplaced',names(done)));
@@ -455,7 +457,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
         keys, never a value (#1021), each marked when it is given as a file (#1022). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
     {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
-    {/* A server the Owner added names its address (#2607); when two Agents hold two servers under its name, each is named. */}
+    {/* A server an Administrator added names its address (#2607); when two Agents hold two servers under its name, each is named. */}
     {custom&&addresses.length===1&&<div className="kv__row"><dt>{say('address')}</dt><dd><code dir="ltr" id="app-address">{addresses[0].url}</code></dd></div>}
     {custom&&addresses.length>1&&<div className="kv__row"><dt>{say('address')}</dt><dd id="app-address"><p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say('addressSplit')}</span></p>
      <ul className="app-address">{addresses.map(one=><li key={one.url}><code dir="ltr">{one.url}</code> · {one.agents.join(say('namesSep'))}</li>)}</ul></dd></div>}

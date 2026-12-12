@@ -1144,6 +1144,22 @@ test('a Token App\'s new token is sent to every Agent that has it on', async () 
   expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'client-kb', action: 'rotate', token: 'new-token-wed' }, { company: 'c-1', agent: writer, app: 'client-kb', action: 'rotate', token: 'new-token-wed' }]);
 });
 
+// #2908 (#2851): an Agent whose new token the Engine has not tested yet holds it too, so the round goes on to the next; a
+// server that refuses the new token stops it, so the Agents after it keep the token that works.
+test('a Token App\'s replacement goes on past an untested Agent and stops at a refusal', async () => {
+  const analyst = 'a-analyst';
+  const sent = answers([200, { status: 'unchecked' }], [200, { status: 'attention', reason: 'token refused' }], [200, { status: 'connected' }]);
+  const token: AppItem = { key: 'client-kb', name: 'client-kb', mark: 'CK', category: 'more', source: 'custom', auth: 'header', state: 'connected', use: '', can: '', words: 'client-kb',
+    agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(analyst, 'Analyst', true, 'connected'), url: 'https://kb.example/mcp' }] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={token} text={text} failed={false}/>);
+  document.getElementById('app-token')!.focus();
+  await userEvent.keyboard('new-token-thu');
+  await screen.getByRole('button', { name: 'Replace for every agent' }).click();
+  await expect.poll(() => document.querySelector('.set-err[role=alert]')?.textContent).toContain('token refused');
+  expect(sent.map(body => body.agent)).toEqual([lead, writer]);
+  expect(toast.mock.calls).toEqual([['New token for Lead, Writer: used from each agent’s next run']]);
+});
+
 // #2607: an App one name stands for on two Agents with two servers shows each address and who holds it.
 test('an App whose Agents hold two servers under its name shows each address', async () => {
   answers();

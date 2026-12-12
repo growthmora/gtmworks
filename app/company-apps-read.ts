@@ -185,6 +185,7 @@ function staleFor(reader:Pick<Reader,'company'|'person'>) {
  const prefix=companyOf(reader);
  for(const key of going.keys()) if(key.startsWith(prefix)) going.delete(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
+ listeners.forEach(listener=>listener());
 }
 // The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
 // shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
@@ -213,6 +214,9 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 // Whether the apps are still being read for this reader: not read yet, a read on its way, or an app's test still waited for. A
 // test asked again after a pause (a failed one, up to five times) is still waited for until it is given up (#2752).
 export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe,()=>{ const key=keyOf(reader); const entry=held.get(key); return !entry||going.has(key)||entry.testing.size>0; },()=>true);
+// How many App changes this tab has made or heard of (#2737): a part that reads one Agent's Apps itself (the
+// Conversation's sign-in line) reads again on each.
+export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
 export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its three values, not a new object on every draw.
