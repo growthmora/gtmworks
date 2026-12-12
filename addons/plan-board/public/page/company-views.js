@@ -17,16 +17,16 @@ const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert
 
 async function start() {
   try { read = await api('GET', 'company-views'); } catch { failed(); return; }
-  confirmed = { picked: read.picked, view: read.view };
+  confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
   drawViews();
 }
 /** The boards picked or the view changed: shown at once, then saved and the cards read again. */
 function choose(change) {
   Object.assign(read, change);
   drawViews();
-  const asked = { boards: read.picked, view: read.view }, mine = ++choices;
+  const asked = { boards: read.picked, view: read.view, due: read.due, completed: read.completed }, mine = ++choices;
   saving = saving.then(() => api('PUT', 'company-views', asked)).then(got => {
-    if (got) confirmed = { picked: got.picked, view: got.view };
+    if (got) confirmed = { picked: got.picked, view: got.view, due: got.due, completed: got.completed };
     // Only the latest choice's answer is drawn.
     if (got && mine === choices) { read = got; drawViews(); say(t('companyViewsSaved', String(got.cards.length))); }
   }, () => {
@@ -81,7 +81,17 @@ function drawFilterPanel() {
     el('header', { class: 'pop-h' }, el('h2', { text: t('filter') }),
       el('button', { type: 'button', class: 'ibtn', id: 'company-views-filter-close', 'aria-label': t('close'), text: '×',
         onclick: () => { filterOpen = false; drawViews(); document.getElementById('company-views-filter')?.focus(); } })),
-    drawPicker());
+    drawPicker(), drawDueFilter());
+}
+/** The Due and Show completed filters (#2458), as the reference draws them under the boards: kept with the boards picked. */
+function drawDueFilter() {
+  const dues = [['any', 'companyDueAny'], ['overdue', 'companyDueOverdue'], ['week', 'companyDueWeek'], ['none', 'companyDueNone']];
+  return el('div', { class: 'wv-filter-body' },
+    el('fieldset', { class: 'company-due', id: 'company-due' }, el('legend', { text: t('companyDueTitle') }),
+      dues.map(([due, word]) => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'company-due', id: `due-${due}`, value: due, checked: (read.due ?? 'any') === due,
+        onchange: () => choose({ due }) }), el('span', { text: t(word) })))),
+    el('label', { class: 'check company-completed' }, el('input', { type: 'checkbox', id: 'company-completed', checked: read.completed !== false,
+      onchange: event => choose({ completed: event.target.checked }) }), el('span', { text: t('companyShowCompleted') })));
 }
 
 /** Each column of the table: its word, what it shows, and how it sorts up; a card with no due date is last either way. */

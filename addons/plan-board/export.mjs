@@ -24,20 +24,37 @@ export function csvCell(value) {
  * order mark, so a spreadsheet reads Arabic right.
  * @param {any} read the board's read (store/boards.mjs contents) @param {{words:(name:string)=>string,link:(card:string)=>string,comments?:Map<string,number>}} options
  */
-export function boardCsv(read,{words,link,comments=new Map()}) {
- const labels=new Map((read.labels??[]).map(label=>[label.id,label.name||label.colour]));
- const people=new Map((read.people??[]).map(person=>[person.id,person.name]));
+export function boardCsv(read,options) {
+ return csvText([csvColumns.map(name=>options.words(name)),...boardRows(read,options)]);
+}
+/**
+ * Every board of a Company an Administrator reads as one CSV (#2458): a board's export's columns (boardCsv) after the
+ * board's own name, each board's rows in turn. @param {Array<{read:any,comments?:Map<string,number>}>} boards
+ * @param {{words:(name:string)=>string,link:(card:string)=>string}} options
+ */
+export function workspaceCsv(boards,{words,link}) {
+ return csvText([[words('csvBoard'),...csvColumns.map(name=>words(name))],
+  ...boards.flatMap(({read,comments})=>boardRows(read,{words,link,comments}).map(cells=>[read.name??'',...cells]))]);
+}
+/** Rows as CSV, with a byte order mark so a spreadsheet reads Arabic right. @param {unknown[][]} rows */
+const csvText=rows=>`\ufeff${rows.map(cells=>cells.map(csvCell).join(',')).join('\r\n')}\r\n`;
+/**
+ * A board's Plan cards as rows of its CSV, without the columns' row. @param {any} read
+ * @param {{words:(name:string)=>string,link:(card:string)=>string,comments?:Map<string,number>}} options
+ */
+function boardRows(read,{words,link,comments=new Map()}) {
+ const labels=new Map((read.labels??[]).map((/** @type {any} */ label)=>[label.id,label.name||label.colour]));
+ const people=new Map((read.people??[]).map((/** @type {any} */ person)=>[person.id,person.name]));
  const lists=new Map([...(read.lists??[]),...(read.archivedLists??[])].map(list=>[list.id,list.name]));
  const yes=words('csvYes'), no=words('csvNo');
  const row=(/** @type {any} */ card,/** @type {boolean} */ archived)=>{
-  const items=(card.checklists??[]).flatMap(checklist=>checklist.items??[]);
+  const items=(card.checklists??[]).flatMap((/** @type {any} */ checklist)=>checklist.items??[]);
   return [card.id,card.number,card.name??'',link(card.id),card.description??'',lists.get(card.list)??'',
-   (card.labels??[]).map(id=>labels.get(id)??'').filter(Boolean).join(', '),(card.members??[]).map(id=>people.get(id)??'').filter(Boolean).join(', '),
-   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter(item=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,(card.voters??[]).length];
+   (card.labels??[]).map((/** @type {string} */ id)=>labels.get(id)??'').filter(Boolean).join(', '),(card.members??[]).map((/** @type {string} */ id)=>people.get(id)??'').filter(Boolean).join(', '),
+   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter((/** @type {any} */ item)=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,(card.voters??[]).length];
  };
- const rows=[csvColumns.map(name=>words(name)),...(read.lists??[]).flatMap(list=>list.cards.map(card=>row(card,false))),...(read.archivedCards??[]).map(card=>row(card,true)),
-  ...(read.archivedLists??[]).flatMap(list=>(list.cards??[]).map(card=>row(card,true)))];
- return `﻿${rows.map(cells=>cells.map(csvCell).join(',')).join('\r\n')}\r\n`;
+ return [...(read.lists??[]).flatMap((/** @type {any} */ list)=>list.cards.map((/** @type {any} */ card)=>row(card,false))),...(read.archivedCards??[]).map((/** @type {any} */ card)=>row(card,true)),
+  ...(read.archivedLists??[]).flatMap((/** @type {any} */ list)=>(list.cards??[]).map((/** @type {any} */ card)=>row(card,true)))];
 }
 
 /**

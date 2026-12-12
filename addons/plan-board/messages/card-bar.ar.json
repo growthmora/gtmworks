@@ -1,0 +1,15 @@
+{
+  "recentAttachTitle": "فتحتها قريب",
+  "recentCardOn": "{0} · اتفتحت {1}",
+  "recentBoardViewed": "بورد · اتفتح {0}",
+  "recentLinkAttached": "{0} · اتضاف {1}",
+  "recentAttach": "ضيف {0}",
+  "cardPowerUpsDirectory": "افتح Power-Ups البورد",
+  "cardAutomationSaid": "زراير الكارت بتنفّذ مجموعة أوامر على الكارت ده بضغطة واحدة، وقواعد البورد بتشتغل عليه لوحدها.",
+  "cardAutomationButtons": "زراير الكارت",
+  "cardAutomationNoButtons": "البورد ده لسه مافيهوش زراير كروت.",
+  "cardAutomationRules": "القواعد اللي بتشتغل على الكارت ده",
+  "cardAutomationReading": "بنقرا قواعد البورد…",
+  "cardAutomationNoRules": "مافيش قاعدة بتشتغل على الكارت ده.",
+  "cardAutomationPages": "افتح الأتمتة"
+}

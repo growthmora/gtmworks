@@ -9,6 +9,7 @@ import { iso } from './rows.mjs';
 // another Company (the policy's), never shows. A card's move to another board moves its note with it.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** @typedef {import('./frame.mjs').Connection} Connection */
 /** How many recent cards the search box offers. */
 const recentCards=4;
 /** Whether the asking person reads a board. @param {string} board */
@@ -39,4 +40,34 @@ export const recentCardsStore=({inCompany})=>({
     order by v.viewed_at desc,c.id limit $3`,[by.company,by.person,limit]);
    return rows.map(row=>({id:row.id,name:row.name,viewedAt:/** @type {string} */(iso(row.viewedAt)),list:{id:row.listId,name:row.listName},board:{id:row.boardId,name:row.boardName,drawer:row.drawer}}));
   },{snapshot:true}),
+
+  /** What the person opened or attached lately, for Attachment › Recent (#2551, recentAttachable). @param {Asker} by @param {{card?:unknown}} [asked] */
+  recentToAttach:(by,asked={})=>inCompany(by,async db=>!by.person||by.role===visitor?[]:recentAttachable(db,by,asked),{snapshot:true}),
 });
+
+/** How many recent things Attachment › Recent offers (#2551). */
+const recentToAttach=8;
+/**
+ * What the person opened or attached lately, for the open card's Attachment › Recent (#2551, spec #2350): the Plan cards
+ * they opened (card_views, Recent cards' own record, never the card being attached to), the boards they opened (Home's
+ * board_views) and the links they attached, each only while they still read it, open, in their Company, newest first, at
+ * most `recentToAttach` in all. A Company Viewer reads theirs too, though they attach nothing. @param {Connection} db @param {Asker} by
+ * @param {{card?:unknown}} [asked] the card being attached to
+ * @returns {Promise<Array<{kind:'card'|'board'|'link',id:string|null,name:string,url:string|null,board:{id:string,name:string}|null,at:string}>>}
+ */
+export async function recentAttachable(db,by,{card}={}) {
+ const except=typeof card==='string'&&uuid.test(card)?card.toLowerCase():null;
+ const rows=await db.query(`select * from (
+   (select 'card' as kind,c.id::text as id,c.name,null as url,json_build_object('id',b.id,'name',b.name) as board,v.viewed_at as at
+    from plan_board.card_views v join plan_board.cards c on c.id=v.card_id join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
+    where v.company_id=$1 and v.person_id=$2 and c.id is distinct from $3::uuid and c.archived_at is null and c.mirror_of is null and l.archived_at is null and b.closed_at is null and ${reads('c.board_id')}
+    order by v.viewed_at desc limit $4)
+   union all
+   (select 'board',b.id::text,b.name,null,null,v.viewed_at from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
+    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('b.id')} order by v.viewed_at desc limit $4)
+   union all
+   (select 'link',null,x.name,x.url,null,x.at from (select distinct on (a.url) a.url,a.name,a.created_at as at from plan_board.attachments a
+     where a.company_id=$1 and a.created_by=$2 and a.url is not null and ${reads('a.board_id')} order by a.url,a.created_at desc) x order by x.at desc limit $4)
+  ) recent order by at desc,kind,coalesce(id,url) limit $4`,[by.company,by.person,except,recentToAttach]);
+ return rows.map(row=>({kind:row.kind,id:row.id,name:row.name??'',url:row.url,board:row.board,at:/** @type {string} */(iso(row.at))}));
+}

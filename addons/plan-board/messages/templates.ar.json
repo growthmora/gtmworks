@@ -1,5 +1,15 @@
 {
   "templateBanner": "البورد ده قالب: اعمل منه بوردات جديدة.",
   "createBoardFromTemplate": "اعمل بورد من القالب",
-  "convertToBoard": "رجّعه بورد عادي"
+  "convertToBoard": "رجّعه بورد عادي",
+  "categoryInvalid": "التصنيف ده مش من الاختيارات.",
+  "templateCategoryLabel": "التصنيف",
+  "templateNoCategory": "من غير تصنيف",
+  "templateCategoryBusiness": "بيزنس",
+  "templateCategoryDesign": "تصميم",
+  "templateCategoryEducation": "تعليم",
+  "templateCategoryEngineering": "هندسة",
+  "templateCategoryMarketing": "تسويق",
+  "templateCategoryProjects": "إدارة مشاريع",
+  "templateCategoryRemote": "شغل من البيت"
 }

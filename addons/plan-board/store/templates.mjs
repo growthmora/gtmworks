@@ -6,6 +6,9 @@ import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
 import { cardColumns, nameOf } from './rows.mjs';
 
+/** A template's categories (#2458), in the reference's order: the gallery's filter, each named in both catalogues. */
+export const templateCategories=Object.freeze(/** @type {const} */(['business','design','education','engineering','marketing','projects','remote']));
+
 // Board templates (#1383, spec #1365 story 13): a board its Admins make a template, the Company's gallery of them (the
 // boards list says which board is one, store/boards.mjs), and a new board made from one.
 /** @typedef {import('./frame.mjs').Asker} Asker */
@@ -29,6 +32,18 @@ export const templatesStore=({inCompany})=>({
    return {id:access.id,template:body.template};
   }),
 
+  /**
+   * A template's category (#2458), picked by its Admins from the reference's list (templateCategories), or none: where
+   * the gallery files it, no change to the board's work, so no activity entry. A board that is no template takes none. @param {Asker} by
+   * @param {string} boardId @param {{category?:unknown}} body
+   */
+  setTemplateCategory:(by,boardId,body)=>inCompany(by,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   if(body.category!==null&&!templateCategories.includes(/** @type {any} */(body.category))) throw new Refused(400,'categoryInvalid');
+   if(!access.template) throw new Refused(400,'notTemplate');
+   if(body.category!==access.templateCategory) await db.query('update plan_board.boards set template_category=$2 where id=$1',[access.id,body.category]);
+   return {id:access.id,templateCategory:body.category};
+  }),
   /**
    * A new board made from a template the person reads, by the name and visibility given, its maker its first Admin and
    * its only member: the template's description, settings, features and Custom Fields (#1386) and labels, its open lists in order with what is set on

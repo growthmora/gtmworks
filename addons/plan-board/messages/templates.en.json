@@ -1,5 +1,15 @@
 {
   "templateBanner": "This board is a template: make new boards from it.",
   "createBoardFromTemplate": "Create board from template",
-  "convertToBoard": "Convert to board"
+  "convertToBoard": "Convert to board",
+  "categoryInvalid": "That category isn’t one of the choices.",
+  "templateCategoryLabel": "Category",
+  "templateNoCategory": "No category",
+  "templateCategoryBusiness": "Business",
+  "templateCategoryDesign": "Design",
+  "templateCategoryEducation": "Education",
+  "templateCategoryEngineering": "Engineering",
+  "templateCategoryMarketing": "Marketing",
+  "templateCategoryProjects": "Project management",
+  "templateCategoryRemote": "Remote work"
 }

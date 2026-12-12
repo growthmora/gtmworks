@@ -401,14 +401,11 @@ export function drawCard() {
   if (held.droppingOver && live) box.append(el('div', { class: 'drop-here', text: t('dropFiles') }));
   // The card's floating bar (#2355): Power-Ups, Automations and a Comments toggle that puts the pane away.
   if (!visiting) box.append(el('nav', { class: 'card-nav', 'aria-label': t('actions') },
-    live ? el('button', { type: 'button', 'data-focus': 'nav-pu', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'stickers'),
-      onclick: () => { readMyStickers(); openPopover('stickers'); } }, icon('plug'), el('span', { class: 'card-nav-label', text: t('powerUps') })) : null,
-    live ? el('button', { type: 'button', 'data-focus': 'nav-auto', onclick: () => {
-      const target = box.querySelector('.card-buttons, .card-acts');
-      if (!target) return;
-      target.scrollIntoView({ block: 'start' });
-      target.querySelector('button:not([disabled])')?.focus();
-    } }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
+    // Each opens its popover above the bar (card-bar.js, #2551): the card's Power-Ups, Stickers a step of it, and its Automation.
+    live ? el('button', { type: 'button', 'data-focus': 'nav-pu', 'aria-haspopup': 'dialog', 'aria-expanded': String(['cardPowerUps', 'stickers'].includes(held.popover)),
+      onclick: () => openPopover('cardPowerUps') }, icon('plug'), el('span', { class: 'card-nav-label', text: t('powerUps') })) : null,
+    live ? el('button', { type: 'button', 'data-focus': 'nav-auto', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'cardAutomation'),
+      onclick: () => openPopover('cardAutomation') }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
     live ? el('span', { class: 'vsep', 'aria-hidden': 'true' }) : null,
     el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => { held.pane = !held.pane; drawCard(); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus(); } },
       icon('comment'), el('span', { class: 'card-nav-label', text: t('comments') }))));
@@ -561,6 +558,9 @@ export function openPopover(name, about = null, from = null, viaMenu = false) {
   held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' }; held.actionsOpen = false;
   // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
   if (held.popover === 'cover') openCoverPhotos();
+  // Attachment › Recent and the card's Automation are read anew each time they open (card-bar.js, #2551).
+  if (held.popover === 'attach') held.recentAttach = null;
+  if (held.popover === 'cardAutomation') held.cardRules = null;
   drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
 }
 
