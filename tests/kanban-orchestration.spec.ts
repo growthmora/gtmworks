@@ -118,10 +118,12 @@ test('each change is saved as it is made, and the description is written by hand
  // pressed before the read came back (#2474). That change is a describe the Engine makes whose answer is lost on the way:
  // the held read is let go and comes back first, then the answer is lost, so the read the failure makes is sent after it.
  const letSavedReadGo=Promise.withResolvers<void>();
- let savedReadHeld=false, describeLost=false;
+ let descriptionSaved=false, savedReadHeld=false, describeLost=false;
  await page.route(url=>url.pathname.startsWith('/api/board/orchestration'),async route=>{
   const request=route.request();
-  if(request.method()==='GET'&&!savedReadHeld) { savedReadHeld=true; await letSavedReadGo.promise; return route.continue(); }
+  // Only the read the description's save makes is held, not one a setting's save above sent late.
+  if(request.method()==='PATCH'&&request.url().endsWith('/description')) descriptionSaved=true;
+  if(request.method()==='GET'&&descriptionSaved&&!savedReadHeld) { savedReadHeld=true; await letSavedReadGo.promise; return route.continue(); }
   if(request.method()==='POST'&&request.url().endsWith('/description')&&!describeLost) {
    describeLost=true; await route.fetch();
    const savedReadLanded=page.waitForEvent('requestfinished',done=>done.method()==='GET'&&done.url().includes('/api/board/orchestration?company='));
@@ -142,6 +144,12 @@ test('each change is saved as it is made, and the description is written by hand
  await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);
  await expect(agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true})).toBeDisabled();
  await page.unrouteAll({behavior:'wait'});
+ // Written by hand again, so the describer below replaces a description of the person's own.
+ await agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'}).fill('Runs the Meta and Google ads.');
+ await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
+ expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
+ await expect(agentRow(page,'Ads').getByText('Automatic — review')).toHaveCount(0);
  // The Engine's own describer: its description replaces that one (the button asks to overwrite), marked automatic.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
  await expect(agentRow(page,'Ads').getByText('Automatic — review')).toBeVisible();
