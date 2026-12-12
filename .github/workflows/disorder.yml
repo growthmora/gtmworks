@@ -160,11 +160,11 @@ jobs:
         run: |
           node scripts/disorder.mjs tickets "$RUNNER_TEMP/disorder" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/tickets.jsonl"
           if [[ ! -s $RUNNER_TEMP/tickets.jsonl ]]; then echo 'No failing test to file.'; exit 0; fi
-          # Every open issue the workflows filed, page by page, so one on a later page is still found and not opened twice; the
+          # Every open issue, page by page, so one on a later page is still found and not opened twice, whoever opened it; the
           # title says which is this run's.
           : > "$RUNNER_TEMP/open.jsonl"
           for page in $(seq 1 50); do
-            gh api "repos/$GITHUB_REPOSITORY/issues?creator=github-actions%5Bbot%5D&state=open&per_page=100&page=$page" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/page.jsonl"
+            gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100&page=$page" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/page.jsonl"
             [[ -s $RUNNER_TEMP/page.jsonl ]] || break
             cat "$RUNNER_TEMP/page.jsonl" >> "$RUNNER_TEMP/open.jsonl"
           done

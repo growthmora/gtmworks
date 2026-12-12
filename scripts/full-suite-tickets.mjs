@@ -56,7 +56,7 @@ export function ticketTitle(what) {
   return title.length > 256 ? `${title.slice(0, 255)}…` : title;
 }
 
-const charter = [
+export const charter = [
   '## Hermes charter',
   '',
   'Every gtmworks ticket carries these lines, and they are part of its acceptance list.',

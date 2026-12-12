@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { failingTests } from './full-suite-tickets.mjs';
+import { charter, failingTests } from './full-suite-tickets.mjs';
 import { recordingIssue } from './flaky-record.mjs';
 
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
@@ -69,6 +69,8 @@ export function disorderTickets({ runs, sha, runUrl }) {
       '',
       '- [ ] The command above passes: the race is fixed at its cause in the page or the server, never by changing the mode or weakening the test.',
       '- [ ] A test proves the fix, a store test where the race is the Conversation store\'s order (ADR 0055).',
+      '',
+      charter,
     ].join('\n'),
     comment: [`Failed again at ${sha} ([run](${runUrl})):`, '', ...lines].join('\n'),
   }));

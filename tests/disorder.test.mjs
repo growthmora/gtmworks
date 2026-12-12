@@ -42,6 +42,7 @@ test('a failing test is one issue naming the spec, each seed it failed under and
   assert.ok(!one.body.includes('20261211-5'), 'a seed it passed under is not named');
   assert.match(one.body, /Error: expect\(locator\)\.toHaveText\(\)/);
   assert.match(one.comment, /^Failed again at abc123/);
+  assert.match(one.body, /## Hermes charter/, 'it carries the charter every ticket carries');
   assert.equal(replay('7', 'tests/a.spec.ts'), 'FAKE_ENGINE_DISORDER=7 npx playwright test tests/a.spec.ts --retries=0');
   assert.deepEqual(disorderTickets({ runs: [{ seed: '1', report: report(false) }], sha: 'abc', runUrl: 'u' }), []);
 });
