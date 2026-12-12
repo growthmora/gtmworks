@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, type Page, type Locator } from './fresh-seed';
+import type { Request } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -69,6 +70,25 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
+}
+
+// #3063: a press that changes an App on Settings at their own address draws the page again from the server by moving to
+// an address, never by reloading the whole page, which would cut off a click made meanwhile. `act` presses and waits for
+// what it shows; then every answer the page asked for since is drawn, and no page was loaded in between.
+async function drawnWithoutReload(page:Page,act:()=>Promise<void>) {
+ const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
+ const watch=(request:Request)=>{
+  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
+  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>answer?.finished()));
+ };
+ page.on('request',watch);
+ try {
+  await act();
+  await expect.poll(()=>redraws.length,'the page reads itself again').toBeGreaterThan(0);
+  await Promise.all(redraws);
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done))));
+ } finally { page.off('request',watch); }
+ expect(reloads,'the page is never loaded again').toEqual([]);
 }
 
 // #1362: Notion is on and nobody signed in to it yet, so it waits for its sign-in; Airtable's token worked and was then
@@ -290,10 +310,12 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await expect(page.locator('#app-guide')).toHaveText('How to put Open Design in the work sandbox and start it');
  await expect(page.locator('#app-guide')).toHaveAttribute('href',`https://github.com/${repository}/blob/main/docs/open-design.md`);
  await page.screenshot({path:test.info().outputPath('open-design-preset.png')});
- await page.locator('#own-add').click();
- // #2696: an Add that every picked Agent answered opens the new App's own page.
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=open-design$/);
- await expect(page.locator('#sov-h')).toHaveText('Open Design');
+ await drawnWithoutReload(page,async()=>{
+  await page.locator('#own-add').click();
+  // #2696: an Add that every picked Agent answered opens the new App's own page.
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=open-design$/);
+  await expect(page.locator('#sov-h')).toHaveText('Open Design');
+ });
  await page.goto('/c/rs-learning/settings?section=apps');
  const entry=servers()['open-design'] as {command:string,args:string[],enabled:boolean};
  expect(entry.command).toBe('ssh');
@@ -310,8 +332,10 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await expect(page.locator('#app-command')).toHaveText(['node',...preset.args].join(' '));
  await expect(page.locator('#app-guide')).toBeVisible();
  await page.locator('#app-off').click();
- await page.locator('#app-off-go').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
+ await drawnWithoutReload(page,async()=>{
+  await page.locator('#app-off-go').click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
+ });
  expect(servers()['open-design'],'Remove takes the server out').toBeUndefined();
  // The same card in Egyptian Arabic: the words are the catalogue's, the command stays as typed, left to right.
  query(`update public.people set language='ar' where id='${omar}'`);

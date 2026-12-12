@@ -1,6 +1,5 @@
 'use client';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -16,6 +15,7 @@ import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
+import { useSettingsRedraw } from './settings-redraw';
 import { pollHeader } from '@/lib/person-use.mjs';
 import { appsTally, appsGroups, appKey, serverKeyOf } from '@/lib/app-catalogue.mjs';
 import { useSaidWhen } from './agent-made';
@@ -228,7 +228,7 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
  return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent}/>:<CatalogueDetail {...props}/>;
 }
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
- const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
+ const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
  const own=item.agents.filter(agent=>agent.own);
@@ -260,10 +260,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  })) as Record<string,string>;
  // After a refresh draws the page again, the keyboard goes where the step left it.
  useEffect(()=>{ const id=focusNext.current; if(id&&document.getElementById(id)) { focusNext.current=null; document.getElementById(id)?.focus(); } });
- // Settings draws its apps on the server and reads them again with the page; the sidebar's count and the sheet read
- // them in the browser.
+ // Settings draws its apps on the server and reads them again with the page, at the address it shows (#3063); the
+ // sidebar's count and the sheet read them in the browser.
  const address=place.kind==='address';
- const refreshApps=()=>{ void appsChanged(reader); if(address) router.refresh(); };
+ const refreshApps=()=>{ void appsChanged(reader); if(address) redraw(); };
  // A test the Engine never answered is asked again as its page opens (#1025): the card's Try again is one click to the
  // test of this app alone (#1363). Once per page, so a test that stays unchecked never loops.
  const retest=()=>{ retestApp(reader,item.key); };
@@ -314,7 +314,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // Leaving with a queue part done reads the apps again, so the list behind this page shows those Agents connected.
  const leaving=useRef({done:0,refreshApps});
  useEffect(()=>{ leaving.current={done:run.done.length,refreshApps}; });
- useEffect(()=>()=>{ if(leaving.current.done) leaving.current.refreshApps(); },[]);
+ // At Settings' address the page reached is the one drawn again, once the move to it has its address.
+ useEffect(()=>()=>{ if(leaving.current.done) setTimeout(leaving.current.refreshApps); },[]);
  // The vendor's window is opened at the click, before the answer, so the browser lets it open; it is pointed at the
  // vendor once gtmworks has the sign-in page, and never knows this page. A token or no-sign-in server turns on without a
  // window: its reach is the answer.
@@ -415,8 +416,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
   // Already gone everywhere (#2614): it says so, never that this press removed it.
   toast(say(answer.body.status==='gone'?'alreadyGone':custom?'removed':'disconnected',item.name),{icon:'x'});
-  if(place.kind==='address') router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
-  void appsChanged(reader); if(address) router.refresh();
+  if(place.kind==='address') redraw(overlayHref(place.slug,'apps')); else place.back(item.key);
+  void appsChanged(reader);
  });
  const busy=pending||waiting;
  // Connect on an app that is off signs in for every picked Agent, in the list's order; none picked is said first.
@@ -531,7 +532,7 @@ function Guide({href,name,say}:{href:string,name:string,say:Say}) {
 // gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
 // its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
 function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string}) {
- const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
+ const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
  const preset=item.preset;
  const [name,setName]=useState(preset?item.key:''); const [address,setAddress]=useState('');
@@ -559,11 +560,11 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsP
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
  const vendor=useRef<Window|null>(null); const left=useRef(following);
  const addressPage=place.kind==='address';
- // An App to open moves the page before it reads again: on its own address, a refresh queued before the move keeps the
- // old address on Next 16 and its late answer cuts into what comes next (#2886).
- const refreshApps=async(open?:string)=>{ await appsChanged(reader); if(open) openApp(open); if(addressPage) router.refresh(); };
- // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken.
- const openApp=(key:string)=>{ if(place.kind==='address') router.replace(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };
+ // An App to open is the page drawn again, at its own address; with none, this page is (#3063).
+ const refreshApps=async(open?:string)=>{ await appsChanged(reader); if(open) openApp(open); else if(addressPage) redraw(); };
+ // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken. At
+ // Settings' address the move reads the page again (#3063).
+ const openApp=(key:string)=>{ if(place.kind==='address') redraw(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };
  // The name as the Engine keys it (#2613): shown as it is typed, and a name with no English letter or digit is refused here.
  const key=serverKeyOf(name); const keyOk=appKey.test(key)&&key!=='own';
  // What a press produced is moved into view and focused (#2696): a refused field, the error, the tools a Test lists, or
