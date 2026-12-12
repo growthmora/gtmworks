@@ -153,13 +153,13 @@ test('through the gate, Custom Fields of five kinds are made, ordered and delete
   const history=(await call(admin.request,'GET',`cards/${card}/history`)).body.activity as Entry[];
   expect(history.filter(entry=>entry.kind.startsWith('card.field_'))).toHaveLength(9);
 
-  // A copy on its board keeps its values; one on another board, or the card moved there, has none of them.
+  // A copy on its board with Custom Fields kept keeps its values (#2940); one on another board, or the card moved there, has none of them.
   await put(dropdown,instagram.id);
-  const copy=(await call(admin.request,'POST',`cards/${card}/copy`,{name:'Reel copy',list,position:1,keep:[]})).body;
+  const copy=(await call(admin.request,'POST',`cards/${card}/copy`,{name:'Reel copy',list,position:1,keep:['fields']})).body;
   expect(copy.fields).toEqual({[number]:'1500.5',[date]:'2026-12-20T08:00:00.000Z',[dropdown]:instagram.id});
   const other=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
   const there=(await call(admin.request,'POST',`boards/${other}/lists`,{name:'There'})).body.id as string;
-  expect((await call(admin.request,'POST',`cards/${copy.id}/copy`,{name:'Far copy',board:other,list:there,position:1,keep:[]})).body.fields).toEqual({});
+  expect((await call(admin.request,'POST',`cards/${copy.id}/copy`,{name:'Far copy',board:other,list:there,position:1,keep:['fields']})).body.fields).toEqual({});
   // A board copied keeps its features, its fields and each card's values.
   const copied=(await call(admin.request,'POST',`boards/${board}/copy`,{name:'Fields copy'})).body.id as string;
   const read=(await call(admin.request,'GET',`boards/${copied}`)).body;
