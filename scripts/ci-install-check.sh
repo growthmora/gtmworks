@@ -2881,9 +2881,11 @@ probe 'after the --version run'
 # updater in cron, the first run's Owner asks for an update, and one run of the updater installs the newest release and
 # records it; with the button off a request is refused and one already recorded is ignored; a release whose app never
 # comes up healthy, after its migration ran, is rolled back from the update's own backup and the failure is shown; and
-# with automatic updates on the updater installs the newest release without a click. A working Agent holds an automatic
-# update back, an Engine that does not answer does not, the wait goes ahead after its limit, and Update now never waits
-# (#2119). The images an update replaced go too (#2110): two updates in a row keep each repository's running image and
+# with automatic updates on the updater installs the newest release without a click, once the install has had a quiet
+# hour (#2889): a person's action in the last hour and an Agent working hold it back, with no limit but the fallback at
+# 04:00 after 24 hours, which itself waits for the Agent's turn to end; while it stays quiet, a release published after
+# the last goes in on the next run; an Engine that does not answer does not hold it, and Update now never waits (#2119).
+# The waits are shortened here (GTMWORKS_UPDATE_QUIET_WAIT, GTMWORKS_UPDATE_FALLBACK_WAIT and _HOUR). The images an update replaced go too (#2110): two updates in a row keep each repository's running image and
 # the one before it, an image a container still uses stays, and a failed update removes nothing. The machine's own
 # systemd and cron are never touched: the schedulers on the PATH here keep their table in a file.
 updater() {
@@ -3037,7 +3039,7 @@ cron_command=$(grep -F '# gtmworks updater' "$CRONTAB_FILE" | sed -E 's/^([^ ]+ 
 sh -c "$cron_command" || { cat .gtmworks-updater.log; fail 'the cron line runs the updater, which runs the update'; }
 forget_busy_engine
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 ]] || fail 'the updater installed the newest release of the channel'
-grep -F 'waits for a working Agent' .gtmworks-updater.log && fail 'Update now must not wait for a working Agent'
+grep -F 'waits for a quiet hour' .gtmworks-updater.log && fail 'Update now must not wait for a working Agent'
 [[ ! -e .gtmworks-auto-wait ]] || fail 'Update now leaves no wait behind'
 # The clean-up of the images the update replaced (#2110): each repository keeps the image it runs and the release before
 # it, and the update log says what went.
@@ -3115,20 +3117,39 @@ echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"},{"tag_n
 docker run -d --name gtmworks-image-in-use --network none --entrypoint sleep "$sandbox_before" 3600 > /dev/null \
   || fail 'run a container on the work sandbox image v0.0.0 ran'
 gtmworks auto-update on | tee "$RUNNER_TEMP/auto-update-on.log" || fail 'gtmworks auto-update on'
-grep -F 'waits while an Agent is working, up to 60 minutes, before an automatic update' "$RUNNER_TEMP/auto-update-on.log" \
-  || fail "gtmworks auto-update on's help says automatic updates wait for a working Agent"
-db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
-# A working Agent holds the automatic update: it stays due, and one line of the log names the Engine (#2119).
+grep -F 'once an hour has passed with no one using gtmworks and no Agent working' "$RUNNER_TEMP/auto-update-on.log" \
+  || fail "gtmworks auto-update on's help says automatic updates wait for a quiet hour"
+# The Owner uses gtmworks: the app marks the install used, as its middleware does on each of their actions (#2889).
+db -c "update public.install_updates set used_at=null" > /dev/null || fail 'no use recorded yet'
+[[ $(owner use) == used ]] || fail 'the Owner marks the install used'
+[[ $(db -c "select used_at > now() - interval '1 minute' from public.install_updates") == t ]] || fail 'the time of the last use is recorded'
+# A person acted 10 minutes ago: the automatic update stays due, and one line of the log says why.
+db -c "update public.install_updates set used_at=now() - interval '10 minutes'" > /dev/null || fail 'a use 10 minutes ago'
+gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater after a recent use'; }
+[[ $(cat .install-release) == "$next" ]] || fail 'an automatic update does not run within the hour after a person used gtmworks'
+grep -Fx 'The automatic update waits for a quiet hour: someone used gtmworks 10 minutes ago.' .gtmworks-updater.log \
+  || { cat .gtmworks-updater.log; fail 'the updater log says why the update waits'; }
+gtmworks status | tee "$RUNNER_TEMP/updater-status-waiting.log" || fail 'gtmworks status while the update waits'
+grep -Fx 'Update now button: on. Automatic updates: on, waiting for a quiet hour (last use 10 minutes ago).' "$RUNNER_TEMP/updater-status-waiting.log" \
+  || fail 'gtmworks status says the automatic update waits for a quiet hour'
+# Nobody for the (shortened) hour, but an Agent is working: it waits for as long as the Agent works, and the log names
+# the Engine (#2119).
+db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago'
 start_busy_engine 20
-gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater while an Agent is working'; }
+GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater while an Agent is working'; }
 [[ $(cat .install-release) == "$next" ]] || fail 'an automatic update does not run while an Agent is working'
-grep -F 'The automatic update waits for a working Agent: Engine gtmworks-engine-first' .gtmworks-updater.log \
+grep -F 'The automatic update waits for a quiet hour: an Agent is working (Engine gtmworks-engine-first' .gtmworks-updater.log \
   || fail 'the updater log names the working Engine'
-[[ $(db -c "select auto_checked_at < now() - interval '1 hour' from public.install_updates") == t ]] || fail 'the automatic update stays due'
-# Every Engine reports no Agent working: the same update runs on the first run after it.
+[[ $(grep -c '^The automatic update waits' .gtmworks-updater.log) == 1 ]] || fail 'the log keeps one line saying why it waits'
+# The Agent is done: the quiet hour counts from the last time one was seen working.
 end_busy_engine
-gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
-[[ ! -e .gtmworks-auto-wait ]] || fail 'the wait goes once the update runs'
+GTMWORKS_UPDATE_QUIET_WAIT=600 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater just after the Agent'; }
+[[ $(cat .install-release) == "$next" ]] || fail 'an automatic update waits for an hour after an Agent worked'
+grep -F 'The automatic update waits for a quiet hour: the Engines have been idle for' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour'
+sleep 6
+# The quiet hour (shortened) has passed: the update runs on that run.
+GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+[[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
 [[ $(state) == 'updated v0.0.3' ]] || fail 'the automatic update is recorded'
 grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the automatic update log says how many images it removed and how much space they freed'
@@ -3140,21 +3161,31 @@ sandbox_images_after_update=$(image_ids_of "$sandbox_before" "$sandbox_1" "$sand
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_after_update" ]] || fail 'the images a container uses and the previous release stay'
 [[ -z $(image_id "$sandbox_2") ]] || fail 'the update removed the work sandbox image of the failed release'
 probe 'after the automatic update'
-# A busy Engine does not hold the update for ever: after the wait (shortened here) it goes ahead and says so (#2119).
-db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
+# No quiet hour for 24 hours (shortened): the fallback runs at its hour (this one, here), and only once the working
+# Agent's turn has ended; a person's use 10 minutes ago does not hold it.
+db -c "update public.install_updates set used_at=now() - interval '10 minutes'" > /dev/null || fail 'a use 10 minutes ago'
+db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the last automatic update two hours ago'
+fallback_hour=$(date +%H)
+fallback=(env GTMWORKS_UPDATE_FALLBACK_WAIT=5 GTMWORKS_UPDATE_FALLBACK_HOUR="$fallback_hour")
+"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater when the update falls due'; }
+grep -F 'The automatic update waits for a quiet hour: someone used gtmworks 10 minutes ago.' .gtmworks-updater.log \
+  || fail 'the update waits for a quiet hour first'
+sleep 6
 start_busy_engine 30
-gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater at the start of the wait'; }
-grep -F 'The automatic update waits for a working Agent' .gtmworks-updater.log || fail 'the updater waits for the working Agent'
-sleep 2
-GTMWORKS_UPDATE_BUSY_WAIT=1 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater after the wait'; }
-grep -F 'The automatic update goes ahead over a busy Engine after waiting' .gtmworks-updater.log \
-  || fail 'the updater log says it went ahead over a busy Engine'
-[[ $(cat .install-release) == "$later" ]] || fail 'the update over a busy Agent found nothing newer, as it should'
-[[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the update over a busy Agent ran'
-forget_busy_engine
+"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater at the fallback hour with an Agent working'; }
+grep -F 'so it runs at' .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the log says the fallback waits for the working Agent'; }
+grep -F 'The automatic update runs at' .gtmworks-updater.log && fail 'the fallback must not run over a working Agent'
+end_busy_engine
+"${fallback[@]}" gtmworks updater || { cat .gtmworks-updater.log; fail 'the fallback update'; }
+grep -F "The automatic update runs at $fallback_hour:00: it waited" .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the fallback runs once the Agent is idle'; }
+[[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the fallback update ran'
+[[ ! -e .gtmworks-auto-due ]] || fail 'the fallback update is no longer due'
 # An Engine that does not answer is not busy (#2119): an update cannot cut work on an Engine that is already down.
+db -c "update public.install_updates set used_at=null, auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'no use recorded'
+# The Agent the fallback waited for worked a moment ago; this check is about an Engine that does not answer, so the
+# updater's record says the Engines were last seen working two hours ago.
+echo $(( $(date +%s) - 7200 )) > .gtmworks-busy-at
 docker stop "$(first_engine_id)" > /dev/null || fail 'stop the Engine'
-db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater with an Engine stopped'; }
 grep -F 'The automatic update waits' .gtmworks-updater.log && fail 'an Engine that does not answer must not hold the update back'
 [[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the update runs with an Engine stopped'
@@ -3163,11 +3194,9 @@ grep -F 'The automatic update waits' .gtmworks-updater.log && fail 'an Engine th
 docker start gtmworks-engine-first > /dev/null || fail 'start the Engine the check stopped'
 engine_healthy gtmworks-engine-first 300 || fail 'the Engine the check stopped comes back'
 probe 'after an update with the Engine stopped'
-# Checked a moment ago: the next run does nothing.
-gtmworks updater || fail 'the updater right after a check'
-[[ $(cat .install-release) == "$later" ]] || fail 'the updater waits an hour between checks'
-# The container goes, and a fourth release updates this install once more: with nothing holding them, the images from
-# before the release v0.0.3 replaced go, leaving each repository its running image and v0.0.3 (#2110).
+# The container goes, and a fourth release is published while the install is still quiet: the next run of the updater
+# installs it, with no hour since the last (#2889). With nothing holding them, the images from before the release v0.0.3
+# replaced go, leaving each repository its running image and v0.0.3 (#2110).
 docker rm -f gtmworks-image-in-use > /dev/null || fail 'remove the container on the old work sandbox image'
 docker build -q -t localhost:5000/gtmworks:0.0.4-ci - > /dev/null <<'DOCKERFILE' || fail 'build the fourth release image'
 FROM localhost:5000/gtmworks:0.0.3-ci
@@ -3177,9 +3206,9 @@ fourth=$(publish 0.0.4-ci) || fail 'push the fourth release image'
 sandbox_4=$(sandbox_release 0.0.4-ci) || fail 'build the v0.0.4 work sandbox image'
 (cd "$workspace" && node scripts/release-assets.mjs "$fourth" "$releases/v0.0.4" "$sandbox_4" "$plan_board") || fail 'the fourth release files'
 echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"},{"tag_name":"v0.0.3"},{"tag_name":"v0.0.4"}]' > "$releases/releases.json"
-gtmworks update > image-cleanup-update.log 2>&1 || { cat image-cleanup-update.log; fail 'the update to the fourth release'; }
-grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' image-cleanup-update.log || fail 'the update log says how many images it removed and how much space they freed'
-[[ $(cat .install-release) == "$fourth" ]] || fail 'the update records the fourth release'
+gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update to the fourth release'; }
+grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the update log says how many images it removed and how much space they freed'
+[[ $(cat .install-release) == "$fourth" ]] || fail 'a release published while still quiet is installed on the next run'
 app_images_after_fourth=$(image_ids_of "$later" "$fourth") || fail 'the app images the fourth update leaves are on disk'
 sandbox_images_after_fourth=$(image_ids_of "$sandbox_3" "$sandbox_4") || fail 'the work sandbox images the fourth update leaves are on disk'
 [[ $(repository_images localhost:5000/gtmworks) == "$app_images_after_fourth" ]] || fail 'two updates in a row leave the app image it runs and the one before it, not three'

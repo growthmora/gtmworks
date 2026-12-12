@@ -23,7 +23,8 @@
 # Tests only: GTMWORKS_RELEASES replaces GitHub Releases with a base URL (file:// in CI) that holds releases.json (a list
 # of {"tag_name": "vX.Y.Z"}) and <tag>/<file> for each release; GTMWORKS_GET replaces the address of main's get.sh;
 # GTMWORKS_INSTALL_LOCK_WAIT shortens the seconds an update waits for the install lock after its installer met it held;
-# GTMWORKS_UPDATE_BUSY_WAIT shortens the 60 minutes an automatic update waits while an Agent works.
+# GTMWORKS_UPDATE_QUIET_WAIT shortens the quiet hour an automatic update waits for, GTMWORKS_UPDATE_FALLBACK_WAIT the 24
+# hours after which it runs at 04:00 instead, and GTMWORKS_UPDATE_FALLBACK_HOUR names that hour (#2889).
 set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
@@ -62,7 +63,7 @@ Usage:
   gtmworks company password-link <Company> --email <email>  (a password link for its Administrator)
   gtmworks company list     (each Company, the state of its Engine and of its work sandbox)
   gtmworks update-button on|off  (the Update now button Administrators see; on by default)
-  gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits while an Agent works, up to 60 minutes)
+  gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits for an hour with no one using gtmworks and no Agent working)
   gtmworks updater          (one run of the updater; its timer runs it every minute)
 USAGE
   exit "${1:-2}"
@@ -917,10 +918,17 @@ op_status() {
   fi
   say "Backups: $count archives, $size in $backups."
   if row=$(updates read 2> /dev/null); then
-    IFS='|' read -r button auto _ <<ROW
+    IFS='|' read -r button auto _ used <<ROW
 $row
 ROW
-    say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $( [ "$auto" = t ] && echo on || echo off)."
+    automatic=off
+    [ "$auto" != t ] || automatic=on
+    # An automatic update the updater found due and is holding for a quiet hour (#2889).
+    if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
+      case "$used" in ''|*[!0-9]*) last='no use recorded';; *) last="last use $(minutes "$used") ago";; esac
+      automatic="on, waiting for a quiet hour ($last)"
+    fi
+    say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
   fi
   say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
   services=$(compose config --services) || fail 'Could not read the install compose file.'
@@ -966,16 +974,17 @@ op_signin() {
 # read and written here as postgres inside the database container, by one fixed statement per step.
 updates() {
   case "$1" in
-    read) sql="select button, auto, state, coalesce(auto_checked_at < now() - interval '1 hour', true) from public.install_updates;";;
+    # The seconds since a person last acted in the app (#2889), empty when none is recorded. It is read through the row
+    # as JSON so a database from before the column still answers the rest.
+    read) sql="select button, auto, state, coalesce(floor(extract(epoch from now() - (to_jsonb(u)->>'used_at')::timestamptz))::bigint::text, '') from public.install_updates u;";;
     button-on|button-off|auto-on|auto-off)
       column=${1%-*} value=false
       [ "${1#*-}" = off ] || value=true
       sql="insert into public.install_updates($column) values($value) on conflict (singleton) do update set $column=excluded.$column;";;
     ignore) sql="update public.install_updates set state='idle', changed_at=now() where state='requested';";;
     # An update that met the install lock held by another install step changed nothing (#1596): a requested one is asked
-    # again, and an automatic one is due again.
+    # again (an automatic one stays due in its own file).
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
-    due) sql="update public.install_updates set auto_checked_at=null;";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
     updated|failed|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
@@ -1041,6 +1050,78 @@ engines_busy() {
     printf '%s\t%s\n' "$name" "$key"
   done | compose exec -T web node scripts/engines-busy.mjs 2> /dev/null || true
 }
+# A whole number of seconds from the environment (tests shorten the waits), or the default.
+seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
+# The number a file of the updater's holds on its first line, or nothing.
+number_in() { sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$1" 2> /dev/null || true; }
+minutes() {
+  if [ "$1" -lt 7200 ]; then echo "$(( $1 / 60 )) minute$( [ $(( $1 / 60 )) -eq 1 ] || echo s)"
+  else echo "$(( $1 / 3600 )) hours $(( $1 % 3600 / 60 )) minute$( [ $(( $1 % 3600 / 60 )) -eq 1 ] || echo s)"; fi
+}
+# Whether the channel may hold a version newer than the one running (#2889). The updater asks every minute while the
+# install is quiet, so it reads the channel's own image tag (main, or stable, which the release workflow moves to the
+# newest stable release), never GitHub's API, which answers a machine without a token 60 times an hour. A digest an
+# automatic update already found nothing newer behind is not asked about again (1). A tag that cannot be read (2) is no
+# news, and leaves an update already due as it was. Test releases (GTMWORKS_RELEASES) have no tag to read: every run
+# asks the update itself.
+newer_out() {
+  [ -z "$releases" ] || return 0
+  if [ "$(recorded)" = main ]; then tag=main; else tag=stable; fi
+  docker pull -q "$image:$tag" > /dev/null 2>&1 || return 2
+  probed=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$tag" 2> /dev/null \
+    | sed -n "s#^$image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
+  [ -n "$probed" ] && [ "$probed" != "$(sed -n 's/.*@//p' .install-release 2> /dev/null)" ] \
+    && [ "$probed" != "$(cat "$checked_file" 2> /dev/null || true)" ]
+}
+# The updater's log keeps the last update's output and, below it, one line saying why an automatic update waits.
+wait_line() {
+  ( umask 077; { grep -v '^The automatic update waits' "$log" 2> /dev/null || true; printf '%s\n' "$1"; } > "$log.next" ) && mv -f "$log.next" "$log"
+  say "$1"
+}
+# An automatic update waits for a quiet hour (#2889, ADR 0020): 60 minutes in a row with no person's action in the app
+# (the database's used_at, which the app moves) and no Engine with an Agent working (each run asks, and keeps the time it
+# last saw one, or began watching). While quiet, each run installs whatever is newer, so versions published one after another go in on the
+# runs after them, with no hourly gap. An update due for 24 hours with no quiet hour runs at 04:00, server time, once no
+# Agent is working, and never within 5 minutes of a person's action. Returns 0 when the update runs now.
+auto_due() {
+  now=$(date +%s)
+  quiet_wait=$(seconds "${GTMWORKS_UPDATE_QUIET_WAIT:-}" 3600)
+  fallback_wait=$(seconds "${GTMWORKS_UPDATE_FALLBACK_WAIT:-}" 86400)
+  fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4)
+  fallback_hour=$(printf '%02d' "$((fallback_hour % 24))")
+  busy=$(engines_busy)
+  # The time an Agent was last seen working; a watch just begun (automatic updates turned on) counts from now, so the
+  # Engines are seen idle for the whole hour before it counts as quiet.
+  [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || printf '%s\n' "$now" > "$busy_file"
+  # For an hour after a failed automatic update nothing is asked (ADR 0020's pause after one failure).
+  failed_at=$(number_in "$failed_file")
+  if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
+  out=0
+  newer_out || out=$?
+  # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
+  [ "$out" -ne 1 ] || rm -f "$due_file"
+  [ "$out" -eq 0 ] || return 1
+  since=$(number_in "$due_file")
+  if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
+  busy_at=$(number_in "$busy_file")
+  person_quiet=yes agents_quiet=yes
+  [ -z "$used" ] || [ "$used" -ge "$quiet_wait" ] || person_quiet=
+  [ $((now - busy_at)) -ge "$quiet_wait" ] || agents_quiet=
+  [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
+  overdue=
+  if [ $((now - since)) -ge "$fallback_wait" ]; then
+    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$busy" ] && { [ -z "$used" ] || [ "$used" -ge 300 ]; }; then
+      fallback=yes
+      return 0
+    fi
+    overdue=" It has waited $(minutes $((now - since))), so it runs at $fallback_hour:00 once no Agent is working."
+  fi
+  if [ -n "$busy" ]; then why_waiting="an Agent is working ($busy)"
+  elif [ -z "$person_quiet" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
+  else why_waiting="the Engines have been idle for $(minutes $((now - busy_at)))"; fi
+  wait_line "The automatic update waits for a quiet hour: $why_waiting.$overdue"
+  return 1
+}
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -1055,9 +1136,16 @@ op_updater() {
   addon_requests
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
-  IFS='|' read -r button auto state due <<ROW
+  # #2119's wait file, replaced by the quiet hour's (#2889).
+  rm -f "$dir/.gtmworks-auto-wait"
+  IFS='|' read -r button auto state used <<ROW
 $row
 ROW
+  case "$used" in *[!0-9]*) used=;; esac
+  due_file=$dir/.gtmworks-auto-due
+  busy_file=$dir/.gtmworks-busy-at
+  checked_file=$dir/.gtmworks-auto-checked
+  failed_file=$dir/.gtmworks-auto-failed
   # This updater holds its lock, so an update still marked running belongs to one the machine stopped.
   if [ "$state" = updating ]; then updates failed "$(running_version)" > /dev/null; return 0; fi
   if [ "$state" = requested ] && [ "$button" != t ]; then
@@ -1066,62 +1154,46 @@ ROW
     return 0
   fi
   if [ "$state" = requested ]; then why=request
-  elif [ "$auto" = t ] && [ "$due" = t ]; then why=auto
-  else rm -f "$dir/.gtmworks-auto-wait"; return 0; fi
+  elif [ "$auto" = t ]; then why=auto
+  else rm -f "$due_file" "$busy_file"; return 0; fi
   # A person's own update or install holds the update lock: the request waits for the next run.
   flock -n "$update_lock" true || return 0
   log=$dir/.gtmworks-updater.log
-  wait_file=$dir/.gtmworks-auto-wait
-  busy=
-  waited=
-  # An automatic update waits while an Agent is working (#2119): the update stays due, one line names the busy Engines,
-  # and the next run asks again. After 60 minutes it goes ahead, and the log says so. A person's Update now never waits.
-  if [ "$why" = auto ]; then
-    busy=$(engines_busy)
-    if [ -n "$busy" ]; then
-      now=$(date +%s)
-      since=$(sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$wait_file" 2> /dev/null || true)
-      if [ -z "$since" ]; then
-        since=$now
-        printf '%s\n' "$now" > "$wait_file"
-      fi
-      busy_wait=${GTMWORKS_UPDATE_BUSY_WAIT:-3600}
-      case "$busy_wait" in ''|*[!0-9]*) busy_wait=3600;; esac
-      if [ $((now - since)) -lt "$busy_wait" ]; then
-        ( umask 077; printf 'The automatic update waits for a working Agent: %s\n' "$busy" >> "$log" )
-        say "The automatic update waits for a working Agent: $busy"
-        return 0
-      fi
-      waited=$((now - since))
-    fi
-  fi
-  # No Agent working has nothing to wait for. A wait that reached its deadline keeps its start until the update is known
-  # to have run, so a child stopped at the install lock does not start the 60 minutes again.
-  [ -n "$busy" ] || rm -f "$wait_file"
+  fallback=
+  probed=
+  # Update now is a person's own choice and never waits (#2119, #2889).
+  if [ "$why" = auto ] && ! auto_due; then return 0; fi
   before=$(cat .install-release 2> /dev/null || true)
   back=$(running_version)
   if [ "$why" = request ]; then updates updating > /dev/null; else updates checked > /dev/null; fi
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
-  [ -z "$waited" ] || printf 'The automatic update goes ahead over a busy Engine after waiting %s seconds: %s\n' "$waited" "$busy" >> "$log"
+  [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and no Agent is working.\n' "$fallback_hour" "$(minutes $((now - since)))" >> "$log"
   say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
   status=0
   sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
-  # An update that had to run ends the wait, whether it worked or failed. One stopped at the install lock deployed
-  # nothing, so its wait stays and the next free run goes ahead without a fresh 60 minutes.
-  [ "$status" -eq 75 ] || rm -f "$wait_file"
-  # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596).
+  # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596). An automatic
+  # one stays due, with the time it has waited.
   if [ "$status" -eq 75 ]; then
-    if [ "$why" = request ]; then step=requested; else step=due; fi
-    if updates "$step" > /dev/null; then
+    if [ "$why" = auto ] || updates requested > /dev/null; then
       say 'Another install step holds the install lock: the update waits for the next run of the updater.'
       return 0
     fi
     say "Another install step holds the install lock, and the updater could not record that the update waits: see $log." >&2
     return 1
   fi
+  # An update that had to run ends the wait, whether it worked or failed. A failed automatic one pauses the next for an
+  # hour, as a failed Update now does (ADR 0020), and the build behind the tag it read is not tried again until the tag
+  # moves: a quiet install never repeats a backup-and-restore cycle every minute.
+  rm -f "$due_file"
+  if [ "$status" -ne 0 ] && [ "$why" = auto ]; then
+    date +%s > "$failed_file"
+    [ -z "$probed" ] || printf '%s\n' "$probed" > "$checked_file"
+  fi
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
+      # Nothing newer behind the tag it read: that tag is not asked about again until it moves.
+      [ -z "$probed" ] || printf '%s\n' "$probed" > "$checked_file"
       # A request that finds nothing newer is recorded as `current`, with the version still running, so the Owner is told
       # they are already on the newest instead of the offer coming back (#468).
       [ "$why" = auto ] || updates current "$back" > /dev/null
@@ -1164,7 +1236,7 @@ op_switch() {
   case "$step" in
     button-on) say 'Update now is on: Administrators see the button when a newer gtmworks is out, and the updater installs it when one of them asks.';;
     button-off) say 'Update now is off: Administrators see no button, and the updater ignores any request. Update with: gtmworks update';;
-    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, and waits while an Agent is working, up to 60 minutes, before an automatic update.";;
+    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working.";;
     auto-off) say 'Automatic updates are off: a newer gtmworks waits for an Administrator to click Update now, or for gtmworks update.';;
   esac
   [ -n "$(updater_kind)" ] || say 'The updater is not installed on this machine yet: run gtmworks install.'

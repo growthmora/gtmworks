@@ -8134,6 +8134,21 @@ end $_$;
 ALTER FUNCTION public.name_provider(c uuid, provider text, account text, name text) OWNER TO postgres;
 
 --
+-- Name: note_install_use(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.note_install_use() RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.install_updates set used_at=now()
+  where (used_at is null or used_at < now() - interval '1 minute')
+   and exists(select 1 from public.members where person_id=auth.uid() and removed_at is null);
+$$;
+
+ALTER FUNCTION public.note_install_use() OWNER TO postgres;
+
+--
 -- Name: note_permission_revoked(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14296,6 +14311,7 @@ CREATE TABLE public.install_updates (
     requested_by uuid,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
     auto_checked_at timestamp with time zone,
+    used_at timestamp with time zone,
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
     CONSTRAINT install_updates_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'updating'::text, 'updated'::text, 'current'::text, 'failed'::text]))),
     CONSTRAINT install_updates_version_check CHECK ((version ~ '^(v[0-9]+\.[0-9]+\.[0-9]+|main(@sha256:[a-f0-9]{64})?)$'::text))
@@ -21813,6 +21829,13 @@ GRANT ALL ON FUNCTION public.move_company_profile(c uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.name_provider(c uuid, provider text, account text, name text) TO authenticated;
+
+--
+-- Name: FUNCTION note_install_use(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.note_install_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_install_use() TO authenticated;
 
 --
 -- Name: FUNCTION note_permission_revoked(c uuid, agent uuid, entry text); Type: ACL; Schema: public; Owner: postgres
