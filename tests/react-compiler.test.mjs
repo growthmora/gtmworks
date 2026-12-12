@@ -25,8 +25,9 @@ const sources = roots.flatMap(files);
 /** Every line the compiler would rewrite wrongly, as `file:line: what`. */
 const rewrittenWrongly = (read, list = sources) => {
  const found = [];
- for (const file of list) found.push(...hooksInMembers(file, read(file)));
- for (const file of list) for (const [index, line] of read(file).split('\n').entries()) {
+ const texts = list.map(file => [file, read(file)]);
+ found.push(...hooksInMembers(texts));
+ for (const [file, text] of texts) for (const [index, line] of text.split('\n').entries()) {
   const at = `${file}:${index + 1}`;
   if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
   if (/\bvoid\s+[\w$.?!]+\.(?:offset|client|scroll)(?:Width|Height|Top|Left)\b/.test(line)) found.push(`${at}: a layout read the compiler drops (call reflow)`);
@@ -48,34 +49,51 @@ const memberNameOf = fn => {
  if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) && parent.initializer === fn) return nameOf(parent.name);
  return undefined;
 };
+const isHookCallee = name => name === 'use' || isHookName(name);
 const isHookCall = call => {
  const callee = call.expression;
- if (ts.isIdentifier(callee)) return callee.text === 'use' || isHookName(callee.text);
- return ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) === 'React' && (callee.name.text === 'use' || isHookName(callee.name.text));
+ if (ts.isIdentifier(callee)) return isHookCallee(callee.text);
+ return ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) === 'React' && isHookCallee(callee.name.text);
 };
-/** A hook called inside a member whose name is not a hook's, and a call of a member named `use` (which never is one). */
-const hooksInMembers = (file, text) => {
- const found = [];
- const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
- const at = node => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
- const visit = node => {
-  if (ts.isCallExpression(node)) {
-   if (isHookCall(node)) {
-    let fn = node.parent;
-    while (fn && !ts.isFunctionLike(fn)) fn = fn.parent;
-    const member = fn && memberNameOf(fn);
-    if (member !== undefined && !isHookName(member) && !/^[A-Z]/.test(member)) found.push(`${at(node)}: a hook called in the member \`${member}\`, which the compiler takes for a plain function (name it use…)`);
+/** The name of the nearest enclosing function that has one, and whether it is a member; a hook in a callback counts for it. */
+const namedFunctionOf = node => {
+ for (let fn = node.parent; fn; fn = fn.parent) {
+  if (!ts.isFunctionLike(fn)) continue;
+  const member = memberNameOf(fn);
+  if (member !== undefined) return { name: member, member: true };
+  const own = nameOf(fn.name) ?? (ts.isVariableDeclaration(fn.parent) ? nameOf(fn.parent.name) : undefined);
+  if (own !== undefined) return { name: own, member: false };
+ }
+ return undefined;
+};
+/**
+ * A hook called inside a member whose name is not a hook's, and a call of such a member (or of any member named `use`,
+ * which never is a hook). A member named with a capital is a component, as the compiler reads it, and may call hooks.
+ */
+const hooksInMembers = texts => {
+ const found = [], plainMembers = new Set(['use']), calls = [];
+ for (const [file, text] of texts) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const at = node => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
+  const visit = node => {
+   if (ts.isCallExpression(node)) {
+    const fn = isHookCall(node) && namedFunctionOf(node);
+    if (fn && fn.member && !isHookName(fn.name) && !/^[A-Z]/.test(fn.name)) {
+     plainMembers.add(fn.name);
+     found.push(`${at(node)}: a hook called in the member \`${fn.name}\`, which the compiler takes for a plain function (name it use…)`);
+    }
+    const callee = node.expression;
+    if (ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) !== 'React') calls.push([at(node), callee.name.text]);
    }
-   const callee = node.expression;
-   if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'use' && nameOf(callee.expression) !== 'React') found.push(`${at(node)}: a call of a member named \`use\`, which the compiler takes for a plain call (call a use… hook)`);
-  }
-  ts.forEachChild(node, visit);
- };
- visit(source);
+   ts.forEachChild(node, visit);
+  };
+  visit(source);
+ }
+ for (const [where, name] of calls) if (plainMembers.has(name)) found.push(`${where}: a call of the member \`${name}\`, which the compiler takes for a plain call (call a use… hook)`);
  return found;
 };
 
-test('a hook called in a member not named as a hook, and a call of `store.use()`, are named; hooks named use… pass', () => {
+test('a hook called in a member not named as a hook, and a call of such a member, are named; hooks named use… and components pass', () => {
  const sample = {
   'app/a.tsx': [
    'export const store={',
@@ -84,7 +102,8 @@ test('a hook called in a member not named as a hook, and a call of `store.use()`
    ' set(next){ shared=next; },',
    '};',
    'class Box { get value(){ return React.useContext(Ctx); } }',
-   'function Row(){ const {dragged}=store.use(); return null; }',
+   'function Row(){ const {dragged}=store.use(); const v=store.read(); return null; }',
+   'export const list={ rows(){ return ids.map(id=>useRow(id)); } };',
   ].join('\n'),
   'app/b.tsx': [
    'export const useStore=()=>useSyncExternalStore(subscribe,read,read);',
@@ -97,7 +116,9 @@ test('a hook called in a member not named as a hook, and a call of `store.use()`
   'app/a.tsx:2: a hook called in the member `use`, which the compiler takes for a plain function (name it use…)',
   'app/a.tsx:3: a hook called in the member `read`, which the compiler takes for a plain function (name it use…)',
   'app/a.tsx:6: a hook called in the member `value`, which the compiler takes for a plain function (name it use…)',
-  'app/a.tsx:7: a call of a member named `use`, which the compiler takes for a plain call (call a use… hook)',
+  'app/a.tsx:8: a hook called in the member `rows`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:7: a call of the member `use`, which the compiler takes for a plain call (call a use… hook)',
+  'app/a.tsx:7: a call of the member `read`, which the compiler takes for a plain call (call a use… hook)',
  ]);
 });
 

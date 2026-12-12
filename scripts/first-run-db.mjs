@@ -25,7 +25,7 @@ const psql=(user,flags,sql)=>execFileSync('docker',['--host','unix:///var/run/do
 // array is read from, as Postgres runs a writing statement only at the top of a WITH.
 function localRun(sql,baseURL) {
  assertLocalTarget(baseURL);
- return psql('postgres',['-At'],`with q as (${sql.trim().replace(/;$/,'')}) select coalesce(json_agg(q),'[]'::json) from q`);
+ return psql('postgres',['-At'],`with q as (${sql.replace(/[;\s]+$/,'')}\n) select coalesce(json_agg(q),'[]'::json) from q`);
 }
 // A statement whose rows nobody reads (a DO block, a write that returns nothing).
 export function localStatement(sql,baseURL) {

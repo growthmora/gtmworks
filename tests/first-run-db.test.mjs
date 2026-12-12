@@ -74,10 +74,12 @@ test('local SELECTs read their rows as one JSON array from psql in the lane\'s d
  const sql='select count(*)::int accounts from auth.users';
  assert.deepEqual(localQuery(sql,baseURL),[{accounts:1,people:1,role:'owner',language:'ar'}]);
  const project=readFileSync('supabase/config.toml','utf8').match(/^project_id = "(.*)"/m)[1];
- assert.deepEqual(command.mock.calls[0].arguments,['docker',['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}`,'psql','-X','-h','/var/run/postgresql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-At','--file=-'],{cwd:process.cwd(),encoding:'utf8',input:`with q as (${sql}) select coalesce(json_agg(q),'[]'::json) from q`}]);
- // A trailing semicolon would end the statement inside the WITH.
- localQuery(`update public.companies set work_mode=null returning id;\n`,baseURL);
- assert.match(command.mock.calls[1].arguments[2].input,/^with q as \(update public\.companies set work_mode=null returning id\) select/);
+ assert.deepEqual(command.mock.calls[0].arguments,['docker',['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}`,'psql','-X','-h','/var/run/postgresql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-At','--file=-'],{cwd:process.cwd(),encoding:'utf8',input:`with q as (${sql}\n) select coalesce(json_agg(q),'[]'::json) from q`}]);
+ // A trailing semicolon would end the statement inside the WITH, and a closing comment would swallow its parenthesis.
+ localQuery(`update public.companies set work_mode=null returning id; \n;`,baseURL);
+ assert.match(command.mock.calls[1].arguments[2].input,/^with q as \(update public\.companies set work_mode=null returning id\n\) select/);
+ localQuery('select 1 -- one',baseURL);
+ assert.match(command.mock.calls[2].arguments[2].input,/^with q as \(select 1 -- one\n\) select/);
  output='[]';
  assert.deepEqual(localQuery(sql,baseURL),[]);
  output='{"rows":[]}';
