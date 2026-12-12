@@ -201,8 +201,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         }));
         told='outcome' in line&&line.outcome?line as Unfinished:null;
         if(endRun&&end==='ended') filing?.frame(key,{kind:'end',turn:endRun,...(told?.outcome?{outcome:told.outcome}:{}),...(told?.lost?{lost:true}:{}),...(typeof written==='number'?{row:written}:{})});
-        // The Turn's time stops at its end, while its reply is read.
-        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); }
+        // The Turn's time stops at its end, while its reply is read, and the wait the Engine told goes with it (#2669): the
+        // session's read after the end may take a while, and nothing waits any more.
+        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); setWait(''); }
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
@@ -356,6 +357,15 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    return now.filter(send=>!held(send));
   });
  },[]);
+ // The limit a day or more away that this Conversation holds for a press (#2669), as the sidebar's poll reads it while
+ // no Turn is followed here: another tab's Turn may have ended on it. A limit held now is offered as a page opened after
+ // it offers it (`limited`); the limit gone (armed, or replaced by a new message, here or elsewhere) takes back an offer
+ // of that reset. A page that follows a Turn learns its end from the live read instead.
+ const heldLimit=useCallback((at:number|null,was:number|null)=>{
+  if(reading.current) return;
+  if(at!==null) { const resetsAt=new Date(at).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===resetsAt?now:{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt,armable:true}); }
+  else if(was!==null) { const gone=new Date(was).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===gone?null:now); }
+ },[]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
  // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
  // no answer is awaited, so a page that sent nothing keeps nothing.
@@ -368,5 +378,5 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent};
+ return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }

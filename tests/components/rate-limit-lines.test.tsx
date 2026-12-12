@@ -86,3 +86,16 @@ test.each([
  await expect.poll(() => note('rate-limit')?.textContent).toContain(resetsAt);
  expect(note('rate-limit')?.textContent).not.toContain(out);
 });
+
+// #2669: the limit line reads its distance on a clock of its own, so a line left open across hours turns from the
+// allowance's day to the limit's time once the reset is under a day away, as a line drawn then would read.
+test('a limit line left open turns from the day to the time once its reset is under a day away', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = new Date(Date.now() + 25 * hours);
+ await render(page('en', <LimitLine agent="Ads" resets={reset.toISOString()} again={() => {}}/>));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('The allowance resets on');
+ await vi.advanceTimersByTimeAsync(2 * hours);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('The limit resets at');
+ expect(note('rate-limit')?.textContent).not.toContain('ran out of its allowance');
+});

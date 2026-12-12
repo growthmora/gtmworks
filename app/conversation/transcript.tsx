@@ -124,6 +124,17 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   void read(1000);
   return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
  },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The limit a day or more away the Conversation holds for a press (#2669), as the poll reads it: a change is told to the
+ // live read, so a tab left idle while another tab's Turn ended on a far limit offers Retry, and takes the offer back
+ // once that limit goes. A poll that does not list this Conversation says nothing of it.
+ const limitElsewhere=chatElsewhere?(chatElsewhere.limited??null):undefined;
+ const limitSeen=useRef<number|null|undefined>(undefined);
+ const {heldLimit}=run;
+ useEffect(()=>{
+  const before=limitSeen.current; limitSeen.current=limitElsewhere;
+  if(limitElsewhere===undefined||limitElsewhere===before) return;
+  heldLimit(limitElsewhere,before??null);
+ },[limitElsewhere,heldLimit]);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps

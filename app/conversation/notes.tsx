@@ -57,9 +57,13 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
 // A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again. A
 // reset a day or more away says the allowance ran out and names the day (#2520); one a day or more away is retried only when
 // the person presses Retry at the reset (`arm`), never on its own.
+// The distance is read on the line's own clock, a minute apart, so a line left open across hours (or the reader's
+// midnight) reads as one drawn now would (#2669).
 export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
  const {c,cb}=useConversationText();
- const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date());
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),60_000); return ()=>clearInterval(tick); },[]);
+ const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date(now),now);
  const known=!!when&&!Number.isNaN(when.getTime());
  const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;
  return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.near?'conversationRateLimitedOut':'conversationRateLimited',agent)}
