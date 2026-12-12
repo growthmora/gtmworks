@@ -7,5 +7,7 @@ decision: new (#808)
 ## Cases
 
 | `design-components.spec.ts` "every component DESIGN.md names has a place on a screen, and only those" | stays | A component added to `DESIGN.md` is checked from the day it is named (#808). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, light and dark" | stays | A card has the design system's values, read from the page, never a picture (#805, #808). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, light and dark" | stays | The same in Arabic, where the English sans stack is Vazirmatn's (#808). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, light" | stays | A card has the design system's values, read from the page, never a picture (#805, #808); a test per language and theme, timed per component (#2920). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, dark" | stays | The same in the dark theme (#808, #2920). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, light" | stays | The same in Arabic, where the English sans stack is Vazirmatn's (#808, #2920). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, dark" | stays | The same in Arabic and the dark theme (#808, #2920). |

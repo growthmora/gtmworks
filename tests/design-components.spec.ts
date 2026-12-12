@@ -52,17 +52,22 @@ test('every component DESIGN.md names has a place on a screen, and only those', 
   expect(Object.keys(placements).sort()).toEqual(Object.keys(design.components).sort());
 });
 
+// Each component costs a page load, an idle network and a read: about 2 s on a busy shard (#2920). One test per language
+// and theme, with this much time for each component it measures, so a component DESIGN.md adds never runs a test
+// out of a fixed total.
+const perComponent = 5000;
+
 for (const language of languages) {
-  test(`every component is drawn with DESIGN.md's values in ${language}, light and dark`, async ({ page }) => {
-    test.setTimeout(180000);
-    asAdmin(`update public.people set language='${language}' where id='${omar}'`);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, 'omar@example.com', '/c/rs-learning/home');
-    const problems: string[] = [];
-    for (const theme of themes) {
+  for (const theme of themes) {
+    test(`every component is drawn with DESIGN.md's values in ${language}, ${theme}`, async ({ page }) => {
+      test.setTimeout(30000 + Object.keys(placements).length * perComponent);
+      asAdmin(`update public.people set language='${language}' where id='${omar}'`);
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
+      await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+      const problems: string[] = [];
       for (const [name, place] of Object.entries(placements)) {
-        await test.step(`${name}, ${theme}`, async () => {
+        await test.step(name, async () => {
           await page.goto(place.path);
           await expect(page.locator('html')).toHaveAttribute('lang', language);
           await idle(page);
@@ -77,7 +82,7 @@ for (const language of languages) {
           for (const [selector, values] of split(place, expected(name, theme, language))) problems.push(...(await differences(page, name, selector, values)).map(problem => `${language}, ${theme}: ${problem}`));
         });
       }
-    }
-    expect(problems).toEqual([]);
-  });
+      expect(problems).toEqual([]);
+    });
+  }
 }
