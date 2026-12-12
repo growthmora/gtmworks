@@ -27,7 +27,7 @@ test('a language chosen before the member note has its code changes the page wit
  const note=page.locator('#ac-note');
  // Drawn by the server, waiting for its code.
  await expect(note).toHaveAttribute('readonly','');
- await expect.poll(()=>heldBack).toBe(true);
+ await expect.poll(()=>heldBack,{message:'the member note\'s chunk (the one holding memberNotePlaceholder) is held back'}).toBe(true);
  const requests=await pageRequests(page,url=>!url.pathname.startsWith('/_next/static/'));
  let sent=false;
  page.on('request',request=>{ if(request.method()==='POST'&&request.headers()['next-action']) sent=true; });

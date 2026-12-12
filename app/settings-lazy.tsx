@@ -41,7 +41,8 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // part keeps the props it was first drawn with until its own boundary has hydrated, then takes the ones it is given;
 // meanwhile it is the same element, which React leaves to hydrate. The language is held the same way (#3017): a language
 // chosen in Your account before the member note's part had hydrated reached it through context, and React hydrated the
-// server's Arabic with the English words, a text mismatch (React #418) that drew the page again.
+// server's Arabic with the English words, a text mismatch (React #418) that drew the page again. The page takes the chosen
+// language once the part's code has come and it has hydrated, a moment later.
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
 const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
@@ -51,7 +52,7 @@ function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P
  const {language}=useI18n();
  const [held]=useState(()=>hydrating?{props,language}:null);
  const [live,setLive]=useState(false);
- const shown=live||!held?props:held.props, shownLanguage=live||!held?language:held.language;
+ const {props:shown,language:shownLanguage}=live||!held?{props,language}:held;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
  return useMemo(()=><LanguageProvider language={shownLanguage}><Suspense fallback={null}><Part {...shown}/><Hydrated done={()=>setLive(true)}/></Suspense></LanguageProvider>,[Part,shown,shownLanguage]);
 }
