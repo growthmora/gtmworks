@@ -201,7 +201,6 @@ function actions(things) {
 
 /** Plan my day: from 09:00, or today from the next quarter hour if that is later. */
 async function planDay() {
-  const mine = ++asks;
   let start = at('09:00');
   if (isToday()) {
     const now = new Date();
@@ -209,6 +208,7 @@ async function planDay() {
     if (quarter > start) start = quarter;
   }
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
+  const mine = ++asks;
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
     // Laid all the same; drawn only while its day is the one shown and nothing was read since. A read since may have
@@ -217,7 +217,11 @@ async function planDay() {
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
-  } catch (error) { say(failedWith(error)); }
+  } catch (error) {
+    // A read this plan overtook (an Inbox card dropped on a day, say) is asked again, so a change made before it still shows.
+    say(failedWith(error));
+    if (mine === asks) await readPlanner();
+  }
 }
 
 /** The form that adds a block of focus time: from, to, and one of the day's things or a title of its own. */
@@ -305,7 +309,7 @@ function drawBanner() {
     arcs.append(path);
   }
   const connect = el('button', { type: 'button', class: 'planner-connect', 'aria-haspopup': 'dialog', 'aria-expanded': String(moreMode === 'connect' && moreOpener === 'banner'),
-    onclick: event => { event.stopPropagation(); openMore('connect', 'banner'); } }, icon('sync'), el('span', { text: t('plannerConnect') }));
+    onclick: event => { event.stopPropagation(); openMore('connect', 'banner', true); } }, icon('sync'), el('span', { text: t('plannerConnect') }));
   banner.replaceChildren(arcs,
     el('button', { type: 'button', class: 'planner-dismiss', 'aria-label': t('plannerBannerDismiss'), title: t('plannerBannerDismiss'), onclick: () => {
       saveSetting({ bannerDismissed: true });
@@ -321,11 +325,12 @@ function closeMore(focus = false) {
   if (focus) (opener === 'banner' ? banner.querySelector('.planner-connect') : moreButton)?.focus();
 }
 /** The ⋯ popover opened at a panel, from the ⋯ itself or from the banner's Connect an account. */
-function openMore(which, from = 'more') {
+/** Opens the ⋯ popover's `which` panel; `toggle` when its own button was pressed, which closes it again (Back only moves to the menu). */
+function openMore(which, from = 'more', toggle = false) {
   const was = moreMode;
   picker.hidden = true; viewMenu.hidden = true;
   monthButton.setAttribute('aria-expanded', 'false'); viewButton.setAttribute('aria-expanded', 'false');
-  if (was !== null && moreOpener === from && which === (from === 'banner' ? 'connect' : 'menu')) { closeMore(); return; }
+  if (toggle && was !== null && moreOpener === from) { closeMore(); return; }
   moreMode = which; moreOpener = from;
   drawMore();
   moreBox.querySelector('a, button:not(.pane-icon), input')?.focus();
@@ -404,7 +409,7 @@ export function startPlanner(into) {
   picked.id = 'planner-picked-day';
   viewMenu = el('div', { class: 'planner-view-menu', role: 'menu', hidden: true });
   moreButton = el('button', { type: 'button', class: 'planner-view planner-more-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('plannerMore'), title: t('plannerMore'),
-    onclick: event => { event.stopPropagation(); openMore('menu', 'more'); } }, icon('more'));
+    onclick: event => { event.stopPropagation(); openMore('menu', 'more', true); } }, icon('more'));
   moreBox = el('div', { class: 'planner-more', role: 'dialog', hidden: true });
   banner = el('section', { class: 'planner-banner', 'aria-labelledby': 'planner-banner-title', hidden: true });
   panel.append(

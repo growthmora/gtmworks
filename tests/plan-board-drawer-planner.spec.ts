@@ -783,6 +783,11 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    // Settings are the person's own, through the gate: refused unless each is yes or no.
    expect((await call(request,'GET','me/planner/settings')).body).toEqual({weekends:true,bannerDismissed:false});
    for(const body of [{},{weekends:'no'},{weekends:true,colour:true}]) expect((await call(request,'PUT','me/planner/settings',body)).status).toBe(400);
+   // The Planner reads three weeks and a day, but Plan my day still lays blocks over a week and a day at most (a stretch
+   // with nothing due in it, so no block is laid).
+   expect((await call(request,'GET','me/planner?from=2031-06-01T00:00:00.000Z&to=2031-06-23T00:00:00.000Z')).status).toBe(200);
+   expect((await call(request,'POST','me/plan-day',{from:'2031-06-01T00:00:00.000Z',to:'2031-06-09T00:00:00.000Z',start:'2031-06-08T23:59:00.000Z'})).status).toBe(200);
+   expect(await call(request,'POST','me/plan-day',{from:'2031-06-01T00:00:00.000Z',to:'2031-06-09T00:00:01.000Z',start:'2031-06-08T23:59:00.000Z'})).toEqual({status:400,body:{error:'stretchInvalid'}});
    // A board with a list and a card due in three days, another board viewed before it, and three Inbox cards.
    const other=(await call(request,'POST','boards',{name:`Viewed before ${language}`})).body.id as string;
    const board=(await call(request,'POST','boards',{name:`Days ahead ${language}`})).body.id as string;
@@ -840,6 +845,10 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    await expect(planner.getByRole('button',{name:t.plannerNextWeek})).toBeVisible();
    // The weekends setting, from the ⋯ menu: kept for the person, and the days ahead leave Saturdays and Sundays out.
    await planner.getByRole('button',{name:t.plannerMore}).click();
+   await more.getByRole('button',{name:t.plannerSettings}).click();
+   // Back returns to the menu, and Settings opens again from it.
+   await more.getByRole('button',{name:t.back}).click();
+   await expect(more).toHaveAccessibleName(t.plannerTitle);
    await more.getByRole('button',{name:t.plannerSettings}).click();
    await more.getByLabel(t.plannerShowWeekends).uncheck();
    await expect.poll(settings).toEqual([{weekends:false,dismissed:true}]);
