@@ -42,10 +42,11 @@ test('Members at once: every message and reply drawn once, to its readers, in or
 });
 
 // The workload's own check: a fault put in on purpose fails the stage it belongs to, and no other stage is blamed for it.
+// Always on the deterministic fake Engine: the pinned run (scripts/member-load.mjs) runs the first test alone, and puts a
+// fault in with MEMBER_LOAD_FAULT.
 test('a deliberately delayed or missing event fails the right measure',async({browser})=>{
- test.skip(engine!=='fake','shown on the deterministic fake Engine; a measured run shows it with MEMBER_LOAD_FAULT');
  test.setTimeout(300000);
- const once=(name:string,given:Fault)=>{ freshSeed(test.info(),true); return runWorkload(browser,{...base,levels:[1],samples:2,fault:given,recovery:false,name:`member-load-fault-${name}`}); };
+ const once=(name:string,given:Fault)=>{ freshSeed(test.info(),true); return runWorkload(browser,{...base,engine:'fake',levels:[1],samples:2,fault:given,recovery:false,name:`member-load-fault-${name}`}); };
  // The end of each Turn held 1.5 s on its way to the page: Turn end to reply drawn takes at least that, and fails.
  const late=(await once('delay-end',{delayEndMs:1500})).levels[0].stages;
  expect(late.replyDrawn.measured).toBe(2);
