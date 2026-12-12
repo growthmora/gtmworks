@@ -1,0 +1,6 @@
+{
+ "issue": 2942,
+ "date": "2026-12-12",
+ "en": { "title": "Connect apps from an agent’s chat is for that agent", "body": "Connect apps opened from an agent’s chat now starts with that agent ticked under “Who gets access”, “Add your own tool” sits beside the apps search, and the + menu shows “Connect apps” right after “Attach a file” and “Add a link”." },
+ "ar": { "title": "ربط التطبيقات من شات الوكيل بقى للوكيل ده", "body": "ربط التطبيقات لما تفتحه من شات وكيل بقى بيبدأ والوكيل ده متعلّم عليه تحت «مين ياخد صلاحية»، وزرار «ضيف أداة بتاعتك» جنب البحث في التطبيقات، وقايمة + بقت بتعرض «ربط التطبيقات» على طول بعد «إرفاق ملف» و«ضيف لينك»." }
+}
