@@ -68,12 +68,16 @@ test('only a deadlock in a transaction rolled back whole is retried, five attemp
   assert.equal(resetRetryPause(stderr,attempt),null,`${stderr} at attempt ${attempt}`);
 });
 
-test('local SELECTs parse the CLI non-agent row array and retain native JSON types',t=>{
+test('local SELECTs read their rows as one JSON array from psql in the lane\'s database container, in native JSON types (#2833)',t=>{
  let output='[{"accounts":1,"people":1,"role":"owner","language":"ar"}]\n';
  const command=stubExecution(t,()=>output);
  const sql='select count(*)::int accounts from auth.users';
  assert.deepEqual(localQuery(sql,baseURL),[{accounts:1,people:1,role:'owner',language:'ar'}]);
- assert.deepEqual(command.mock.calls[0].arguments,['npx',['--no-install','supabase','db','query',sql,'--db-url','postgresql://postgres:postgres@127.0.0.1:24322/postgres','--yes','-o','json','--agent','no'],{cwd:process.cwd(),encoding:'utf8'}]);
+ const project=readFileSync('supabase/config.toml','utf8').match(/^project_id = "(.*)"/m)[1];
+ assert.deepEqual(command.mock.calls[0].arguments,['docker',['--host','unix:///var/run/docker.sock','exec','-i',`supabase_db_${project}`,'psql','-X','-h','/var/run/postgresql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-At','--file=-'],{cwd:process.cwd(),encoding:'utf8',input:`with q as (${sql}) select coalesce(json_agg(q),'[]'::json) from q`}]);
+ // A trailing semicolon would end the statement inside the WITH.
+ localQuery(`update public.companies set work_mode=null returning id;\n`,baseURL);
+ assert.match(command.mock.calls[1].arguments[2].input,/^with q as \(update public\.companies set work_mode=null returning id\) select/);
  output='[]';
  assert.deepEqual(localQuery(sql,baseURL),[]);
  output='{"rows":[]}';

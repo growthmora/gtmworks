@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
 import nextConfig from '../next.config.mjs';
 
 // #2751: the React Compiler memoises the whole app, in Next's build and in the component tests' build alike, so a callback
@@ -10,7 +11,10 @@ import nextConfig from '../next.config.mjs';
 //  - a read whose value nothing uses is dropped as dead code, so `void el.offsetWidth` no longer forces the layout an
 //    animation restart needs: call `reflow(el)` (lib/motion.ts);
 //  - a postfix update of a member used as a value (`next(ref.current++)`) is made a prefix one, so the value is one
-//    too many: take the value in its own statement first.
+//    too many: take the value in its own statement first;
+//  - a hook is a call whose name is `use` followed by a capital or a digit (#2829), so a member named otherwise that calls
+//    one (`store = {use: () => useSyncExternalStore(…)}`) is called as a plain function: `store.use()` in a render is
+//    kept from the first draw and never sees the store change. Name the hook `useStore` and export it on its own.
 const roots = ['app', 'components', 'lib'];
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
  const path = `${dir}/${entry.name}`;
@@ -21,6 +25,7 @@ const sources = roots.flatMap(files);
 /** Every line the compiler would rewrite wrongly, as `file:line: what`. */
 const rewrittenWrongly = (read, list = sources) => {
  const found = [];
+ for (const file of list) found.push(...hooksInMembers(file, read(file)));
  for (const file of list) for (const [index, line] of read(file).split('\n').entries()) {
   const at = `${file}:${index + 1}`;
   if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
@@ -33,6 +38,68 @@ const rewrittenWrongly = (read, list = sources) => {
  }
  return found;
 };
+
+const isHookName = name => /^use[A-Z0-9]/.test(name);
+const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : undefined;
+/** The member a function is, when it is one: an object's or a class's method or property. */
+const memberNameOf = fn => {
+ if (ts.isMethodDeclaration(fn) || ts.isGetAccessor(fn) || ts.isSetAccessor(fn)) return nameOf(fn.name);
+ const parent = fn.parent;
+ if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) && parent.initializer === fn) return nameOf(parent.name);
+ return undefined;
+};
+const isHookCall = call => {
+ const callee = call.expression;
+ if (ts.isIdentifier(callee)) return callee.text === 'use' || isHookName(callee.text);
+ return ts.isPropertyAccessExpression(callee) && nameOf(callee.expression) === 'React' && (callee.name.text === 'use' || isHookName(callee.name.text));
+};
+/** A hook called inside a member whose name is not a hook's, and a call of a member named `use` (which never is one). */
+const hooksInMembers = (file, text) => {
+ const found = [];
+ const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+ const at = node => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
+ const visit = node => {
+  if (ts.isCallExpression(node)) {
+   if (isHookCall(node)) {
+    let fn = node.parent;
+    while (fn && !ts.isFunctionLike(fn)) fn = fn.parent;
+    const member = fn && memberNameOf(fn);
+    if (member !== undefined && !isHookName(member) && !/^[A-Z]/.test(member)) found.push(`${at(node)}: a hook called in the member \`${member}\`, which the compiler takes for a plain function (name it use…)`);
+   }
+   const callee = node.expression;
+   if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'use' && nameOf(callee.expression) !== 'React') found.push(`${at(node)}: a call of a member named \`use\`, which the compiler takes for a plain call (call a use… hook)`);
+  }
+  ts.forEachChild(node, visit);
+ };
+ visit(source);
+ return found;
+};
+
+test('a hook called in a member not named as a hook, and a call of `store.use()`, are named; hooks named use… pass', () => {
+ const sample = {
+  'app/a.tsx': [
+   'export const store={',
+   ' use:()=>useSyncExternalStore(subscribe,read,read),',
+   ' read(){ const [v]=useState(0); return v; },',
+   ' set(next){ shared=next; },',
+   '};',
+   'class Box { get value(){ return React.useContext(Ctx); } }',
+   'function Row(){ const {dragged}=store.use(); return null; }',
+  ].join('\n'),
+  'app/b.tsx': [
+   'export const useStore=()=>useSyncExternalStore(subscribe,read,read);',
+   'export const hooks={ useStore:()=>useSyncExternalStore(subscribe,read,read), Row:()=>{ useState(0); return null; } };',
+   'function Row(){ const value=use(promise); const {dragged}=useStore(); return React.use(ctx); }',
+   'export const store={ set(next){ shared=next; listeners.forEach(fire=>fire()); } };',
+  ].join('\n'),
+ };
+ assert.deepEqual(rewrittenWrongly(file => sample[file], Object.keys(sample)), [
+  'app/a.tsx:2: a hook called in the member `use`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:3: a hook called in the member `read`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:6: a hook called in the member `value`, which the compiler takes for a plain function (name it use…)',
+  'app/a.tsx:7: a call of a member named `use`, which the compiler takes for a plain call (call a use… hook)',
+ ]);
+});
 
 test('a dropped layout read and a postfix update used as a value are named, and the safe forms pass', () => {
  const sample = {
