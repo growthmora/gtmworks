@@ -48,7 +48,10 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
 4. **A backup cut off while it holds the install** names each container in `.install-paused` before it pauses it. The
    exit handler lets them run again, and so does the next run of the installer, which the updater's minute tick runs,
    before it does anything else. The file goes only once each container it names runs again or is gone: while Docker
-   cannot tell a container's state, it stays for the next run. A file that cannot be written holds nothing.
+   cannot tell a container's state, it stays for the next run, and no backup replaces it until each container it names
+   runs again. A file that cannot be written holds nothing, and a container Docker paused but cannot say is held stops
+   the backup with everything running again. The writers are listed again right before the hold, so one that started
+   during the live copy is held too.
 5. **Where Docker cannot pause a container** (some rootless setups), or one it would hold is restarting (it may run
    again during the copy, and no pause holds it), the stack, every Engine and every work sandbox stop for the held copy
    and start again as they were, as every backup did before.

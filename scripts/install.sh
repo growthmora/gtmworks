@@ -1906,12 +1906,10 @@ backup_engines_list() {
 backup_archive() {
   mkdir -p "$1" .engines || return 1
   copied=0
-  backup_writers > .install-lock/writers || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
-  # Each one's health before the backup, which backup_ready waits for again.
-  while read -r container; do
-    [ -n "$container" ] || continue
-    printf '%s %s\n' "$container" "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)"
-  done < .install-lock/writers > .install-lock/health || { echo 'Could not read the containers the backup holds, so nothing was archived.' >&2; return 1; }
+  # Containers an earlier backup held and could not let run again yet are released first: a new pause record must never
+  # replace one that still names a held container.
+  backup_release || { echo 'A container an earlier backup held could not run again yet, so nothing was archived: run the install command again.' >&2; return 1; }
+  backup_list || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
   # A staging volume an earlier run left (a machine that stopped mid-copy) goes first; one that cannot go is never reused.
   docker volume rm -f "$backup_staging" > /dev/null \
     || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
@@ -1926,7 +1924,7 @@ backup_archive() {
     backup_let_go || return 1
   else
     backup_let_go || return 1
-    [ "$held" -eq 1 ] || { echo 'Could not write down the containers the backup holds, so nothing was archived; everything it held runs again.' >&2; return 1; }
+    [ "$held" -eq 1 ] || { echo 'So nothing was archived, and everything the backup held runs again.' >&2; return 1; }
     # Docker could not pause one of them: everything stops for the held copy and starts again as it was, as every backup
     # did before #3079.
     echo 'Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were.'
@@ -1957,6 +1955,14 @@ backup_let_go() {
 # The containers that write what a backup copies, running now, in the order the backup holds them: the database first, so
 # nothing the copy holds can name what the database does not, then the stored files, then each Engine and its sandbox.
 # backup_writers restarting lists those Docker is restarting instead.
+# backup_list writes them, each with its health now, which backup_ready waits for again.
+backup_list() {
+  backup_writers > .install-lock/writers || return 1
+  while read -r container; do
+    [ -n "$container" ] || continue
+    printf '%s %s\n' "$container" "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)"
+  done < .install-lock/writers > .install-lock/health
+}
 backup_writers() {
   compose ps -q --status "${1:-running}" db || return 1
   compose ps -q --status "${1:-running}" storage || return 1
@@ -1966,22 +1972,28 @@ backup_writers() {
   done
 }
 # Each writer paused, named in .install-paused before its pause: a run cut off while it holds them leaves that file, and
-# the next run of the installer (the updater's minute tick runs one) lets them run again before anything else. Returns 1
-# when Docker would not hold one (the backup then stops the writers instead), and 2 when that file could not be written,
-# which stops the backup: a pause nothing names would outlive a run cut off.
+# the next run of the installer (the updater's minute tick runs one) lets them run again before anything else. The writers
+# are listed again first, so one that started during the live copy is held too. Returns 1 when Docker would not hold one
+# (the backup then stops the writers instead), and 2, having said why, when the backup must stop instead: that file
+# could not be written (a pause nothing names would outlive a run cut off), or Docker could not tell whether a container
+# it paused is held.
 backup_hold() {
   # A writer Docker is restarting may run again during the held copy, and no pause holds it: the writers stop instead.
   restarting=$(backup_writers restarting) && [ -z "$restarting" ] || return 1
-  true > .install-paused || return 2
+  backup_list || { echo 'Could not list the containers the backup holds again.' >&2; return 2; }
+  true > .install-paused || { echo 'Could not write down the containers the backup holds.' >&2; return 2; }
   while read -r container; do
     [ -n "$container" ] || continue
-    printf '%s\n' "$container" >> .install-paused || return 2
+    printf '%s\n' "$container" >> .install-paused || { echo 'Could not write down the containers the backup holds.' >&2; return 2; }
     docker pause "$container" > /dev/null 2>&1 || return 1
   done < .install-lock/writers
-  # A container that went away between the list and its pause was not held, and its data may have moved: refused.
+  # A container that went away between the list and its pause was not held, and its data may have moved: the writers
+  # stop instead. One Docker cannot tell about stops the backup.
   while read -r container; do
     [ -n "$container" ] || continue
-    [ "$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null)" = true ] || return 1
+    paused=$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null) \
+      || { echo "Docker could not tell whether the container $container is held." >&2; return 2; }
+    [ "$paused" = true ] || return 1
   done < .install-lock/writers
 }
 # One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro). Tests only

@@ -871,7 +871,7 @@ esac
 // #3079: the held copy pauses the writers only when every one can be held and named. A writer Docker is restarting may
 // run again during the copy, so the writers stop instead, as before #3079; a .install-paused that cannot be written
 // stops the backup with nothing held; a staging volume an earlier run left that cannot be removed is never reused.
-test('a backup stops the writers for a restarting one, waits for no health a writer lacked before, and refuses an unwritable pause record or a staging volume it cannot remove', t => {
+test('a backup holds every writer running at the hold, stops the writers for a restarting one, waits for no health a writer lacked before, and refuses an unwritable or unresolved pause record, a pause it cannot verify or a staging volume it cannot remove', t => {
  const backup=(name,{fake='',prepare=()=>{}}={})=>{
   const directory=mkdtempSync(join(tmpdir(),`gtmworks-backup-${name}-`));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -899,7 +899,7 @@ esac
   const commands=join(directory,'commands');
   const result=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
    env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands},encoding:'utf8'});
-  return {result,ran:readFileSync(commands,'utf8'),paused:existsSync(commands+'.paused')?readFileSync(commands+'.paused','utf8'):''};
+  return {directory,result,ran:readFileSync(commands,'utf8'),paused:existsSync(commands+'.paused')?readFileSync(commands+'.paused','utf8'):''};
  };
  const restarting=backup('restarting',{fake:" *'ps -q --status restarting storage') echo storage-id;;"});
  assert.match(restarting.result.stdout,/Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop/);
@@ -914,9 +914,29 @@ esac
  assert.equal(unhealthy.paused,'');
  const unwritable=backup('unwritable',{prepare:directory=>mkdirSync(join(directory,'.install-paused'))});
  assert.notEqual(unwritable.result.status,0);
- assert.match(unwritable.result.stderr,/Could not write down the containers the backup holds, so nothing was archived; everything it held runs again\./);
+ assert.match(unwritable.result.stderr,/^Could not write down the containers the backup holds\.\nSo nothing was archived, and everything the backup held runs again\.$/m);
  assert.doesNotMatch(unwritable.ran,/^pause |BACKUP_PASS=held| stop$/m,'nothing held, copied again or stopped');
  assert.equal(unwritable.paused,'');
+ // A Docker that cannot tell, once, whether a container it paused is held: the backup stops, and nothing stops with it.
+ const untold=backup('untold',{fake:` *'{{.State.Paused}}'*storage-id) if [ ! -f "$COMMANDS.told" ] && grep -qx storage-id "$COMMANDS.paused" 2> /dev/null; then touch "$COMMANDS.told"; exit 1; fi
+   grep -qx storage-id "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;`});
+ assert.notEqual(untold.result.status,0);
+ assert.match(untold.result.stderr,/^Docker could not tell whether the container storage-id is held\.\nSo nothing was archived, and everything the backup held runs again\.$/m);
+ assert.doesNotMatch(untold.ran,/BACKUP_PASS=held| stop$/m,'nothing copied again or stopped');
+ assert.equal(untold.paused,'');
+ // A writer that started during the live copy (a sandbox back from a restart) is listed again and held with the others.
+ const late=backup('late',{fake:` *'BACKUP_PASS=live'*) touch "$COMMANDS.live";;
+ *'ps -q --status running storage') [ ! -f "$COMMANDS.live" ] || echo storage-id;;`});
+ assert.match(late.ran,/BACKUP_PASS=live[\s\S]*\npause db-id\npause storage-id\n[\s\S]*BACKUP_PASS=held/);
+ assert.equal(late.paused,'');
+ // A pause record an earlier backup left, naming a container Docker cannot tell about yet, is never replaced.
+ const earlier=backup('earlier',{prepare:directory=>writeFileSync(join(directory,'.install-paused'),'old-id\n'),
+  fake:` *'{{.State.Paused}}'*old-id) exit 1;;
+ *'ps -aq --filter id=old-id') exit 1;;`});
+ assert.notEqual(earlier.result.status,0);
+ assert.match(earlier.result.stderr,/A container an earlier backup held could not run again yet, so nothing was archived: run the install command again\./);
+ assert.doesNotMatch(earlier.ran,/volume create|BACKUP_PASS|^pause /m);
+ assert.equal(readFileSync(join(earlier.directory,'.install-paused'),'utf8'),'old-id\n','the earlier record is kept');
  const kept=backup('kept',{fake:" 'volume rm -f gtmworks-install-backup') exit 1;;"});
  assert.notEqual(kept.result.status,0);
  assert.match(kept.result.stderr,/Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm gtmworks-install-backup/);
