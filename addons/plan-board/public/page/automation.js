@@ -227,13 +227,17 @@ async function loadMore() {
   if (loadingFor === logGeneration || !held.ruleLog?.length) return;
   const generation = logGeneration, shown = held.ruleLog.length;
   loadingFor = generation;
+  // The panel is busy until the next page is read and drawn (#2890).
+  const done = hold('automation');
   redraw();
   try {
-    const more = await readLog(held.ruleLog.at(-1).id);
-    if (more && generation === logGeneration) { held.ruleLog = [...held.ruleLog, ...more.page]; held.ruleLogMore = more.more; }
-  } catch { held.autoSaid = t('loadFailed'); }
-  finally { if (loadingFor === generation) loadingFor = null; }
-  redraw();
+    try {
+      const more = await readLog(held.ruleLog.at(-1).id);
+      if (more && generation === logGeneration) { held.ruleLog = [...held.ruleLog, ...more.page]; held.ruleLogMore = more.more; }
+    } catch { held.autoSaid = t('loadFailed'); }
+    finally { if (loadingFor === generation) loadingFor = null; }
+    redraw();
+  } finally { done(); }
   if (generation === logGeneration) document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
 }
 /** Another board's open lists, read once. */

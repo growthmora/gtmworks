@@ -87,6 +87,8 @@ export function modulesOf(entries) {
  }
  return [...found];
 }
+/** Whether a path is under an assets name, this one or an old page's (#2801). */
+export const underAssets=(/** @type {string} */ path)=>/^\/assets\/[0-9a-f]{16}\//.test(path);
 /** The file a path names, at its own address or under the assets name, and whether it may be kept. */
 export function fileAt(/** @type {string} */ path) {
  const under=`/${assetsPath}/`;

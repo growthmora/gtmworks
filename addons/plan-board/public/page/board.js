@@ -88,10 +88,20 @@ export const load = () => {
 };
 /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
 export const refresh = () => { if (held.waiting === 0) load(); else held.stale = true; };
+// A draw a held finger puts off keeps the regions it draws busy until idle draws it, so a read drawn after the hold is
+// not said to be settled while its answer waits (#2890).
+const drawHolds = new Map();
+/** The regions a draw put off by a held finger will draw, held busy until it is drawn. @param {...string} names */
+export const holdUntilDrawn = (...names) => { for (const name of names) if (!drawHolds.has(name)) drawHolds.set(name, hold(name)); };
 /** A drag or a rename ended: the board read again if it was asked for meanwhile, and others' changes put on it. */
 export const idle = () => {
-  // What the page was asked to draw while a finger was held, drawn once nothing is held or carried (#2546).
-  if (held.drawWaits && !held.fingerHeld && !held.dragging) { const asked = held.drawWaits; held.drawWaits = null; draw(...asked); }
+  // What the page was asked to draw while a finger was held, drawn once nothing is held or carried (#2546); the regions
+  // it draws settle once it is drawn.
+  if (held.drawWaits && !held.fingerHeld && !held.dragging) {
+    const asked = held.drawWaits; held.drawWaits = null; draw(...asked);
+    for (const done of drawHolds.values()) done();
+    drawHolds.clear();
+  }
   if (held.stale && held.waiting === 0) { held.stale = false; load(); } else drain(); };
 /**
  * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were

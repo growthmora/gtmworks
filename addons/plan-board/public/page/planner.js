@@ -1,6 +1,6 @@
 import { api, el, failedWith, locale, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
-import { hold, region } from './settled.js';
+import { hold, reading, region } from './settled.js';
 
 // The Planner (#1394, spec #1365 story 84; #2359 draws it as Trello's Planner): the person's own day, a panel of the split
 // screen (split.js). One day of their own time zone at a time, the day before and after a press away, today's at another,
@@ -265,7 +265,8 @@ let moreOpen = false;
 /** The days ahead drawn again when they are shown: the weekends setting changes them. */
 const redrawAhead = () => { if (held && view === 'days') draw(); };
 /** The person's Planner settings read, and drawn where they show. */
-async function readSettings() {
+// A read of the Planner's too: busy until it is drawn (#2890).
+const readSettings = () => reading('planner', async () => {
   const mine = settingsAsks;
   let read;
   try { read = await api('GET', 'me/planner/settings'); } catch { read = { weekends: true }; }
@@ -274,7 +275,7 @@ async function readSettings() {
   settings = read;
   redrawAhead();
   if (moreOpen) drawMore();
-}
+});
 /** The settings' saves, one after another in the order they were made, and how many were asked for: only the last one's answer is kept. */
 let settingsSaves = Promise.resolve(), settingsAsks = 0;
 /**

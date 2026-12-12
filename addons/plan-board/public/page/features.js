@@ -81,8 +81,6 @@ async function saveAging(style) {
   const made = await write('PATCH', `boards/${boardId}`, { cardAging: style });
   if (!made) { held.board.settings.cardAging = before; held.puSaid = t('saveFailed'); }
   else held.puSaid = t('powerUpsSaved');
-  // Which voters each card's read sends the person follows Hide votes (#2825): the board is read again for them.
-  if (made && name === 'votesHidden') refresh();
   draw();
   drawPowerUps();
   document.getElementById(`pu-aging-${style}`)?.focus();
@@ -97,6 +95,8 @@ async function saveSetting(name, value, focus) {
   const made = await write('PATCH', `boards/${boardId}`, { [name]: value });
   if (!made) { held.board.settings[name] = before; held.puSaid = t('saveFailed'); }
   else held.puSaid = t('powerUpsSaved');
+  // Which voters each card's read sends the person follows Hide votes (#2825): the board is read again for them.
+  if (made && name === 'votesHidden') refresh();
   draw();
   drawPowerUps();
   document.getElementById(focus)?.focus();

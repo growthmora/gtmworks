@@ -41,3 +41,9 @@ test('each store write of a choice dates it with the choice (#2893)',()=>{
   }
  }
 });
+
+test('a choice made before its time was kept takes its row\'s time, so an erasure asked for before the upgrade keeps what it kept (#2893)',()=>{
+ const sql=readFileSync(`${folder}/0032_choice_times.sql`,'utf8').replace(/--.*$/gm,'');
+ const backfill=/update plan_board\.person_settings set ([\s\S]*?);/.exec(sql)?.[1]??'';
+ for(const [column] of choices.filter(([column])=>sql.includes(`add column ${column}_at`))) assert.match(backfill,new RegExp(`\\b${column}_at=set_at\\b`),column);
+});

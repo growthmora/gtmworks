@@ -4,6 +4,7 @@ import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
 import { cardWindow, closeCard, redraw as redrawCard } from './card.js';
+import { commentDrafted } from './comments.js';
 import { iconPaths } from '../button-icons.mjs';
 
 /**
@@ -16,7 +17,8 @@ function editingCard() {
   if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
   const title = cardWindow.querySelector('#card-title');
   if (title && 'drawn' in title.dataset && title.value !== title.dataset.drawn) return true;
-  return [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
+  if (held.quick && held.quickDraft) return true;
+  return commentDrafted() || [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
 }
 /**
  * A close put off while the person finishes an edit (#2670): the card closes once the edit is saved, sent or let go (the

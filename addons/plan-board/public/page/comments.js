@@ -38,6 +38,8 @@ const runAddress = mention => new URL(`../runs/${mention}`, document.baseURI).hr
 const runPoll = 3000;
 let runTimer = null;
 
+/** Whether a comment is written and not sent (#2670): in the box, or a comment being edited, shown or not (a hidden pane keeps it). */
+export const commentDrafted = () => [composerEditor, editEditor].some(editor => Boolean(editor?.area.value.trim()));
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
   historyTurn++; olderTurn++;

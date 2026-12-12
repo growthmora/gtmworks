@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
-import { fileAt, keptHeaders } from './assets.mjs';
+import { fileAt, keptHeaders, underAssets } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
@@ -219,6 +219,9 @@ export function planBoardServer({key,store}) {
   const found=reading?fileAt(path):null;
   if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
    .end(request.method==='HEAD'?undefined:found.file.body);
+  // A file under an assets name that is not the Add-on's, an old page's or one no page links, is not found at once: the
+  // gate may have let it through on a kept admission (ADR 0056), so nothing else of the Add-on answers it (#2801).
+  if(reading&&underAssets(path)) return missing(response);
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything else is answered them:
   // a page or the API, so a Guest's first board request still settles their boards.
   if(at.role===guest&&store.arrived) await store.arrived(by);
@@ -351,9 +354,14 @@ export function planBoardServer({key,store}) {
    // A `before` that names no report is the missing page, as a wrong id is anywhere here; and a `feedback` that names no piece.
    const absent=(/** @type {unknown} */ error)=>{ if(error instanceof Refused&&error.status===404) return null; throw error; };
    const reports=await store.abuseReports(by,{before}).catch(absent);
-   const feedback=store.feedbackKept?await store.feedbackKept(by,{before:feedbackBefore}).catch(absent):[];
+   // A feedback read that fails for any other reason leaves the queue standing: its section says it could not be read.
+   let feedbackFailed=false;
+   const feedback=store.feedbackKept?await store.feedbackKept(by,{before:feedbackBefore}).catch(error=>{
+    if(error instanceof Refused&&error.status===404) return null;
+    console.error(error); feedbackFailed=true; return [];
+   }):[];
    if(!reports||!feedback) return missing(response);
-   return send(abuseReportsPage(at,{reports,feedback,before,feedbackBefore},asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
+   return send(abuseReportsPage(at,{reports,feedback,feedbackFailed,before,feedbackBefore},asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
   }
   const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
   if(handling&&store.handleAbuseReport) {

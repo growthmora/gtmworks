@@ -351,6 +351,7 @@ for(const language of ['en','ar'] as const) {
    await settled(bellPanel,'the bell');
    await expect(panel.locator('.bell-note')).toHaveCount(4);
    await panel.getByRole('checkbox',{name:t.onlyUnread}).uncheck();
+   await settled(bellPanel,'the bell');
    await mentionNote.getByRole('button',{name:t.markUnread}).click();
    await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'5')})).toBeVisible();
    // A card's group marked read: its notifications alone.

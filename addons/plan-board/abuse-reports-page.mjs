@@ -14,11 +14,11 @@ const reasonWords=Object.freeze({spam:'reportReasonSpam',harassment:'reportReaso
 
 /**
  * The queue page, with the Automation feedback beside it (#2692). @param {import('./contract.mjs').GateAt} at
- * @param {{reports:import('./store/abuse-reports.mjs').AbuseReport[],feedback:import('./store/feedback.mjs').Feedback[],before?:string|null,feedbackBefore?:string|null}} read
+ * @param {{reports:import('./store/abuse-reports.mjs').AbuseReport[],feedback:import('./store/feedback.mjs').Feedback[],feedbackFailed?:boolean,before?:string|null,feedbackBefore?:string|null}} read
  * each list's page and the cursor it was read after, when it is one after the first, which then links back to the first
  * @param {string} [said] what the last press did @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
-export function abuseReportsPage(at,{reports,feedback,before=null,feedbackBefore=null},said='',shortcuts=true) {
+export function abuseReportsPage(at,{reports,feedback,feedbackFailed=false,before=null,feedbackBefore=null},said='',shortcuts=true) {
  const later=Boolean(before);
  /** The page with each list after the cursor given (null for its first page). @param {string|null} reportsAfter @param {string|null} feedbackAfter */
  const pageAt=(reportsAfter,feedbackAfter)=>{
@@ -48,7 +48,7 @@ export function abuseReportsPage(at,{reports,feedback,before=null,feedbackBefore
   // A full page has more after it: the next ones, read after its last (store/abuse-reports.mjs).
   +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="${escape(pageAt(reports[reports.length-1].id,feedbackBefore))}">${escape(t('reportsOlder'))}</a></p>`:''}`
   +`${later?`<p><a id="abuse-reports-first" href="${escape(pageAt(null,feedbackBefore))}">${escape(t('reportsFirst'))}</a></p>`:''}`
-  +feedbackSection(t,when,someone,feedback,{older:feedback.length===feedbackAtOnce?pageAt(before,feedback[feedback.length-1].id):null,first:feedbackBefore?pageAt(before,null):null})
+  +feedbackSection(t,when,someone,feedback,{failed:feedbackFailed,older:feedback.length===feedbackAtOnce?pageAt(before,feedback[feedback.length-1].id):null,first:feedbackBefore?pageAt(before,null):null})
   +`</main>`,undefined,'',null,shortcuts);
 }
 
@@ -56,9 +56,9 @@ export function abuseReportsPage(at,{reports,feedback,before=null,feedbackBefore
  * The Automation feedback, newest first (#2692): each piece's words, who sent it and when, and the board it came from,
  * linked while it is there. @param {(name:string,...values:string[])=>string} t @param {(iso:string)=>string} when
  * @param {(person:{name:string|null})=>string} someone @param {import('./store/feedback.mjs').Feedback[]} feedback
- * @param {{older:string|null,first:string|null}} links the page of older pieces, and the first page from a later one
+ * @param {{failed:boolean,older:string|null,first:string|null}} links whether the read failed, the page of older pieces, and the first page from a later one
  */
-function feedbackSection(t,when,someone,feedback,{older,first}) {
+function feedbackSection(t,when,someone,feedback,{failed,older,first}) {
  const row=(/** @type {import('./store/feedback.mjs').Feedback} */ piece)=>`<li class="automation-feedback" data-feedback="${escape(piece.id)}">`
   +`<p class="abuse-head"><span class="note">${escape(t('feedbackKeptFrom',someone(piece.person),when(piece.at)))}</span></p>`
   +`<p class="abuse-text" dir="auto">${escape(piece.text)}</p>`
@@ -66,7 +66,8 @@ function feedbackSection(t,when,someone,feedback,{older,first}) {
    :`<a href="b/${escape(piece.board.id)}"><bdi>${escape(piece.board.name)}</bdi></a>`}</p></li>`;
  return `<section class="feedback-kept" id="feedback-kept" aria-labelledby="feedback-kept-title"><h2 id="feedback-kept-title">${escape(t('feedbackKeptTitle'))}</h2>`
   +`<p>${escape(t('feedbackKeptSaid'))}</p>`
-  +(feedback.length?`<ul class="abuse-reports" id="feedback-kept-list">${feedback.map(row).join('')}</ul>`:`<p class="empty" id="feedback-kept-none">${escape(t('feedbackKeptNone'))}</p>`)
+  +(failed?`<p class="empty" id="feedback-kept-failed" role="alert">${escape(t('feedbackKeptFailed'))}</p>`
+   :feedback.length?`<ul class="abuse-reports" id="feedback-kept-list">${feedback.map(row).join('')}</ul>`:`<p class="empty" id="feedback-kept-none">${escape(t('feedbackKeptNone'))}</p>`)
   +(older?`<p><a id="feedback-kept-older" href="${escape(older)}">${escape(t('feedbackKeptOlder'))}</a></p>`:'')
   +(first?`<p><a id="feedback-kept-first" href="${escape(first)}">${escape(t('feedbackKeptFirst'))}</a></p>`:'')
   +`</section>`;

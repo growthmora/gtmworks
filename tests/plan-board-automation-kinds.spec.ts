@@ -332,6 +332,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    });
    expect((await call(api,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
    await inner.locator(`.card[data-card="${card}"]`).click();
+   // The first press's "Success!" gone, so the one waited on below is this press's.
+   await expect(open.locator('.button-said')).toHaveCount(0);
    await open.getByRole('button',{name:'Done and close'}).click();
    await held;
    await open.getByRole('button',{name:t.closeCard}).click();
@@ -343,9 +345,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await expect(open).toBeVisible();
    expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
    expect((await call(api,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
-   const typing=new Promise<void>(heard=>{
-    void admin.page.unroute('**/api/rules/*/press').then(()=>admin.page.route('**/api/rules/*/press',async route=>{ await new Promise<void>(go=>{ release=go; heard(); }); await route.continue(); }));
-   });
+   await expect(open.locator('.button-said')).toHaveCount(0);
+   // The second hold is in place before the press, so the press cannot slip past it.
+   let heardTyping=()=>{};
+   const typing=new Promise<void>(heard=>{ heardTyping=heard; });
+   await admin.page.unroute('**/api/rules/*/press');
+   await admin.page.route('**/api/rules/*/press',async route=>{ await new Promise<void>(go=>{ release=go; heardTyping(); }); await route.continue(); });
    // The open card by its id: its name, and so the dialog's, changes as the title is typed.
    const opened=inner.locator(`[data-open-card="${card}"]`);
    await opened.getByRole('button',{name:'Done and close'}).click();

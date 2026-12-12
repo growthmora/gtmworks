@@ -1,7 +1,7 @@
 import { api, between, boardPage, canChange, canvas, colours, colourWords, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
-import { boardId, listOf, write } from './board.js';
+import { boardId, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
@@ -197,7 +197,7 @@ export function redrawFront(card) {
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
-  if (held.fingerHeld) { held.drawWaits = []; return; }
+  if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('board'); return; }
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
   if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
@@ -231,7 +231,7 @@ region('card', () => cardWindow.querySelector('.card-window'));
 export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
-  if (held.fingerHeld) { held.drawWaits = []; return; }
+  if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
@@ -260,6 +260,8 @@ export function drawCard() {
   const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
+    // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
+    if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
     cardWindow.replaceChildren(box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
@@ -397,7 +399,7 @@ export function drawCard() {
     drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
-  const box = el('section', { class: `card-window card-back${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id, 'aria-busy': busyOf('card'),
+  const box = el('section', { class: `card-window card-back${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
   head, el('div', { class: 'card-body' }, mainBox, side));
   if (held.popover === 'add') box.append(addMenu);

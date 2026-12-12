@@ -4,7 +4,7 @@ import { icon } from './plan-icons.js';
 import { nameOf, sourcesRing, startMore } from './inbox.js';
 import { held as page } from './state.js';
 import { readPlanner } from './planner.js';
-import { hold, region } from './settled.js';
+import { hold, reading as busyWhile, region } from './settled.js';
 
 // The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
 // that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
@@ -241,7 +241,8 @@ function moveForm(card) {
   const note = el('p', { class: 'note', role: 'status' });
   let lists = [], asked = 0;
   // The lists of the board chosen last: a board chosen before it whose lists come back later is not drawn over them.
-  const readLists = async () => {
+  // Each read of the move form is the Drawer's, busy until it is drawn (#2890).
+  const readLists = () => busyWhile('drawer', async () => {
     const mine = ++asked;
     listSelect.replaceChildren();
     lists = [];
@@ -254,16 +255,16 @@ function moveForm(card) {
     listSelect.replaceChildren(...lists.map(list => el('option', { value: list.id, text: list.name })));
     note.textContent = lists.length ? '' : t('drawerNoLists');
     submit.disabled = !lists.length;
-  };
+  });
   boardSelect.addEventListener('change', readLists);
-  (async () => {
+  void busyWhile('drawer', async () => {
     // Read each time the form opens: a board made or joined since is one to move to.
     try { boards = (await api('GET', 'boards')).filter(board => !board.closed && (board.role === 'admin' || board.role === 'member')); }
     catch (error) { note.textContent = failedWith(error); return; }
     if (!boards.length) { note.textContent = t('drawerNoBoards'); submit.disabled = true; return; }
     boardSelect.replaceChildren(...boards.map(board => el('option', { value: board.id, text: board.name })));
     await readLists();
-  })();
+  });
   const form = el('form', { class: 'drawer-move', 'aria-label': t('drawerMoveNamed', nameOf(card)), onsubmit: async event => {
     event.preventDefault();
     const list = lists.find(one => one.id === listSelect.value);

@@ -13,5 +13,6 @@
   "feedbackKeptFrom": "{0}, {1}",
   "feedbackKeptBoardGone": "A board that was deleted",
   "feedbackKeptOlder": "Older feedback",
-  "feedbackKeptFirst": "Newest feedback"
+  "feedbackKeptFirst": "Newest feedback",
+  "feedbackKeptFailed": "Couldn’t load the Automation feedback. Reload the page to try again."
 }

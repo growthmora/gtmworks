@@ -20,6 +20,8 @@ promise: The card's actions (#1379): a Viewer's every write of them is refused b
 promise: A visitor of a public board is served every stylesheet and script its page links and every module those read in turn, its areas through `page/areas.js` (#1829)
 promise; a top-level name of the page's files' shape that is no file of `public/` (`/pages.mjs`, `/contract.mjs`) is the missing page to a visitor and a Member alike.
 promise: A page opened cold links one stylesheet, the files it linked one by one joined in their order (the split screen's and the bell's look in it as the page shows them), and names in its head every module its scripts import, each once, leaving a module imported only when needed (#2801).
+promise; a file under an assets name the Add-on does not have, an old page's or one no page links, is the missing page at once and runs nothing else of the Add-on, as the gate may pass it on a kept admission (#2801).
+promise: The report queue stands when the Automation feedback beside it cannot be read, and its section says so in English and in Arabic (#2692).
 promise: Every answer, a page, an API route, a file and the missing page, refuses to be framed by another site (#1954).
 promise: A Guest who reads a board, and a Company Viewer, are refused its copy before the board is read, and a Member of the Company's copy is made with its maker its Admin, its uploaded background a file of the copy's own waiting for the worker, copied from the source's file (#1768, #1774).
 promise: A hidden mirror names no card in the board read, a card's own read or its `card.created` entry, and making a board private wakes the boards holding its mirrors with a read (#1688).
@@ -30,3 +32,4 @@ decision: new (#1366)
 decision, extended (#1367, #1368, #1369, #1370, #1371, #1372, #1373, #1374, #1376, #1379, #1381, #1628, #1829, #1954, #1768, #1688, #1774)
 decision, extended (#2458)
 decision, extended (#2801)
+decision, extended (#2692)

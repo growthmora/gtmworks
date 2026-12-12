@@ -818,6 +818,22 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
  } finally { own.closeAllConnections(); own.close(); }
 });
 
+test('the report queue stands when the Automation feedback beside it cannot be read, and says so (#2692)',async()=>{
+ const failing={...store,abuseReports:async()=>[],feedbackKept:async()=>{ throw new Error('the feedback read failed'); }};
+ const own=planBoardServer({key,store:failing});
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const said=console.error; console.error=()=>{};
+ try {
+  for(const [language,words] of [['en','Couldn’t load the Automation feedback.'],['ar','مقدرناش نجيب آراء الأتمتة.']]) {
+   const page=await fetch(`http://127.0.0.1:${own.address().port}/abuse-reports`,{headers:gate({'x-gtmworks-role':'owner','x-gtmworks-language':language})});
+   assert.equal(page.status,200,language);
+   const html=await page.text();
+   assert.ok(html.includes('id="feedback-kept-failed"')&&html.includes(words),language);
+   assert.ok(!html.includes('feedback-kept-none'),language);
+  }
+ } finally { console.error=said; own.closeAllConnections(); own.close(); }
+});
+
 test('a Guest\'s request for a file of the page runs neither arrival, at its own address or under the assets name; a page or the API runs both, first (#1772)',async()=>{
  const asked=[];
  const arrivingStore={...store,
@@ -838,6 +854,14 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
    }
   }
   assert.deepEqual(asked,[],'no file of the page runs an arrival');
+  // A file under the assets name the Add-on does not have, an old page's or one no page links, is not found at once and
+  // runs nothing else of the Add-on: the gate may have let it through on a kept admission (#2801).
+  for(const address of [`/${assetsPath}/page/gone.js`,'/assets/0123456789abcdef/app.js']) {
+   const missing=await at(address,guest);
+   assert.equal(missing.status,404,address);
+   await missing.arrayBuffer();
+  }
+  assert.deepEqual(asked,[],'no missing file runs an arrival');
   // The boards' page and the API still run both, the Guest's arrival first: a Guest's first board request settles their boards.
   for(const path of ['/','/api/me']) {
    asked.length=0;

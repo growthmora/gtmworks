@@ -13,5 +13,6 @@
   "feedbackKeptFrom": "{0}، {1}",
   "feedbackKeptBoardGone": "بورد اتمسح",
   "feedbackKeptOlder": "آراء أقدم",
-  "feedbackKeptFirst": "أحدث الآراء"
+  "feedbackKeptFirst": "أحدث الآراء",
+  "feedbackKeptFailed": "مقدرناش نجيب آراء الأتمتة. اعمل ريلود للصفحة وجرّب تاني."
 }
