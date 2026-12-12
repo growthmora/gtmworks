@@ -435,6 +435,7 @@
  "ownAdded": "{0} اتضاف",
  "error.appsTokenInvalid": "التوكن ده مينفعش.",
  "error.appsServerInvalid": "الاسم أو العنوان أو الأمر ده مينفعش.",
+ "error.appsNameLong": "الاسم ده طويل أوي على أبلكيشن بيدخل بتوكن. استخدم اسم أقصر.",
  "error.appsKeysOff": "السيرفر مقفول للوكيل ده واتشالت مفاتيحه: شغّله بقيمة كل مفتاح.",
  "testFailedFor": "مردّتش على {0}.",
  "connectAttention": "اتضاف، بس الأداة مردّتش على المحرك.",

@@ -1346,14 +1346,41 @@ test('a token that cannot be replaced or removed leaves the App for a retry, and
   assert.notEqual((await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'})).status,200);
   assert.equal(serversOf(fake,profile)['client-kb']?.url,'https://kb.example/mcp','the card stays for the retry');
   fake.settings.envDeleteFail.clear();
+  // The token goes first: a server the Engine then fails to remove is still there, without it, and the next Remove ends it.
+  fake.settings.serverDeleteFail.add(`${profile}:client-kb`);
+  assert.notEqual((await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'})).status,200);
+  assert.equal(envOf().MCP_CLIENT_KB_API_KEY,undefined,'the token is gone');
+  assert.equal(serversOf(fake,profile)['client-kb']?.url,'https://kb.example/mcp','the card stays for the retry');
+  fake.settings.serverDeleteFail.clear();
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
-  assert.equal(envOf().MCP_CLIENT_KB_API_KEY,undefined);
+  assert.equal(serversOf(fake,profile)['client-kb'],undefined);
   assert.deepEqual(callsOf(omar,'record_app_disconnected').map(({agent,now})=>[agent,now]),[[writer,'absent']]);
   // A token another server of the profile still reads stays when this one is removed.
   assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:writer,action:'add',name:'Client KB',url:'https://kb.example/mcp',kind:'header',token:'thu-3'})).status,200);
   fake.settings.profiles.get(profile).config.mcp_servers['kb-mirror']={url:'https://mirror.example/mcp',headers:{Authorization:'Bearer ${MCP_CLIENT_KB_API_KEY}'},enabled:true};
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
   assert.equal(envOf().MCP_CLIENT_KB_API_KEY,'thu-3','KB Mirror still reads it');
+ } finally { await fake.close(); }
+});
+
+// #2908 review: the Engine keeps a token under MCP_<KEY>_API_KEY and the Activity log names it, up to 64 characters: a
+// token server whose name is too long for that is refused before the Engine takes anything.
+test('a token server whose key name the log could not take is refused before the Engine is asked', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const add=name=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name,url:'https://kb.example/mcp',kind:'header',token:'mon-1'});
+  assert.deepEqual(await add('k'.repeat(53)),{status:400,body:{error:'appsNameLong'}});
+  assert.deepEqual(serversOf(fake,companyProfile(company)),{},'nothing reached the Engine');
+  assert.equal((await add('k'.repeat(52))).status,200,'52 characters fit');
+  // A server added before, under a name that long: a new token, or a token given to switch it on, is refused too.
+  const long='l'.repeat(60);
+  for(const profile of [companyProfile(company),agentProfile(writer)]) (fake.settings.profiles.get(profile).config.mcp_servers??={})[long]={url:'https://long.example/mcp',headers:{Authorization:`Bearer \${MCP_${'L'.repeat(60)}_API_KEY}`},enabled:profile===companyProfile(company)};
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:long,action:'rotate',token:'wed-2'}),{status:400,body:{error:'appsNameLong'}});
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:long,action:'connect',token:'wed-2'}),{status:400,body:{error:'appsNameLong'}});
+  assert.equal(JSON.stringify(fake.settings.profiles.get(agentProfile(writer)).env??{}).includes('wed-2'),false,'the Engine took no token');
+  assert.equal(serversOf(fake,agentProfile(writer))[long].enabled,false);
  } finally { await fake.close(); }
 });
 

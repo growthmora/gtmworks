@@ -32,6 +32,7 @@ export const customApp:(key:string,kind?:{command?:boolean})=>App;
 export const presetOf:(key:unknown)=>App|undefined;
 export const serverKeyOf:(name:unknown)=>string;
 export const tokenKeyName:(key:string)=>string;
+export const tokenNameFits:(key:string)=>boolean;
 export function knownApp(name:string):{key:string,name:string,mark:string}|undefined;
 export function appState(installed:boolean,tested:'connected'|'waiting'|'attention'|'refused'|'failed'|'unreachable'):AppState;
 export function appsTally(items:readonly {state:AppState}[]):{connected:number,waiting:number,attention:number,checking:number};

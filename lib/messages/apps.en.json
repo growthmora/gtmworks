@@ -435,6 +435,7 @@
  "ownAdded": "{0} added",
  "error.appsTokenInvalid": "That token can’t be used.",
  "error.appsServerInvalid": "That name, address or command can’t be used.",
+ "error.appsNameLong": "That name is too long for an App that signs in with a token. Use a shorter name.",
  "error.appsKeysOff": "It’s off for this agent and its keys were removed: turn it on with every key’s value.",
  "testFailedFor": "It did not answer for {0}.",
  "connectAttention": "It was added, but the tool did not answer the engine.",
