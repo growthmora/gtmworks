@@ -116,3 +116,11 @@ triage issue with `node scripts/finding.mjs file --area <area:label> --title <on
 <file>` (#2903), and the thread is answered with that issue and resolved; triage makes it a ticket and a session fixes it
 in a new pull request. A finding the session fixes in its own pull request is not filed. If Omar decides
 that reviews must finish before a pull request is armed, this rule and the merge line of `AGENTS.md` change with it.
+
+One late-review fix per pull request (Omar, 2026-12-11). A pull request gets at most one follow-up pull request for the
+findings that landed after it was queued, and that follow-up waits for CodeRabbit's review to post, with every thread
+answered, before auto-merge is armed: it is the one pull request that does wait. A finding that lands on the follow-up
+itself, or on the original after the follow-up opened, opens no further pull request: answer its thread with one line,
+write it as one comment on the original issue (the finding, the file, why it matters), resolve the thread, and stop.
+Why: each follow-up was queued before its own review and drew new findings, so one ticket (#2747) opened seven
+stacked pull requests in about 90 minutes, none merged and each showing about a thousand lines of the ones before it.
