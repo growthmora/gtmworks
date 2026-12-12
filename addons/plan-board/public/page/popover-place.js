@@ -32,6 +32,8 @@ export function keepPlaced(shown, trigger = null, narrow = false) {
   resized ??= new ResizeObserver(() => kept?.());
   resized.observe(shown);
 }
+/** Places the kept popover again now, for a part that has just changed its content: the observer's call comes only at the next frame. */
+export const placeKept = () => kept?.();
 
 /** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
 export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];

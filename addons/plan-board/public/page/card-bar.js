@@ -7,6 +7,7 @@ import { featureOn, openDirectory } from './features.js';
 import { featureWord } from './activity-words.js';
 import { editRule, mayChange, openAutomation, triggerSaid } from './automation.js';
 import { held } from './state.js';
+import { placeKept } from './popover-place.js';
 import { icon } from '../card-icons.js';
 
 // The open card's floating bar's popovers, and Attachment › Recent (#2551, from #2356), each drawn as the reference's
@@ -40,7 +41,7 @@ function readRecent(card) {
     if (held.recentAttach?.for !== card.id) return;
     held.recentAttach.items = items;
     // Only Recent's own place is filled: redrawing the popover would drop what the person is typing in its link fields.
-    if (held.popover === 'attach' && held.opened === card.id) cardWindow.querySelector('.recent-attach')?.replaceWith(drawRecentAttach(card));
+    if (held.popover === 'attach' && held.opened === card.id) { cardWindow.querySelector('.recent-attach')?.replaceWith(drawRecentAttach(card)); placeKept(); }
   });
 }
 /** Attachment › Recent: each recent card, board and link, which attaches it. An empty, hidden place while it is read, or when there is none. */
