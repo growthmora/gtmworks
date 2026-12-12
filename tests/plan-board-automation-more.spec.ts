@@ -299,7 +299,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await expect(pieces).toHaveCount(50);
    // Newest first, each with its words, who sent it and when, and its board, linked.
    await expect(pieces.first().locator('.abuse-text')).toHaveText('Piece 51');
-   await expect(pieces.first()).toContainText('Reviewer');
+   await expect(pieces.first()).toContainText('مراجع');
    await expect(pieces.first().getByRole('link',{name})).toHaveAttribute('href',`b/${board}`);
    await expect(pieces.last().locator('.abuse-text')).toHaveText('Piece 2');
    await owner.page.screenshot({path:test.info().outputPath(`feedback-kept-${language}-${scheme}.png`),fullPage:true});

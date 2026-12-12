@@ -1,10 +1,11 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { heardKinds } from '../addons/plan-board/rules.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // #2594 (spec #2350, ADR 0045 item 5): the Plan board's rules store accepts, saves and runs the trigger and action kinds
 // Trello's Automation draws and the Plan board lacked. Triggers: a list made, renamed or archived; a card marked complete or
@@ -136,6 +137,10 @@ test('through the gate, each new trigger fires once on its event, each new actio
   const marker=(await call(api,'POST',`lists/${ideas}/cards`,{name:'Marker'})).body.id as string;
   await step('POST',`cards/${marker}/comments`,{body:'The last one'});
   const bound=Number(laneRows(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`)[0].id);
+  // The kinds each rule hears, from the Add-on's own module, read as an ES module (as plan-board-erase.spec.ts reads its
+  // store): a static import would compile it and refused.mjs as the test's own, which another spec's import of the store
+  // in the same worker then cannot link.
+  const {heardKinds}=await import(pathToFileURL(resolve('addons/plan-board/rules.mjs')).href) as typeof import('../addons/plan-board/rules.mjs');
   const behind=()=>laneRows(`select id,trigger from plan_board.rules where board_id='${board}'`).filter(rule=>{
    const kinds=heardKinds(rule.trigger as Parameters<typeof heardKinds>[0]).map(kind=>`'${kind}'`).join(',');
    if(!kinds) return false;
