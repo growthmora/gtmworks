@@ -32,7 +32,7 @@ GTMWORKS_UPDATE_DOWNLOADED=
 # that status waiting (#1596).
 install_lock_wait=60
 exec 9>.install.lock
-flock -n 9 || { [ "${1:-}" != disks ] && echo "Waiting up to $install_lock_wait seconds for the updater's check or another install step to finish..." \
+flock -n 9 || { [ "${1:-}" != disks ] && [ "${1:-}" != images ] && echo "Waiting up to $install_lock_wait seconds for the updater's check or another install step to finish..." \
   && flock -w "$install_lock_wait" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 75; }
 # shortcut: an installer from before #67 locks with the folder and its owner file, not flock; while one still runs it keeps
 # its folder. Remove this once no install can still run a pre-#67 installer.
@@ -85,7 +85,8 @@ cleanup() {
   rm -rf .install-lock
   # The images an update replaced go only once every step left it whole, this handler's own included (#2110): an exit
   # that fails here can still send the update back, and that must remove nothing.
-  if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; fi
+  if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
+  if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; prune_pulled_images || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -251,6 +252,107 @@ EOF
   done
   if [ "$prune_removed" = 1 ]; then prune_noun=image; else prune_noun=images; fi
   echo "Removed $prune_removed old gtmworks $prune_noun, freeing about $((prune_freed / 1048576)) MiB."
+}
+# The image ID a reference names, read as the clean-ups read it: a reference by digest is read without its tag.
+image_id_of() {
+  case "$1" in
+    '') return 1;;
+    *@sha256:*) io_base=${1%%@*}; case "${io_base##*/}" in *:*) io_base=${io_base%:*};; esac
+      docker image inspect --format '{{.Id}}' "$io_base@${1##*@}" 2> /dev/null;;
+    *) docker image inspect --format '{{.Id}}' "$1" 2> /dev/null;;
+  esac
+}
+# The exact IDs of the app image this install runs and of the one it ran before (#3064), written once an install or an
+# update finished whole and read while every reference still names them: Docker may later drop both the tag and the digest
+# an image was pulled by, and the clean-up of the downloads below must still know these two. An install that runs the
+# image it ran already keeps the release before it as it was.
+record_install_images() {
+  [ -n "$release_image" ] || return 0
+  ri_installed=$(image_id_of "$release_image") || return 0
+  ri_was=$(sed -n 's/^installed //p' .install-images 2> /dev/null || true)
+  ri_previous=$(sed -n 's/^previous //p' .install-images 2> /dev/null || true)
+  if [ -n "$ri_was" ] && [ "$ri_was" != "$ri_installed" ]; then ri_previous=$ri_was
+  elif [ -z "$ri_previous" ] && [ -n "$previous_release_image" ] && [ "$previous_release_image" != "$release_image" ]; then
+    ri_previous=$(image_id_of "$previous_release_image" || true)
+  fi
+  { echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } > .install-images.tmp \
+    && mv .install-images.tmp .install-images
+}
+# The app images this install downloaded through a tag that moves (#3064): gtmworks.sh writes into .gtmworks-pulled the
+# exact ID each pull of main or stable brought, read right after the pull and only when Docker held no image of that ID
+# before it. Once the tag moves on, Docker can drop both the tag and the digest of such an image (the containerd image
+# store does), so the repository clean-up above, which goes by those names, never finds it again; this one goes by those
+# IDs alone, and never takes an image as this install's for its name, label or command. It keeps the image the install
+# runs and the one it ran before (.install-images), the one an update in progress or either moving tag names now, the
+# work sandbox image, and every image a container uses, running or stopped; an image another repository also names is
+# shared, and stays. An ID Docker no longer holds leaves the list; nothing is forced and nothing is pruned by filter. When
+# Docker cannot say what it holds or what a container uses, or the install has not recorded what it runs, nothing goes.
+# The list is held while it is read and written again, so a pull gtmworks.sh records meanwhile waits and is never lost.
+prune_pulled_images() {
+  [ -n "$release_image" ] && [ -f .gtmworks-pulled ] || return 0
+  ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled
+}
+prune_pulled_held() {
+  pp_listed=$(grep -E '^sha256:[a-f0-9]{64}$' .gtmworks-pulled | sort -u || true)
+  if [ -z "$pp_listed" ]; then : > .gtmworks-pulled; rm -f .gtmworks-pulled-new; return 0; fi
+  pp_held=$(docker image ls --all --quiet --no-trunc) \
+    || { echo 'The downloads a newer one replaced were not removed: Docker did not list its images.' >&2; return 1; }
+  pp_installed=$(sed -n 's/^installed //p' .install-images 2> /dev/null || true)
+  [ -n "$pp_installed" ] \
+    || { echo 'The downloads a newer one replaced were not removed: this install has not recorded the image it runs yet.' >&2; return 1; }
+  pp_app=${release_image%%@*}
+  case "${pp_app##*/}" in *:*) pp_app=${pp_app%:*};; esac
+  pp_keep=" $pp_installed $(sed -n 's/^previous //p' .install-images 2> /dev/null || true) "
+  pp_pending=$(sed -n '1p' .gtmworks-pending 2> /dev/null || true)
+  case "$pp_pending" in main@sha256:*) pp_pending=$pp_app@${pp_pending#main@};; v*) pp_pending=$pp_app:$pp_pending;; *) pp_pending=;; esac
+  for pp_ref in "$(cat .install-release 2> /dev/null || true)" "$previous_release_image" "$pp_pending" "$pp_app:main" "$pp_app:stable" \
+    "$(cat .work-sandbox-image 2> /dev/null || true)"; do
+    pp_id=$(image_id_of "$pp_ref" || true)
+    [ -z "$pp_id" ] || pp_keep="$pp_keep$pp_id "
+  done
+  pp_containers=$(docker ps -aq --no-trunc) \
+    || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
+  for pp_container in $pp_containers; do
+    pp_id=$(docker inspect --format '{{.Image}}' "$pp_container" 2> /dev/null) || {
+      # A container removed since the list holds no image; one Docker cannot read may hold any of them.
+      ! docker inspect "$pp_container" > /dev/null 2>&1 || {
+        echo 'The downloads a newer one replaced were not removed: Docker did not say which image a container uses.' >&2; return 1; }
+      continue; }
+    pp_keep="$pp_keep$pp_id "
+  done
+  pp_left=
+  pp_removed=0
+  pp_freed=0
+  for pp_id in $pp_listed; do
+    printf '%s\n' "$pp_held" | grep -qxF "$pp_id" || continue
+    if pp_removable "$pp_id"; then
+      pp_size=$(docker image inspect --format '{{.Size}}' "$pp_id" 2> /dev/null || echo 0)
+      docker image rm "$pp_id" > /dev/null 2>&1 || true
+      if ! docker image inspect "$pp_id" > /dev/null 2>&1; then
+        pp_removed=$((pp_removed + 1))
+        pp_freed=$((pp_freed + ${pp_size:-0}))
+        continue
+      fi
+    fi
+    pp_left="$pp_left$pp_id
+"
+  done
+  printf '%s' "$pp_left" > .gtmworks-pulled
+  rm -f .gtmworks-pulled-new
+  [ "$pp_removed" -gt 0 ] || return 0
+  if [ "$pp_removed" = 1 ]; then pp_noun=download; else pp_noun=downloads; fi
+  echo "Removed $pp_removed gtmworks $pp_noun a newer one replaced, freeing about $((pp_freed / 1048576)) MiB."
+}
+# Whether a downloaded image may go: none of the kept ones, and named by no repository but the app's own.
+pp_removable() {
+  case "$pp_keep" in *" $1 "*) return 1;; esac
+  pp_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 1
+  for pp_ref in $pp_refs; do
+    pp_repository=${pp_ref%%@*}
+    case "${pp_repository##*/}" in *:*) pp_repository=${pp_repository%:*};; esac
+    [ "$pp_repository" = "$pp_app" ] || return 1
+  done
+  return 0
 }
 # A Company's Engine (ADR 0018) is made from the template shipped with the release, as its own Compose project: the pinned
 # official Hermes image, its own data volume, its own key and its own network. The app and the worker join that network;
@@ -2218,6 +2320,11 @@ elif [ "$operation" = disks ]; then
     echo "The work disk of the Engine $name is mounted, and its Engine and sandbox started."
   done
   return "$status"
+elif [ "$operation" = images ]; then
+  # The updater's run of the downloads clean-up (#3064, prune_pulled_images), under this lock, after gtmworks.sh recorded
+  # a pull of a moving tag: an update or a rollback holds the lock, so it never runs during one, and it never waits.
+  prune_pulled_images
+  return
 elif [ "$operation" = engines ]; then
   # Every Engine's state, as `gtmworks status` reports it (scripts/get.sh), and every Company's work sandbox beside it:
   # the sandbox state comes from the host's Docker, which the web container does not hold. Non-zero when an Engine or a

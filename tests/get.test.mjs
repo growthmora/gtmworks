@@ -73,6 +73,8 @@ case "$op" in
  restore) exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
  addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
+ # The clean-up of the downloads a newer one replaced (#3064): the real one is install.sh's, proved in install.test.mjs.
+ images) rm -f .gtmworks-pulled-new; exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 rm -f .install-release
@@ -125,6 +127,11 @@ case "$*" in
    printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
   fi; exit 0;;
  pull\\ *) [ -z "\${PULL_FAILS:-}" ] || exit 1; echo "Digest: \${2##*@}"; exit 0;;
+ # The digest a moving tag names, read without a download (#3064); PROBE_FAILS is a machine without buildx.
+ 'buildx imagetools inspect '*) [ -z "\${PROBE_FAILS:-}" ] || exit 1; printf 'Name:      %s\\nMediaType: application/vnd.oci.image.index.v1+json\\nDigest:    sha256:%s\\n' "$4" "\${PROBE_HEX:-$MAIN_HEX}"; exit 0;;
+ # The images Docker holds (HELD, one ID a line) and the ID a pull of a moving tag brought (PULLED_ID).
+ 'image ls --all --quiet --no-trunc') [ -z "\${LIST_FAILS:-}" ] || exit 1; [ -z "\${HELD:-}" ] || printf '%s\\n' $HELD; exit 0;;
+ 'image inspect --format {{.Id}} '*) printf '%s\\n' "\${PULLED_ID:-sha256:$MAIN_HEX}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
   [ -f "$FIXTURE/built/\${5##*sha256:}" ] || exit 1; cat "$FIXTURE/built/\${5##*sha256:}"; exit 0;;
@@ -1669,7 +1676,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f \.gtmworks-pulled-new \]; then\n    \( flock -n 9 \|\| exit 0; run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
@@ -1868,8 +1875,10 @@ test('with the button off a request is ignored; with automatic updates on, a qui
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
  assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup','update']);
- // The tag is read from the image, never from GitHub's API, which answers 60 times an hour.
- assert.match(m.docker(),new RegExp(`^pull -q ghcr\\.io/${repo}:stable$`,'m'));
+ // The tag is read from the registry, never from GitHub's API, which answers 60 times an hour, and only its digest: the
+ // check downloads no image (#3064).
+ assert.match(m.docker(),new RegExp(`^buildx imagetools inspect ghcr\\.io/${repo}:stable$`,'m'));
+ assert.doesNotMatch(m.docker(),new RegExp(`^pull -q ghcr\\.io/${repo}:stable$`,'m'));
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
  // Still quiet, the next run asks again, a minute later rather than an hour: the tag names nothing newer than the update
  // found, so nothing is installed, and that tag is not asked about again.
@@ -1891,14 +1900,62 @@ test('with the button off a request is ignored; with automatic updates on, a qui
  assert.equal(m.row(),'button=t auto=t state=updated used=7300','an update that found nothing newer leaves the state an Administrator reads');
  // A tag that cannot be read is no news: nothing runs and nothing waits.
  m.clear(); m.clearUpdates(); rmSync(join(m.dir,'.gtmworks-auto-checked'));
- ok(m.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}));
+ ok(m.gtmworks(['updater'],{extra:{PROBE_FAILS:'1',PULL_FAILS:'1'}}));
  assert.deepEqual(m.updates(),['read ']);
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
  // An update already due keeps the time it fell due: a registry that does not answer for a minute does not put off the
  // 24-hour fallback.
  writeFileSync(join(m.dir,'.gtmworks-auto-due'),'1000\n');
- ok(m.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}));
+ ok(m.gtmworks(['updater'],{extra:{PROBE_FAILS:'1',PULL_FAILS:'1'}}));
  assert.equal(m.file('.gtmworks-auto-due'),'1000\n');
+});
+
+// #3064: an automatic update that waits for an Agent asked the registry every minute by pulling the tag, so each move of
+// the tag while it waited left one more whole image on the machine, with neither a tag nor a digest once the tag moved.
+test('an automatic update that waits for an Agent downloads nothing while the tag moves, and a pull it falls back to records only the image it brought (#3064)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
+ // The tag moves three times while the Agent works: each run reads only its digest, and the update waits.
+ for(const moved of ['3','4','5']) {
+  m.clear(); m.clearUpdates();
+  ok(m.gtmworks(['updater'],{extra:{...busy,PROBE_HEX:moved.repeat(64)}}),moved);
+  assert.deepEqual(m.updates(),['read ','read '],moved);
+  assert.deepEqual(m.installer(),[],moved);
+  assert.match(m.docker(),new RegExp(`^buildx imagetools inspect ghcr\\.io/${repo}:stable$`,'m'),moved);
+  assert.doesNotMatch(m.docker(),/^pull /m,`${moved}: reading the tag downloads nothing`);
+ }
+ assert.equal(existsSync(join(m.dir,'.gtmworks-pulled')),false,'nothing was downloaded, so nothing is recorded');
+ // A machine whose registry cannot be asked for the digest alone pulls the tag, as before. Each pull, one pending download
+ // after another with no switch, writes the exact ID it brought, read before the tag can move; the next run of the
+ // updater has the installer remove the downloads a newer one replaced, under its lock.
+ const id=c=>`sha256:${c.repeat(64)}`;
+ for(const [moved,held,cleaned] of [['6','',false],['7',id('6'),true],['8',`${id('6')} ${id('7')}`,true]]) {
+  m.clear(); m.clearUpdates();
+  ok(m.gtmworks(['updater'],{extra:{...busy,PROBE_FAILS:'1',PULLED_ID:id(moved),HELD:held}}),moved);
+  assert.match(m.docker(),new RegExp(`^pull -q ghcr\\.io/${repo}:stable$`,'m'),moved);
+  assert.deepEqual(m.updates(),['read ','read '],moved);
+  assert.deepEqual(m.installer(),cleaned?[`${hex('a')} images`]:[],moved);
+  assert.equal(m.file('.gtmworks-pulled-new'),'',`${moved}: the updater is told to clean up`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pulled-new')),true,moved);
+ }
+ assert.equal(m.file('.gtmworks-pulled'),`${id('6')}\n${id('7')}\n${id('8')}\n`);
+ // An image Docker held before the pull may be the owner's own: it is never taken for this install's download. Nor is
+ // one pulled when Docker could not list what it held first.
+ for(const extra of [{PULLED_ID:id('9'),HELD:`${id('9')} ${id('8')}`},{PULLED_ID:id('b'),LIST_FAILS:'1'}]) {
+  rmSync(join(m.dir,'.gtmworks-pulled-new'),{force:true});
+  m.clear();
+  ok(m.gtmworks(['updater'],{extra:{...busy,PROBE_FAILS:'1',...extra}}));
+  assert.match(m.docker(),new RegExp(`^pull -q ghcr\\.io/${repo}:stable$`,'m'));
+  assert.equal(m.file('.gtmworks-pulled'),`${id('6')}\n${id('7')}\n${id('8')}\n`,JSON.stringify(extra));
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pulled-new')),false,JSON.stringify(extra));
+ }
+ // With nothing recorded since, no run asks the installer to clean up.
+ m.clear();
+ ok(m.gtmworks(['updater'],{extra:busy}));
+ assert.deepEqual(m.installer(),[]);
 });
 
 // #2889: quiet means 60 minutes with no person's action and no Agent working.
