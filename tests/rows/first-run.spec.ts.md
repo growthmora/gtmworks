@@ -9,4 +9,3 @@ also guarded by: setup-code.test.mjs
 also guarded by, first-run.test.mjs (route logic without a browser)
 also guarded by, components/first-run-choice.test.tsx (the step's own states)
 decision: keep (decision #50)
-decision, extended (#2833: its database reads take a tenth of a second each, so the two-row test runs in seconds, not near its timeout)
