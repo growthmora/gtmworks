@@ -23,6 +23,9 @@ export const actsRoutes=[
   if(!file) { request.resume(); throw new Refused(400,'noFile'); }
   return [201,await store.askCardFromImage(by,list,{stored:file.stored})];
  }],
+ // A board the person describes, proposed by the main Agent (#2451): asked, and the newest one undecided read.
+ ['POST',/^\/api\/board-acts$/,async(store,by,_ids,request)=>[201,await store.askBoardAct(by,await bodyOf(request))]],
+ ['GET',/^\/api\/board-acts$/,async(store,by)=>[200,await store.boardAct(by)]],
  ['GET',new RegExp(`^/api/boards/${id}/acts$`,'i'),async(store,by,[board])=>[200,await store.actsOn(by,board)]],
  ['GET',new RegExp(`^/api/acts/${id}/suggested$`,'i'),async(store,by,[act])=>imageAnswer(await store.actImage(by,act,'suggested'))],
  ['GET',new RegExp(`^/api/acts/${id}/sent$`,'i'),async(store,by,[act])=>imageAnswer(await store.actImage(by,act,'sent'))],

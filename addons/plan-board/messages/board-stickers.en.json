@@ -1,0 +1,10 @@
+{
+  "boardStickersNote": "Drag a sticker onto a card, or press one and then press a card.",
+  "boardStickersViewer": "Only the board's Members can put stickers on its cards.",
+  "boardStickersStandard": "Standard stickers",
+  "boardStickersTeam": "Team pack",
+  "boardStickersNoUploads": "Stickers you upload on a card show here.",
+  "boardStickerHold": "Hold the {0} sticker to put it on a card",
+  "boardStickerHeld": "{0}: now press the card to put it on. Esc lets it go.",
+  "boardStickerPlaced": "Sticker added to {0}"
+}

@@ -161,6 +161,8 @@ before = len(asked)
 read = call(plan.read_card, {}, 'plan-act-1')
 said['act_read'] = {'act': read.get('act'), 'path': read['image'].get('path'), 'saved': pathlib.Path(read['image']['path']).read_bytes() == PNG}
 said['act_summary'] = call(plan.suggest, {'summary': 'Where it stands.'}, 'plan-act-1')
+# A proposed board (#2451) is handed whole, with the grant's board, as a summary is.
+said['act_plan'] = call(plan.suggest, {'plan': {'name': 'December', 'lists': [{'name': 'Ideas', 'cards': [{'name': 'Post', 'description': 'Picks'}]}]}}, 'plan-act-1')
 said['act_two'] = call(plan.suggest, {'summary': 'x', 'checklist': {'name': 'y', 'items': ['z']}}, 'plan-act-1')
 said['act_cover'] = call(plan.suggest, {'image': '/work/ag-x/cover.png'}, 'plan-act-1')
 (profiles / 'co-own' / 'images' / 'made.png').write_bytes(PNG)
@@ -263,14 +265,16 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
  assert.match(said.act_read.path,/gtmworks-plan-images\/72000000-0000-4000-8000-000000000001\.png$/);
  assert.equal(said.act_read.saved,true,'the image is saved for the Agent\'s vision tool');
  assert.deepEqual(said.act_summary,{success:true,suggested:'summary'});
- assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card or image: the one the act asks for.']);
+ assert.deepEqual(said.act_plan,{success:true,suggested:'plan'});
+ assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card, plan or image: the one the act asks for.']);
  assert.deepEqual(said.act_cover,{success:true,suggested:'image'});
  assert.deepEqual(said.act_own_profile,{success:true,suggested:'image'},'an image the image tool made in the Run\'s own profile is handed');
  for(const refused of [said.act_not_image,said.act_outside,said.act_other_profile,said.act_scratch]) assert.match(refused.error,/is not a PNG, JPEG, GIF or WebP image of at most 10 MB you made/);
  assert.match(said.act_no_grant.error,/only in the Run/);
  const sent=said.act_asked.filter(one=>one.path.startsWith('/api/plan-board/agent/suggestion'));
- assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png'],['/api/plan-board/agent/suggestion/image','image/png','made.png']]);
+ assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png'],['/api/plan-board/agent/suggestion/image','image/png','made.png']]);
  assert.deepEqual(JSON.parse(sent[0].body),{summary:'Where it stands.',board:'70000000-0000-4000-8000-000000000001'});
+ assert.deepEqual(JSON.parse(sent[1].body),{plan:{name:'December',lists:[{name:'Ideas',cards:[{name:'Post',description:'Picks'}]}]},board:'70000000-0000-4000-8000-000000000001'});
  assert.ok(!said.act_asked.some(one=>one.body?.includes('the Engine key')),'nothing that is not an image left the Engine');
  assert.deepEqual([said.act_ended,said.act_image_gone,said.other_image_kept],[1,true,true],'the image of a Run that ended is gone, another Run\'s stays');
  assert.equal(said.held_image_kept,true,'an old image whose Run still holds its grant is kept');
@@ -279,7 +283,7 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
 
 test('the plugin offers every Agent the four tools alone, none that moves, changes, archives or joins a card (#1384, #1385)',()=>{
  const said=run();
- assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']],['gtmworks_plan_suggest','gtmworks',['card','checklist','image','summary']]]);
+ assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']],['gtmworks_plan_suggest','gtmworks',['card','checklist','image','plan','summary']]]);
  const init=readFileSync(join(plugin,'__init__.py'),'utf8');
  // Registered before the main Agent's own tools, so every profile has them.
  assert.ok(init.indexOf('plan.register(ctx)')<init.indexOf('if MAIN_PROFILE.match(_profile()):'));

@@ -73,8 +73,8 @@ export const roleRefused=companyRole=>new Refused(400,companyRole===guest?'guest
 export const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(companyRole??'',role);
 /** A board's settings by their names in its API, each its column (migrations/0009_board_menu.sql). */
 export const settingColumns=Object.freeze({commenting:'commenting',addingMembers:'adding_members',companyEditing:'company_editing',
- showComplete:'show_complete',covers:'covers',cardCounts:'card_counts',cardAging:'card_aging'});
-/** @typedef {{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,cardCounts:boolean,cardAging:string}} Settings */
+ showComplete:'show_complete',covers:'covers',cardCounts:'card_counts',cardAging:'card_aging',votingFrom:'voting_from',votesHidden:'votes_hidden'});
+/** @typedef {{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,cardCounts:boolean,cardAging:string,votingFrom:string,votesHidden:boolean}} Settings */
 const boardColumns=`b.id,b.name,b.visibility,b.description,b.template,b.drawer_of as "drawerOf",b.closed_at as "closedAt",b.made_at as "madeAt",b.made_by as "madeBy",${Object.entries(settingColumns).map(([name,column])=>`b.${column} as "${name}"`).join(',')}`;
 /** @param {Record<string,any>} row @returns {Settings} */
 const settingsOf=row=>/** @type {Settings} */(Object.fromEntries(Object.keys(settingColumns).map(name=>[name,row[name]])));

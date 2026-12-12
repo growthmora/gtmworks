@@ -45,6 +45,8 @@ test('through the gate, every act of the list menu is made and is an activity en
  const request=page.request;
  try {
   const board=(await call(request,'POST','boards',{name:'Menu acts'})).body.id;
+  // A list's card limit is the List Limits Power-Up's (#2449): turned on first.
+  expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'listLimits',on:true})).status).toBe(200);
   const elsewhere=(await call(request,'POST','boards',{name:'Elsewhere'})).body.id;
   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body;
   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body;
@@ -232,6 +234,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   try {
    const request=page.request;
    const boardId=(await call(request,'POST','boards',{name:`List menu ${language}`})).body.id;
+   expect((await call(request,'PATCH',`boards/${boardId}/features`,{feature:'listLimits',on:true})).status).toBe(200);
    const next=(await call(request,'POST','boards',{name:`Next quarter ${language}`})).body.id;
    await call(request,'POST',`boards/${next}/lists`,{name:'Later'});
    const lists:Record<string,string>={};

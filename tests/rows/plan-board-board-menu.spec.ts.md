@@ -20,10 +20,12 @@ promise, turns card counts on, the complete status off, and Card aging on from t
 promise, sets who may comment; a Member reads the settings and changes none; watches it; reads its activity in words and an empty Comments tab; searches the archive, restores a card, deletes one after its confirmation, chooses all and restores them together; copies the board without its cards and lands on the copy; closes it (its Member sees it closed, without the reopen)
 promise, reopens it from the banner, closes it and deletes it after its confirmation, back on the boards.
 promise: A Company Member joins a board whose Company editing is on with one press, and as a Member of a board that lets its Members add members invites someone, offered Member and Observer alone.
+promise: A new board's settings name who may vote and whether votes are hidden until one votes (#2449).
 runtime: 60 s
 also guarded by: plan-board-roles.spec.ts (board roles)
 also guarded by, plan-board-addon.test.mjs (who may comment and add members for every role)
 decision: new (#1381)
+decision, extended (#2449)
 
 ## Cases
 | `plan-board-board-menu.spec.ts` "through the gate, each board setting changes what every role may do, and a refused change leaves no activity" | stays | Each role comes from the gate's read of the real database on each request, and the settings are read in the same transaction that locks the board. |

@@ -170,6 +170,10 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong',
   // A card's checklists and a checklist's items, each as many as the reference product holds (#1664).
   tooManyChecklists: 'tooManyChecklists', checklistFull: 'checklistFull',
+  // Create board with AI (#2451).
+  promptMissing: 'promptMissing', planMissing: 'planMissing', tooManyLists: 'tooManyLists', tooManyCards: 'tooManyCards',
+  // Voting's settings and Report abuse (#2449, #2450).
+  voteRefused: 'voteRefused', reportReasonInvalid: 'reportReasonInvalid',
   nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
 export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 

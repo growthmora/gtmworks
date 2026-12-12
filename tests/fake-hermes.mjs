@@ -1446,6 +1446,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(settings.planHold) await new Promise(resolve=>{ settings.planRelease=()=>{ settings.planRelease=null; resolve(); }; });
   // #1385: an AI act's Run hands its suggestion with gtmworks_plan_suggest instead of a comment: a summary, a checklist,
   // a cover image (a small PNG) or a card made from the image it read first; a card named "please fail" fails the Run.
+  // #2451: a board to propose reads nothing and hands a `plan`: a description saying "please fail" fails the Run, and
+  // one saying "propose nothing" ends it without a proposal (the act's own words say "Nothing is made yet").
+  if(card.act==='board') {
+   const asked=inputText(run.input);
+   if(/please fail/i.test(asked)) return 'failed';
+   if(/propose nothing/i.test(asked)) { run.output='I have nothing to propose.'; return null; }
+   const plan={name:'December campaigns',lists:[{name:'Ideas',cards:[{name:'Gift guide post',description:'A post of our December picks.'},{name:'Year in review'}]},
+    {name:'Doing',cards:[{name:'Newsletter'}]},{name:'Done',cards:[]}]};
+   const suggested=await tool('gtmworks_plan_suggest',{plan},async()=>{
+    const written=await ask('POST','suggestion',JSON.stringify({plan,board:grant.board}),{'content-type':'application/json'});
+    settings.planCalls.push({tool:'gtmworks_plan_suggest',status:written.status});
+    return written.status===201?{success:true,suggested:'plan'}:{success:false,error:written.read?.error??String(written.status)};
+   });
+   run.output=suggested.success?'I handed my proposal.':null;
+   return suggested.success?null:'failed';
+  }
   if(card.act) {
    if(/please fail/i.test(String(card.card?.name??''))) return 'failed';
    if(card.act==='card') {

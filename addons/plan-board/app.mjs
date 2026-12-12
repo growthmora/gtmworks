@@ -4,6 +4,7 @@ import { fileAt, keptHeaders } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
+import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
 import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
@@ -282,6 +283,8 @@ export function planBoardServer({key,store}) {
    const embed=new URL(request.url??'/','http://plan-board').searchParams.has('embed');
    if(!board.reads) return embed?missing(response):send(privatePage(at,board,(await settingsOf(at)).shortcuts));
    await viewed(by,board.id);
+   // The card opened by its own address is the latest of the person's recent cards (#2451): a note, as the board's is.
+   if(!embed) await store.cardViewed?.(by,card[1]).catch(error=>console.error(error));
    if(!embed) return send(boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)));
    if(!store.card) return missing(response);
    try { return send(cardEmbedPage(at,await store.card(by,card[1]))); }
@@ -312,6 +315,25 @@ export function planBoardServer({key,store}) {
    if(at.role!=='owner') return missing(response);
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
    return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
+  }
+  // The Company's report queue (#2450), for a Company Administrator alone, as the Guests page is: anyone else gets the
+  // missing page. A report marked handled comes back to the queue, which says so.
+  if(path==='/abuse-reports'&&reading&&store.abuseReports) {
+   if(at.role!=='owner') return missing(response);
+   const asked=new URL(request.url??'/','http://plan-board').searchParams;
+   const before=asked.get('before');
+   // A `before` that names no report is the missing page, as a wrong id is anywhere here.
+   const reports=await store.abuseReports(by,{before}).catch(error=>{ if(error instanceof Refused&&error.status===404) return null; throw error; });
+   if(!reports) return missing(response);
+   return send(abuseReportsPage(at,reports,asked.has('handled')?wordsOf(at.language)('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts,Boolean(before)));
+  }
+  const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
+  if(handling&&store.handleAbuseReport) {
+   if(at.role!=='owner') return missing(response);
+   request.resume();
+   try { await store.handleAbuseReport(by,handling[1]); }
+   catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
+   return seeOther('abuse-reports?handled=1');
   }
   // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
   if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at,(await settingsOf(at)).shortcuts)):missing(response);

@@ -16,11 +16,13 @@ promise: A pinned list stands right after a collapsed pinned one; a Viewer opens
 promise: Made by someone else (a Member of both boards, #1370)
 promise, a pin reaches an open board and the pinned list stays first through later changes, and a list moved to another board leaves it.
 promise: A bulk archive the store makes only in part, a card moved in another tab first, reads the board again and leaves that card where the store has it, not among Archived items; Archived items open meanwhile is read again once the archive is saved (#1818).
+promise: A list's card limit is set once its board has the List Limits Power-Up on (#2449).
 runtime: 60 s
 also guarded by: plan-board-board.spec.ts (the board's lists and Plan cards)
 also guarded by, plan-board-addon.test.mjs (every act refused to a Viewer before the board is asked)
 decision: new (#1380)
 decision, extended (#1370, #1818)
+decision, extended (#2449)
 
 ## Cases
 | `plan-board-list-menu.spec.ts` "through the gate, every act of the list menu is made and is an activity entry with its before and after" | stays | The gate passes who the person is from the real sign-in; the Add-on writes in its own schema of the real database, whose foreign key carries a moved list's cards to their new board. |

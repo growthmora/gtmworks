@@ -61,7 +61,7 @@ test('through the gate, each board setting changes what every role may do, and a
   }
   // As it was made: what a board did before this ticket.
   expect((await call(admin.request,'GET',`boards/${board}`)).body.settings)
-   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'});
+   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off',votingFrom:'members',votesHidden:false});
 
   // Every refusal first: none of them writes anything.
   const before=activityCount(board);
@@ -149,7 +149,7 @@ test('through the gate, each board setting changes what every role may do, and a
   expect(await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'off'})).toEqual({status:400,body:{error:'settingInvalid'}});
   expect((await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'wear'})).status).toBe(200);
   expect((await call(viewer.request,'GET',`boards/${board}`)).body.settings)
-   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:false,covers:false,cardCounts:true,cardAging:'wear'});
+   .toEqual({commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:false,covers:false,cardCounts:true,cardAging:'wear',votingFrom:'members',votesHidden:false});
   // A setting set to what it is writes nothing.
   const settled=activityCount(board);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'wear'})).status).toBe(200);
@@ -542,7 +542,7 @@ for(const language of ['en','ar'] as const) {
    expect(await card('Fresh').getAttribute('data-age')).toBeNull();
    await inner.locator('#setting-commenting').getByRole('radio',{name:t.commentingObservers}).check();
    await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings)
-    .toEqual({commenting:'observers',addingMembers:'admins',companyEditing:false,showComplete:false,covers:true,cardCounts:true,cardAging:'fade'});
+    .toEqual({commenting:'observers',addingMembers:'admins',companyEditing:false,showComplete:false,covers:true,cardCounts:true,cardAging:'fade',votingFrom:'members',votesHidden:false});
    // A Member reads the settings and changes none.
    await member.page.goto(`${frame}/b/${board}`);
    const theirs=member.page.frameLocator('iframe');

@@ -56,7 +56,8 @@ export function drawMenu(list) {
         ofList && item(list.pinned ? t('unpinList') : t('pinList'), () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
         ofList && check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
         ofList && item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
-        ofList && item(t('setCardLimit'), () => openPanel(list, 'limit')),
+        // A board with List Limits off offers no card limit (#2449).
+        ofList && held.board.features?.listLimits && item(t('setCardLimit'), () => openPanel(list, 'limit')),
         ofList && el('hr', { role: 'separator', class: 'sep' }),
         ofList && section(t('listColour'), held.colourOpen, 'colour-head', () => { held.colourOpen = !held.colourOpen; draw('.list-menu .colour-head'); }),
         ofList && held.colourOpen && el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, swatch(null), listColours.map(swatch)),

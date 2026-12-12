@@ -1,0 +1,8 @@
+/* The board menu's Stickers panel (#2448): the reference's sticker sheet, four to a row, each grabbed and dragged onto a
+   card, or pressed to be held for the next card pressed. */
+.board-menu .board-stickers .sticker-grid { grid-template-columns: repeat(4, 1fr); gap: var(--pb-space-sm); }
+.board-menu .board-stickers .board-sticker { height: 64px; padding: var(--pb-space-xs); cursor: grab; }
+.board-menu .board-stickers .board-sticker:disabled { cursor: default; }
+.board-menu .board-stickers .board-sticker[aria-pressed="true"] { background: var(--pb-selected-bg); box-shadow: inset 0 0 0 2px var(--pb-focus-ring); }
+.board-menu .board-stickers .board-sticker-held { margin-block-start: var(--pb-space-sm); }
+#canvas.sticker-holding [data-card] { cursor: copy; }

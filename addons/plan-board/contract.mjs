@@ -114,7 +114,9 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
  * `companyEditing`: whether a Member of the Company who reads it may change it and join it unasked; `showComplete`,
- * `covers`, `cardCounts`: what Plan card fronts and list heads show; `cardAging`: whether an untouched Plan card fades or wears.
+ * `covers`, `cardCounts`: what Plan card fronts and list heads show; `cardAging`: whether an untouched Plan card fades or wears;
+ * `votingFrom` and `votesHidden`: Voting's settings (#2449), who may vote and whether a card's votes are hidden from a
+ * person until they vote on it.
  */
 export const boardSettings=Object.freeze({
  commenting:Object.freeze(['disabled','members','observers','company','public']),
@@ -124,12 +126,15 @@ export const boardSettings=Object.freeze({
  covers:Object.freeze([true,false]),
  cardCounts:Object.freeze([true,false]),
  cardAging:Object.freeze(['off','fade','wear']),
+ votingFrom:Object.freeze(['members','company']),
+ votesHidden:Object.freeze([true,false]),
 });
 /**
  * A board's features (#1386), each turned on or off by its Admins in the board features panel; one that is off is offered
- * nowhere on the board. Nothing else can be added to a board: there is no catalogue of anyone else's.
+ * nowhere on the board. List Limits is one since #2449. Nothing else can be added to a board: an outside service's
+ * Power-Up is a link to gtmworks's Connect apps (Omar, 2026-12-11), never a feature of the board.
  */
-export const boardFeatures=Object.freeze(/** @type {const} */(['customFields','voting','cardAging','calendarSync','map']));
+export const boardFeatures=Object.freeze(/** @type {const} */(['customFields','voting','cardAging','calendarSync','map','listLimits']));
 /** The kinds a Custom Field is of (#1386). */
 export const fieldKinds=Object.freeze(/** @type {const} */(['text','number','date','checkbox','dropdown']));
 const themes=new Set(['light','dark','device']);
