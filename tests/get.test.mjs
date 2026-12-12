@@ -2045,10 +2045,25 @@ test('a failed update shows the version still running: put back by the update, o
  ok(m.gtmworks(['restore',join(m.dir,'backups/gtmworks-test.tgz'),'--version','v1.2.3','--yes']),'back to v1.2.3 for the next case');
  // An update still marked running when an updater starts was stopped with the machine: it is failed, nothing runs.
  m.setRow('button=t auto=f state=updating used=');
+ rmSync(join(m.dir,'.gtmworks-auto-failed'),{force:true});
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','failed v1.2.3']);
  assert.deepEqual(m.installer(),[]);
+ // That failure holds the automatic update for an hour, as any failed update does (#2923).
+ assert.match(m.file('.gtmworks-auto-failed'),/^[0-9]+\n$/);
+ m.setRow('button=t auto=t state=failed used=');
+ m.idle();
+ rmSync(join(m.dir,'.gtmworks-auto-checked'),{force:true});
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.deepEqual(m.installer(),[]);
+ // An hour on, the automatic update runs.
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
 });
 
 test('gtmworks update-button and auto-update write the switch, gtmworks status shows them, and an old database refuses', t => {

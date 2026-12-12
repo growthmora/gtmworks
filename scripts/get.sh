@@ -1159,8 +1159,13 @@ ROW
   busy_file=$dir/.gtmworks-busy-at
   checked_file=$dir/.gtmworks-auto-checked
   failed_file=$dir/.gtmworks-auto-failed
-  # This updater holds its lock, so an update still marked running belongs to one the machine stopped.
-  if [ "$state" = updating ]; then updates failed "$(running_version)" > /dev/null; return 0; fi
+  # This updater holds its lock, so an update still marked running belongs to one the machine stopped. It failed, so it
+  # holds the automatic update for an hour from now, as any failed update does (ADR 0020).
+  if [ "$state" = updating ]; then
+    updates failed "$(running_version)" > /dev/null
+    date +%s > "$failed_file"
+    return 0
+  fi
   if [ "$state" = requested ] && [ "$button" != t ]; then
     updates ignore > /dev/null
     say 'An update was asked for while the Update now button is off (gtmworks update-button off): ignored.'
