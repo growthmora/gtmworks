@@ -1,4 +1,4 @@
-import { api, between, colourOf, colourWords, el, failedWith, locale, say, t } from './shared.js';
+import { api, between, colourOf, colourWords, el, failedWith, locale, placedAmong, say, t } from './shared.js';
 import { datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { nameOf, sourcesRing, startMore } from './inbox.js';
@@ -129,7 +129,9 @@ function drawCard(card) {
  * at noon. Let go anywhere else, or refused by the store, it stays in the Drawer.
  */
 function carry(event, item, card) {
-  if (event.button !== 0 || moving || event.target.closest('button, select, input, textarea, form')) return;
+  // A finger's press scrolls the Drawer: the move form is its way to move a card (the board's hold to pick up, touch-drag.js,
+  // is the board page's, and the Drawer is drawn on Home too).
+  if (event.button !== 0 || event.pointerType === 'touch' || moving || event.target.closest('button, select, input, textarea, form')) return;
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, target = null, offsetX = 0, offsetY = 0;
   const mark = next => {
@@ -199,11 +201,13 @@ async function dropOnList(card, listElement, y) {
   if (!board || !list) return;
   const fronts = [...listElement.querySelectorAll('[data-cards] .card[data-card]')];
   const next = fronts.find(front => { const box = front.getBoundingClientRect(); return y < box.top + box.height / 2; });
-  const index = next ? list.cards.findIndex(one => one.id === next.dataset.card) : -1;
-  const after = index === -1 ? undefined : list.cards[index];
-  const before = index === -1 ? list.cards[list.cards.length - 1] : list.cards[index - 1];
+  const found = next ? list.cards.findIndex(one => one.id === next.dataset.card) : -1;
+  const index = found === -1 ? list.cards.length : found;
+  // Between its saved neighbours: a card still being added has no position yet and anchors nothing (shared.js neighboursAmong).
+  const among = [...list.cards];
+  among.splice(index, 0, card);
   try {
-    await api('PATCH', `cards/${card.id}`, { board, list: list.id, position: between(before?.position, after?.position) });
+    await api('PATCH', `cards/${card.id}`, { board, list: list.id, position: placedAmong(among, index)() });
     say(t('drawerMoved', nameOf(card), page.board.name ?? ''));
   } catch (error) { say(failedWith(error)); }
   await readDrawer();
@@ -215,9 +219,11 @@ async function dropOnDay(card, date) {
   const due = card.due ? new Date(card.due) : null;
   const at = new Date(year, month - 1, dayOf, due ? due.getHours() : 12, due ? due.getMinutes() : 0);
   try {
-    await api('PATCH', `cards/${card.id}`, { dates: { start: card.start ?? null, due: at.toISOString(), repeat: card.repeat ?? null, reminder: card.reminder ?? null,
-      zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
-    say(t('drawerDueSet', nameOf(card), new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)));
+    // The due date the Drawer showed goes with the change: the store ignores one made for an occurrence the card has moved
+    // on from since (#1881), and answers the card as it is, so a date not taken is told as one not saved.
+    const made = await api('PATCH', `cards/${card.id}`, { due: card.due ?? null, dates: { start: card.start ?? null, due: at.toISOString(), repeat: card.repeat ?? null,
+      reminder: card.reminder ?? null, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    say(made?.due === at.toISOString() ? t('drawerDueSet', nameOf(card), new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)) : t('saveFailed'));
   } catch (error) { say(failedWith(error)); }
   await Promise.all([readDrawer(), readPlanner()]);
 }

@@ -183,7 +183,7 @@ body.split-on .split-bar { inset-block-end: 8px; }
 
 /* The Planner's ⋯ menu, its Connect a calendar and Settings panels, and its calendar banner (#2598); the days ahead (#2597). */
 .planner-more-button { width: 32px; padding: 0; }
-.planner-more { position: absolute; z-index: 2; inset-block-start: 60px; inset-inline-end: 12px; width: 304px; padding: 0 12px 12px;
+.planner-more { position: absolute; z-index: 2; inset-block-start: 60px; inset-inline-end: 12px; width: min(304px, calc(100% - 24px)); box-sizing: border-box; padding: 0 12px 12px;
   border-radius: var(--pb-r-8); background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 .planner-more.from-banner { inset-inline: auto; inset-inline-start: 50%; transform: translateX(-50%); }
 [dir="rtl"] .planner-more.from-banner { transform: translateX(50%); }

@@ -43,16 +43,18 @@ const stretch = () => `from=${encodeURIComponent(day.toISOString())}&to=${encode
 const at = clock => { const [hours, minutes] = clock.split(':').map(Number); const made = new Date(day); made.setHours(hours, minutes, 0, 0); return made; };
 const isToday = () => day.getTime() === midnight(new Date()).getTime();
 
+/** Each read of the Planner and each Plan my day in turn: only the last one asked for is drawn, so a day's answer never lands over the days ahead (or the other way). */
+let asks = 0;
 /** The Planner of the day shown, read again and drawn. */
 export async function readPlanner() {
-  const asked = day.getTime();
+  const mine = ++asks;
   try {
     const read = await api('GET', `me/planner?${stretch()}`);
-    if (asked !== day.getTime()) return;
+    if (mine !== asks) return;
     held = read;
     draw();
   } catch (error) {
-    if (asked !== day.getTime()) return;
+    if (mine !== asks) return;
     panel.querySelector('.planner-days').replaceChildren(el('p', { class: 'planner-empty', text: t('loadFailed') }));
     say(failedWith(error));
   }
@@ -199,7 +201,7 @@ function actions(things) {
 
 /** Plan my day: from 09:00, or today from the next quarter hour if that is later. */
 async function planDay() {
-  const asked = day.getTime();
+  const mine = ++asks;
   let start = at('09:00');
   if (isToday()) {
     const now = new Date();
@@ -209,8 +211,8 @@ async function planDay() {
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
-    // Laid all the same; drawn only while its day is the one shown.
-    if (asked !== day.getTime()) return;
+    // Laid all the same; drawn only while its day is the one shown and nothing was read since.
+    if (mine !== asks) return;
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
@@ -258,18 +260,32 @@ let moreMode = null, moreOpener = null;
 const redrawAhead = () => { if (held && view === 'days') draw(); };
 /** The person's Planner settings read, and the banner drawn as they say. */
 async function readSettings() {
-  try { settings = await api('GET', 'me/planner/settings'); } catch { settings = { weekends: true, bannerDismissed: true }; }
+  const mine = settingsAsks;
+  let read;
+  try { read = await api('GET', 'me/planner/settings'); } catch { read = { weekends: true, bannerDismissed: true }; }
+  // A choice made while the read was on its way is newer than what it read.
+  if (mine !== settingsAsks) return;
+  settings = read;
   drawBanner();
   redrawAhead();
 }
 /** One of the Planner's settings kept for the person; drawn at once, and put back when the save is refused. */
+/** The settings' saves, one after another in the order they were made, and how many were asked for: only the last one's answer is kept. */
+let settingsSaves = Promise.resolve(), settingsAsks = 0;
 async function saveSetting(change) {
+  const mine = ++settingsAsks;
   const before = settings;
   settings = { ...settings, ...change };
   drawBanner();
   redrawAhead();
-  try { settings = await api('PUT', 'me/planner/settings', change); }
-  catch (error) { settings = before; drawBanner(); redrawAhead(); say(failedWith(error)); }
+  const save = settingsSaves.then(() => api('PUT', 'me/planner/settings', change));
+  settingsSaves = save.catch(() => {});
+  let saved = null, failed = null;
+  try { saved = await save; } catch (error) { failed = error; }
+  if (mine !== settingsAsks) return;
+  if (failed) { settings = before; say(failedWith(failed)); } else settings = saved;
+  drawBanner();
+  redrawAhead();
   if (moreMode === 'settings') drawMore();
 }
 /** Trello's banner over the days: Connect your calendar account, and the way to put it away for good. */

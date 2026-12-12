@@ -135,6 +135,8 @@ spacing:
   pb-switch-input-h: 36px
   pb-switch-thumb-w: 40px
   pb-switch-thumb-h: 32px
+  # Your Workspaces' tile, the Company's first letter beside its name (#2598).
+  pb-switch-ws-tile: 24px
   pb-planner-hour-h: 48px
 components:
   plan-board-label:
