@@ -305,6 +305,34 @@ esac`;
   assert.ok(!made.some(call => /issues\/500.*state=closed/.test(call)));
 });
 
+test('watch: a comment read that fails for one test leaves the other due test handled (#2989\'s review)', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo 'HTTP 502' >&2; exit 1 ;;
+  *"issues/501/comments"*) printf '%s\\n' '${recorderComment({ title: 'Flaky browser test: board.spec.ts › card 2' })}' ;;
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","state":"open"}' '{"number":501,"title":"Flaky browser test: board.spec.ts › card 2","body":"","state":"open"}' ;;
+  *"--method PATCH"*) echo '{}' ;;
+  *"repos/o/r/issues/50"[01]*) echo '{"state":"open","body":"","labels":["flaky","needs-triage"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const { folder, work, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1', 'card 2']);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /::warning::#500: its comments could not be read, so they show no retry of Flaky browser test: board\.spec\.ts › card 1/);
+  assert.match(result.stdout, /board\.spec\.ts › card 1 failed the groups of .*it stays in the queue's run/);
+  assert.deepEqual(JSON.parse(readFileSync(join(work, FILE), 'utf8')).map(item => [item.test, item.issue]), [['board.spec.ts › card 2', 501]], 'the other test is still quarantined');
+  const made = calls().map(call => call.join(' '));
+  assert.ok(made.some(call => /--method PATCH.*issues\/501/.test(call)), 'and its issue held');
+  assert.ok(!made.some(call => /--method PATCH.*issues\/500/.test(call)));
+});
+
 // A step that fails around the push (#2772): the issue's labels come first and leave nothing behind; a branch pushed with no
 // pull request is the workflow's own and is written again by the next run.
 const failingMachine = t => {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import {
-  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue, retriedTitle, retryMarker, withoutMovedMarker,
+  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, issueTitle, ledgerEntries, movedMarker, recordingIssue, retriedTitle, retryMarker, withoutMovedMarker,
 } from '../scripts/flaky-record.mjs';
 import { LEDGER_LABEL, entriesOf, ledgerComments, uniqueEntries } from '../scripts/flaky-ledger.mjs';
 import { withStamp } from '../scripts/flaky-shape.mjs';
@@ -58,6 +58,12 @@ test('a recording is titled with the test\'s file and name; its comment holds th
   assert.equal(retriedTitle(issue.comment), TITLE, 'and names its test in a hidden line, as an issue may record several (#2960)');
   assert.equal(retriedTitle(retryMarker('a --> b `c`')), 'a --> b `c`');
   assert.equal(retriedTitle('Passed only on its retry at a ([run](u)):'), undefined);
+  // #2989's review: a failure line that holds another test's marker does not name that test; the last line does.
+  const other = 'Flaky browser test: board.spec.ts › archive › another';
+  const tricky = spec('a card is archived', 'flaky', [result('failed', `Error: saw ${retryMarker(other)}`), result('passed')], 12);
+  const [trickyRecord] = flakyTests([{ shard: '3', report: report(tricky) }]);
+  assert.equal(retriedTitle(issueOf(trickyRecord, { sha: 'a', runUrl: 'u' }).comment), TITLE);
+  assert.equal(retriedTitle(`${retryMarker(TITLE)}\n\nmore text after it`), undefined, 'a marker not on the last line is none');
 });
 
 test('a name too long for a GitHub title is cut the same way every time', () => {
@@ -66,6 +72,18 @@ test('a name too long for a GitHub title is cut the same way every time', () => 
   const title = issueOf(record, { sha: 'a', runUrl: 'u' }).title;
   assert.equal(title.length, 256);
   assert.ok(title.startsWith('Flaky browser test: board.spec.ts › archive › xxx') && title.endsWith('…'));
+  // #2989's review: a cut never splits a character in two, so the title encodes and its comment names it.
+  for (const pad of [207, 208, 209]) {
+    const emoji = spec(`${'x'.repeat(pad)}😀tail`, 'flaky', [result('failed', 'Error: boom'), result('passed')]);
+    const [emojiRecord] = flakyTests([{ shard: '1', report: report(emoji) }]);
+    const issue = issueOf(emojiRecord, { sha: 'a', runUrl: 'u' });
+    assert.ok(issue.title.length <= 256 && issue.title.endsWith('…'), issue.title.length);
+    assert.equal(issue.title, issue.title.toWellFormed(), `no half character at ${pad}`);
+    assert.equal(retriedTitle(issue.comment), issue.title);
+  }
+  const broken = spec('half \uD83D a character', 'flaky', [result('failed', 'Error: boom'), result('passed')]);
+  const [brokenRecord] = flakyTests([{ shard: '1', report: report(broken) }]);
+  assert.equal(retriedTitle(issueOf(brokenRecord, { sha: 'a', runUrl: 'u' }).comment), issueTitle('board.spec.ts › archive › half \uD83D a character'), 'a name with half a character is made whole the same way everywhere');
 });
 
 // ---- the ledger's text ----
