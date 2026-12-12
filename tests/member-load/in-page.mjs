@@ -1,0 +1,70 @@
+// The member-load workload's eyes in each Member's page (#3080), added as an init script (page.addInitScript), so every
+// time is read by the browser's own clock as the page draws, not by a test that checks now and then. Nothing of the
+// product changes: the script only watches the DOM, the press of Send and the lines the Conversation's live read
+// (app/api/conversation-live) brings, which it passes on to the page unchanged unless a fault asks otherwise.
+//
+// Every time is the epoch in ms (performance.timeOrigin + performance.now()), the clock the test process reads too.
+// window.__memberLoad holds:
+//   firstReal   the first real message drawn (a person's or an Agent's row read from the Engine; never the placeholder,
+//               a row still being sent or the live row of a running Turn)
+//   details     the Agent's details drawn (the details panel's tab filled with what its read gave)
+//   pressed     the last press of Send
+//   marks       {[marker]: {own, reply}}: the person's row carrying the marker drawn, and the Agent's finished reply row
+//               (`done <marker>`, a row read from the session, not the live words)
+//   lines       [{at, kind: 'start'|'end', run, end?}]: a Turn's first view line (the Engine began it: its `message.start`
+//               reached the page; a placeholder is not a start) and its end line, as the live read brought them
+// The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
+// measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long.
+/** @param {{dropStart?:boolean,delayEndMs?:number}} fault */
+export function memberLoadProbe(fault) {
+ const now=()=>performance.timeOrigin+performance.now();
+ const state={firstReal:null,details:null,pressed:null,marks:{},lines:[]};
+ Object.defineProperty(window,'__memberLoad',{value:state,configurable:true});
+ const real='.turns li.msg[data-author]:not([data-live]):not(.is-sending)';
+ const look=()=>{
+  if(state.firstReal===null&&document.querySelector(real)) state.firstReal=now();
+  if(state.details===null) { const panel=document.getElementById('dp-panel'); if(panel&&panel.textContent.trim()) state.details=now(); }
+  const markers=Object.keys(state.marks);
+  if(!markers.length) return;
+  const rows=[...document.querySelectorAll('.turns li.msg[data-author]:not([data-live])')];
+  for(const marker of markers) {
+   const mark=state.marks[marker];
+   if(mark.own===null&&rows.some(row=>row.dataset.author==='person'&&row.textContent.includes(marker))) mark.own=now();
+   if(mark.reply===null&&rows.some(row=>row.dataset.author==='agent'&&row.dataset.reply!==undefined&&row.textContent.includes(`done ${marker}`))) mark.reply=now();
+  }
+ };
+ new MutationObserver(look).observe(document,{childList:true,subtree:true,characterData:true});
+ // The press, read before the page's own handler runs.
+ document.addEventListener('click',event=>{ if(event.target instanceof Element&&event.target.closest('.composer__send')) state.pressed=now(); },{capture:true});
+ document.addEventListener('keydown',event=>{ if(event.key==='Enter'&&!event.shiftKey&&event.target instanceof Element&&event.target.closest('.composer')) state.pressed=now(); },{capture:true});
+ const fetched=window.fetch.bind(window);
+ window.fetch=async(input,init)=>{
+  const response=await fetched(input,init);
+  const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+  if(!url.includes('/api/conversation-live')||url.includes('subagents=1')||!response.body) return response;
+  const reader=response.body.getReader(); const decoder=new TextDecoder(); const encoder=new TextEncoder();
+  let buffer=''; const started=new Set();
+  const stream=new ReadableStream({
+   async pull(controller) {
+    const {done,value}=await reader.read();
+    if(done) { if(buffer) controller.enqueue(encoder.encode(buffer)); controller.close(); return; }
+    buffer+=decoder.decode(value,{stream:true});
+    for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
+     const text=buffer.slice(0,at+1); buffer=buffer.slice(at+1);
+     let line=null; try { line=JSON.parse(text); } catch { /* passed on as it came */ }
+     if(line&&typeof line.run==='string'&&Array.isArray(line.steps)) {
+      if(fault.dropStart) continue;
+      if(!started.has(line.run)) { started.add(line.run); state.lines.push({at:now(),kind:'start',run:line.run}); }
+     }
+     else if(line&&typeof line.end==='string') {
+      state.lines.push({at:now(),kind:'end',run:typeof line.run==='string'?line.run:null,end:line.end});
+      if(fault.delayEndMs) await new Promise(resolve=>setTimeout(resolve,fault.delayEndMs));
+     }
+     controller.enqueue(encoder.encode(text));
+    }
+   },
+   cancel(reason) { return reader.cancel(reason); },
+  });
+  return new Response(stream,{status:response.status,statusText:response.statusText,headers:response.headers});
+ };
+}

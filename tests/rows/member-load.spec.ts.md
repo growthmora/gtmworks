@@ -1,0 +1,13 @@
+file: `member-load.spec.ts`
+promise: Simultaneous Members opening Conversations and starting Agent Turns on the lane's fake Engine (#3080; tests/member-load/workload.ts): one Member, then three at once, each in a browser of their own, open the busy Team chat and their own private Conversation with one of two Agents, read its earlier messages, send a message carrying a marker, and see the Engine begin the Turn, the model answer and the reply drawn
+promise, every message and reply drawn exactly once, to its readers only (no Member sees another's private Conversation, nothing of it in the Team chat) and in order, in the pages and the stored session alike, a live read held back three seconds recovered, and every Turn begun and ended
+promise, a Turn end held 1.5 s failing Turn end to reply drawn, a Turn start removed failing Send to actual Turn start as missing, never 0, and a messages read held 1.5 s failing first visible real messages: a time at least the delay put in, never a time under a limit, so nothing in it is a timing gate.
+promise: The measured run with 20 samples per level, on the pinned Engine too, is `node scripts/member-load.mjs`, which runs this file's first test with its MEMBER_LOAD_ variables (docs/measurements/member-load.md).
+runtime: 120 s
+also guarded by: member-load.test.mjs (the report's rules)
+decision: new (#3080)
+
+## Cases
+
+| `member-load.spec.ts` "Members at once: every message and reply drawn once, to its readers, in order, and the report written" | stays | New (#3080): the workload's deterministic coverage on the fake Engine, its report written as `playwright-report/member-load/member-load-fake.md`. |
+| `member-load.spec.ts` "a deliberately delayed or missing event fails the right measure" | stays | New (#3080): the workload's own check that a fault fails the stage it belongs to. |
