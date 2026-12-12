@@ -5,12 +5,15 @@ cd "$(dirname "$0")/.."
 # as on a public install behind HTTPS. Playwright starts this script and waits for the line "PROXY STACK READY".
 # It needs the local Supabase stack (scripts/local-db.sh) and the image gtmworks:ci (scripts/ci-image.sh builds it).
 host=app.gtmworks.test
-# The port comes from playwright.proxy.config.ts (tests/lane.mjs names it): a port of the test stacks' own range, never
-# 443, which another listener on the machine can hold (#2921). Caddy binds it on loopback only.
+# The ports come from playwright.proxy.config.ts (tests/lane.mjs names them): Caddy serves on a port of the test stacks'
+# own range on loopback, never on 443, which another listener on the machine can hold (#2921). The public origin keeps no
+# port: the browser reaches $host:443 through scripts/proxy-tunnel.mjs, and the checks below through curl's --connect-to.
 port=${PROXY_PORT:?PROXY_PORT is the port playwright.proxy.config.ts gives}
+tunnel_port=${PROXY_TUNNEL_PORT:?PROXY_TUNNEL_PORT is the port playwright.proxy.config.ts gives}
 work=$(mktemp -d)
 stop_containers() { docker rm -f gtmworks-proxy-app gtmworks-proxy-caddy >/dev/null 2>&1 || true; docker volume rm gtmworks-proxy-caddy-data >/dev/null 2>&1 || true; }
-trap 'stop_containers; rm -rf "$work"' EXIT INT TERM
+tunnel=
+trap 'stop_containers; [[ -z $tunnel ]] || kill "$tunnel" 2>/dev/null || true; rm -rf "$work"' EXIT INT TERM
 # A stack that does not start names what holds a port in the test stacks' range, the proxy's included (#1621).
 not_started() { docker logs gtmworks-proxy-app 2>&1 || true; docker logs gtmworks-proxy-caddy 2>&1 || true; node scripts/ci-runner.mjs holders || true; exit 1; }
 stop_containers
@@ -24,7 +27,7 @@ anon_key=$(JWT_SECRET="$jwt_secret" node -e 'const c=require("crypto"); const b=
 export NEXT_PUBLIC_SUPABASE_URL="$api_url" NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon_key"
 # The JWT secret only signs the anonymous key above; the app is never given it (#446).
 export SUPABASE_SERVICE_ROLE_KEY="$service_key"
-export WEBHOOK_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= APP_ORIGIN="https://$host:$port"
+export WEBHOOK_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= APP_ORIGIN="https://$host"
 cat > "$work/Caddyfile" <<CADDY
 {
 	admin off
@@ -51,10 +54,17 @@ docker run -d --name gtmworks-proxy-app --network host --add-host "$host:127.0.0
 # Straight to the local proxy, never through the machine's own HTTPS_PROXY: a cloud session's (#562) cannot reach this
 # made-up host and answers 502.
 for attempt in $(seq 1 60); do
-  curl -fsS --noproxy '*' --cacert "$work/root.crt" --resolve "$host:$port:127.0.0.1" "https://$host:$port/api/health" >/dev/null 2>&1 && break
+  curl -fsS --noproxy '*' --cacert "$work/root.crt" --connect-to "$host:443:127.0.0.1:$port" "https://$host/api/health" >/dev/null 2>&1 && break
   sleep 1
 done
-curl -fsS --noproxy '*' --cacert "$work/root.crt" --resolve "$host:$port:127.0.0.1" "https://$host:$port/api/health" || not_started
+curl -fsS --noproxy '*' --cacert "$work/root.crt" --connect-to "$host:443:127.0.0.1:$port" "https://$host/api/health" || not_started
+node scripts/proxy-tunnel.mjs "$host" "$tunnel_port" "$port" &
+tunnel=$!
+for attempt in $(seq 1 30); do
+  (exec 3<>"/dev/tcp/127.0.0.1/$tunnel_port") 2>/dev/null && break
+  sleep 1
+done
+(exec 3<>"/dev/tcp/127.0.0.1/$tunnel_port") 2>/dev/null || not_started
 echo
 echo "PROXY STACK READY"
 # Keep the server log in the test output: a rejected request leaves its reason here.
