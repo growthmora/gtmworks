@@ -80,11 +80,33 @@ test('each change is saved as it is made, and the description is written by hand
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  await expect(group(page,'Orchestrator Agent').getByText('Uses Ads now')).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({orchestrator_profile:adsProfile});
+ // #2474: the screen reads the settings again after each change. A change made while that read is on its way is kept:
+ // the read's answer, from before the change and landing after it, does not put back the tick the person took off. The
+ // read is answered by the server at once and handed to the page only after the next change, whose own write is held
+ // until the read has landed.
+ const readAnswered=Promise.withResolvers<void>(), letReadLand=Promise.withResolvers<void>(), letWriteGo=Promise.withResolvers<void>();
+ await page.route(url=>url.pathname==='/api/board/orchestration'&&url.searchParams.has('company'),async route=>{
+  const response=await route.fetch(); readAnswered.resolve(); await letReadLand.promise; await route.fulfill({response});
+ },{times:1});
+ await page.route(url=>url.pathname==='/api/board/orchestration',async route=>{
+  if(route.request().method()!=='PUT'||!route.request().postData()?.includes('autoDecompose')) return route.fallback();
+  await letWriteGo.promise; await route.continue();
+ });
  await group(page,'Default Agent').getByRole('radio',{name:'Ads'}).check();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({default_assignee:adsProfile});
- await dialog(page).getByRole('checkbox',{name:'Break up new triage tasks automatically'}).uncheck();
+ await readAnswered.promise;
+ const decompose=dialog(page).getByRole('checkbox',{name:'Break up new triage tasks automatically'});
+ await decompose.uncheck();
+ const readLanded=page.waitForEvent('requestfinished',request=>request.method()==='GET'&&request.url().includes('/api/board/orchestration?company='));
+ letReadLand.resolve();
+ await readLanded;
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+ expect(await decompose.isChecked()).toBe(false);
+ await expect(dialog(page).getByText('Triage tasks wait until someone breaks one up.')).toBeVisible();
+ letWriteGo.resolve();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
+ await page.unrouteAll({behavior:'wait'});
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_decompose:false});
  await dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'}).uncheck();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
