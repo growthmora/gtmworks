@@ -7,9 +7,11 @@ promise, and the jobs `check` does not judge (`supabase-images`, `flaky-record`,
 promise, and a commit whose code run has registered no judged job yet is waited for the same bounded way: the empty read, then a running suite, then green passes, and only an empty commit when the bound runs out fails with the "no finished code result" line (#2567)
 promise: (#2407, #2443)
 promise; the flaky repeat (#2545) is not one of the judged jobs: every edit runs it again on the new body and `check` judges that run, so an older failed or running repeat on an older body vetoes no edit.
+promise: a cancelled run is no code result while another run tested the head (#2866): a cancelled edit run beside a push run still running waits for the push run and passes on its green with no red read in between, a cancelled run's green hides no red, a re-run of a cancelled job makes its run whole, and a head whose only runs were cancelled is waited for like an empty commit and fails at the bound with "cancelled, rerun the code"
 runtime: 0.2 s
 also guarded by: —
 decision: new (#2407)
 decision, extended (#2443)
 decision, extended (#2567)
 decision, extended (#2600)
+decision, extended (#2866)

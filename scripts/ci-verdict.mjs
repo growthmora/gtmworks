@@ -28,19 +28,58 @@
 // proof, and for no browser shard, image, chat's open time, cloud walk or install area, which run after the merge in
 // `Full suite after merge` and block nothing; that workflow runs this one with `full` and its `check` reads every stage
 // the same way.
-const env = process.env;
-// The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
-const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
-console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
-const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));
-if (fast.size === 0) console.log('fast: no step results');
-for (const [step, result] of fast) console.log(`fast ${step}: ${result}`);
-const expected = step => (step === 'components' && env.COMPONENTS_RUN === 'false' ? 'skipped' : 'success');
-const fastPasses = env.FAST_RESULT === 'success'
-  ? fast.size > 0 && fast.has('components') && [...fast].every(([step, result]) => result === expected(step))
-  // A title or body edited alone (#2407) starts `check` and no suite, so the fast job passes skipped there and nowhere else.
-  : env.EDIT_ONLY === 'true' && env.FAST_RESULT === 'skipped';
-const passes = env.CHANGES_RESULT === 'success' && fastPasses
-  && stages.every(stage => env[`${stage}_RESULT`] === (env[`${stage}_RUN`] === 'false' ? 'skipped' : 'success'));
-process.exit(passes ? 0 : 1);
+// A run a newer one superseded (#2867): a newer push or edit cancels a pull request's run in progress (ci.yml's
+// concurrency group), and `check` still runs (`always()`). The first step of `check` asks, only on a cancelled pull
+// request run, whether a newer run of this workflow exists for the branch (`superseded`); when one does, the steps that
+// judge are skipped and the verdict passes naming it, so a superseded run never reports a failure: the newer run judges
+// the pull request. A run cancelled with no newer run (a cancel by hand, a job past its ceiling) is still red.
+import { appendFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+/** Which newer run superseded this one, as a line, or '' when none did: the newest run with a greater id, and its head. */
+export function superseded({ runId, headSha, runs }) {
+  const newest = runs.filter(run => Number(run.id) > Number(runId)).sort((a, b) => b.id - a.id)[0];
+  if (!newest) return '';
+  const head = newest.head_sha === headSha ? 'the same head' : `head ${String(newest.head_sha).slice(0, 7)}`;
+  return `run ${newest.id} on ${head}`;
+}
+
+function supersededStep() {
+  const { REPO, RUN_ID, HEAD_SHA, HEAD_REF, GITHUB_OUTPUT } = process.env;
+  const read = spawnSync('gh', ['api', `repos/${REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(HEAD_REF ?? '')}&per_page=100`, '--jq', '.workflow_runs[] | {id, head_sha}'], { encoding: 'utf8', timeout: 120_000 });
+  // A read that fails proves no newer run, so the verdict stays as strict as before.
+  if (read.status !== 0) console.error(`Reading the branch's runs failed: ${(read.stderr || read.error?.message || '').trim()}`);
+  const runs = read.status === 0 ? read.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  const by = superseded({ runId: RUN_ID, headSha: HEAD_SHA, runs });
+  console.log(by ? `This run was superseded by ${by}.` : 'No newer run for this pull request: the cancel is judged.');
+  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `by=${by}\n`);
+}
+
+function verdict() {
+  const env = process.env;
+  // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
+  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+  const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
+  console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
+  const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));
+  if (fast.size === 0) console.log('fast: no step results');
+  for (const [step, result] of fast) console.log(`fast ${step}: ${result}`);
+  const expected = step => (step === 'components' && env.COMPONENTS_RUN === 'false' ? 'skipped' : 'success');
+  const fastPasses = env.FAST_RESULT === 'success'
+    ? fast.size > 0 && fast.has('components') && [...fast].every(([step, result]) => result === expected(step))
+    // A title or body edited alone (#2407) starts `check` and no suite, so the fast job passes skipped there and nowhere else.
+    : env.EDIT_ONLY === 'true' && env.FAST_RESULT === 'skipped';
+  const passes = env.CHANGES_RESULT === 'success' && fastPasses
+    && stages.every(stage => env[`${stage}_RESULT`] === (env[`${stage}_RUN`] === 'false' ? 'skipped' : 'success'));
+  if (!passes && env.SUPERSEDED_BY) {
+    console.log(`This run was cancelled and superseded by ${env.SUPERSEDED_BY}, which judges the pull request.`);
+    process.exit(0);
+  }
+  process.exit(passes ? 0 : 1);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === 'superseded') supersededStep();
+  else verdict();
+}

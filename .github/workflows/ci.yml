@@ -1465,15 +1465,31 @@ jobs:
     permissions:
       contents: read
       issues: read
+      # The superseded step reads the branch's runs of this workflow (#2867).
+      actions: read
     steps:
       # Two commits, so a pull request's merge commit has the base it was tested on as its first parent (#2760).
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      # #2867: a newer push or edit cancels a pull request's run in progress, and this job still runs. When a stage was
+      # cancelled, it asks whether a newer run of this workflow exists for the branch; if one does, the newer run judges
+      # the pull request, every step that judges below is skipped and the verdict passes naming it. A cancel with no newer
+      # run (by hand, a job past its ceiling) stays red.
+      - name: a run a newer one superseded
+        id: superseded
+        if: ${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: node scripts/ci-verdict.mjs superseded
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
       # a body ticked later is read again by the next push or edit.
       - name: every box in the pull request body ticked
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-body-ticked.mjs
@@ -1481,7 +1497,7 @@ jobs:
       # test on the list and keeps its entry fails, and so does one that removes an entry and does not close its issue; the
       # body is read from the event, so a closing line added later is read by the edit's own run.
       - name: a quarantined test leaves the list with the pull request that closes its issue
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           REPO: ${{ github.repository }}
@@ -1490,7 +1506,7 @@ jobs:
       # #2757: a pull request that closes a flaky issue sets the issue's `Shape:` line; one that leaves it unknown fails here,
       # naming the shapes. The issue is read from GitHub, so an edit to the issue is read by the next push or edit of the pull request.
       - name: a flaky issue this pull request closes names its shape
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           REPO: ${{ github.repository }}
@@ -1503,14 +1519,14 @@ jobs:
       # #2407: a title that does not follow Conventional Commits fails the one required check, so the history the squash
       # merge writes can be counted by kind. A title edited to fix it is read by the next run, which is the edit's own.
       - name: the pull request title follows Conventional Commits
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/pr-title-conventional.mjs
       # #2443: the edit's code result is judged in the job above, which waits for the code run it raced; this required
       # check reads that answer only, so a title still never turns a code failure green and this job stays short.
       - name: an edit alone passes on the commit's green suites
-        if: ${{ needs.changes.outputs.edit-only == 'true' && needs.edit-code-result.result != 'success' }}
+        if: ${{ needs.changes.outputs.edit-only == 'true' && needs.edit-code-result.result != 'success' && steps.superseded.outputs.by == '' }}
         run: |
           echo "The edit's code result is not green: the edit-code-result job is ${{ needs.edit-code-result.result }}."
           exit 1
@@ -1542,4 +1558,6 @@ jobs:
           INSTALL_RESULT: ${{ needs.install.result }}
           # #2407: a title or body edited alone runs `check` and no suite, so the fast job passes skipped there.
           EDIT_ONLY: ${{ needs.changes.outputs.edit-only }}
+          # #2867: a cancelled run a newer one superseded passes, naming it.
+          SUPERSEDED_BY: ${{ steps.superseded.outputs.by }}
         run: node scripts/ci-verdict.mjs

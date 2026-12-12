@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 // The required `check` (#76, like Hermes `all-checks-pass`): a suite the first job did not ask for counts as passed only
 // when it was skipped; a suite it asked for, or one whose need is unknown, must succeed; a failed or cancelled stage is
@@ -571,4 +573,68 @@ test('the browser and install suites never run by default on a manual run: their
   assert.equal(classify.env.INSTALL, '${{ inputs.install }}');
   assert.match(classify.run, /integration=\$E2E/);
   assert.match(classify.run, /install=\$INSTALL/);
+});
+
+// #2867: a newer push or edit cancels a pull request's run in progress (ci.yml's concurrency group), and that run's
+// `check` still runs (`always()`). It is no failure then: the newer run judges the pull request, so the superseded one
+// passes naming it. A run cancelled on the current head with no newer run (a cancel by hand, a job past its ceiling) is
+// still red.
+test('a run a newer run for the pull request superseded is told apart from any other cancel', async () => {
+  const { superseded } = await import('../scripts/ci-verdict.mjs');
+  const runs = [{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'bbbbbbb1' }];
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', runs }), /run 100 .*head aaaaaaa/);
+  assert.match(superseded({ runId: '90', headSha: 'aaaaaaa1', runs: [{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'aaaaaaa1' }] }), /run 100 .*same head/);
+  assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', runs }), '', 'the newest run is superseded by nothing');
+  assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', runs: [] }), '');
+});
+
+test('a superseded cancelled run passes naming the newer run, and a cancel on the current head is still red', () => {
+  const cancelled = { FAST_RESULT: 'cancelled', DATABASE_RESULT: 'cancelled' };
+  assert.equal(verdict(cancelled), 1, 'cancelled with no newer run');
+  assert.equal(verdict({ ...cancelled, SUPERSEDED_BY: '' }), 1, 'an empty answer is no newer run');
+  const passed = run({ ...cancelled, SUPERSEDED_BY: 'run 100 on head aaaaaaa' });
+  assert.equal(passed.status, 0);
+  assert.match(passed.stdout, /superseded by run 100 on head aaaaaaa/);
+});
+
+// The command the first step of `check` runs, with a `gh` stub that prints the workflow's pull request runs on the branch.
+const supersededCommand = (runs, env) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-superseded-'));
+  const output = join(dir, 'output');
+  writeFileSync(join(dir, 'runs.jsonl'), runs.map(r => JSON.stringify(r)).join('\n'));
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$@" > "$GH_ARGS"\ncat "$RUNS"\n', { mode: 0o755 });
+  const result = spawnSync(process.execPath, [script, 'superseded'], {
+    encoding: 'utf8',
+    env: { PATH: `${dir}:${process.env.PATH}`, RUNS: join(dir, 'runs.jsonl'), GH_ARGS: join(dir, 'args'), GITHUB_OUTPUT: output, REPO: 'o/r', RUN_ID: '90', HEAD_SHA: 'bbbbbbb1', HEAD_REF: 'feature', ...env },
+  });
+  const answer = { ...result, output: readFileSync(output, 'utf8'), args: readFileSync(join(dir, 'args'), 'utf8') };
+  rmSync(dir, { recursive: true, force: true });
+  return answer;
+};
+
+test('the superseded step reads the newer runs for the branch and writes its answer for the verdict', () => {
+  const newer = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'bbbbbbb1' }]);
+  assert.equal(newer.status, 0, newer.stderr);
+  assert.match(newer.output, /^by=run 100 on head aaaaaaa/m);
+  assert.match(newer.args, /actions\/workflows\/ci\.yml\/runs\?event=pull_request&branch=feature/);
+  const alone = supersededCommand([{ id: 90, head_sha: 'bbbbbbb1' }]);
+  assert.equal(alone.status, 0);
+  assert.match(alone.output, /^by=$/m);
+});
+
+test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
+  const { load } = await import('js-yaml');
+  const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
+  const [, first] = check.steps;
+  assert.equal(first.id, 'superseded');
+  assert.equal(first.if, "${{ github.event_name == 'pull_request' && contains(needs.*.result, 'cancelled') }}");
+  assert.equal(first.run, 'node scripts/ci-verdict.mjs superseded');
+  assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
+  assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
+  assert.equal(first.env.HEAD_REF, '${{ github.head_ref }}');
+  assert.equal(check.permissions.actions, 'read');
+  // Every step that can fail the job after it is skipped on a superseded run, and the verdict is told why.
+  // The merge queue's summary fails nothing, and a queue run is never cancelled for a newer one.
+  for (const step of check.steps.slice(2, -1).filter(step => !step.if?.includes('merge_group'))) assert.match(step.if ?? '', /steps\.superseded\.outputs\.by == ''/, step.name);
+  assert.equal(check.steps.at(-1).env.SUPERSEDED_BY, '${{ steps.superseded.outputs.by }}');
 });

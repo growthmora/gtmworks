@@ -6,6 +6,8 @@
 // a bound (#2443): GitHub judges a workflow's newest check suite on the commit, and the edit's suite is the newest, so
 // its verdict is final and must not be red while the code run it raced is still working. A code run that has registered
 // no judged job yet is waited for the same way (#2567); only a commit still empty at the bound has no finished result.
+// A cancelled run is no code result while another run tested the head (#2866), an edit run a later edit cancelled
+// included; a head whose only runs were cancelled is waited for the same way, and the bound reads "cancelled, rerun the code".
 // The code run's own title and body steps are not evidence either way: re-reading them is what this edit does.
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -16,28 +18,52 @@ import { pathToFileURL } from 'node:url';
 const judged = name => /^(changes|fast|database|smoke|boot|image|chat-open|cloud-verify|specs|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure');
 
+// The run a check run belongs to, read from its link; a check without one is a run of its own.
+const runOf = check => check.details_url?.match(/\/runs\/(\d+)\//)?.[1] ?? `check-${check.id}`;
+
 /**
  * The check runs' answer for one snapshot of the commit: the newest result of every judged job, this run's own and a
- * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open` while one is still queued or running, so the code run has not decided yet. A
- * snapshot with no judged result is `none`: the code run may not have registered a job yet (`waitFor` waits on it).
+ * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open`
+ * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
+ * the code run may not have registered a job yet (`waitFor` waits on it).
+ * The result is chosen from the runs that tested the code on that head (#2866): a run whose newest result for a job is
+ * cancelled — a code run a newer push cancelled, or an edit run a later edit cancelled — is left out while any other
+ * run has a judged result. A snapshot holding cancelled runs alone is `cancelled`, waited for like `none`, and names
+ * the cancel at the bound: no code run has decided the head.
  */
 export function judge(checks, runId) {
-  const latest = new Map();
+  const runs = new Map();
   for (const check of checks) {
     if (!judged(check.name) || check.conclusion === 'skipped') continue;
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
+    const run = runs.get(runOf(check)) ?? new Map();
+    runs.set(runOf(check), run);
     // A check run's id grows with every run or attempt of the job, so the newest result answers, not the list's order.
-    if (!latest.has(check.name) || check.id > latest.get(check.name).id) latest.set(check.name, check);
+    if (!run.has(check.name) || check.id > run.get(check.name).id) run.set(check.name, check);
   }
+  const isCancelled = run => [...run.values()].some(check => check.conclusion === 'cancelled');
+  const code = [...runs.values()].filter(run => !isCancelled(run));
+  const newest = list => {
+    const latest = new Map();
+    for (const check of list.flatMap(run => [...run.values()])) {
+      if (!latest.has(check.name) || check.id > latest.get(check.name).id) latest.set(check.name, check);
+    }
+    return latest;
+  };
+  const latest = newest(code);
+  const cancelled = code.length ? [] : [...newest([...runs.values()]).values()].filter(check => check.conclusion === 'cancelled');
   const open = [...latest.values()].filter(check => check.status !== 'completed');
   const red = [...latest.values()].filter(check => check.status === 'completed' && check.conclusion !== 'success');
-  const state = red.length ? 'red' : open.length ? 'open' : latest.size ? 'green' : 'none';
-  return { state, latest, open, red };
+  const state = red.length ? 'red' : open.length ? 'open' : latest.size ? 'green' : cancelled.length ? 'cancelled' : 'none';
+  return { state, latest, open, red, cancelled };
 }
 
 /** What a verdict prints, as [stream, line] pairs: the job's log reads as the edit's reason. */
 export function report(verdict, waitSeconds = 0) {
   if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys()].sort().join(', ')}.`]];
+  if (!verdict.latest.size && verdict.cancelled?.length) {
+    return verdict.cancelled.map(check => ['error', `The commit's newest ${check.name} result is cancelled, rerun the code: no other run tested the head, so an edit alone has nothing to rest on.`]);
+  }
   if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
   if (verdict.waitedOut && verdict.open.length) {
@@ -63,10 +89,12 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
   const deadline = now() + wait * 1000;
   let verdict = judge(fetchChecks(), runId);
   let shown = null;
-  while (verdict.state === 'open' || verdict.state === 'none') {
+  while (verdict.state === 'open' || verdict.state === 'none' || verdict.state === 'cancelled') {
     const waitingOn = verdict.open.map(check => check.name).sort().join(', ');
     if (waitingOn !== shown) {
-      console.log(waitingOn ? `Waiting for the commit's code run: ${waitingOn} still running.` : "Waiting for the commit's code run: no suite has registered yet.");
+      console.log(waitingOn ? `Waiting for the commit's code run: ${waitingOn} still running.`
+        : verdict.state === 'cancelled' ? "Waiting for the commit's code run: the only one on the head was cancelled."
+          : "Waiting for the commit's code run: no suite has registered yet.");
       shown = waitingOn;
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };

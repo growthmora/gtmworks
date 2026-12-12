@@ -8,10 +8,10 @@ import { load } from 'js-yaml';
 import { judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
 
 // #2407: a title or body edited alone runs no suite (scripts/ci-verdict.mjs), so `check` reads the commit's code result
-// before it can pass: the newest suite result that is not skipped and not this run's own must be green, and a failed or
-// cancelled one fails the edit. This is what stops an edit from turning a code failure green. #2443: a result still
-// running is not a failure — GitHub judges a workflow's newest check suite on the commit and the edit's is the newest,
-// so the edit waits for the code run it raced, bounded, and passes on that run's finished green.
+// before it can pass: the newest suite result that is not skipped and not this run's own must be green, and a failed one
+// fails the edit; a cancelled run counts only when no other run tested the head (#2866). This is what stops an edit from
+// turning a code failure green. #2443: a result still running is not a failure — GitHub judges a workflow's newest check
+// suite on the commit and the edit's is the newest, so the edit waits for the code run it raced, bounded, and passes on that run's finished green.
 const job = (id, name, status, conclusion) => ({ id, name, status, conclusion, details_url: `https://github.com/o/r/actions/runs/1/job/${id}` });
 const own = (id, name, status, conclusion) => ({ ...job(id, name, status, conclusion), details_url: `https://github.com/o/r/actions/runs/99/job/${id}` });
 const green = [
@@ -57,12 +57,15 @@ test('a commit whose suites are green passes, and the edit\'s own check runs are
   assert.match(errors(alone)[0], /no finished code result/);
 });
 
-test('a failed or cancelled suite fails the edit and is named', () => {
-  for (const conclusion of ['failure', 'cancelled']) {
-    const verdict = decide([...green, job(7, 'fast', 'completed', conclusion)]);
-    assert.equal(verdict.state, 'red', conclusion);
-    assert.ok(errors(verdict).some(line => line.includes(`newest fast result is ${conclusion}`)), conclusion);
-  }
+test('a failed suite fails the edit and is named, and a cancelled one alone fails at the bound', async () => {
+  const failed = decide([...green, job(7, 'fast', 'completed', 'failure')]);
+  assert.equal(failed.state, 'red');
+  assert.ok(errors(failed).some(line => line.includes('newest fast result is failure')));
+  // #2866: the code run's cancelled suite is no result to judge while another run might come; with none, the bound is red.
+  const { fetch } = snapshots([...green, job(7, 'fast', 'completed', 'cancelled')]);
+  const cancelled = await waitFor(fetch, { runId: '99', waitSeconds: 0, ...clock() });
+  assert.equal(cancelled.state, 'red');
+  assert.ok(errors(cancelled).some(line => line.includes('newest fast result is cancelled, rerun the code')));
 });
 
 // The race #2443, and the test that is red before its fix: fast is still running when the edit's own check starts, and
@@ -109,6 +112,44 @@ test('a commit that still has no judged result when the bound runs out fails wit
   assert.equal(calls(), 4, 'one poll every ten seconds for thirty, then the bound');
 });
 
+// #2866: a cancelled run is no code result while another code run exists for the head. An edit run that a later edit
+// cancelled leaves its `changes` cancelled on the commit; the push run beside it is still running, so the edit waits for
+// it and passes on its green, with no red read in between.
+const runJob = (run, id, name, status, conclusion) => ({ id, name, status, conclusion, details_url: `https://github.com/o/r/actions/runs/${run}/job/${id}` });
+test('a cancelled edit run beside a running push run waits for the push run, and passes on its green', async () => {
+  const cancelledEdit = [runJob(50, 30, 'changes', 'completed', 'cancelled'), runJob(50, 31, 'check', 'completed', 'failure')];
+  const running = [...cancelledEdit, runJob(60, 40, 'changes', 'completed', 'success'), runJob(60, 41, 'fast', 'in_progress', null)];
+  const done = [...running.filter(check => check.id !== 41), runJob(60, 41, 'fast', 'completed', 'success')];
+  const states = [];
+  let calls = 0;
+  const answers = [cancelledEdit, running, done];
+  const fetch = () => {
+    const checks = answers[Math.min(calls++, answers.length - 1)];
+    states.push(decide(checks).state);
+    return checks;
+  };
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'green');
+  assert.deepEqual(states, ['cancelled', 'open', 'green'], 'no red read in between');
+  assert.deepEqual([...verdict.latest.keys()].sort(), ['changes', 'fast'], 'the push run\'s own results, not the cancelled run\'s');
+});
+
+test('a cancelled run counts only when no other code run exists for the head, and then reads "cancelled, rerun the code"', async () => {
+  // Another finished code run on the head answers, and the cancelled one is not read, however newer its ids are.
+  assert.equal(decide([...green, runJob(70, 80, 'fast', 'completed', 'cancelled')]).state, 'green');
+  assert.equal(decide([job(2, 'fast', 'completed', 'failure'), runJob(70, 80, 'fast', 'completed', 'success'), runJob(70, 81, 'database', 'completed', 'cancelled')]).state, 'red', 'the cancelled run\'s green hides no red');
+  // A re-run of a cancelled job inside the same run makes that run whole again.
+  assert.equal(decide([runJob(70, 80, 'fast', 'completed', 'cancelled'), runJob(70, 90, 'fast', 'completed', 'success')]).state, 'green');
+  // The cancelled run alone: the edit waits for a code run to come, and at the bound names the cancel.
+  const alone = [runJob(70, 80, 'fast', 'completed', 'cancelled'), runJob(70, 81, 'changes', 'completed', 'success')];
+  assert.equal(decide(alone).state, 'cancelled');
+  const { fetch, calls } = snapshots(alone);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 30, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(calls(), 4, 'waited like an empty commit');
+  assert.deepEqual(errors(verdict, 30), ["The commit's newest fast result is cancelled, rerun the code: no other run tested the head, so an edit alone has nothing to rest on."]);
+});
+
 test('a failed suite fails at once, even while another is still running', async () => {
   const { fetch, calls } = snapshots([job(2, 'fast', 'completed', 'failure'), job(3, 'database', 'in_progress', null)]);
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, ...clock() });
@@ -140,13 +181,14 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   }
   // The install proof's areas, the integration matrix's legs and the repeated specs stage are judged one by one.
   assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'success')]).state, 'green');
-  assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'cancelled')]).state, 'red');
+  assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'failure')]).state, 'red');
+  assert.equal(decide([...green, job(15, 'install-companies', 'completed', 'cancelled')]).state, 'cancelled');
   assert.equal(decide([...green, job(16, 'integration (7)', 'in_progress', null)]).state, 'open');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');
   // The fast gate's smoke set and boot proof (#2800) are judged too.
   assert.equal(decide([...green, job(19, 'smoke', 'completed', 'failure')]).state, 'red');
-  assert.equal(decide([...green, job(19, 'boot', 'completed', 'cancelled')]).state, 'red');
+  assert.equal(decide([...green, job(19, 'boot', 'completed', 'cancelled')]).state, 'cancelled');
   assert.equal(decide([...green, job(19, 'boot', 'completed', 'success')]).state, 'green');
   // The flaky repeat (#2545) is not read here: every edit runs the job on the new body, and `check` judges that run, so an
   // older run on an older body cannot veto the edit.
@@ -163,7 +205,7 @@ test('the command exits 0 on a green commit and 1 on a red or running one, namin
   assert.match(failed.stderr, /newest fast result is failure, not a green suite/);
   const cancelled = command([...green, job(7, 'fast', 'completed', 'cancelled')]);
   assert.equal(cancelled.status, 1);
-  assert.match(cancelled.stderr, /newest fast result is cancelled/);
+  assert.match(cancelled.stderr, /newest fast result is cancelled, rerun the code/);
   const running = command([job(7, 'fast', 'in_progress', null)]);
   assert.equal(running.status, 1);
   assert.match(running.stderr, /newest fast result is in_progress/);

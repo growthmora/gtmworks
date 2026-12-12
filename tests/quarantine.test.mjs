@@ -526,7 +526,7 @@ test('the workflows: the queue\'s run skips the list, `check` holds the rule and
   for (const job of ['integration', 'chat-open']) assert.equal(quarantineEnv(job), "${{ github.event_name == 'merge_group' && 'true' || 'false' }}", job);
   const check = ci.jobs.check.steps;
   const rule = check.find(step => step.run === 'node scripts/quarantine.mjs check-pr');
-  assert.equal(rule.if, "${{ github.event_name == 'pull_request' }}");
+  assert.equal(rule.if, "${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}", 'skipped on a run a newer one superseded (#2867)');
   assert.deepEqual(Object.keys(rule.env).sort(), ['BASE_REF', 'PR_BODY', 'REPO']);
   assert.equal(check.find(step => step.run === 'node scripts/quarantine.mjs summary').if, "${{ github.event_name == 'merge_group' }}");
 

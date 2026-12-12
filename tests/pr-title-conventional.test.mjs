@@ -62,7 +62,7 @@ test('check runs it on a pull request only, before the verdict, from the event t
   const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
   const step = check.steps.find(s => s.run === 'node scripts/pr-title-conventional.mjs');
   assert.ok(step, 'check has the title step');
-  assert.equal(step.if, "${{ github.event_name == 'pull_request' }}");
+  assert.equal(step.if, "${{ github.event_name == 'pull_request' && steps.superseded.outputs.by == '' }}", 'skipped on a run a newer one superseded (#2867)');
   assert.equal(step.env.PR_TITLE, '${{ github.event.pull_request.title }}');
   assert.ok(check.steps.indexOf(step) < check.steps.length - 1, 'the verdict stays the last step');
   assert.equal(check.permissions['pull-requests'], undefined);

@@ -98,7 +98,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
   verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
   fails, naming the result still running. A code run that has registered no judged job yet is waited for the same way
-  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required
+  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. A cancelled run
+  is no code result while another run tested the head, an edit run a later edit cancelled included (#2866); a head whose
+  only runs were cancelled is waited for the same way and fails at the bound with "cancelled, rerun the code". The required
   `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
@@ -301,7 +303,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its entries name.
 - `check` is the one required check (like Hermes `all-checks-pass`): a suite `changes` did not ask for passes only when
   it was skipped; one it asked for must succeed; a failed or cancelled stage is red; it lists each step of the fast job
-  and every step must succeed (`scripts/ci-verdict.mjs`). The install proof is one stage (#406): its matrix is red when
+  and every step must succeed (`scripts/ci-verdict.mjs`). A pull request run cancelled because a newer run for the branch
+  exists (a newer push or edit) passes naming that run, which judges the pull request; a cancel with no newer run is red (#2867). The install proof is one stage (#406): its matrix is red when
   any area failed or was cancelled, and it passes skipped only when the install proof was not asked for. The chat's open
   time is one stage too (#421): it passes skipped only when the full browser suite was not asked for; a pull request
   asks for neither it nor the cloud walk (#2494). The
