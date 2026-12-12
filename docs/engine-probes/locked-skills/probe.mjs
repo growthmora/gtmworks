@@ -83,7 +83,7 @@ async function dashboard(name,from) {
 
 await main(async()=>{
  say(`engine ${engine.image}`);
- say('managed configuration: this release\'s scripts/engine-managed.yml, skills.auto_load [company-knowledge, business-lines]; gtmworks\'s plugin mounted read-only');
+ say('managed configuration: this release\'s scripts/engine-managed.yml, skills.auto_load [company-knowledge, business-lines, task-drafts]; gtmworks\'s plugin mounted read-only');
 
  // === Before the update: the space and two Agents as the previous release made them ===============================
  const old=await provideCompanySpace(hermes,{name:SPACE,skills:[lockedSkills[0]]});
@@ -127,7 +127,7 @@ await main(async()=>{
  const old2=await both(OLD);
  say('question 2: an Agent the make-Agent tool made before the Skill existed, its lock written by name then, nothing done since');
  const early2=await both(madeEarly);
- record('question 2',old2.ok&&early2.ok&&held[OLD]==='locked'&&held[madeEarly]==='unchanged'&&JSON.stringify(given.given)==='["business-lines"]'&&again.given.length===0,
+ record('question 2',old2.ok&&early2.ok&&held[OLD]==='locked'&&held[madeEarly]==='unchanged'&&JSON.stringify(given.given)==='["business-lines","task-drafts"]'&&again.given.length===0,
   'the lock can be placed on an existing profile once the Skill appears, by the Engine\'s own lock route, and a lock written by name before the Skill existed holds when it appears; a second start gives nothing and locks no profile');
 
  // --- 3. The main Agent -----------------------------------------------------------------------------------------------
