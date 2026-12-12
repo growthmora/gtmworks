@@ -14,10 +14,11 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
-const profile=`co-${company.replaceAll('-','')}`;
+const hex=company.replaceAll('-','');
+const profile=`co-${hex}`;
 // The Company's shared space, which the worker makes for every Company its Engine serves: the Owner's model choices are
 // read through it, and with no space they are unread, so the whole Thinking group says so (#2965, #3019).
-const space=`cs-${company.replaceAll('-','')}`;
+const space=`cs-${hex}`;
 const id=(n:number)=>`6c000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads]=[1,2].map(id);
 const own=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
