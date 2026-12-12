@@ -1316,6 +1316,54 @@ test('a catalogue Token App\'s new token replaces the old one for each Agent tha
  } finally { await fake.close(); }
 });
 
+// #2908 review: a new token that fails half-way, or a Remove whose token cleanup fails, leaves the App where a retry can
+// finish; a token another server still reads stays; and a new token never undoes an Off made meanwhile.
+test('a token that cannot be replaced or removed leaves the App for a retry, and another server\'s token stays', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const profile=agentProfile(writer);
+  const envOf=()=>fake.settings.profiles.get(profile).env??{};
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:writer,action:'add',name:'Client KB',url:'https://kb.example/mcp',kind:'header',token:'mon-1'})).status,200);
+  const rotate=token=>changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-kb',action:'rotate',token});
+  // The Engine refuses the new entry after the old one left: the old one is put back, still on and reading its token.
+  fake.settings.serverCreateFail.add(`${profile}:client-kb`);
+  assert.notEqual((await rotate('wed-2')).status,200);
+  assert.deepEqual(serversOf(fake,profile)['client-kb'],{url:'https://kb.example/mcp',headers:{Authorization:'Bearer ${MCP_CLIENT_KB_API_KEY}'},enabled:true});
+  assert.deepEqual(await rotate('wed-2'),{status:200,body:{status:'connected'}},'a retry replaces it');
+  assert.equal(envOf().MCP_CLIENT_KB_API_KEY,'wed-2');
+  // A Remove whose token cannot be deleted puts the entry back, so the next Remove finishes and is logged.
+  fake.settings.envDeleteFail.add('MCP_CLIENT_KB_API_KEY');
+  assert.notEqual((await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'})).status,200);
+  assert.equal(serversOf(fake,profile)['client-kb']?.url,'https://kb.example/mcp','the card stays for the retry');
+  fake.settings.envDeleteFail.clear();
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.equal(envOf().MCP_CLIENT_KB_API_KEY,undefined);
+  assert.deepEqual(callsOf(omar,'record_app_disconnected').map(({agent,now})=>[agent,now]),[[writer,'absent']]);
+  // A token another server of the profile still reads stays when this one is removed.
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:writer,action:'add',name:'Client KB',url:'https://kb.example/mcp',kind:'header',token:'thu-3'})).status,200);
+  fake.settings.profiles.get(profile).config.mcp_servers['kb-mirror']={url:'https://mirror.example/mcp',headers:{Authorization:'Bearer ${MCP_CLIENT_KB_API_KEY}'},enabled:true};
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'client-kb',action:'disconnect'}),{status:200,body:{status:'off'}});
+  assert.equal(envOf().MCP_CLIENT_KB_API_KEY,'thu-3','KB Mirror still reads it');
+ } finally { await fake.close(); }
+});
+
+test('a new token and an Off for the same Agent at once end with the App off', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:writer,action:'add',name:'Client KB',url:'https://kb.example/mcp',kind:'header',token:'mon-1'})).status,200);
+  const [rotated,off]=await Promise.all([
+   changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-kb',action:'rotate',token:'wed-2'}),
+   changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-kb',action:'disconnect'}),
+  ]);
+  assert.deepEqual([rotated.status,off.status],[200,200]);
+  assert.equal(serversOf(fake,agentProfile(writer))['client-kb']?.enabled,false,'the Off made last holds');
+ } finally { await fake.close(); }
+});
+
 // #2609, #2614: a line is written only for what changed, saying what the profile held before; a removal or a switch-off
 // of an App the profile no longer holds writes none and tells the page it is gone.
 test('the Activity log is written from what the profile held, and nothing is logged for an App already gone', async () => {
