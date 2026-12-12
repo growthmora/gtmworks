@@ -27,6 +27,7 @@ export SUPABASE_SERVICE_ROLE_KEY="$service_key"
 export WEBHOOK_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= APP_ORIGIN="https://$host:$port"
 cat > "$work/Caddyfile" <<CADDY
 {
+	admin off
 	local_certs
 	auto_https disable_redirects
 	default_sni $host
