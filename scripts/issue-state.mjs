@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url';
 
 export const STATES = ['needs-triage', 'needs-info', 'ready-for-agent', 'ready-for-human', 'wontfix'];
 
+/** The names of an issue's labels, as REST gives them (objects) or as strings. */
+export const labelNames = issue => (issue?.labels ?? []).map(label => typeof label === 'string' ? label : label.name);
+
 /** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
 export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
 
@@ -19,7 +22,7 @@ const warn = (what, error) => console.log(`::warning::could not ${what}: ${Strin
 export function run({ issue, repository, gh }) {
   let labels;
   try {
-    labels = (JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`])).labels ?? []).map(label => typeof label === 'string' ? label : label.name);
+    labels = labelNames(JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`])));
   } catch (error) {
     warn(`read #${issue}`, error);
     return 'failed';
@@ -38,6 +41,7 @@ export function run({ issue, repository, gh }) {
   return 'labelled';
 }
 
+// Its own `gh`, not finding.mjs's: the workflow checks out this one file.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const gh = args => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

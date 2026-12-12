@@ -134,6 +134,29 @@ test('a finding with no area, title or source is refused before any call, and a 
   assert.deepEqual(lines(issues[filed.number].body), ['- [ ] two lines — from review thread https://example.test/pr/5#r1']);
 });
 
+test('a finding may name its category, which the issue it opens carries, and any other category is refused', () => {
+  const { gh, issues } = fakeGithub();
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ category: 'bug' }), gh });
+  assert.deepEqual(issues[filed.number].labels, ['needs-triage', 'bug']);
+  assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ category: 'flaky' }), gh }), /category/);
+});
+
+test('a source that holds " — from " does not hide a title already listed', () => {
+  const { gh, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding({ source: 'PR #4 — from its second round' }), gh });
+  const again = fileFinding({ repository: 'o/r', finding: finding({ source: 'PR #5' }), gh });
+  assert.equal(again.action, 'commented');
+  assert.equal(lines(issues[first.number].body).length, 1);
+});
+
+test('a body longer than GitHub keeps is cut in its comment, with a line that says so', () => {
+  const { gh, issues } = fakeGithub();
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ body: 'x'.repeat(70000) }), gh });
+  const [comment] = issues[filed.number].comments;
+  assert.ok(comment.length <= 65536, `${comment.length}`);
+  assert.match(comment, /cut here/);
+});
+
 // The command line, with a `gh` on PATH that records its arguments and what it was given on stdin.
 test('the command files a finding with the body read from a file, and lists the areas, through gh api alone', () => {
   const dir = mkdtempSync(join(tmpdir(), 'finding-'));

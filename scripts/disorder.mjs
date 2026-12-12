@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { failingTests } from './full-suite-tickets.mjs';
-import { fileFinding, realGh, repositoryName } from './finding.mjs';
+import { fileFindings, realGh, repositoryName } from './finding.mjs';
 
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
 // Settings › Apps specs, each seed a run of its own with `FAKE_ENGINE_DISORDER` set to it (tests/fake-hermes-disorder.mjs),
@@ -62,6 +62,7 @@ export function disorderFindings({ runs, sha, runUrl }) {
   }
   return [...byTest].map(([name, { where, lines }]) => ({
     area: AREA,
+    category: 'bug',
     title: disorderTitle(name),
     source: `the nightly run at ${sha}, ${runUrl}`,
     body: [
@@ -74,22 +75,8 @@ export function disorderFindings({ runs, sha, runUrl }) {
   }));
 }
 
-/** Files each finding of the night; one that fails is named and the rest are still filed. */
-export function fileDisorder({ runs, sha, runUrl, repository, gh }) {
-  const filed = [];
-  const failed = [];
-  for (const finding of disorderFindings({ runs, sha, runUrl })) {
-    try {
-      const done = fileFinding({ repository, finding, gh });
-      filed.push(done);
-      console.log(`${done.action} #${done.number}: ${finding.title}`);
-    } catch (error) {
-      failed.push(finding.title);
-      console.log(`::warning::could not file ${finding.title}: ${String(error.stderr || error.message).trim()}`);
-    }
-  }
-  return { filed, failed };
-}
+/** Files the night's findings in the area's triage issue; one that fails is named and the rest are still filed. */
+export const fileDisorder = ({ runs, sha, runUrl, repository, gh }) => fileFindings({ repository, findings: disorderFindings({ runs, sha, runUrl }), gh });
 
 /** Each seed's Playwright report under the folder (`disorder-<seed>/report.json`); a seed that wrote none is left out. */
 function readRuns(folder) {

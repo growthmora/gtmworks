@@ -36,6 +36,7 @@ test('a failing test is one finding of the Disorderly Engine naming the spec, ea
   assert.equal(findings.length, 1);
   const [one] = findings;
   assert.equal(one.area, 'Disorderly Engine');
+  assert.equal(one.category, 'bug');
   assert.equal(one.title, 'Disorderly Engine fails: conversation-send.spec.ts › a sent message stays');
   assert.equal(one.source, 'the nightly run at abc123, https://example.test/run/1');
   assert.match(one.body, /`tests\/conversation-send\.spec\.ts:42`/);
@@ -55,7 +56,7 @@ test('each failing test is filed in the area\'s one triage issue, and a test fil
   assert.equal(Object.keys(issues).length, 1);
   const [number] = Object.keys(issues);
   assert.equal(issues[number].title, 'Disorderly Engine: findings to triage');
-  assert.deepEqual(issues[number].labels, ['needs-triage']);
+  assert.deepEqual(issues[number].labels, ['needs-triage', 'bug'], 'a failing test is a bug');
   assert.match(issues[number].body, /- \[ \] Disorderly Engine fails: conversation-send\.spec\.ts › a sent message stays — from the nightly run at abc123/);
   const second = fileDisorder(night('def456'));
   assert.deepEqual(second.filed.map(filed => filed.action), ['commented']);
@@ -89,12 +90,12 @@ test('the workflow runs nightly under the night\'s seeds, each seed a job, and o
   assert.equal(workflow.jobs.run.strategy.matrix.seed, '${{ fromJSON(needs.seeds.outputs.seeds) }}');
   assert.equal(workflow.jobs.run.strategy['fail-fast'], false);
   assert.ok(workflow.jobs.run.steps.some(step => step.run === './ci.sh disorder "$SEED"'));
-  assert.match(workflow.jobs.issues.if, /github\.ref == 'refs\/heads\/main'/);
-  const filing = workflow.jobs.issues.steps.map(step => step.run ?? '').join('\n');
+  assert.match(workflow.jobs.findings.if, /github\.ref == 'refs\/heads\/main'/);
+  const filing = workflow.jobs.findings.steps.map(step => step.run ?? '').join('\n');
   assert.match(filing, /node scripts\/disorder\.mjs file "\$RUNNER_TEMP\/disorder" "\$GITHUB_SHA" "\$RUN_URL"/);
   assert.doesNotMatch(filing, /gh (issue|api)/, 'the script files, the workflow does not');
   assert.deepEqual(workflow.permissions, { contents: 'read' }, 'only the issue job writes');
-  assert.equal(workflow.jobs.issues.permissions.issues, 'write');
+  assert.equal(workflow.jobs.findings.permissions.issues, 'write');
   // ci.sh runs the list under the seed with no retry, so a race fails at once.
   const stage = readFileSync('ci.sh', 'utf8').split('\n disorder)')[1].split('\n  ;;')[0];
   assert.match(stage, /FAKE_ENGINE_DISORDER=\$seed/);

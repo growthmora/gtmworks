@@ -33,8 +33,8 @@ const fakeGh = labels => {
     calls.push(args);
     assert.equal(args[0], 'api', 'REST only');
     const line = args.join(' ');
-    if (line === 'api repos/o/r/issues/7') return JSON.stringify({ number: 7, labels: labels.map(name => ({ name })) });
-    if (line === 'api --method POST repos/o/r/issues/7/labels -f labels[]=needs-triage') return '[]';
+    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, labels: labels.map(name => ({ name })) });
+    if (line === 'api --method POST repos/o/r/issues/27/labels -f labels[]=needs-triage') return '[]';
     throw new Error(`unexpected call: ${line}`);
   };
   return { gh, calls };
@@ -44,15 +44,15 @@ const quiet = t => t.mock.method(console, 'log', () => {});
 test('an issue opened without a state gets needs-triage, read from its labels as they are now', t => {
   quiet(t);
   const { gh, calls } = fakeGh(['bug']);
-  assert.equal(run({ issue: 7, repository: 'o/r', gh }), 'labelled');
-  assert.deepEqual(calls.map(call => call.join(' ')), ['api repos/o/r/issues/7', 'api --method POST repos/o/r/issues/7/labels -f labels[]=needs-triage']);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'labelled');
+  assert.deepEqual(calls.map(call => call.join(' ')), ['api repos/o/r/issues/27', 'api --method POST repos/o/r/issues/27/labels -f labels[]=needs-triage']);
 });
 
 test('an issue opened with a state, or with flaky, is read and left as it is', t => {
   quiet(t);
   for (const labels of [['needs-triage'], ['ready-for-agent', 'enhancement'], ['wontfix'], ['flaky', 'bug']]) {
     const { gh, calls } = fakeGh(labels);
-    assert.equal(run({ issue: 7, repository: 'o/r', gh }), 'left', labels.join());
+    assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left', labels.join());
     assert.equal(calls.length, 1, 'one read, no write');
   }
 });
@@ -60,8 +60,8 @@ test('an issue opened with a state, or with flaky, is read and left as it is', t
 test('a failed read or write is a warning, and the job does not fail on it', t => {
   const log = t.mock.method(console, 'log', () => {});
   const gh = () => { throw Object.assign(new Error('boom'), { stderr: 'HTTP 502' }); };
-  assert.equal(run({ issue: 7, repository: 'o/r', gh }), 'failed');
-  assert.match(log.mock.calls.at(-1).arguments[0], /^::warning::could not read #7: HTTP 502/);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'failed');
+  assert.match(log.mock.calls.at(-1).arguments[0], /^::warning::could not read #27: HTTP 502/);
 });
 
 test('the workflow runs on issues opened, with issues: write, and runs the script on the event\'s issue', () => {

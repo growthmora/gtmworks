@@ -4,8 +4,7 @@
 # as a plain failure with a seed, before it reaches the merge queue as a flake. Each night runs new seeds (the day and a
 # number, scripts/disorder.mjs seeds); a run by hand can name its own. On main each failing test is a finding filed in the
 # `Disorderly Engine` area's one triage issue (scripts/finding.mjs, #2903), naming the spec, the seed and the command that
-# replays it. It blocks nothing: no ruleset
-# requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
+# replays it. It blocks nothing: no ruleset requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
 name: Disorderly Engine
 
 on:
@@ -138,7 +137,7 @@ jobs:
   # Each failing test is a finding of the `Disorderly Engine` area, filed in its one triage issue (scripts/finding.mjs,
   # #2903): a line there, or a comment when the test is listed already. Only main's runs file: a run by hand on another
   # branch, or a pull request's, is that branch's own diagnosis.
-  issues:
+  findings:
     needs: [run]
     if: ${{ !cancelled() && needs.run.result == 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
