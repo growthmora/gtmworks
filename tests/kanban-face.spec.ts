@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
@@ -341,7 +340,9 @@ test('on a phone the tools stay one row, and the Filter menu holds Lanes, Refres
 test('every word of the face and the toolbar is in Egyptian Arabic, and the board reads right to left',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
- await chooseLanguageInSettings(page,'ar');
+ // The account's language is set where Settings keeps it: this case reads the board in Arabic, and Settings' own switch is
+ // language.spec.ts's (Settings can hydrate with React #418 while it switches, #2837, #2859, #2883).
+ query(`update public.people set language='ar' where id=${omar}`);
  await page.goto(board);
  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
  await expect(cardOn(page,cards.parent)).toBeVisible();
