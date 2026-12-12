@@ -1,0 +1,9 @@
+file: `settings-held-language.spec.ts`
+promise: A Settings part loaded on its own hydrates in the language the server drew it in when the language is chosen in Your account before the part's code arrives, then follows the chosen one, with no hydration mismatch (#3017).
+runtime: —
+also guarded by: first-run.spec.ts (the language chosen in Settings after first run)
+decision: new (#3017)
+
+## Cases
+
+| `settings-held-language.spec.ts` "a language chosen before the member note has its code changes the page with no hydration mismatch (#3017)" | stays | Only a real browser hydrating the server's streamed page shows the mismatch: the member note's chunk is held back while the language save's answer lands, then let through (#3017). |
