@@ -452,7 +452,7 @@ function headOf(list) {
   return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-haspopup': 'menu', 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
     onclick: () => {
       const open = held.menu !== list.id;
-      held.menu = open ? list.id : null; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true;
+      held.menu = open ? list.id : null; held.menuAt = null; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true;
       draw(open ? '.list-menu .mi' : `[data-list="${list.id}"] .list-menu-button`);
     } })];
 }

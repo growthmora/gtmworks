@@ -1,0 +1,11 @@
+{
+  "mentionLinkInvalid": "تقدر تمنشن الكروت والبوردات اللي تقدر تشوفها بس.",
+  "mentionCardsGroup": "الكروت",
+  "mentionBoardsGroup": "البوردات",
+  "mentionCardOn": "كارت على {0}",
+  "mentionBoardKind": "بورد",
+  "mentionHiddenCard": "كارت",
+  "mentionHiddenBoard": "بورد",
+  "mentionOpenCard": "افتح الكارت {0}",
+  "mentionOpenBoard": "افتح البورد {0}"
+}

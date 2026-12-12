@@ -16,7 +16,7 @@ Object.assign(held, { panel: 'menu', ruleSort: null, colourOpen: false, listAuto
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
-const closeMenu = list => { held.menu = null; held.panel = 'menu'; draw(`[data-list="${list.id}"] .list-menu-button`); };
+const closeMenu = list => { held.menu = null; held.menuAt = null; held.panel = 'menu'; draw(`[data-list="${list.id}"] .list-menu-button`); };
 /** Closes the open menu without drawing the board, as a press outside it does. */
 export function closeOpenMenu() {
   if (!held.menu) return;
@@ -125,7 +125,8 @@ export function drawMenu(list) {
 
 /**
  * Puts the open list menu where Trello draws it (#2352): a 304 px popover whose start edge is the list's "⋯" and whose
- * top is 8 px below it, kept 4 px inside the window and moved up when it would run past the window's foot.
+ * top is 8 px below it, kept 4 px inside the window and moved up when it would run past the window's foot; opened by a
+ * right-click, its start corner at the pointer instead.
  */
 export function placeMenu() {
   const box = canvas.querySelector('.list-menu');
@@ -133,8 +134,10 @@ export function placeMenu() {
   const button = canvas.querySelector(`[data-list="${held.menu}"] .list-menu-button`);
   if (!button) return;
   const width = box.getBoundingClientRect().width, at = button.getBoundingClientRect();
-  const left = Math.min(Math.max(4, rtl ? at.right - width : at.left), innerWidth - width - 4);
-  let top = at.bottom + 8;
+  // Opened by a right-click on the list's head (right-click.js, #2536): its start corner at the pointer.
+  const pointer = held.menuAt;
+  const left = Math.min(Math.max(4, pointer ? (rtl ? pointer.x - width : pointer.x) : rtl ? at.right - width : at.left), innerWidth - width - 4);
+  let top = pointer ? pointer.y : at.bottom + 8;
   const height = box.getBoundingClientRect().height;
   if (top + height > innerHeight - 4) top = Math.max(4, innerHeight - 4 - height);
   box.style.left = `${left}px`;

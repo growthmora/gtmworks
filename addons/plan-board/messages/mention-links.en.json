@@ -1,0 +1,11 @@
+{
+  "mentionLinkInvalid": "You can only mention cards and boards you can see.",
+  "mentionCardsGroup": "Cards",
+  "mentionBoardsGroup": "Boards",
+  "mentionCardOn": "Card on {0}",
+  "mentionBoardKind": "Board",
+  "mentionHiddenCard": "card",
+  "mentionHiddenBoard": "board",
+  "mentionOpenCard": "Open the card {0}",
+  "mentionOpenBoard": "Open the board {0}"
+}

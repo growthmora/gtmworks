@@ -4,6 +4,7 @@ import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
 import { held } from './state.js';
+import { linkMention, linkOption, linksFound } from './mention-links.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
@@ -23,7 +24,7 @@ export const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 /** A description's Markdown drawn as elements. */
 /**
  * Markdown drawn as elements: a description, or a comment with the people it mentions as the Add-on read them (#1376),
- * and the Agents (#1384), each named as gtmworks has it now.
+ * and the Agents (#1384), each named as gtmworks has it now, and the Plan cards and boards it mentions (#2455).
  */
 export function drawMarkdown(markdown, known = [], agents = []) {
   const inline = (pieces, linked = false) => pieces.map(piece => {
@@ -45,6 +46,8 @@ export function drawMarkdown(markdown, known = [], agents = []) {
       // An Agent's mention names it as gtmworks has it now, or as it was written once the Agent is gone.
       case 'agent': { const agent = agents.find(one => one?.id === piece.agent && one.name);
         return el('bdi', { class: 'mention agent', 'data-agent': piece.agent, text: `@${agent ? agent.name : piece.name}` }); }
+      // A Plan card or a board (#2455): a link that opens it, named as this reader may see it, else words with no title.
+      case 'card': case 'board': return linkMention(piece);
       default: return null;
     }
   });
@@ -214,7 +217,14 @@ function editorFor(card) {
       editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
     } else if ((found = /(?:^|\s)@([^\s@[\]()]{0,40})$/u.exec(before))) {
       const query = found[1].toLocaleLowerCase();
-      editor.suggest = { kind: 'mention', from: caret - found[1].length - 1, items: held.board.people.filter(one => one.name.toLocaleLowerCase().includes(query)).slice(0, 8) };
+      const from = caret - found[1].length - 1;
+      editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => one.name.toLocaleLowerCase().includes(query)).slice(0, 8) };
+      // The cards and boards whose names hold it (#2455) come after the people, once the search has answered.
+      linksFound(found[1]).then(links => {
+        if (!links?.length || editor.suggest?.kind !== 'mention' || editor.suggest.from !== from || area.selectionStart !== caret) return;
+        editor.suggest.items = [...editor.suggest.items.filter(one => !one.kind), ...links];
+        showSuggestions();
+      });
     } else if ((found = /(?:^|\s):([a-z0-9_+-]{0,30})$/i.exec(before)) && (found[1].length >= 2 || emojiAsked === caret - found[1].length - 1)) {
       const query = found[1].toLowerCase();
       editor.suggest = { kind: 'emoji', from: caret - found[1].length - 1, items: [...emoji.filter(one => one.name.startsWith(query)), ...emoji.filter(one => !one.name.startsWith(query) && one.name.includes(query))].slice(0, 8) };
@@ -231,6 +241,7 @@ function editorFor(card) {
     suggestions.replaceChildren(...items.map((item, at) => el('li', { id: `suggestion-${at}`, role: 'option', 'aria-selected': String(at === index),
       onpointerdown: event => event.preventDefault(), onclick: () => { editor.suggest.index = at; pick(); } },
     kind === 'command' ? item.word
+      : kind === 'mention' && item.kind ? linkOption(item)
       : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: item.name })]
         : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
     area.setAttribute('aria-activedescendant', `suggestion-${index}`);
@@ -243,6 +254,8 @@ function editorFor(card) {
     emojiAsked = -1;
     if (kind === 'command') { put(from, caret, ''); run(item.name); return; }
     // A mention keeps the person's id with the name they had, so it still names them if they change it.
+    // A card or a board (#2455) is kept by its id too; the Add-on keeps no title of it in the text.
+    if (kind === 'mention' && item.kind) { put(from, caret, `[@${(item.name ?? '').replace(/[[\]]/g, '') || item.kind}](${item.kind}:${item.id}) `); return; }
     if (kind === 'mention') { put(from, caret, `[@${item.name.replace(/[[\]]/g, '')}](mention:${item.id}) `); return; }
     put(from, caret, item.character);
   }
