@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
+import { agentEngine, companyEngine, heldSession, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
@@ -431,11 +431,15 @@ export async function personImageTrust(engine:ImageTrustEngine,session:string,me
 /** @param {Database} db @param {string} company @param {Found} found @param {{offset:number,limit:number}} page */
 export async function conversationMessagesPage(db:Database,company:string,found:Found,{offset,limit}:{offset:number,limit:number}):Promise<ConversationMessagesPage> {
  if(found.agent_id) {
-  const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
-  if(target.state==='profileMissing') return {state:'agentMissing'};
+  const target=await agentEngine(db,{company,agent:found.agent_id});
+  // An Agent whose profile the Engine no longer holds is missing (#1058), told from the Engine's whole profile list. The
+  // page's read never waits on that list (#3078): a session the Engine answers has its profile, so the list is asked only
+  // when there is no session to read, or the session read found nothing (the Engine answers a lost profile's not found).
+  const profileLost=async()=>target.state==='found'&&await profileGone(company,target.agent.profile);
   // A new Conversation's first opening is drawn before its first Run: the main Agent's greeting is no session message.
   // A Conversation with no session draws no message rather than refusing, as it did before the Agent's profile was read.
   if(!found.hermes_session_id) {
+   if(await profileLost()) return {state:'agentMissing'};
    const opening=found.lead_opening?await openingOf(db,company,found):null;
    return opening?{state:'found',messages:[opening],nextOffset:0,hasMore:false}:{state:'none'};
   }
@@ -449,6 +453,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const socket=heldSession(found.id);
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   const read=await target.engine.sessions.messages(session,{offset,limit});
+  if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is; so it is while the session is made.
   if(read.state==='missing'&&found.lead_opening) {
@@ -463,8 +468,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
   // kept is never opened again, and nothing here fails the page.
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
+  // It is kept beside the page's answer, never before it (#3078): it reads the session's newest pages again, up to five
+  // of them, and the page draws nothing of what it keeps. The server is a long-lived process, so the note ends on its own.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
-   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
+   void noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
