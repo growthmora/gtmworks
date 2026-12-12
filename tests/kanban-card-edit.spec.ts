@@ -142,7 +142,7 @@ test('the Activity names who edited the title and the description, a person or a
  try {
   await page.goto(`${board}?card=${id}`);
   await sheet.getByRole('tab',{name:/^النشاط \d+$/}).click();
-  await expect(edits().locator('.lg-line')).toHaveText(['غيّر اسم المهمة','عدّل الوصف','عدّل الوصف']);
+  await expect(edits().locator('.lg-line')).toHaveText(['اسم المهمة اتغيّر','الوصف اتعدّل','الوصف اتعدّل']);
   await expect(edits().locator('.lg-meta')).toContainText([/عمر/,/عمر/,/Ads/]);
   await page.screenshot({path:'test-results/screenshots/card-edit-activity-ar.png'});
  } finally { await chooseLanguageInSettings(page,'en'); }

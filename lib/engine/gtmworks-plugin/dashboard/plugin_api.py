@@ -182,7 +182,8 @@ def card_line(body: CardLine):
 class CardEdit(BaseModel):
     card: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=edits.PERSON_MAX)
-    # Exactly one of the two, and the text the person read of it.
+    # Exactly one of the two, and the text the person read of it. A title is checked against TITLE_MAX once stripped
+    # (edits.py), so the room here leaves its spaces to that check.
     title: Optional[str] = Field(default=None, max_length=edits.TITLE_MAX * 2)
     body: Optional[str] = Field(default=None, max_length=edits.BODY_MAX)
     was: str = Field(max_length=edits.BODY_MAX)
