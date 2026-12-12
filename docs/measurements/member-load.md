@@ -38,9 +38,10 @@ load, outside action or added infrastructure is used.
   flaky (`tests/member-load.spec.ts`).
 - **The pinned Engine** (`--engine pinned`) is `nousresearch/hermes-agent:v0.23.0` as published (digest
   `sha256:adb7890…c002`), unmodified, stood up by `docs/engine-probes/engine-stack/stack.sh` with this release's
-  managed configuration and gtmworks's plugin mounted as `scripts/engine-template.yml` mounts them. It runs on a network
-  with no route out, and answers from the stack's local fake model, which holds each answer the time asked. The stack
-  is removed at the end, also when the run fails or is stopped.
+  managed configuration and gtmworks's plugin mounted as `scripts/engine-template.yml` mounts them. It runs on an
+  internal network with no route out (the command refuses `STACK_INTERNAL=0`), and answers from the stack's local fake
+  model, which holds each answer the time asked. The stack is removed at the end, also when the run fails or is stopped;
+  a run that finds any of it left says what and ends in failure.
 
 **The workload** (`tests/member-load/workload.ts`):
 
@@ -58,17 +59,20 @@ load, outside action or added infrastructure is used.
 **What is timed.** Times are taken in the page by `tests/member-load/in-page.mjs`, from the existing socket flow as the
 page reads it (ADR 0046, `/api/conversation-live`):
 
-- **The actual Turn start** is the first line of the Turn on the live read, never the placeholder.
+- **The actual Turn start** is the first view of the Turn on the live read that says when it began, never the placeholder
+  view a waiting send gets first.
 - **Turn end** is the live read's end line.
 - **The model time** is the fake model's own time on the Turn's calls.
 
 **Opens.** Rounds take turns between cold opens (nothing kept in the tab) and warm ones (the tab's copy of the last
 read, as a Member coming back). The first round holds one Member's live read back 3 s, to check recovery after one
-delayed read. Its samples are marked delayed and replayed, and judged by what was drawn, not by their time.
+delayed read. Its samples are marked delayed and replayed, and judged by what was drawn, not by their time: a message or
+reply never drawn on the page that held its read back is lost work, whatever a later open draws.
 
 **Delivery check.** After each level, every Member reads again: their own Conversation (scrolling up for earlier rows),
 the Team chat, and the next Member's Conversation, of which they must see not one row. The Engine's stored session is read
-too. Each marker and its reply must be drawn exactly once, only where its readers are, and in order.
+too; a session the Engine could not answer for is noted and left unavailable, never counted as lost. Each marker and its
+reply must be drawn exactly once, only where its readers are, and in order.
 
 **Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
 `--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start

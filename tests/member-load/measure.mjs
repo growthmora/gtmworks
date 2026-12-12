@@ -35,7 +35,7 @@ function stageReport(stage,all) {
  const count=state=>samples.filter(sample=>sample.state===state).length;
  const failed=count('failed'); const timedOut=count('timedOut'); const unavailable=count('unavailable');
  const p50=rank(measured,50); const p95=rank(measured,95);
- const verdict=failed||timedOut?'fail':stage.target===null?'reported':p95===null?'unavailable':p95<stage.target?'pass':'fail';
+ const verdict=failed||timedOut?'fail':p95===null?'unavailable':stage.target===null?'reported':p95<stage.target?'pass':'fail';
  return {samples:samples.length,measured:measured.length,p50,p95,failed,timedOut,unavailable,delayed:all.length-samples.length,target:stage.target,verdict};
 }
 
@@ -46,12 +46,15 @@ export function levelReport({level,samples}) {
 
 const deliveryLabel='Exactly-once delivery, audience and order';
 
-/** Why a level did not pass, as the first reason in the report's order: its stop, then its stages, then its delivery. */
+/**
+ * Why a level did not pass, as the first reason in the report's order: its stop, then its stages, then its delivery. A
+ * stage with no target that has nothing measured is reported unavailable and stops nothing; one that failed does.
+ */
 function unmetOf(level,minimum) {
  if(level.stopped) return {stage:'stopped',label:'The workload',p95:null,target:null,why:`stopped: ${level.stopped}`};
  for(const stage of stages) {
   const got=level.stages[stage.key];
-  if(got.verdict==='fail'||got.verdict==='unavailable') {
+  if(got.verdict==='fail'||(got.verdict==='unavailable'&&stage.target!==null)) {
    const why=got.failed||got.timedOut?[got.failed&&`${got.failed} failed`,got.timedOut&&`${got.timedOut} timed out`].filter(Boolean).join(', ')
     :got.p95===null?'unavailable':`p95 ${got.p95} ms is not under ${stage.target} ms`;
    return {stage:stage.key,label:stage.label,p95:got.p95,target:stage.target,why};

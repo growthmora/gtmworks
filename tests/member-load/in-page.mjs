@@ -11,7 +11,7 @@
 //   pressed     the last press of Send
 //   marks       {[marker]: {own, reply}}: the person's row carrying the marker drawn, and the Agent's finished reply row
 //               (`done <marker>`, a row read from the session, not the live words)
-//   lines       [{at, kind: 'start'|'end', run, end?}]: a Turn's first view line (the Engine began it: its `message.start`
+//   lines       [{at, kind: 'start'|'end', run, end?}]: a Turn's first view line saying when it began (the Engine began it: its `message.start`
 //               reached the page; a placeholder is not a start) and its end line, as the live read brought them
 // The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
 // measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long,
@@ -59,7 +59,9 @@ export function memberLoadProbe(fault) {
      let line=null; try { line=JSON.parse(text); } catch { /* passed on as it came */ }
      if(line&&typeof line.run==='string'&&Array.isArray(line.steps)) {
       if(fault.dropStart) continue;
-      if(!started.has(line.run)) { started.add(line.run); state.lines.push({at:now(),kind:'start',run:line.run}); }
+      // The view the route sends a waiting send before its Turn begins has no `began` (lib/conversation-live.mjs):
+      // a placeholder, not a start. The first view that says when the Turn began is its start.
+      if(typeof line.began==='number'&&!started.has(line.run)) { started.add(line.run); state.lines.push({at:now(),kind:'start',run:line.run}); }
      }
      else if(line&&typeof line.end==='string') {
       state.lines.push({at:now(),kind:'end',run:typeof line.run==='string'?line.run:null,end:line.end});

@@ -8,7 +8,8 @@
 //           when it answered. scripts/member-load.mjs forwards the lane's usual Engine address to it, and a loopback port
 //           to its model, so the stack keeps its network with no route out and the suite's offline guard holds.
 // Both give the session's stored rows by the Engine's own management route, read with the key the lane's app uses.
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fakeHermes } from '../fake-hermes.mjs';
 import { hermesHostOf } from '../lane.mjs';
 import { encryptSecret } from '../../lib/agent-crypto.mjs';
@@ -95,12 +96,14 @@ export async function loadEngine(kind,{company}) {
    return calls.length?calls.reduce((sum,each)=>sum+(each.done-each.at),0):null;
   },
   rows:(session,profile)=>sessionRows(manage,key,session,profile),
+  // Read without blocking: the workload's timing runs on the same event loop. Asked and not read, both are null.
   async resources() {
-   if(!container) return {};
+   if(!container) return {engineCpu:null,engineMemory:null};
    try {
-    const [cpu,memory]=execFileSync('docker',['stats','--no-stream','--format','{{.CPUPerc}}\t{{.MemUsage}}',container],{encoding:'utf8'}).trim().split('\t');
+    const {stdout}=await promisify(execFile)('docker',['stats','--no-stream','--format','{{.CPUPerc}}\t{{.MemUsage}}',container],{encoding:'utf8',timeout:10000});
+    const [cpu,memory]=stdout.trim().split('\t');
     return {engineCpu:Number.parseFloat(cpu),engineMemory:memory.split('/')[0].trim()};
-   } catch { return {}; }
+   } catch { return {engineCpu:null,engineMemory:null}; }
   },
   async close() {},
  };

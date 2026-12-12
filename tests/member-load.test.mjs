@@ -44,6 +44,13 @@ test('the Turn\'s start and the model\'s time are reported with no target and ne
  assert.equal(stages.turnStart.p95,4000);
  assert.equal(stages.turnStart.verdict,'reported');
  assert.equal(stages.model.verdict,'reported');
+ // The model's time not read at all: unavailable, never 0, and still no reason for its level not to pass.
+ const unread=levelReport({level:1,samples:[{stage:'model',ms:null,state:'unavailable',kind:'private'}]}).stages.model;
+ assert.equal(unread.p95,null);
+ assert.equal(unread.verdict,'unavailable');
+ const run=runReport({levels:[{...levelOf(1),samples:[...levelOf(1).samples.filter(sample=>sample.stage!=='model'),{stage:'model',ms:null,state:'unavailable',kind:'private'}]}],minimum:20});
+ assert.equal(run.levels[0].stages.model.verdict,'unavailable');
+ assert.equal(run.highestPassed,1);
 });
 
 test('the time from opening a Conversation until Send can be pressed is reported beside the Agent details, with no target',()=>{

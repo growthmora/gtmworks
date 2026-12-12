@@ -56,6 +56,7 @@ async function waitProbe<T>(page:Page,read:(probe:Probe)=>T|null|undefined,limit
  return got;
 }
 
+type DeliveryFault=ReturnType<typeof deliveryFaults>[number];
 /** The rows a page draws, real messages only, in order: what its Member sees. */
 type Row={role:'person'|'agent',text:string};
 const rowsOf=(page:Page):Promise<Row[]>=>page.locator('.turns li.msg[data-author]:not([data-live])').evaluateAll(rows=>rows.map(row=>({role:(row as HTMLElement).dataset.author==='agent'?'agent' as const:'person' as const,text:(row as HTMLElement).innerText})));
@@ -144,6 +145,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const samples:Sample[]=[]; const notes:string[]=[]; let stopped:string|null=null;
    const watch=watchResources({port:Number(new URL(originOf()).port),engine});
    const started=Date.now(); const turns:{from:number,to:number}[]=[]; let ran=0;
+   // The recovery check's own verdict, taken on the page that held its read back, before any page is opened again.
+   const unrecovered:DeliveryFault[]=[];
    for(let round=0;round<rounds&&!stopped;round++) {
     progress(`${level} Member${level===1?'':'s'} at once, round ${round+1} of ${rounds}`);
     // The recovery check: the first round's first Member has the live read held back three seconds, so the Turn reaches
@@ -163,7 +166,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
    progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
-   const peeks:ReturnType<typeof deliveryFaults>=[];
+   const peeks:DeliveryFault[]=[];
    await Promise.all(inLevel.map(async member=>{
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
     await member.page.goto(`/c/${slug}/conversations/${member.conversation}`,{waitUntil:'commit'});
@@ -190,10 +193,12 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
      // Not one row of it, its earlier messages included: a Member who may not read it sees none of it.
      if(peeked.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${peeked.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`});
     }
-    views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main)).catch(()=>[] as Row[])});
+    // A read that failed is no evidence of lost work: it is noted and its delivery left unavailable, not checked as empty.
+    try { views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main))}); }
+    catch(error) { notes.push(`${member.name}'s session could not be read from the Engine (${error instanceof Error?error.message:String(error)}): its stored delivery unavailable`); }
    }));
    const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
-   const faults=[...deliveryFaults({conversations,sent,views}),...peeks];
+   const faults=[...unrecovered,...deliveryFaults({conversations,sent,views}),...peeks];
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
    notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
    // The opens told apart: the shared Team chat and the private Conversations, each cold and warm.
@@ -212,6 +217,11 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const cold=round%2===0;
     await open(member,team,'team',cold,take);
     const opened=await open(member,`/c/${slug}/conversations/${member.conversation}`,'private',cold,take);
+    // A Conversation that did not open has no composer: its sending stages fail with that reason, and nothing is sent.
+    if(opened===null) {
+     for(const stage of ['ready','ownDrawn','turnStart','replyDrawn']) take({kind:'private',cold:stage==='ready'&&cold,stage,ms:null,state:'failed',note:'the Conversation did not open'});
+     return;
+    }
     const marker=`ml-${randomBytes(4).toString('hex')}`;
     sent.push({marker,conversation:member.conversation});
     const page=member.page;
@@ -224,6 +234,9 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const until=Date.now()+turnLimit;
     const modelHeld=engine.drive(marker,options.modelMs,until);
     const reply=await waitProbe(page,probe=>probe.marks[marker]?.reply,turnLimit);
+    // The reply can be drawn from a read before the Turn's end line reaches the page: the end is waited for too, within
+    // the same limit, so the one read below holds both the start and the end.
+    if(reply!==null) await waitProbe(page,probe=>probe.pressed!==null&&probe.lines.some(line=>line.kind==='end'&&line.end==='ended'&&line.at>=probe.pressed!)||null,Math.max(1000,until-Date.now()));
     const probe=await probeOf(page);
     const pressed=probe.pressed;
     const own=probe.marks[marker]?.own??null;
@@ -242,6 +255,9 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     take({...plain,stage:'model',ms:model??null,state:model===null||model===undefined?'unavailable':'ok'});
     take({...heldBack,stage:'replyDrawn',...measured(end?.at??null,reply)});
     if(pressed!==null&&end) turns.push({from:start?.at??pressed,to:end.at});
+    // The held-back read's time is not judged, but its outcome is: a reply that never reached the page that held it back
+    // is lost work there, whatever a fresh open draws later.
+    if(recovering&&(own===null||reply===null)) unrecovered.push({kind:'lost',marker,viewer:member.name,conversation:member.conversation,detail:`the delayed read did not recover: ${own===null?'the message':'its reply'} never drawn on the page that held it back`});
    }
   }
 
@@ -283,9 +299,11 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const report={...run,environment};
   mkdirSync(options.out,{recursive:true});
   const base=join(options.out,options.name);
+  // Read before this run's report is written: the baseline can be the very file this run writes over.
+  const baseline=options.baseline?JSON.parse(readFileSync(options.baseline,'utf8')):null;
   writeFileSync(`${base}.json`,`${JSON.stringify({...report,samples:levels.flatMap(level=>level.samples)},null,1)}\n`);
   let text=markdown(report);
-  if(options.baseline) text+=`\n## Compared with ${relative(process.cwd(),options.baseline)||options.baseline}\n\n${compareMarkdown(JSON.parse(readFileSync(options.baseline,'utf8')),report)}\n`;
+  if(options.baseline) text+=`\n## Compared with ${relative(process.cwd(),options.baseline)||options.baseline}\n\n${compareMarkdown(baseline,report)}\n`;
   writeFileSync(`${base}.md`,text);
   return {...report,samples:levels.flatMap(level=>level.samples)};
  } finally {

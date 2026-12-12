@@ -53,8 +53,10 @@ const env={...process.env,MEMBER_LOAD_ENGINE:values.engine,MEMBER_LOAD_LEVELS:va
 // remove the pinned Engine's stack as a finished run does: nothing is left running.
 let child=null;
 for(const signal of ['SIGINT','SIGTERM','SIGHUP']) process.on(signal,()=>{ console.error(`member-load: ${signal}, stopping`); child?.kill('SIGINT'); });
-const playwright=()=>new Promise(resolve=>{
+// A launcher that cannot start (missing, not executable) rejects, so the pinned stack's removal below still runs.
+const playwright=()=>new Promise((resolve,reject)=>{
  child=spawn(join(repo,'node_modules/.bin/playwright'),['test','tests/member-load.spec.ts','-g','Members at once','--trace','off','--reporter','list','--retries','0'],{cwd:repo,env,stdio:'inherit',detached:true});
+ child.on('error',error=>{ child=null; reject(error); });
  child.on('exit',code=>{ child=null; resolve(code??1); });
 });
 
@@ -75,7 +77,10 @@ async function forward(pairs) {
 const laneHost='127.0.0.110'; const modelPort=18080;
 const stack=join(repo,'docs/engine-probes/engine-stack/stack.sh');
 const name='member-load';
-const stackEnv={...process.env,
+// The stack's network is internal, its Engine with no route out: the setting a rootless probe uses to give it one
+// (STACK_INTERNAL=0) is refused rather than carried over from the caller's shell.
+if(process.env.STACK_INTERNAL==='0') { console.error('member-load: the pinned Engine runs on an internal network only; unset STACK_INTERNAL=0'); process.exit(2); }
+const stackEnv={...process.env,STACK_INTERNAL:'1',
  STACK_MOUNTS:[`${repo}/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro`,`${repo}/scripts/engine-managed.env:/etc/hermes/.env:ro`,
   `${repo}/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro`,`${repo}/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro`].join('\n'),
  // As scripts/engine-template.yml: a failing cont-init hook stops the Engine, the workers' scratch is the root's, and the
@@ -93,6 +98,10 @@ try {
   HERMES_API_KEY:read.ENGINE_KEY});
  try { status=await playwright(); } finally { close(); }
 } finally {
- spawnSync('sh',[stack,'down',name],{cwd:repo,env:stackEnv,stdio:'inherit'});
+ const down=spawnSync('sh',[stack,'down',name],{cwd:repo,env:stackEnv,stdio:'inherit'});
+ // stack.sh's removal passes over a Docker refusal, so the run looks for what is left of the stack itself: a run that
+ // could not remove it says what is left and ends in failure, whatever its measurements did.
+ const left=['ps -aq','volume ls -q','network ls -q'].flatMap(list=>spawnSync('sh',['-c',`docker ${list} --filter name=^probe-${name}-`],{encoding:'utf8'}).stdout.trim().split('\n').filter(Boolean));
+ if(down.status!==0||left.length) { console.error(`member-load: the pinned Engine's stack was not removed (down ${down.status}; left: ${left.join(' ')||'nothing listed'}); remove it with: sh ${stack} down ${name}`); status||=1; }
 }
 process.exit(status);
