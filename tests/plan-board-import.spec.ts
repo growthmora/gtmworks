@@ -116,6 +116,8 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   // comments at their own dates by the person they were matched to or by name, the attachments and the field values.
   const lists=laneRows(`select name,archived_at is not null as archived from plan_board.lists where board_id='${board}' order by position`);
   expect(lists).toEqual([{name:'Ideas',archived:false},{name:'Doing',archived:false},{name:'Review',archived:false},{name:'Old ideas',archived:true}]);
+  // Doing brought a card limit, so List Limits comes in on and the limit shows as it did (#2449).
+  expect(laneRows(`select b.list_limits,l.card_limit from plan_board.boards b join plan_board.lists l on l.board_id=b.id where b.id='${board}' and l.name='Doing'`)).toEqual([{list_limits:true,card_limit:5}]);
   expect(count(`plan_board.cards where board_id='${board}'`)).toBe(7);
   expect(count(`plan_board.cards where board_id='${board}' and archived_at is not null`)).toBe(1);
   expect(count(`plan_board.labels where board_id='${board}'`)).toBe(5);

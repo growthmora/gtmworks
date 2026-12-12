@@ -107,9 +107,11 @@ export const boardImportStore=({inCompany})=>({
    const s=read.settings;
    const visibility=read.visibility==='public'?'company':read.visibility;
    if(visibility!==read.visibility) changed.push({part:'board',name:read.name,why:'notPublic'});
+   // List Limits (#2449) comes in on when a list brings a card limit, so the limits it had show as they did there.
+   const listLimits=read.lists.some(list=>list.limit!==null&&list.limit!==undefined);
    const [board]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,description,commenting,adding_members,company_editing,show_complete,covers,
-    aging_style,voting,calendar_sync,custom_fields,map,background_colour) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
-   [company,name,me,visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,s.map,read.background]);
+    aging_style,voting,calendar_sync,custom_fields,map,background_colour,list_limits) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
+   [company,name,me,visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,s.map,read.background,listLimits]);
    db.took(board.id);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[company,board.id,me]);
    await recordActivity(db,by,{board:board.id,kind:'board.imported',after:{name,from:read.name}});
