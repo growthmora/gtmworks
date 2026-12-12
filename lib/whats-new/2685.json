@@ -1,0 +1,6 @@
+{
+ "issue": 2685,
+ "date": "2026-12-12",
+ "en": { "title": "Hand the installation to another Administrator", "body": "Whoever owns the installation can now hand Update now, Backup and the Engine dashboard to another Administrator by running gtmworks install-owner --email <their email> on the server, and then delete their own account." },
+ "ar": { "title": "سلّم التثبيت لأدمن تاني", "body": "صاحب التثبيت يقدر دلوقتي يسلّم التحديث والنسخة الاحتياطية ولوحة الـ Engine لأدمن تاني بالأمر gtmworks install-owner --email <إيميله> على السيرفر، وبعدين يمسح حسابه." }
+}
