@@ -3145,7 +3145,7 @@ grep -F 'The automatic update waits for a quiet hour: an Agent is working (Engin
 end_busy_engine
 GTMWORKS_UPDATE_QUIET_WAIT=600 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater just after the Agent'; }
 [[ $(cat .install-release) == "$next" ]] || fail 'an automatic update waits for an hour after an Agent worked'
-grep -F 'The automatic update waits for a quiet hour: an Agent worked' .gtmworks-updater.log || fail 'the log says an Agent worked lately'
+grep -F 'The automatic update waits for a quiet hour: the Engines have been idle for' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour'
 sleep 6
 # The quiet hour (shortened) has passed: the update runs on that run.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
@@ -3182,8 +3182,9 @@ grep -F "The automatic update runs at $fallback_hour:00: it waited" .gtmworks-up
 [[ ! -e .gtmworks-auto-due ]] || fail 'the fallback update is no longer due'
 # An Engine that does not answer is not busy (#2119): an update cannot cut work on an Engine that is already down.
 db -c "update public.install_updates set used_at=null, auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'no use recorded'
-# The Agent the fallback waited for worked a moment ago; this check is about an Engine that does not answer.
-rm -f .gtmworks-busy-at
+# The Agent the fallback waited for worked a moment ago; this check is about an Engine that does not answer, so the
+# updater's record says the Engines were last seen working two hours ago.
+echo $(( $(date +%s) - 7200 )) > .gtmworks-busy-at
 docker stop "$(first_engine_id)" > /dev/null || fail 'stop the Engine'
 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater with an Engine stopped'; }
 grep -F 'The automatic update waits' .gtmworks-updater.log && fail 'an Engine that does not answer must not hold the update back'

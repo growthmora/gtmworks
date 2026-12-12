@@ -1,7 +1,9 @@
 file: `get.test.mjs`
 promise: The one-line install and the gtmworks command: options, versions, update, rollback, and `sign-in claude` running the Engine's own Claude sign-in in the Company's Engine named by its record; the updater (#443): put in cron or a systemd user timer, an Owner's request or an automatic update runs `gtmworks update` to the newest of the channel whatever the request holds, the button off ignores requests, a failed update is put back from its backup, the switches and their status, and no Docker socket or host access for the web app.
 promise: (#51, #52, #384, #443)
-promise: An automatic update waits for a quiet hour (#2889): a person's use within the hour or a working Agent holds it with one line in the log saying why, a quiet install takes each newer version on the run after it with no hourly gap, the channel's image tag is read rather than GitHub's API, an update due 24 hours runs at 04:00 once no Agent works, and Update now never waits
+promise: An automatic update waits for a quiet hour: a person's use within the hour or a working Agent holds it, with one line in the log saying why (#2889)
+promise; a quiet install takes each newer version on the run after it, reading the channel's image tag rather than GitHub's API (#2889)
+promise; an update due 24 hours runs at 04:00 once no Agent works, and Update now never waits (#2889)
 promise: Every updater run first asks the installer to mount the work disks after a restart, before it reads the database (#507)
 promise; then it carries out an Add-on an Administrator asked for (#1367): `install.sh addon <key>` for a key of the catalogue alone, and done, current or failed written back with the version that runs; a rollback across one of the Plan board Add-on's own migrations is refused, and its archive refused for a release that does not carry them, each naming the backup restore (#1790)
 promise; an install on main pulls the repository's own image path and no other, and one made before the move (#1218)

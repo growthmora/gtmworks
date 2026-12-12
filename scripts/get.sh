@@ -1061,12 +1061,13 @@ minutes() {
 # Whether the channel may hold a version newer than the one running (#2889). The updater asks every minute while the
 # install is quiet, so it reads the channel's own image tag (main, or stable, which the release workflow moves to the
 # newest stable release), never GitHub's API, which answers a machine without a token 60 times an hour. A digest an
-# automatic update already found nothing newer behind is not asked about again, and a tag that cannot be read is no news.
-# Test releases (GTMWORKS_RELEASES) have no tag to read: every run asks the update itself.
+# automatic update already found nothing newer behind is not asked about again (1). A tag that cannot be read (2) is no
+# news, and leaves an update already due as it was. Test releases (GTMWORKS_RELEASES) have no tag to read: every run
+# asks the update itself.
 newer_out() {
   [ -z "$releases" ] || return 0
   if [ "$(recorded)" = main ]; then tag=main; else tag=stable; fi
-  docker pull -q "$image:$tag" > /dev/null 2>&1 || return 1
+  docker pull -q "$image:$tag" > /dev/null 2>&1 || return 2
   probed=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$tag" 2> /dev/null \
     | sed -n "s#^$image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
   [ -n "$probed" ] && [ "$probed" != "$(sed -n 's/.*@//p' .install-release 2> /dev/null)" ] \
@@ -1079,23 +1080,30 @@ wait_line() {
 }
 # An automatic update waits for a quiet hour (#2889, ADR 0020): 60 minutes in a row with no person's action in the app
 # (the database's used_at, which the app moves) and no Engine with an Agent working (each run asks, and keeps the time it
-# last saw one). While quiet, each run installs whatever is newer, so versions published one after another go in on the
+# last saw one, or began watching). While quiet, each run installs whatever is newer, so versions published one after another go in on the
 # runs after them, with no hourly gap. An update due for 24 hours with no quiet hour runs at 04:00, server time, once no
 # Agent is working, and never within 5 minutes of a person's action. Returns 0 when the update runs now.
 auto_due() {
   now=$(date +%s)
   quiet_wait=$(seconds "${GTMWORKS_UPDATE_QUIET_WAIT:-}" 3600)
   fallback_wait=$(seconds "${GTMWORKS_UPDATE_FALLBACK_WAIT:-}" 86400)
-  fallback_hour=${GTMWORKS_UPDATE_FALLBACK_HOUR:-04}
+  fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4)
+  fallback_hour=$(printf '%02d' "$((fallback_hour % 24))")
   busy=$(engines_busy)
-  [ -z "$busy" ] || printf '%s\n' "$now" > "$busy_file"
-  if ! newer_out; then rm -f "$due_file"; return 1; fi
+  # The time an Agent was last seen working; a watch just begun (automatic updates turned on) counts from now, so the
+  # Engines are seen idle for the whole hour before it counts as quiet.
+  [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || printf '%s\n' "$now" > "$busy_file"
+  out=0
+  newer_out || out=$?
+  # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
+  [ "$out" -ne 1 ] || rm -f "$due_file"
+  [ "$out" -eq 0 ] || return 1
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
   busy_at=$(number_in "$busy_file")
   person_quiet=yes agents_quiet=yes
   [ -z "$used" ] || [ "$used" -ge "$quiet_wait" ] || person_quiet=
-  [ -z "$busy_at" ] || [ $((now - busy_at)) -ge "$quiet_wait" ] || agents_quiet=
+  [ $((now - busy_at)) -ge "$quiet_wait" ] || agents_quiet=
   [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
   overdue=
   if [ $((now - since)) -ge "$fallback_wait" ]; then
@@ -1107,7 +1115,7 @@ auto_due() {
   fi
   if [ -n "$busy" ]; then why_waiting="an Agent is working ($busy)"
   elif [ -z "$person_quiet" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
-  else why_waiting="an Agent worked $(minutes $((now - busy_at))) ago"; fi
+  else why_waiting="the Engines have been idle for $(minutes $((now - busy_at)))"; fi
   wait_line "The automatic update waits for a quiet hour: $why_waiting.$overdue"
   return 1
 }
