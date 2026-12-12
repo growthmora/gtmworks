@@ -1,10 +1,14 @@
 file: `flaky-record.test.mjs`
-promise: A browser test that passed only on its retry is recorded in one issue labelled flaky, titled with its file and name: no flaky test records nothing, a test that failed outright is not recorded here, the same test in two shards is one record naming both, and the comment holds the run, each shard and the failure's first line; the command line reads every shard's report and leaves out a shard that wrote none.
-promise: An open flaky issue closes by itself after 7 days without a repeat (#2398): only one labelled needs-info, held by no ready or priority label, and with no update for 7 days is closed, and the command line leaves out one this run recorded.
-promise: One problem, one issue (#2544): a test is recorded on the open issue whose title is its own, or whose `## Also records` list holds its title (with or without the trailing `(#n)`, in CRLF text too); a title in neither opens a new issue; a title that matches one issue's title and another's list goes to the title match, and of several the oldest wins; the command lines print the issue for a title from the one list the job read, and the sweep spares an issue a repeat reached through its list.
+promise: A browser test that passed only on its retry is a recording, titled with its file and name: no flaky test records nothing, a test that failed outright is not recorded here, the same test in two shards is one record naming both, and its comment holds the run, each shard and the failure's first line; the command reads every shard's report and leaves out a shard that wrote none.
+promise: One problem, one issue (#2544): a test is recorded on the issue whose title is its own, or whose `## Also records` list holds its title (with or without the trailing `(#n)`, in CRLF text too); a title in neither has no issue; a title that matches one issue's title and another's list goes to the title match, and of several the oldest wins.
 promise: (#1220)
-runtime: 0.2 s
-also guarded by: —
+promise; every recording goes to one closed ledger issue, written as a readable comment that gives its recordings back (a failure holding `-->` or a backtick included), split under GitHub's limit, each recording counted once by its run and test (#2902).
+promise; a first and a second recording within 7 days open no issue, and the third opens one, `flaky` and `ready-for-agent`, naming the three, with a later recording commented on it; a due test with an issue, open or closed, by its title or its `## Also records` line, has that issue reopened or readied and none opened, and an issue someone holds is left to them; an open issue wins over a closed one and a closed one over a duplicate (#2902).
+promise; a person's close counts only the recordings after it, while the one-time move's close counts them all; a recording within 7 days of a fix's close reopens the issue as `ready-for-agent` with one comment that the fix did not hold, and after 7 days only counts in the ledger (#2902).
+promise; two runs recording at once, with a stand-in `gh`, lose no recording and leave the due test one open issue; no step turns the run red, and a step that fails leaves the next one running; a fix's close stays closed, since no workflow on a close reopens a flaky issue (#2902).
+runtime: 3 s
+also guarded by: `public-tree.test.mjs` for the job's place in CI
 decision: new (#1220)
 decision, extended (#2398)
 decision, extended (#2544)
+decision, extended (#2902)

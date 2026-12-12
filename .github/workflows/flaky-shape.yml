@@ -1,8 +1,10 @@
 # The shape of a flaky issue (#2757, spec #2749). A `flaky` issue carries a `Shape:` line; this counts the shapes of the issues a
 # fix closed, and a shape set on 3 of them within 14 days opens one `priority:p0` design issue, a fourth adding to it. The
 # rules and the shapes: docs/testing.md, "The shape of a flaky issue"; the code: scripts/flaky-shape.mjs.
-# It acts on a close as completed by anyone but github-actions[bot] (the 7-day sweep's own close, after flaky-watch.yml reopened
-# the issue, is not a second fix). The close event's payload carries the issue, so it reads only the issues it counts.
+# It acts on a close as completed by anyone but github-actions[bot] (CI's own tooling never closes a fix). A fix's close stays
+# closed: nothing reopens it for a watch (#2902), and the recorder reopens it only when its test passes on a retry again within
+# 7 days of the `Fix closed:` stamp written here. The close event's payload carries the issue, so it reads only the issues it
+# counts.
 # The backfill gives every open `flaky` issue with no `Shape:` line `Shape: unknown`: it runs when this script changes on `main`
 # (so once, when it lands) and on demand, and an issue that has the line is left alone.
 # `issues` events and pushes run this file from the default branch, so a change here takes effect on merge.

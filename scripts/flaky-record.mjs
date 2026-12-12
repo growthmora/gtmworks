@@ -1,21 +1,33 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { DAY, gh, ghLines, readLedger, recordingLines, writeLedger } from './flaky-ledger.mjs';
+import { stampOf } from './flaky-shape.mjs';
 
-// CI retries a failed browser test once (playwright.config.ts). A test that failed and then passed on that retry is
-// recorded in an issue labelled flaky and needs-triage, on main and in the merge queue only (#1220): a pull request's
-// own run records nothing, so a fault it introduced is not filed as the test's. Each shard's Playwright JSON report
-// (the browser-times-<shard> artifact) says which tests Playwright marked flaky. Nothing is set aside by itself: triage
-// fixes the test or sets it aside (docs/testing.md).
-// Usage: node scripts/flaky-record.mjs <folder of browser-times-<shard>/times.json> <sha> <run url>
-// Prints one line of JSON per flaky test: { title, body, comment }.
-//        node scripts/flaky-record.mjs --stale <open issues json> <this run's records jsonl>
-// Prints one line of JSON per issue to close: { number, title, comment }.
-//        node scripts/flaky-record.mjs --issue <open issues json> <title>
-// Prints the number of the open issue that records the title (its own, or in its "## Also records" list), or nothing.
+// CI retries a failed browser test once (playwright.config.ts). A test that failed and then passed on that retry is a
+// recording, made on main and in the merge queue only (#1220): a pull request's own run records nothing, so a fault it
+// introduced is not filed as the test's. Each shard's Playwright JSON report (the browser-times-<shard> artifact) says which
+// tests Playwright marked flaky.
+//
+// Every recording goes to the flaky test ledger (scripts/flaky-ledger.mjs, #2902), and a test gets an issue of its own only
+// when it is work: when the ledger holds 3 of its recordings within 7 days, the issue opens labelled `flaky` and
+// `ready-for-agent`, naming them. A test that has an issue already, open or closed, keeps it: a closed one is reopened, never
+// a fresh one opened (#2544). A recording within 7 days of a fix's close reopens the issue at once, because the fix did not
+// hold. A recording of a test whose issue is open is also commented on that issue. The rules: docs/testing.md.
+//
+// Usage: node scripts/flaky-record.mjs record <folder of browser-times-<shard>/times.json> <sha> <run url>
+//        (the `flaky-record` job; needs GH_TOKEN and REPO; no step of it fails the job, so it never turns a run red)
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
+
+/** The recordings that make a test's issue due, the days they fall in, and the days a fix's close is watched. */
+export const DUE_COUNT = 3;
+export const DUE_DAYS = 7;
+export const FIX_DAYS = 7;
+const HELD = ['ready-for-agent', 'ready-for-human'];
+/** Whether someone holds an issue: a ready label or a priority. */
+export const isHeld = labels => labels.some(label => HELD.includes(label) || label.startsWith('priority:'));
 
 /** Each test Playwright marked flaky in any shard's report, once, with every shard it was flaky in. */
 export function flakyTests(shards) {
@@ -45,23 +57,39 @@ export function issueTitle(name) {
   return title.length > 256 ? `${title.slice(0, 255)}…` : title;
 }
 
-/** The issue a flaky test is recorded in: its title and first text, and the comment each run that met it adds. */
+/** The comment a run adds to a test's open issue: the run, each shard and the failure. */
 export function issueOf(record, { sha, runUrl }) {
   const comment = [
     `Passed only on its retry at ${sha} ([run](${runUrl})):`,
     '',
     ...record.shards.map(({ shard, failure }) => `- shard ${shard}: \`${failure.replaceAll('`', "'")}\``),
   ].join('\n');
+  return { title: issueTitle(record.name), comment };
+}
+
+/** This run's recordings as the ledger keeps them, each keyed by its run and test so a step run again writes it once. */
+export function ledgerEntries(records, { sha, runUrl, at }) {
+  return records.map(record => ({ key: `${runUrl} ${issueTitle(record.name)}`, title: issueTitle(record.name), where: record.where, at, sha, run: runUrl, shards: record.shards }));
+}
+
+/** The title, body and labels of a test's issue when it is due, naming the recordings that made it so; `lead`, when given,
+ * says why in place of the 3 recordings (the quarantine's reason). */
+export function dueIssue({ title, recordings, ledger, labels = ['flaky', 'ready-for-agent'], lead }) {
+  const where = recordings.findLast(entry => entry.where)?.where;
   const body = [
-    `\`${record.where}\` failed and then passed on CI's one retry. Each run on main or in the merge queue where it did so adds a comment below.`,
+    `${lead ?? `${where ? `\`${where}\`` : 'This test'} failed and then passed on CI's one retry ${recordings.length} times within ${DUE_DAYS} days, so it is work now (docs/testing.md, "Recording an unstable test", #2902).`} Its recordings are in the flaky test ledger${ledger ? ` (#${ledger})` : ''}; each later run on main or in the merge queue where it passes only on its retry adds a comment below.`,
     '',
     'Shape: unknown',
     '',
-    'The pull request that closes this issue sets the shape above to the kind of fault it fixed (docs/testing.md, "The shape of a flaky issue", #2757); `check` fails a closing pull request that leaves it unknown.',
+    'The pull request that closes this issue sets the shape above to the kind of fault it fixed, or to `other: <the cause it found, in one line>` (docs/testing.md, "The shape of a flaky issue", #2757); `check` fails a closing pull request that leaves it unknown.',
     '',
-    'Nothing is set aside by itself. Triage fixes the test at its cause, or sets it aside for 7 days by the rule in docs/testing.md ("Setting a test aside"). While it is in `needs-info` and no repeat arrives, this issue closes by itself after 7 days (#2398); a later failure opens a fresh issue.',
+    'Fix the test at its cause. A recording within 7 days of the fix\'s close reopens this issue, because the fix did not hold.',
+    '',
+    '## The recordings that made it due',
+    '',
+    ...recordings.flatMap(recordingLines),
   ].join('\n');
-  return { title: issueTitle(record.name), body, comment };
+  return { title, body, labels };
 }
 
 /** The items of an issue's "## Also records" list, one per line as written (#2544). */
@@ -77,7 +105,7 @@ export function alsoRecordItems(body) {
   return items;
 }
 
-/** The titles an open flaky issue lists under "## Also records", one per line (#2544): each line as written and with its
+/** The titles a flaky issue lists under "## Also records", one per line (#2544): each line as written and with its
  * trailing "(#n)", the issue that was merged in, taken off. */
 export function alsoRecords(body) {
   return alsoRecordItems(body).flatMap(item => {
@@ -86,27 +114,92 @@ export function alsoRecords(body) {
   });
 }
 
-/** The number of the open flaky issue that records a test titled `title`, or undefined when it needs a new one (#2544).
- * An issue's own title wins over another's "## Also records" list; of several that match, the oldest wins. */
+/** The number of the flaky issue that records a test titled `title`, or undefined when it has none (#2544, #2902). An issue
+ * read with no state is open. An open issue wins over a closed one, and a closed one over one closed as a duplicate (whose
+ * test the issue it duplicates lists); within each, the issue's own title wins over another's "## Also records" list, and
+ * of several that match the oldest wins. So a test has one issue for good, whether that issue is open or closed. */
 export function recordingIssue(title, issues) {
   const oldest = [...issues].sort((a, b) => a.number - b.number);
-  return (oldest.find(issue => issue.title === title) ?? oldest.find(issue => alsoRecords(issue.body).includes(title)))?.number;
+  const rank = issue => (issue.state ?? 'open') === 'open' ? 0 : issue.state_reason === 'duplicate' ? 2 : 1;
+  for (const tier of [0, 1, 2]) {
+    const here = oldest.filter(issue => rank(issue) === tier);
+    const found = here.find(issue => issue.title === title) ?? (tier < 2 ? here.find(issue => alsoRecords(issue.body).includes(title)) : undefined);
+    if (found) return found.number;
+  }
+  return undefined;
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const MOVED = /<!-- flaky-ledger-moved: (\S+) -->/;
+/** The marker the one-time move (scripts/flaky-move.mjs) writes on an issue it closes: its close moved the issue's recordings
+ * to the ledger, so they still count. */
+export const movedMarker = at => `<!-- flaky-ledger-moved: ${new Date(Math.floor(at / 1000) * 1000).toISOString()} -->`;
 
-/** An issue the sweep closes: in needs-info, held by no one, and with no update for 7 days (#2398). */
-export function staleIssues(issues, now) {
-  const held = new Set(['ready-for-agent', 'ready-for-human']);
-  return issues.filter(issue =>
-    issue.labels.includes('needs-info') &&
-    !issue.labels.some(label => held.has(label) || label.startsWith('priority:')) &&
-    now - Date.parse(issue.updated_at) >= WEEK);
+/** From when a closed issue's recordings count: after its close, since a person who closes an issue has dealt with what came
+ * before. The one-time move's close is not such a close: the recordings it moved count as they did. An open issue counts
+ * them all. */
+export function countsFrom(issue) {
+  if (!issue || issue.state !== 'closed' || !issue.closed_at) return -Infinity;
+  const closed = Date.parse(issue.closed_at);
+  const moved = Date.parse(String(issue.body ?? '').match(MOVED)?.[1] ?? '');
+  if (Number.isFinite(moved) && closed >= moved - 1000 && closed - moved <= 60 * 60 * 1000) return -Infinity;
+  return closed;
 }
 
-/** What the sweep comments on an issue before closing it as completed (#2398). */
-export const STALE_COMMENT = 'No repeat of this test in 7 days, so this issue closes by itself: an issue in `needs-info` holds '
-  + 'nothing the 7-day rule can use. If it is flaky again, CI opens a fresh issue and the count starts clean (#2398).';
+/** When a fix closed a closed issue (its `Fix closed:` stamp, flaky-shape.yml, or its close as completed), or undefined. */
+export function fixClosedAt(issue) {
+  if (!issue || issue.state !== 'closed' || issue.state_reason !== 'completed') return undefined;
+  const closed = Date.parse(issue.closed_at ?? '');
+  const stamp = stampOf(issue.body);
+  const times = [closed, stamp].filter(Number.isFinite);
+  return times.length > 0 ? Math.max(...times) : undefined;
+}
+
+/** What the recordings ask of the issues, from the ledger as read and every flaky issue (open and closed):
+ *  - a test whose issue was closed by a fix and that was recorded within 7 days of that close: `reopen`, the fix did not hold;
+ *  - a test with 3 recordings within 7 days (counted after its issue's last close): `open` when it has no issue, `reopen`
+ *    when its issue is closed, `ready` when its issue is open and nobody holds it;
+ *  - anything else: nothing, since a recording is no work yet, and an issue someone holds is theirs.
+ * Returns `[{ action, reason: 'due' | 'fix', title, issue?, recordings }]`, one per issue. */
+export function issuePlans({ entries, issues, now }) {
+  const byTitle = new Map();
+  for (const entry of entries) byTitle.set(entry.title, [...(byTitle.get(entry.title) ?? []), entry]);
+  const byIssue = new Map();
+  const plans = [];
+  for (const [title, mine] of [...byTitle].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const number = recordingIssue(title, issues);
+    const issue = issues.find(item => item.number === number);
+    let plan;
+    if (issue && (issue.state ?? 'open') === 'open') {
+      const recent = mine.filter(entry => now - entry.at <= DUE_DAYS * DAY);
+      if (!isHeld(issue.labels ?? []) && recent.length >= DUE_COUNT) plan = { action: 'ready', reason: 'due', title, issue: number, recordings: recent };
+    } else {
+      const fix = fixClosedAt(issue);
+      const early = fix === undefined ? [] : mine.filter(entry => entry.at > fix && entry.at - fix <= FIX_DAYS * DAY);
+      const from = countsFrom(issue);
+      const recent = mine.filter(entry => entry.at > from && now - entry.at <= DUE_DAYS * DAY);
+      if (early.length > 0) plan = { action: 'reopen', reason: 'fix', title, issue: number, recordings: early };
+      else if (recent.length >= DUE_COUNT) plan = issue ? { action: 'reopen', reason: 'due', title, issue: number, recordings: recent } : { action: 'open', reason: 'due', title, recordings: recent };
+    }
+    if (!plan) continue;
+    // Two tests one issue records (its "## Also records" list) are one plan for it.
+    const same = plan.issue === undefined ? undefined : byIssue.get(plan.issue);
+    if (same) { same.recordings = [...same.recordings, ...plan.recordings].sort((a, b) => a.at - b.at); if (plan.reason === 'fix') same.reason = 'fix'; continue; }
+    if (plan.issue !== undefined) byIssue.set(plan.issue, plan);
+    plans.push(plan);
+  }
+  return plans;
+}
+
+/** The comment that tells an issue why it is work again. */
+export function planComment(plan, { ledger, closedAt }) {
+  const lines = plan.reason === 'fix'
+    ? [`This issue was closed as fixed at ${new Date(closedAt).toISOString()}, and its test passed only on its retry again within ${FIX_DAYS} days of that close, so the fix did not hold (#2544). It is open again as \`ready-for-agent\`.`]
+    : [`This test passed only on its retry ${plan.recordings.length} times within ${DUE_DAYS} days (the flaky test ledger${ledger ? `, #${ledger}` : ''}), so it is work now: \`ready-for-agent\` (#2902).`];
+  return [...lines, '', ...plan.recordings.flatMap(recordingLines)].join('\n');
+}
+
+/** The labels an issue that is work again holds: its own, without the ones that say it waits, and `ready-for-agent`. */
+export const readyLabels = labels => [...new Set([...labels.filter(name => name !== 'needs-info' && name !== 'needs-triage'), 'flaky', 'ready-for-agent'])];
 
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */
 function readShards(folder) {
@@ -120,26 +213,76 @@ function readShards(folder) {
   return shards.sort((a, b) => a.shard.localeCompare(b.shard, 'en', { numeric: true }));
 }
 
-/** The JSON values in a file gh wrote one per line; a file the run did not write holds none. */
-const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+const issueFields = '{number, title, body, state, state_reason, closed_at, labels: [.labels[].name]}';
+/** Every flaky issue, open and closed, with its body: the one list a test's issue is found in. */
+export const flakyIssues = repo => ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`]);
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === '--stale') {
-    // The open flaky issues this run read, minus the ones it just recorded: a repeat this run is not 7 days old. A test
-    // recorded through another issue's "## Also records" list spares that issue (#2544).
-    const [, , , openFile, recordedFile] = process.argv;
-    const open = readJsonLines(openFile);
-    const recorded = new Set(readJsonLines(recordedFile).map(record => recordingIssue(record.title, open)));
-    const issues = open.filter(issue => !recorded.has(issue.number));
-    for (const issue of staleIssues(issues, Date.now())) console.log(JSON.stringify({ number: issue.number, title: issue.title, comment: STALE_COMMENT }));
-  } else if (process.argv[2] === '--issue') {
-    // The one list of open flaky issues the job read, now with each body: no read of its own (#2544).
-    const [, , , openFile, title] = process.argv;
-    const number = recordingIssue(title, readJsonLines(openFile));
-    if (number !== undefined) console.log(number);
+/** Each step on its own: one that fails is a warning, and the next still runs. */
+function attempt(what, work) {
+  try { return work(); } catch (error) { console.log(`::warning::could not ${what}: ${error.message.split('\n')[0]}`); return undefined; }
+}
+
+/** Opens a due test's issue. Two runs at once may both open one; the newer then closes its own as a duplicate of the older,
+ * so the test still has one issue. */
+function openIssue(repo, plan, ledger) {
+  const fields = dueIssue({ title: plan.title, recordings: plan.recordings, ledger });
+  const number = Number(gh(['api', `repos/${repo}/issues`, '-f', `title=${fields.title}`, '-f', `body=${fields.body}`, ...fields.labels.flatMap(label => ['-f', `labels[]=${label}`]), '--jq', '.number']).trim());
+  console.log(`Opened #${number} for ${plan.title}: ${plan.recordings.length} recordings within ${DUE_DAYS} days.`);
+  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const twins = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`])
+    .filter(issue => issue.number < number && issue.title === plan.title && issue.state_reason !== 'duplicate');
+  if (twins.length === 0) return number;
+  const older = Math.min(...twins.map(issue => issue.number));
+  gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=Another run opened #${older} for this test at the same time, so this one closes as its duplicate: one test, one issue (#2544).`, '--jq', '.html_url']);
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${number}`, '-f', 'state=closed', '-f', 'state_reason=duplicate', '--jq', '.number']);
+  console.log(`#${number} closed as a duplicate of #${older}, which another run opened at the same time.`);
+  return older;
+}
+
+/** Reopens a closed issue, or readies an open one, as `ready-for-agent`, with one comment saying why. */
+function readyIssue(repo, plan, issue, ledger) {
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
+  gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
+  console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
+}
+
+/** The job: writes this run's recordings to the ledger, comments each on its test's open issue, then opens, reopens or
+ * readies the issue of each test the ledger shows due. It reads the whole ledger, so a test a failed run left due is
+ * handled by the next. No step of it fails it. */
+export function record(env, [folder, sha, runUrl]) {
+  const repo = env.REPO;
+  const now = Date.now();
+  const records = flakyTests(folder && existsSync(folder) ? readShards(folder) : []);
+  if (records.length === 0) { console.log('No browser test passed only on its retry.'); return; }
+  const entries = ledgerEntries(records, { sha, runUrl, at: now });
+  const ledger = attempt('write to the flaky test ledger', () => writeLedger(repo, entries));
+  const issues = attempt('read the flaky issues', () => flakyIssues(repo));
+  if (!issues) return;
+  for (const found of records) {
+    const { title, comment } = issueOf(found, { sha, runUrl });
+    const number = recordingIssue(title, issues);
+    const issue = issues.find(item => item.number === number);
+    if (issue && (issue.state ?? 'open') === 'open') attempt(`comment on #${number} for ${title}`, () => gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`, '--jq', '.html_url']));
+  }
+  // The ledger as it is now, this run's recordings and any other run's included; this run's are added in case the read
+  // missed them, and count once by their key.
+  const read = attempt('read the flaky test ledger', () => readLedger(repo, { now }));
+  const known = new Set((read ?? []).map(entry => entry.key));
+  const all = [...(read ?? []), ...entries.filter(entry => !known.has(entry.key))];
+  const plans = issuePlans({ entries: all, issues, now });
+  if (plans.length === 0) console.log(`No test has ${DUE_COUNT} recordings within ${DUE_DAYS} days or a recording after a fix's close.`);
+  for (const plan of plans) {
+    if (plan.action === 'open') attempt(`open an issue for ${plan.title}`, () => openIssue(repo, plan, ledger));
+    else attempt(`ready #${plan.issue} for ${plan.title}`, () => readyIssue(repo, plan, issues.find(item => item.number === plan.issue), ledger));
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === 'record') {
+    try { record(process.env, rest); } catch (error) { console.log(`::warning::the flaky recorder stopped: ${error.message}`); }
   } else {
-    const [folder, sha, runUrl] = process.argv.slice(2);
-    const shards = existsSync(folder) ? readShards(folder) : [];
-    for (const record of flakyTests(shards)) console.log(JSON.stringify(issueOf(record, { sha, runUrl })));
+    console.error('usage: node scripts/flaky-record.mjs record <folder of browser-times-<shard>/times.json> <sha> <run url>');
+    process.exit(2);
   }
 }

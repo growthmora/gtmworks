@@ -54,7 +54,7 @@ running full run holds such an edit.
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
+| `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; a failure opens or comments on its issue | |
@@ -63,7 +63,7 @@ running full run holds such an edit.
 | `Full suite after merge` (`full-suite.yml`, #2800) | the whole suite after the merge, CI called with `full`; each failure opens or comments on a `priority:p0`, `ready-for-agent` ticket (`scripts/full-suite-tickets.mjs`); blocks nothing | never | never | yes, every push | 01:17 UTC | and by hand |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
-| `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
+| `Flaky move` (`flaky-move.yml`, #2902) | once: each open `flaky` issue nobody holds has its recordings of the last 14 days written to the flaky test ledger and closes as not planned, or moves to `ready-for-agent` when its test is due; a second run changes nothing; judges nothing | never | never | never | | a push to `main` that changes it, and by hand |
 | `Flaky shape` (`flaky-shape.yml`, #2757) | a `flaky` issue closed as completed by a person is counted by its shape, and a shape set on 3 issues within 14 days opens one `priority:p0` design issue, a fourth adding to it; every open `flaky` issue with no `Shape:` line is given `Shape: unknown`; judges nothing | never | never | never | | `issues: closed`, and a push to `main` that changes `scripts/flaky-shape.mjs`, from the default branch |
 | `Quarantine` (`quarantine.yml`, #2747) | a test whose failure fails the queue's groups of 2 different pull requests within 4 hours is added to `tests/quarantine.json` by a pull request with auto-merge armed; judges nothing | never | never | never | | `workflow_run`: a failed group of CI, from the default branch |
 | `Quarantine daily` (`quarantine-daily.yml`, #2747) | an entry older than 7 days reopens its issue at `priority:p0`, and the run fails | never | never | never | | every day, from the default branch |
@@ -622,12 +622,42 @@ file is not one row named after its first issue.
 ## Recording an unstable test (#1220)
 
 CI retries a failed browser test once (`playwright.config.ts`), and Playwright marks a test that then passes as flaky in
-its report. After the browser suite, in a run on `main`, the `flaky-record` job reads every shard's own JSON report (`scripts/flaky-record.mjs`). For each test that passed only on its retry it
-opens an issue labelled `flaky` and `needs-triage`, titled `Flaky browser test: <file> › <name>`, or uses the open one
-with that title or whose `## Also records` list holds that title (below), and adds a comment with the run, each shard and the first line of the failure. The same test met again
-adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
-introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
-change the run's verdict.
+its report. Such a test is a recording. After the browser suite, in a run on `main` or for a group of the merge queue
+(`merge_group`), the `flaky-record` job reads every shard's own JSON report (`scripts/flaky-record.mjs`). A pull request's own
+run records nothing, so a fault the pull request introduced is not filed as the test's. `check` does not wait for the job,
+and no step of it can change the run's verdict: a step that fails is a warning, and the next one still runs.
+
+An issue opens only when there is work (decision 0177, #2902). A test's first recordings are not work yet, so they go to
+one ledger instead of an issue each:
+
+- **The ledger** is one closed issue labelled `flaky-ledger`, titled `Flaky test ledger: …` (`scripts/flaky-ledger.mjs`).
+  Each run writes its recordings to it as one comment: when, the commit and the run, the test, and each shard with the
+  first line of its failure, and the same recordings as JSON in an HTML comment for the job to read back. A person reads
+  it on GitHub; it is closed, so it is not in the open list. Comments are only ever added, so two runs that record at once
+  lose nothing; two that find no ledger at once may each open one, and every issue with the label is read. A recording is
+  keyed by its run and test, so a step run again counts it once. It keeps every comment; the job reads the last 14 days,
+  and a ledger issue with 2,000 comments is followed by a new one.
+- **Due**: when the ledger holds 3 recordings of one test within 7 days, the test gets its issue, labelled `flaky` and
+  `ready-for-agent`, titled `Flaky browser test: <file> › <name>`, naming the three recordings and carrying
+  `Shape: unknown`. It never opens in `needs-triage` or `needs-info`. A test whose issue is open has each later recording
+  commented on that issue as well; an open issue nobody holds (no `ready-for-*` or `priority:*` label) moves to
+  `ready-for-agent` when its test is due. A test the merge queue's quarantine takes gets its issue the same way (below).
+- **One issue per test, for good**: a due test that already has an issue, open or closed, by its title or by a line of an
+  issue's `## Also records` list (below), has that issue reopened as `ready-for-agent` with one comment naming the
+  recordings, never a fresh one. A closed issue counts only the recordings after its close (a person who closed it dealt
+  with what came before), except the one-time move's close (below). The job reads every `flaky` issue, open and closed,
+  and the whole ledger window on each run that records, so a test a failed run left due is handled by the next. Two runs
+  that open the same test's issue at once are made one: the newer closes its own as a duplicate of the older.
+- **A fix's close stays closed.** Nothing reopens an issue for a watch. If its test is recorded again within 7 days of the
+  fix's close (the `Fix closed:` stamp `flaky-shape.yml` writes, or the close as completed), the job reopens the issue as
+  `ready-for-agent` at once, with a comment that the fix did not hold (#2544). After 7 days, a recording counts in the
+  ledger like any other.
+- **The move of the issues of before** (`flaky-move.yml`, `scripts/flaky-move.mjs`): once, when it lands on `main` and by
+  hand, each open `flaky` issue that no `ready-for-agent`, `ready-for-human` or `priority:*` label holds has the recordings
+  its comments hold from the last 14 days written to the ledger, then closes as not planned with one comment saying where
+  they went, so no shape count reads the close as a fix. Its close is marked in its body, so the recordings it moved still
+  count, and the same issue reopens when its test is due. One whose test the ledger then shows due moves to
+  `ready-for-agent` instead. A second run changes nothing.
 
 Before a pull request reaches the queue, `specs` repeats every browser spec it adds or changes ten times with no retry
 (#2342). A test that fails one run in three is therefore red on the pull request, where the fault is still the change's,
@@ -662,57 +692,41 @@ image run beside them; the database, the chat's open time, the cloud walk, the i
 no `repeat` is what it was. A proof hack that edits `ci.sh` or `ci.yml` and marks its line `TEMPORARY` is no longer needed,
 and `./ci.sh static` fails on one, so it can never reach `main`.
 
-The retry stays, and nothing is set aside by itself, except by the merge queue's quarantine below (#2747). Hermes reads every open `flaky` issue at its triage round (the
-system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
-repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
-fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.
+The retry stays, and nothing is set aside by itself, except by the merge queue's quarantine below (#2747). An issue that is
+due is built like any `ready-for-agent` ticket: its session fixes the test at its cause, or sets it aside for 7 days by the
+rule below. No triage round, sweep or watch moves a `flaky` issue: the 7-day sweep of `needs-info` issues (#2398) and the
+watch's reopen (`flaky-watch.yml`, #2544) are gone, since a test's count lives in the ledger.
 
-The job also closes a flaky issue that stopped repeating (#2398). After recording this run's tests — even when it
-records none — it reads the open `flaky` issues and closes each one that is labelled `needs-info`, that no
-`ready-for-agent`, `ready-for-human` or `priority:*` label holds, and that has not been updated for 7 days: an issue
-with no repeat in 7 days holds nothing the 7-day rule can use, and a later failure opens a fresh issue with a clean
-count. Each one gets a comment saying so, then closes as completed; the list is the one read the job already makes to
-record, so the sweep adds only that comment and close per issue. A close that fails leaves the others closed and does
-not change the run's verdict.
+### One problem, one issue (#2544)
 
-### One problem, one issue, and a fix is watched (#2544)
+Measured on 2026-12-11 over the 266 `flaky` issues ever opened, a test's issue closed and the same test later opened a fresh
+one 30 times, 21 of them closed by a fix's pull request, and one fault was filed as several issues (a test's English and
+Arabic runs, a hand-written diagnosis beside them), so no one issue reached three repeats in 7 days. Two rules keep one
+issue per problem:
 
-Three rules, so that an issue stays open until its fix is seen to hold. Measured on 2026-12-11 over the 266 `flaky`
-issues ever opened, a test's issue closed and the same test later opened a fresh one 30 times, 21 of them closed by a
-fix's pull request, and one fault was filed as several issues (a test's English and Arabic runs, a hand-written
-diagnosis beside them), so no one issue reached three repeats in 7 days.
-
-1. **A fix's close starts a watch.** The `Flaky watch` workflow (`.github/workflows/flaky-watch.yml`) runs when an issue
-   labelled `flaky` is closed as completed by anyone but `github-actions[bot]`: it reopens the issue, removes
-   `ready-for-agent`, `ready-for-human`, `needs-triage` and every `priority:*` label (a priority marks work in
-   progress, a fix's close ends that work, and a priority would keep the sweep from ever closing the issue; Hermes sets
-   one again at triage if it repeats), adds `needs-info`, and comments who closed it and when, and which priority it removed. The
-   sweep above (#2398) then closes it after 7 days with no repeat. A close as a duplicate or as not planned stays closed,
-   and so does the sweep's own close. The workflow reads only the event's payload and makes no read of its own. A `flaky`
-   issue therefore closes only by the 7-day sweep or as a duplicate (or as not planned, when triage sets the test aside
-   for good), never as "most likely fixed".
-2. **A repeat on a watched issue moves it to `ready-for-agent` at once**, because the fix did not hold. Hermes's triage
-   round does it (nothing in CI does), and it does not wait for three repeats in 7 days.
-3. **Tests of one problem are merged into the oldest open issue**: a test's English and Arabic runs, and a hand-written
-   diagnosis of the same test. Triage writes the other tests' titles in that issue's body, one per line, and closes the
-   others as duplicates of it (`gh issue close <n> --duplicate-of <oldest>`):
+1. **A test keeps its issue, open or closed** (#2902): the recorder finds a test's issue among every `flaky` issue and
+   reopens it when the test is due, and a recording within 7 days of a fix's close reopens it at once, because the fix did
+   not hold ("Recording an unstable test", above). A fix's close is never reopened for a watch.
+2. **Tests of one problem are merged into the oldest issue**: a test's English and Arabic runs, and a hand-written
+   diagnosis of the same test. The session or person who merges them writes the other tests' titles in that issue's body,
+   one per line, and closes the others as duplicates of it (`gh issue close <n> --duplicate-of <oldest>`):
 
    ```
    ## Also records
    - Flaky browser test: plan-board-checklists.spec.ts › a Member adds checklists … in Arabic (#1374)
    ```
 
-   `flaky-record` records a test on the open issue whose title is the test's title, or whose list holds that title; the
-   issue's own title wins over a list line, and of several matches the oldest issue wins (`recordingIssue` in
-   `scripts/flaky-record.mjs`). The list of open `flaky` issues the job already reads returns each body, so this adds no
-   read. A repeat of a merged test therefore comments on the oldest issue, and keeps it from the 7-day sweep, instead of
-   opening a new one.
+   `flaky-record` records a test on the issue whose title is the test's title, or whose list holds that title: an open
+   issue wins over a closed one, and a closed one over one closed as a duplicate; within each, the issue's own title wins
+   over a list line, and of several matches the oldest issue wins (`recordingIssue` in `scripts/flaky-record.mjs`). The one
+   list of `flaky` issues the job reads returns each body, so this adds no read. The ledger counts each test by its own
+   title, and the recordings of tests one issue records make one plan for that issue.
 
 ### The shape of a flaky issue (#2757)
 
 Of the 127 flaky issues closed by a merged pull request between 2026-11-27 and 2026-12-11, 76 were fixed in the app's own code, and the same few shapes kept coming back in new places (spec #2749). So each `flaky` issue names its shape, and a shape that comes back 3 times in 14 days opens one design issue instead of a fourth fix in a fourth place.
 
-Each issue carries one `Shape:` line in its body. The recorder writes `Shape: unknown` (`scripts/flaky-record.mjs`); the pull request that closes the issue sets it to one of these, with the example the spec gives:
+Each issue carries one `Shape:` line in its body. The recorder writes `Shape: unknown` (`scripts/flaky-record.mjs`); the pull request that closes the issue sets it to one of these, with the example the spec gives, or to `other` (below):
 
 | Shape | The fault | Example |
 |---|---|---|
@@ -723,17 +737,18 @@ Each issue carries one `Shape:` line in its body. The recorder writes `Shape: un
 | `CI` | CI itself | a cache that pushes `main`'s entry out; a file written into the checkout |
 
 - **Set**: `node scripts/flaky-shape.mjs set <issue> "<shape>"` (needs `gh` and `REPO=growthmora/gtmworks`) writes the line. `unknown` is no shape: a line that is missing, empty or names none of the five reads as unknown.
-- **Check**: `check` reads each `flaky` issue a pull request's body closes, and fails the pull request that leaves one unknown, with one error per issue naming the five shapes and the command (`node scripts/flaky-shape.mjs check-pr`). The issue is read from GitHub, so after setting the shape push or edit the pull request to have `check` read it again. An issue that is not `flaky` is not looked at.
-- **Existing issues**: the `Flaky shape` workflow (`.github/workflows/flaky-shape.yml`) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`, when `scripts/flaky-shape.mjs` lands on `main` and on demand (`gh workflow run flaky-shape.yml`); an issue that has the line is left alone, so it is a once. Its edits count as updates of the issues, so the 7-day sweep (#2398) counts from that day for the issues it touches.
-- **Counted**: when a person closes a `flaky` issue as completed with a shape set, the workflow's `stamp` job writes `Fix closed: <time>` into the issue (because the watch of #2544 reopens it at once and GitHub's own closed time goes with it; it reads the issue again first, so a later edit is kept), and its `count` job, one at a time, counts the stamped issues of each shape inside 14 days. The count reads every stamp and no event, so a run GitHub drops from its queue loses nothing. The sweep's own close is not a second fix, and an issue closed with its shape unknown counts toward none.
-- **Opened**: when one shape is set on 3 such issues, and no design issue of the shape is open, one issue opens at `priority:p0`, titled `design: fix the source of the "<shape>" flaky shape …`, naming the three and what the spec asks for at that shape's source. A fourth issue of the shape adds itself to that issue's list, with one comment, and opens no other; the design issue is found by its marker under any `priority:*` label, so triage may move its priority. A design issue that was closed has had its fix: the issues it named are not counted again, so the next one needs 3 new ones. The design issue carries no `flaky` label, so the recorder and the sweep leave it alone.
+- **Other** (#2891, #2902): a cause that fits none of the five is set as `Shape: other: <the cause it found, in one line>` (`set <issue> "other: <cause>"`). Both design issues opened before it (#2848, #2858) were built on shapes set to the nearest of five. `check` accepts `other` only with its cause: `Shape: other` with none fails it, naming the form. An `other` issue counts toward no design issue.
+- **Check**: `check` reads each `flaky` issue a pull request's body closes, and fails the pull request that leaves one unknown, with one error per issue naming the five shapes, `other: <cause>` and the command (`node scripts/flaky-shape.mjs check-pr`). The issue is read from GitHub, so after setting the shape push or edit the pull request to have `check` read it again. An issue that is not `flaky` is not looked at.
+- **Existing issues**: the `Flaky shape` workflow (`.github/workflows/flaky-shape.yml`) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`, when `scripts/flaky-shape.mjs` lands on `main` and on demand (`gh workflow run flaky-shape.yml`); an issue that has the line is left alone, so it is a once. 
+- **Counted**: when a person closes a `flaky` issue as completed with a shape set, the workflow's `stamp` job writes `Fix closed: <time>` into the issue (the issue's own record of the close, which the recorder reads for the 7 days a fix is held to, and which stays when a later reopen takes GitHub's closed time away; it reads the issue again first, so a later edit is kept), and its `count` job, one at a time, counts the stamped issues of each shape inside 14 days. The count reads every stamp and no event, so a run GitHub drops from its queue loses nothing. A close by CI's own tooling (`github-actions[bot]`) is not a fix, and an issue closed with its shape unknown or `other` counts toward none.
+- **Opened**: when one shape is set on 3 such issues, and no design issue of the shape is open, one issue opens at `priority:p0`, titled `design: fix the source of the "<shape>" flaky shape …`, naming the three and what the spec asks for at that shape's source. A fourth issue of the shape adds itself to that issue's list, with one comment, and opens no other; the design issue is found by its marker under any `priority:*` label, so triage may move its priority. A design issue that was closed has had its fix: the issues it named are not counted again, so the next one needs 3 new ones. The design issue carries no `flaky` label, so the recorder leaves it alone.
 
 ## The quarantine (#2747)
 
 A flaky test that fails the merge queue loses its throughput: on 11 Dec 2026, 39 of 144 group runs failed (27%), 18 of 25 sampled failures were a test and not a boot fault, and each failed group sends every entry behind it to run again, about 30 minutes each. A test therefore leaves the queue's run, and only the queue's, once its failure has failed the groups of 2 different pull requests, until its fix merges. Retrying a failed test inside the queue is not done: a retry hides the flake instead of fixing it (decision 0168).
 
 - **The list** is `tests/quarantine.json`, each entry `{ "test": "<file> › <title>", "issue": <n>, "since": "<ISO date>" }`, the test written as its `flaky` issue's title writes it (`<file> › <describe …> › <name>`) and `issue` that issue. A group of the merge queue runs the browser suite with `GTMWORKS_QUARANTINE=true` (`ci.yml`), which makes `playwright.config.ts` leave the listed tests out (`scripts/quarantine-list.mjs`, Playwright's `grepInvert`). A push to `main` and a manual run with `full=true` run every test, the listed one included, and so does the `specs` stage of a pull request that changes its spec file; a pull request's light stage runs no other browser test ("What runs when"). A fix, or a fault the quarantine hid, therefore shows on `main` at once. A listed name that no test has fails the node tests, so an entry cannot quietly skip nothing.
-- **In**: when a group of the queue fails, `quarantine.yml` reads every failed group of the last 4 hours (the same bar the queue watch raises its issue to `priority:p0` by): each shard's own Playwright report, the `browser-times-<n>` artifact, names the tests that failed after their retry, and the group's branch names its pull request. A test that failed the groups of 2 or more different pull requests, is not listed and has an open `flaky` issue, is added by one pull request that arms auto-merge on itself and never closes the issue (it says "Quarantines #n"). A pull request opened with the workflow's token starts no `pull_request` run, so the workflow asks for `check` with a manual run of `ci.yml` on the branch, which shows on the pull request's head. A test with no open `flaky` issue is not listed: it never passed on a retry, so it is more likely a fault a change made than a flake, and it keeps failing the queue as before. The workflow sets the issue to `priority:p0` and `ready-for-agent` before it opens the pull request (the recorder opens it as `flaky` and `needs-triage` only), so its fix is built first. Several tests of one issue are added one pull request each: a pull request is waiting for a test only if its body names that test. Each proposal has its own branch (`quarantine/<day>-<issues>-<hash of its tests>`), the issue's labels are set before anything is pushed, and a branch left with no pull request by a failed step is written again by the next run. An open proposal is finished (its check asked for, auto-merge armed) on every run, whether or not a test is due, and a new one is built from `main` as it is then. One proposal is open at a time (two made from one list conflict when the second merges): a test that is due meanwhile is opened after it merges, which it is, as it keeps failing the groups.
+- **In**: when a group of the queue fails, `quarantine.yml` reads every failed group of the last 4 hours (the same bar the queue watch raises its issue to `priority:p0` by): each shard's own Playwright report, the `browser-times-<n>` artifact, names the tests that failed after their retry, and the group's branch names its pull request. A test that failed the groups of 2 or more different pull requests, is not listed, and passed on a retry (the flaky test ledger holds a recording of it within 14 days, or it has an open `flaky` issue, #2902), is added by one pull request that arms auto-merge on itself and never closes the issue (it says "Quarantines #n"). A pull request opened with the workflow's token starts no `pull_request` run, so the workflow asks for `check` with a manual run of `ci.yml` on the branch, which shows on the pull request's head. A test that did neither is not listed: it never passed on a retry, so it is more likely a fault a change made than a flake, and it keeps failing the queue as before. The workflow opens or reopens the test's issue at `priority:p0` and `ready-for-agent` before it opens the pull request (a test the ledger shows with no issue yet gets a new one naming its recordings; one with a closed issue has it reopened), so its fix is built first. Several tests of one issue are added one pull request each: a pull request is waiting for a test only if its body names that test. Each proposal has its own branch (`quarantine/<day>-<issues>-<hash of its tests>`), the issue's labels are set before anything is pushed, and a branch left with no pull request by a failed step is written again by the next run. An open proposal is finished (its check asked for, auto-merge armed) on every run, whether or not a test is due, and a new one is built from `main` as it is then. One proposal is open at a time (two made from one list conflict when the second merges): a test that is due meanwhile is opened after it merges, which it is, as it keeps failing the groups.
 - **Out**: only with the fix. `check` fails a pull request that closes the issue of a listed test and keeps its entry, and one that removes an entry and does not close its issue (`node scripts/quarantine.mjs check-pr`; the body is read again on every edit). The pull request that closes a `flaky` issue repeats its tests 50 times with no retry before it can merge (`flaky-repeat`, #2545), so the entry leaves only on a fix that held.
 - **A limit**: at most 10 entries (the node tests fail an 11th, and the workflow leaves the test in the queue and comments on its issue), and an entry older than 7 days fails `Quarantine daily`, which reopens its issue at `priority:p0` and `ready-for-agent` with one comment. The list is never a second, weaker suite, and a sign-in or Company isolation test, by its spec's file name or by its case row, is never on it, as it is never set aside (the node tests fail such an entry, and the workflow leaves such a test in the queue). The workflow acts only on its own pull requests: a `quarantine/` branch of this repository into `main`.
 - **Visible**: the `check` summary of every merge-queue run lists the tests it skipped, with their issues.
@@ -743,8 +758,8 @@ A flaky test that fails the merge queue loses its throughput: on 11 Dec 2026, 39
 A browser test that fails now and then may be set aside for 7 days at most, so one bad test does not block every pull
 request (vault decision 0036). To set it aside:
 
-1. Use the test's `flaky` issue that CI opened (Recording an unstable test, above), or open one for a test it has not
-   recorded.
+1. Use the test's `flaky` issue (Recording an unstable test, above), or open one for a test that has none yet (its
+   recordings are in the flaky test ledger).
 2. Skip it with Playwright's own skip, `test.fixme(...)` (or `test.skip(...)`), with a one-line comment naming the
    issue. No rerun lane exists, and nothing sets a test aside by itself (the merge queue's quarantine, above, skips a test in the queue's run alone).
 3. Add it to `tests/set-aside.json`: its spec file, its full title as Playwright lists it, the issue number and the date

@@ -5,9 +5,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
-import { issueOf } from '../scripts/flaky-record.mjs';
+import { dueIssue } from '../scripts/flaky-record.mjs';
 import {
-  SHAPES, SHAPE_NAMES, WINDOW_DAYS, designIssue, designPlan, shapeMessages, shapeOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
+  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, shapeMessages, shapeOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
 } from '../scripts/flaky-shape.mjs';
 
 // #2757: each flaky issue names its shape, `check` fails a closing pull request that leaves it unknown, and a shape set on 3
@@ -25,10 +25,11 @@ const flakyIssue = (number, shape, closedDaysAgo, extra = {}) => {
 };
 
 test('the recorder opens an issue with Shape: unknown, and the shape reads as unknown until a pull request sets it', () => {
-  const issue = issueOf({ name: 'a.spec.ts › a test', where: 'a.spec.ts:3', shards: [{ shard: '1', failure: 'timeout' }] }, { sha: 'abc', runUrl: 'u' });
+  const issue = dueIssue({ title: 'Flaky browser test: a.spec.ts › a test', recordings: [{ key: 'k', title: 't', where: 'a.spec.ts:3', at: 0, sha: 'abc', run: 'u', shards: [{ shard: '1', failure: 'timeout' }] }] });
   assert.match(issue.body, /^Shape: unknown$/m);
   assert.equal(shapeOf(issue.body), 'unknown');
-  assert.match(issue.body, /Triage fixes the test/, 'the rest of the first text is kept');
+  assert.match(issue.body, /Fix the test at its cause/, 'the rest of the first text is kept');
+  assert.match(issue.body, /`other: <the cause it found, in one line>`/, 'and it says the form a cause outside the five takes');
 });
 
 test('a shape is read case and spacing apart, and a line that is missing, empty or names no shape is unknown', () => {
@@ -65,6 +66,40 @@ test('a closing pull request that leaves a flaky issue unknown is named with eve
   assert.deepEqual(unknownShapes('Closes #11', issues), [], 'a set shape passes');
 });
 
+// #2891, #2902: a cause that fits none of the five is `other: <cause>`; `check` takes it only with its cause, and it counts
+// toward no design issue.
+test('`Shape: other: <cause>` is the shape other with its cause; `other` with no cause is unknown, and is told the form', () => {
+  assert.equal(shapeOf('text\n\nShape: other: a cookie the proxy drops on a redirect\n'), OTHER);
+  assert.equal(causeOf('Shape: Other :  a cookie the proxy drops '), 'a cookie the proxy drops');
+  for (const body of ['Shape: other', 'Shape: other:', 'Shape: other:   ']) {
+    assert.equal(shapeOf(body), 'unknown', body);
+    assert.equal(bareOther(body), true, body);
+  }
+  assert.equal(bareOther('Shape: unknown'), false);
+  assert.equal(withShape('first\n\nShape: unknown', 'other: a cookie the proxy drops'), 'first\n\nShape: other: a cookie the proxy drops');
+  assert.equal(withShape('first\n\nShape: unknown', 'other: costs $1 or $& more'), 'first\n\nShape: other: costs $1 or $& more', 'a cause is written as it is');
+  assert.throws(() => withShape('x', 'other'), /not a shape/);
+  assert.throws(() => withShape('x', 'other: one\ntwo'), /one line/);
+});
+
+test('check takes `other` only with its cause, and names the form when it has none', () => {
+  const issues = [
+    { number: 20, title: 'a', body: 'x\n\nShape: other: the clock of the runner jumps', labels: ['flaky'] },
+    { number: 21, title: 'b', body: 'x\n\nShape: other', labels: ['flaky'] },
+  ];
+  assert.deepEqual(unknownShapes('Closes #20', issues), [], 'other with its cause passes');
+  assert.deepEqual(unknownShapes('Closes #21', issues), [21]);
+  const [message] = shapeMessages([21], issues);
+  assert.match(message, /^#21 .*"other" with no cause\. Write it as "Shape: other: <the cause it found, in one line>"/);
+  const [unknown] = shapeMessages([22], issues);
+  assert.match(unknown, /or "other: <the cause it found, in one line>" when the cause fits none of them/, 'the unknown message names other too');
+});
+
+test('an issue closed as other counts toward no design issue, however many there are', () => {
+  const others = [1, 2, 3, 4].map(number => ({ ...flakyIssue(number, 'unknown', 1), body: withStamp(`x\n\nShape: other: cause ${number}`, ago(1)) }));
+  assert.deepEqual(designPlan({ flaky: others, designs: [], now }), []);
+});
+
 test('the third issue of one shape closed within 14 days opens one design issue naming the three; two do not', () => {
   const two = [flakyIssue(1, 'several reads', 3), flakyIssue(2, 'several reads', 5), flakyIssue(3, 'test wait', 1)];
   assert.deepEqual(designPlan({ flaky: two, designs: [], now }), []);
@@ -87,7 +122,7 @@ test('the design issue is p0, names its three and what the shape asks for, and t
   const issues = [flakyIssue(1, 'socket order', 3), flakyIssue(2, 'socket order', 2), flakyIssue(3, 'socket order', 1)];
   const made = designIssue('socket order', issues);
   assert.deepEqual(made.labels, ['priority:p0']);
-  assert.ok(!made.labels.includes('flaky'), 'the recorder and the sweep read the flaky label: the design issue has none');
+  assert.ok(!made.labels.includes('flaky'), 'the recorder reads the flaky label: the design issue has none');
   assert.match(made.title, /^design: fix the source of the "socket order" flaky shape/);
   for (const number of [1, 2, 3]) assert.match(made.body, new RegExp(`^- #${number} a\\.spec\\.ts › test ${number} \\(fix closed \\d{4}-\\d{2}-\\d{2}\\)`, 'm'));
   assert.match(made.body, /#2749/);
@@ -282,7 +317,7 @@ const condition = payload => {
 };
 const closed = ({ labels = ['flaky'], reason = 'completed', sender = 'omar' } = {}) => ({ event: { sender: { login: sender }, issue: { state_reason: reason, labels: labels.map(name => ({ name })) } } });
 
-test('the stamp runs for a flaky issue a person closed as completed, and not for a duplicate, a not-planned close, another issue or the sweep', () => {
+test('the stamp runs for a flaky issue a person closed as completed, and not for a duplicate, a not-planned close, another issue or CI\'s own close', () => {
   assert.equal(condition(closed()), true);
   assert.equal(condition(closed({ reason: 'duplicate' })), false);
   assert.equal(condition(closed({ reason: 'not_planned' })), false);
