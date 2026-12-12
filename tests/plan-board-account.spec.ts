@@ -339,8 +339,8 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   await expect(page).not.toHaveURL(/\/sign-in/);
  } finally { await owner.close(); }
 
- // The install's owner is refused too, though they are no Company's last Administrator: nothing yet hands the install's
- // controls on. Multi stands in for the owner here, and the seeded owner is put back.
+ // The install's owner is refused too, though they are no Company's last Administrator: the line names the server command
+ // that hands the install to another Administrator (#2685). Multi stands in for the owner here, and the seeded owner is put back.
  query(`update public.install_owner set person_id='${multi}'`);
  const holder=await browser.newContext({viewport:{width:1440,height:741}});
  try {
@@ -350,6 +350,7 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   await inner.getByRole('button',{name:words.deleteAccount}).click();
   await inner.getByRole('dialog').getByRole('button',{name:words.deleteAccount}).click();
   await expect(inner.getByRole('alert')).toHaveText(words.deleteAccountInstallOwner);
+  await expect(inner.getByRole('alert')).toContainText('gtmworks install-owner --email');
   expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('2');
   expect(scalar(`select banned_until is null from auth.users where id='${multi}'`)).toBe('t');
  } finally { query(`update public.install_owner set person_id='${omar}'`); await holder.close(); }

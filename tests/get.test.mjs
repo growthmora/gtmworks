@@ -372,6 +372,22 @@ test('gtmworks company password-link is the installer\'s own, handed on with its
  assert.deepEqual(m.installer(),[`${hex('c')} company password-link Acme --email a@example.com`]);
 });
 
+test('gtmworks install-owner hands its email to the installer, and --email belongs to it alone (#2685)', t => {
+ const m=machine(t);
+ ok(m.line());
+ m.clear();
+ ok(m.gtmworks(['install-owner','--email','a@example.com']),'install-owner');
+ assert.deepEqual(m.installer(),[`${hex('c')} install-owner --email a@example.com`]);
+ m.clear();
+ const missing=m.gtmworks(['install-owner']);
+ assert.notEqual(missing.status,0);
+ assert.match(missing.stderr,/gtmworks install-owner needs --email <email>/);
+ const elsewhere=m.gtmworks(['status','--email','a@example.com']);
+ assert.notEqual(elsewhere.status,0);
+ assert.match(elsewhere.stderr,/--email belongs to gtmworks install-owner\./);
+ assert.deepEqual(m.installer(),[],'a refused command runs no installer');
+});
+
 test('the line installs the highest published vX.Y.Z by default, --version that release, --dir that folder', t => {
  const m=machine(t);
  const latest=m.line();

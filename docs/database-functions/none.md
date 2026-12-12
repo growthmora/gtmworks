@@ -1,10 +1,10 @@
-# No switched-off table (unreached by current code) (41)
+# No switched-off table (unreached by current code) (43)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (41):**
+**Functions (43):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -17,6 +17,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `conversation_stop_target`
 - `hand_turn_message`
 - `hermes_profile_address`
+- `install_owner_person`
 - `invite_member`
 - `invitee_name`
 - `kanban_card_tasks`
@@ -44,6 +45,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `reply_files_valid`
 - `reply_hands_files`
 - `search_fold`
+- `set_install_owner`
 - `words_of`
 - `write_team_chat_answer`
 - `write_team_chat_stop`
