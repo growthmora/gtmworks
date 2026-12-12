@@ -4,7 +4,7 @@
 // lands, but this React replays it from inside itself, takes the element's first child for the element, and reports the
 // page's own HTML as a mismatch (React #418), drawing the whole page again in the browser. The fix starts the replayed
 // element from its own place again. A React that already has it is left as it is; one with neither text stops the build,
-// so an update of Next is looked at, and this loader goes once Next bundles a React with the fix.
+// so an update of Next is looked at, and this loader goes once Next bundles a React with the fix (#2886).
 const broken = /(case 5:\n(\s*)resetHooksOnUnwind\((next|unitOfWork)\);\n)(\s*default:)/;
 const fixedMark = 'nextHydratableInstance = fiber.stateNode';
 
