@@ -7,8 +7,9 @@ import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
-// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held ten seconds: the section
-// opens at once with speech-to-text, and the Providers list and the model choices say they are being read until it lands.
+// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held past its deadline: the
+// section opens at once with speech-to-text, and the Providers list and the model choices say they are being read; once
+// the Engine answers again, each part's next read lands. Choices whose Providers could not be read are never offered (#2965).
 // A part whose read then fails keeps its last good read and says it is read again; with none it shows its own line.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -63,10 +64,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await reading.first().scrollIntoViewIfNeeded();
   // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
-  // The held read lands and each part takes its line's place.
+  // The Engine answers again: each part's next read lands and takes its line's place. A read held past the Engine's
+  // deadline never lands itself, and the choices wait for a read of the Providers rather than offer every model (#2965).
+  fake.settings.managedDelay=null;
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
-  await expect(section(page,'md-h-default')).toBeVisible();
+  await expect(section(page,'md-h-default')).toBeVisible({timeout:20000});
  });
 }
 
@@ -134,18 +137,20 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const side=section(page,'md-h-jobs');
   await expect(side).toBeVisible({timeout:15000});
-  for(const [,words] of jobs) await expect(side.getByRole('group',{name:words})).toBeVisible();
+  // A side job gtmworks names is shown in its words (#2700); one it does not name keeps the Engine's own name.
+  const named=[en('settingsSideJob_vision'),en('settingsSideJob_title_generation'),'Made Up Job'];
+  for(const name of named) await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
   await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
   // The pick is applied to every Agent, after a confirmation, and the line says what they use now.
-  const vision=side.getByRole('group',{name:'Vision'});
+  const vision=side.getByRole('group',{name:en('settingsSideJob_vision'),exact:true});
   await vision.getByRole('combobox').selectOption('anthropic/claude-sonnet-4-6');
   await vision.getByRole('button',{name:en('settingsApply')}).click();
   await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
   expect(auxiliary()).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
   await expect(page.locator('#md-job-made_up_job-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
   // The Activity log holds who changed it and each value before and after.
   const logged=JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
@@ -171,7 +176,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   try {
    await other.setViewportSize({width:1440,height:900});
    await signIn(other,'manager@example.com','/c/rs-learning/settings?section=models');
-   await expect(other.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','anthropic/claude-sonnet-4-6'),{timeout:15000});
+   await expect(other.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
    await expect(section(other,'md-h-jobs').locator('select, .set-actions button')).toHaveCount(0);
    const refused=await other.request.post('/api/agent-settings',{data:{company,sideJob:'vision',value:null}});
    expect(refused.status()).toBe(403);
