@@ -345,12 +345,17 @@ test('a browser that will not take the write still asks once with the same key',
 });
 
 test('a mark that ends while the page is open gives the role its Add it back', async () => {
+ // Timed on a fake clock (#2976): a wall-clock wait in the busy suite could miss the mark before it ends.
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
  const day = 24 * 60 * 60 * 1000;
- localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ writer: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: Date.now() - day + 400 } }));
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ writer: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: Date.now() - day + 60_000 } }));
  const screen = await gallery();
- await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
- expect(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).query()).toBeNull();
+ const open = () => document.querySelector('[aria-label="Open the chat that asked for SEO content writer"]');
+ await untilDrawn(() => !!open(), 'the mark');
+ expect(document.querySelector('[aria-label="Add SEO content writer"]')).toBeNull();
+ await vi.advanceTimersByTimeAsync(61_000);
+ await untilDrawn(() => !open(), 'the mark ending');
+ expect(screen.getByRole('button', { name: 'Add SEO content writer' }).element()).toHaveTextContent('Add it');
 });
 
 test('a lost answer never makes uncertain an ask another tab had taken with the same key', async () => {
@@ -378,4 +383,28 @@ test('an answer that cannot be read says Lead may have been asked, whatever its 
   await screen.unmount();
   localStorage.clear(); sent.mockReset();
  }
+});
+
+test('a write taken after a refused one keeps what another tab wrote meanwhile', async () => {
+ const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); }).mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); });
+ try {
+  const screen = await gallery({ person: 'p-recover' });
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+  // The browser has room again, and another tab's ask of another role is taken and written.
+  const writer = { conversation: '33333333-3333-4333-8333-333333333333', sendKey: '44444444-4444-4444-8444-444444444444', state: 'asked', at: Date.now() };
+  localStorage.setItem('gw-ready-asks:c-1:p-recover', JSON.stringify({ writer }));
+  window.dispatchEvent(new StorageEvent('storage'));
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(2);
+  expect(sent.mock.calls[1][0]).toEqual(sent.mock.calls[0][0]);
+  const kept = JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-recover')!);
+  expect(kept.writer).toEqual(writer);
+  expect(kept.hook).toMatchObject({ conversation: sent.mock.calls[0][0].conversation, state: 'sending' });
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
+ } finally { write.mockRestore(); }
 });
