@@ -60,12 +60,36 @@ test('a recording is titled with the test\'s file and name; its comment holds th
   assert.equal(retriedTitle('Passed only on its retry at a ([run](u)):'), undefined);
 });
 
+test('only a comment\'s last line is its retry marker, so a failure that quotes another test\'s marker changes nothing (#2999)', () => {
+  const other = 'Flaky browser test: board.spec.ts › another';
+  const record = { name: 'board.spec.ts › archive › a card is archived', where: 'board.spec.ts:12', shards: [{ shard: '3', failure: `Error: expected ${retryMarker(other)}` }] };
+  const { comment } = issueOf(record, { runUrl: 'u', sha: 'a' });
+  assert.equal(retriedTitle(comment), TITLE, 'the test the comment records, not the one its failure quotes');
+  assert.equal(retriedTitle(`${retryMarker(other)}\n\nPassed only on its retry at a ([run](u)):`), undefined, 'a marker that is not the last line names none');
+  assert.equal(retriedTitle(`${comment}\n\n`), TITLE, 'trailing blank lines are not a line');
+});
+
 test('a name too long for a GitHub title is cut the same way every time', () => {
   const long = spec('x'.repeat(300), 'flaky', [result('failed', 'Error: boom'), result('passed')]);
   const [record] = flakyTests([{ shard: '1', report: report(long) }]);
   const title = issueOf(record, { sha: 'a', runUrl: 'u' }).title;
   assert.equal(title.length, 256);
   assert.ok(title.startsWith('Flaky browser test: board.spec.ts › archive › xxx') && title.endsWith('…'));
+});
+
+test('a long name is cut between characters and kept well formed, so its comment\'s marker names it (#2999)', () => {
+  const prefix = 'Flaky browser test: board.spec.ts › archive › ';
+  const atCut = `${'x'.repeat(255 - prefix.length - 1)}😀tail`; // the emoji's two halves sit on either side of the 255th unit
+  const half = `${'x'.repeat(10)}\uD83D and on`; // a lone half of a character in the name
+  for (const name of [atCut, half]) {
+    const record = { name: `board.spec.ts › archive › ${name}`, where: 'board.spec.ts:12', shards: [{ shard: '1', failure: 'Error: boom' }] };
+    const { title, comment } = issueOf(record, { runUrl: 'u', sha: 'a' });
+    assert.ok(title.isWellFormed(), JSON.stringify(title));
+    assert.ok(title.length <= 256);
+    assert.equal(retriedTitle(comment), title, 'the marker encodes and names the test');
+    assert.equal(ledgerEntries([record], { sha: 'a', runUrl: 'u', at: 1 })[0].title, title, 'the ledger keys it by the same title');
+  }
+  assert.equal(issueOf({ name: `board.spec.ts › archive › ${atCut}`, shards: [] }, { runUrl: 'u', sha: 'a' }).title, `${prefix}${'x'.repeat(255 - prefix.length - 1)}…`, 'the whole emoji goes');
 });
 
 // ---- the ledger's text ----

@@ -53,10 +53,14 @@ export function flakyTests(shards) {
 }
 
 /** The title of a test's issue: GitHub refuses one over 256 characters, so a longer name is cut the same way on every run
- * and still finds its issue. The quarantine watch (scripts/quarantine.mjs, #2747) looks an issue up by it. */
+ * and still finds its issue. The quarantine watch (scripts/quarantine.mjs, #2747) looks an issue up by it, and the retry
+ * marker encodes it, so it is well formed (a lone half of a character in the name becomes U+FFFD) and is cut between
+ * characters, never inside one (#2999). */
 export function issueTitle(name) {
-  const title = `Flaky browser test: ${name}`;
-  return title.length > 256 ? `${title.slice(0, 255)}…` : title;
+  const title = `Flaky browser test: ${name}`.toWellFormed();
+  if (title.length <= 256) return title;
+  const cut = title.slice(0, 255);
+  return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
 }
 
 /** The comment a run adds to a test's open issue: the run, each shard and the failure. */
@@ -75,9 +79,10 @@ export function issueOf(record, { sha, runUrl }) {
 /** The hidden line a recorder comment ends with, naming the test it records: an issue may record several tests, and the
  * quarantine counts the comment only for this one (#2960). */
 export const retryMarker = title => `<!-- flaky-retry: ${encodeURIComponent(title)} -->`;
-/** The title a comment's retry marker names, or undefined when it has none. */
+/** The title a comment's retry marker names, or undefined when it has none. Only the comment's last line is its marker: a
+ * failure line above it may quote another test's (#2999). */
 export function retriedTitle(body) {
-  const found = String(body ?? '').match(/<!-- flaky-retry: (\S+) -->/);
+  const found = String(body ?? '').trimEnd().split('\n').at(-1).trim().match(/^<!-- flaky-retry: (\S+) -->$/);
   if (!found) return undefined;
   try { return decodeURIComponent(found[1]); } catch { return undefined; }
 }

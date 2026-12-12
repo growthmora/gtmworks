@@ -542,6 +542,34 @@ esac`;
   assert.equal(patch.find(arg => arg.startsWith('body=')), 'body=first\n', 'its reopen takes the marker out');
 });
 
+test('watch: when one due test\'s comment read fails, the other due test is still quarantined and its issue held (#2999)', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo 'HTTP 502' >&2; exit 1 ;;
+  *"issues/501/comments"*) printf '%s\\n' '${recorderComment({ title: 'Flaky browser test: board.spec.ts › card 2' })}' ;;
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","state":"open"}' '{"number":501,"title":"Flaky browser test: board.spec.ts › card 2","body":"","state":"open"}' ;;
+  *"--method PATCH"*) echo '{}' ;;
+  *"repos/o/r/issues/501"*) echo '{"state":"open","body":"","labels":["flaky","needs-triage"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const { folder, work, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1', 'card 2']);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /::warning::#500: its comments could not be read/);
+  assert.ok(calls().some(call => call.join(' ').includes('issues/501/comments')), 'the read goes on to the other due test');
+  assert.deepEqual(JSON.parse(readFileSync(join(work, FILE), 'utf8')).map(item => [item.test, item.issue]), [['board.spec.ts › card 2', 501]], 'the other due test is quarantined, the unread one is not');
+  const patch = calls().find(call => call.includes('--method') && call.includes('repos/o/r/issues/501'));
+  assert.ok(patch?.includes('labels[]=priority:p0') && patch.includes('labels[]=ready-for-agent'), 'and its issue is held');
+  assert.equal(calls().some(call => call.includes('--method') && call.includes('repos/o/r/issues/500')), false, 'the unread one\'s issue is left as it is');
+});
+
 test('watch: a quarantine proposal beyond the first page of open pull requests is still found (#2777)', t => {
   const { result, calls } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
