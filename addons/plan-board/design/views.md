@@ -130,6 +130,8 @@ spacing:
   pb-switch-input-h: 36px
   pb-switch-thumb-w: 40px
   pb-switch-thumb-h: 32px
+  # Your Workspaces' tile, the Company's first letter beside its name (#2598).
+  pb-switch-ws-tile: 24px
   pb-planner-hour-h: 48px
 components:
   plan-board-label:
@@ -171,3 +173,5 @@ components:
 The Plan board's views and labels (#2358, #2359): the view switcher and the five views, the Inbox, Planner and Switch boards panels, and the ten label hues, as `pb-view-*`, `pb-inbox-*`, `pb-planner-*`, `pb-switch-*` and `pb-acc-*` tokens and their components. A ticket on a view or on labels edits this file, `scripts/plan-board-tokens.mjs` and the view's stylesheet. The rules and where a new token goes are in `../DESIGN.md`.
 
 The Inbox's "More" menu and its sources (#2596, `public/inbox.css`) add no token: the popover is the filter popover's (`.inbox-filter`, 248 px wide there, 274 px here, on `pb-surface` with `pb-shadow-overlay`), its rows are 36 px high on `pb-hover`, and the empty Drawer's source tiles are 44 px circles on `pb-surface` with `pb-shadow-raised`, the "New" badge on `pb-brand-bg`.
+
+The Planner's days ahead and its settings (#2597, #2598, `public/split.css`): Trello's calendar banner is not drawn, since no calendar is connected (decision 0179); the ⋯ popover of the Planner's settings is the view menu's (`pb-surface`, `pb-shadow-overlay`, 32 px rows on `pb-hover`). A day ahead is the one-day List's heading, count and 54 px cards; an Inbox card dragged over a list or a day rings it with `pb-focus-ring`. Switch boards' Recent boards and Your Workspaces (#2598) take its 48 px rows; the Workspace's heading is a 24 px tile with the Company's first letter on `pb-acc-purple-3`.

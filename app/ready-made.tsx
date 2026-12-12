@@ -34,7 +34,7 @@ const boxed:Record<string,string>={conversationHermesFailed:'failEngine',convers
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
 // where they land, as a toast, however it ends.
-export default function ReadyMade({slug,company,agent,companyName,alone,lead,roles}:{slug:string,company:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[]}) {
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[]}) {
  const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
@@ -42,7 +42,9 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
  const [failure,setFailure]=useState('');
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.
- const asks=useReadyAsks(company);
+ // The marks are this person's in this Company (#2946).
+ const scope=`${company}:${person}`;
+ const asks=useReadyAsks(scope);
  const sending=askSending(asks);
  const chat=(conversation:string)=>`/c/${slug}/conversations/${conversation}`;
  // The send's failures say what the person meets here: there is no box and they typed nothing (#2879). Any other
@@ -57,25 +59,28 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
  async function add(role:ReadyRole) {
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
   // Read now, not from the last draw: a second press in the same frame finds the first on its way.
-  const now=readyAsks(company);
+  const now=readyAsks(scope);
   if(askSending(now)||!active.current) return;
   setFailure('');
   const known=now[role.id];
   const pick={conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId()};
-  setReadyAsk(company,role.id,{...pick,state:'sending',at:Date.now()});
+  setReadyAsk(scope,role.id,{...pick,state:'sending',at:Date.now()});
   // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
   const {failure:refused,lost}=await postMessageAnswer({company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
   const at=Date.now(); const stillOpen=active.current;
   const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
-  if(!refused) {
-   setReadyAsk(company,role.id,{...pick,state:'asked',at});
+  // Another tab may have had the same key's ask taken meanwhile (#2946): a confirmed ask is never made uncertain again.
+  const confirmed=readyAsks(scope)[role.id];
+  const taken=lost&&confirmed?.state==='asked'&&confirmed.conversation===pick.conversation&&confirmed.sendKey===pick.sendKey;
+  if(!refused&&!lost||taken) {
+   setReadyAsk(scope,role.id,{...pick,state:'asked',at});
    // The gallery still open moves to the chat; one the person left says so where they are, with the way to it.
    return stillOpen?leave(chat(pick.conversation)):toast(t('askedToast',lead,role.role),{action:open});
   }
-  // No answer: the server may have taken it. Add it again sends the same key, which the server answers with the ask it
+  // No answer that could be read: the server may have taken it. Add it again sends the same key, which the server answers with the ask it
   // took (`again`) while it remembers it.
-  const words=lost?t('maybe',lead,role.role):failed(refused,role.role);
-  setReadyAsk(company,role.id,{...pick,state:lost?'maybe':'refused',at});
+  const words=lost?t('maybe',lead,role.role):failed(refused??'conversationFailed',role.role);
+  setReadyAsk(scope,role.id,{...pick,state:lost?'maybe':'refused',at});
   if(stillOpen) setFailure(words);
   else toast(words,{icon:'alert',...(lost?{action:open}:{})});
  }

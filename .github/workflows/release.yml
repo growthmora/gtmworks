@@ -213,6 +213,60 @@ jobs:
           done
           echo "index: $IMAGE-plan-board:$VERSION@$DIGEST"
 
+  # A merge that raises the Add-on's version is refused by main's pin check below until this tag publishes that version,
+  # and nothing else would run main again before the next push (#2895). Once the image is pushed, the newest refused main
+  # run runs again, whole: its provenance reads the published main image afresh, so it publishes only a commit newer than
+  # the one main records, and its pin check and pair gate, unchanged, now find this version.
+  main-again:
+    needs: [provenance, plan-board]
+    if: ${{ needs.plan-board.result == 'success' }}
+    runs-on: ubuntu-latest
+    # A main run already building waits out its own image job (120 minutes) before it is judged.
+    timeout-minutes: 140
+    permissions:
+      actions: write
+    steps:
+      - name: run the newest refused main release again
+        id: main-again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          # The newest 100 main runs: every main run after a refused one is refused the same way until now, so the newest
+          # refused run is among them. A tag's run is under its tag's name, never main.
+          list="repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&event=workflow_run&per_page=100"
+          # A main run that started before this image was published may have read the pin first: it is waited for, then
+          # judged. One that starts after (queued, or the next of a steady stream of merges) finds the image, and is not.
+          published=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          while :; do
+            runs=$(gh api "$list") || fail "the main Release runs cannot be read"
+            busy=$(jq -r --arg published "$published" '[.workflow_runs[] | select(.head_branch == "main" and .status == "in_progress"
+              and .run_started_at < $published) | .id] | join(" ")' <<< "$runs") || fail "the main Release runs cannot be read"
+            [[ -z "$busy" ]] && break
+            echo "waiting for main Release run $busy to finish"
+            sleep 60
+          done
+          # The newest refused run, even behind newer ones that published nothing (a red CI): a whole re-run's provenance
+          # publishes nothing over a newer published commit, so an older one costs a run, never main's place.
+          refused=$(jq -c '[.workflow_runs[] | select(.head_branch == "main" and .status == "completed" and .conclusion == "failure")]
+            | max_by(.run_number) // empty | {id, run_number}' <<< "$runs") || fail "the main Release runs cannot be read"
+          if [[ -z "$refused" ]]; then
+            echo "::notice::no main Release run was refused; main publishes on its next run as usual."
+            exit 0
+          fi
+          run=$(jq -r .id <<< "$refused")
+          # A newer main run not finished yet starts after this image was published and finds it. A re-run would join main's
+          # group as its newest pending run and replace it, publishing the older commit instead (concurrency above).
+          later=$(jq -r --argjson number "$(jq .run_number <<< "$refused")" '[.workflow_runs[] | select(.head_branch == "main"
+            and .status != "completed" and .run_number > $number) | .id] | join(" ")' <<< "$runs") || fail "the main Release runs cannot be read"
+          if [[ -n "$later" ]]; then
+            echo "::notice::main Release run $later, newer than the refused run $run, has not finished: it finds this Add-on and publishes main."
+            exit 0
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/rerun" > /dev/null || fail "main Release run $run cannot run again"
+          echo "main Release run $run runs again: it publishes the newest main commit whose check passed, with this Add-on pinned."
+
   image:
     needs: provenance
     if: ${{ needs.provenance.outputs.tag != '' }}

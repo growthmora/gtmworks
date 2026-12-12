@@ -45,7 +45,7 @@ test('a sign-in or Company isolation test is never quarantined, by a list or by 
   assert.equal(isProtected('board.spec.ts › card 1'), false);
   assert.deepEqual(entryProblems([entry(1, { test: 'company-sign-in.spec.ts › any case' })], { today: '2026-12-11' }), ['company-sign-in.spec.ts › any case: a sign-in or Company isolation test is never quarantined']);
   const failed = ['company-sign-in.spec.ts › any case'];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, retried: () => true });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
 });
 
@@ -58,9 +58,9 @@ test('a case protected only by its row is never quarantined by the watcher eithe
   const names = rowProtectedNames(rows);
   assert.deepEqual([...names], ['failed-reads.spec.ts › a person who is not a Member still gets not found']);
   const failed = [...names];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, protectedNames: names });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, protectedNames: names, retried: () => true });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
-  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now }).due.length, 1, 'with no rows read, the file name is all there is');
+  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, retried: () => true }).due.length, 1, 'with no rows read, the file name is all there is');
 });
 
 test('an entry is stale after 7 whole days, and not before', () => {
@@ -114,26 +114,26 @@ const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › car
 const run = (id, pr, failed, hours = 1) => ({ id, pr, failed, createdAt: hoursAgo(hours) });
 
 test('a test that failed the groups of 2 different pull requests inside 4 hours is due, with its open flaky issue', () => {
-  const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now });
+  const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now, retried: () => true });
   assert.deepEqual(due, [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12], recordings: [] }]);
   assert.deepEqual(unfiled, []);
 });
 
 test('2 failed groups of one pull request, a failure older than 4 hours, one failure, and a test already listed are not due', () => {
   const failed = ['board.spec.ts › card 1'];
-  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 11, failed)], entries: [], issues, now }).due, []);
-  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed, 4.5)], entries: [], issues, now }).due, []);
-  assert.deepEqual(dueTests({ runs: [run(1, 11, failed)], entries: [], issues, now }).due, []);
-  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [{ test: failed[0], issue: 500, since: '2026-12-11' }], issues, now }).due, []);
-  assert.deepEqual(dueTests({ runs: [run(1, undefined, failed), run(2, 12, failed)], entries: [], issues, now }).due, [], 'a group with no pull request branch counts for none');
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 11, failed)], entries: [], issues, now, retried: () => true }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed, 4.5)], entries: [], issues, now, retried: () => true }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed)], entries: [], issues, now, retried: () => true }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [{ test: failed[0], issue: 500, since: '2026-12-11' }], issues, now, retried: () => true }).due, []);
+  assert.deepEqual(dueTests({ runs: [run(1, undefined, failed), run(2, 12, failed)], entries: [], issues, now, retried: () => true }).due, [], 'a group with no pull request branch counts for none');
 });
 
 test('a test with no open flaky issue is reported and not quarantined, and a merged-in issue is found through its list', () => {
   const failed = ['board.spec.ts › card 9'];
   const runs = [run(1, 11, failed), run(2, 12, failed)];
-  assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
+  assert.deepEqual(dueTests({ runs, entries: [], issues, now, retried: () => true }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
   const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)', updated_at: hoursAgo(1) }];
-  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
+  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now, retried: () => true }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
 });
 
 // #2902: a test's first recordings are in the ledger, not in an open issue, so the quarantine reads the ledger too.
@@ -149,9 +149,14 @@ test('a test the ledger shows passed on a retry within 14 days is due with no op
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(2)], now }).due.map(item => item.issue), [8]);
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(15)], now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue and a recording older than 14 days show nothing');
   assert.deepEqual(dueTests({ runs, entries: [], issues: [], ledger: [{ ...recorded(1), title: 'Flaky browser test: another' }], now }).due, []);
-  const quiet = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(15 * 24) }];
-  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'an open issue no run reached in 14 days shows nothing');
-  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, ledger: [recorded(2)], now }).due.map(item => item.issue), [9]);
+  // #2960: an open issue counts only by the recorder's own comment within 14 days, never by any update.
+  const touched = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(1) }];
+  const asked = [];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: number => { asked.push(number); return false; } }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a person\'s recent comment on an open issue shows no retry');
+  assert.deepEqual(asked, [9], 'the open issue\'s comments are read');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: number => number === 9 }).due.map(item => item.issue), [9], 'a recorder comment within 14 days does');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, ledger: [recorded(2)], now, retried: () => { throw new Error('the ledger is enough: no read'); } }).due.map(item => item.issue), [9]);
+  assert.deepEqual(dueTests({ runs, entries: [], issues: closed, now, retried: () => true }).unfiled.length, 1, 'a closed issue\'s comments are not read');
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -257,6 +262,7 @@ test('watch: 2 failed groups of different pull requests open one pull request th
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -288,6 +294,7 @@ const failingMachine = t => {
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -351,6 +358,7 @@ test('watch: one failed group, or a test with no flaky issue, or a full list ope
   const gh = branches => `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' ${branches.map(([id, pr]) => `'{"id":${id},"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-${pr}-aaaa"}'`).join(' ')} ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -388,6 +396,7 @@ const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names 
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"-f branch=quarantine/"*) echo ${run} ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
@@ -469,6 +478,37 @@ esac`;
   assert.ok(calls().some(call => call.join(' ') === 'pr merge 900 --auto --squash -R o/r'));
 });
 
+test('watch: an open issue with only a person\'s comment within 14 days stays in the queue, and a hold takes the move\'s marker out (#2960)', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo "$COMMENT" ;;
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","state":"open"}' ;;
+  *"--method PATCH"*) echo '{}' ;;
+  *"repos/o/r/issues/500"*) echo '{"state":"closed","body":"first\\n\\n<!-- flaky-ledger-moved: 2026-12-12T09:00:00.000Z -->\\n","labels":["flaky"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const person = machine(t, { gh });
+  shardZip(person.folder, 'shard', ['card 1']);
+  const quiet = person.exec('watch', { ZIP: join(person.folder, 'shard.zip'), COMMENT: '{"body":"I looked at this and it seems fine."}' });
+  assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr);
+  assert.match(quiet.stdout, /nor an open flaky issue shows it passed on a retry/);
+  assert.equal(person.calls().filter(call => call[0] === 'pr').length, 0);
+
+  const recorded = machine(t, { gh });
+  shardZip(recorded.folder, 'shard', ['card 1']);
+  const held = recorded.exec('watch', { ZIP: join(recorded.folder, 'shard.zip'), COMMENT: '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/3)):"}' });
+  assert.equal(held.status, 0, held.stdout + held.stderr);
+  const patch = recorded.calls().find(call => call.includes('--method') && call.includes('repos/o/r/issues/500'));
+  assert.ok(patch, 'the issue is held');
+  assert.equal(patch.find(arg => arg.startsWith('body=')), 'body=first\n', 'its reopen takes the marker out');
+});
+
 test('watch: a quarantine proposal beyond the first page of open pull requests is still found (#2777)', t => {
   const { result, calls } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -506,6 +546,7 @@ test('expire: an entry older than 7 days reopens its issue at priority:p0 and fa
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"--method PATCH"*|*"/comments"*) echo ok ;;
   *"repos/o/r/issues/101"*) echo '{"state":"closed","labels":["flaky","needs-info","priority:p2"]}' ;;
 esac`;
@@ -532,6 +573,7 @@ test('expire: an issue that is open at priority:p0 and ready-for-agent already i
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
   *"repos/o/r/issues/101"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
 esac`;
   const { work, exec, calls } = machine(t, { gh });

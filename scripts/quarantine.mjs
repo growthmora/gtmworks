@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
 import { caseDecisions, readRows } from './testing-doc.mjs';
-import { dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue } from './flaky-record.mjs';
+import { dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue, withoutMovedMarker } from './flaky-record.mjs';
 import { READ_DAYS, readLedger } from './flaky-ledger.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
@@ -99,7 +99,7 @@ export function pullRequestOf(branch) {
  * `issue` is the one it has, open or closed, or undefined when it has none and needs one. One that did neither is `unfiled`:
  * it never passed on a retry, so it is more likely a fault a change made than a flake, and the queue keeps running it. A
  * sign-in or Company-isolation test is never due. */
-export function dueTests({ runs, entries, issues, ledger = [], now, protectedNames = new Set() }) {
+export function dueTests({ runs, entries, issues, ledger = [], now, protectedNames = new Set(), retried = () => false }) {
   const from = now - WINDOW_HOURS * 60 * 60 * 1000;
   const byTest = new Map();
   for (const run of runs) {
@@ -116,10 +116,10 @@ export function dueTests({ runs, entries, issues, ledger = [], now, protectedNam
     if (isProtected(test) || protectedNames.has(test)) { protectedTests.push({ test, prs }); continue; }
     const title = issueTitle(test);
     const issue = recordingIssue(title, issues);
-    // An open issue shows a retry when a run commented on it within 14 days; one quiet longer shows nothing more than the
-    // ledger does.
-    const open = issues.some(item => item.number === issue && isOpen(item) && now - Date.parse(item.updated_at) <= READ_DAYS * DAY);
     const recordings = ledger.filter(entry => entry.title === title && now - entry.at <= READ_DAYS * DAY);
+    // An open issue shows a retry only when the recorder commented on it within 14 days (`retried`, which reads its
+    // comments); a person's comment or edit shows nothing (#2960).
+    const open = recordings.length === 0 && issues.some(item => item.number === issue && isOpen(item)) && retried(issue);
     if (!open && recordings.length === 0) unfiled.push({ test, prs });
     else due.push({ test, issue, prs, recordings });
   }
@@ -226,7 +226,7 @@ function watch(env) {
   const now = Date.now();
   const entries = readList();
   // Every flaky issue, open and closed: a test keeps its one issue for good (#2902).
-  const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body, state, state_reason, updated_at}']);
+  const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body, state, state_reason}']);
   let ledger = [];
   try { ledger = readLedger(repo, { now }); } catch (error) { console.log(`::warning::the flaky test ledger could not be read, so only an open flaky issue shows a test passed on a retry: ${error.message.split('\n')[0]}`); }
   // An open quarantine pull request is finished if a step failed after it opened, whether or not anything is due: it blocks the
@@ -238,7 +238,7 @@ function watch(env) {
   // not add the others (#2767).
   const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/<!-- quarantines:(\d+):(\S+) -->/g)].map(match => [decodeURIComponent(match[2]), pull])));
   for (const pull of open) resume(repo, pull);
-  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, ledger, now, protectedNames: rowProtectedNames(caseDecisions(readRows())) });
+  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, ledger, now, protectedNames: rowProtectedNames(caseDecisions(readRows())), retried: number => recentlyRecorded(repo, number, now) });
   for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
   for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)}, and neither the flaky test ledger within ${READ_DAYS} days nor an open flaky issue shows it passed on a retry: it stays in the queue's run.`);
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
@@ -318,6 +318,14 @@ function resume(repo, pull) {
   try { armAutoMerge(repo, pull.number); } catch (error) { console.log(`::notice::#${pull.number}: auto-merge is not armed again (${error.message.split('\n')[0]}).`); }
 }
 
+/** Whether the recorder commented on an issue within 14 days: a comment of a run, `Passed only on its retry at …`. */
+export const RECORDER_COMMENT = /^Passed only on its retry at \S+ \(\[run\]\(/;
+function recentlyRecorded(repo, number, now) {
+  const since = new Date(now - READ_DAYS * DAY).toISOString();
+  const bodies = ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', '.[] | {body}']);
+  return bodies.some(comment => RECORDER_COMMENT.test(String(comment.body ?? '')));
+}
+
 /** Opens the issue of a test the quarantine takes that has none, at `priority:p0` and `ready-for-agent`, naming the ledger's
  * recordings of it. */
 function openIssue(repo, item) {
@@ -335,10 +343,12 @@ function openIssue(repo, item) {
 /** The labels the issue of a quarantined test holds: open, `priority:p0` and `ready-for-agent`, without the ones that say it
  * waits or is lower. Returns whether it changed them. */
 function holdIssue(repo, issue) {
-  const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, labels: [.labels[].name]}']);
+  const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, body, labels: [.labels[].name]}']);
   if (found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent')) return false;
   const labels = [...new Set([...found.labels.filter(name => name !== 'needs-info' && name !== 'needs-triage' && !name.startsWith('priority:')), 'priority:p0', 'ready-for-agent'])];
-  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
+  // A reopen takes the one-time move's marker out, so a later close counts from its own time (#2960).
+  const body = withoutMovedMarker(found.body);
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...(body === undefined ? [] : ['-f', `body=${body}`]), ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
   return true;
 }
 

@@ -1122,16 +1122,18 @@ export async function postMessage(body:object,path='/api/conversations') {
 }
 // The same post, with what an accepted one answered: a message the Engine took names its Run, and whether the Engine
 // queued it behind another (#877).
-// `lost` (#2878): no answer came at all, so the server may have taken the send; a caller that cannot read the session
-// says it may have gone, never that it did not.
+// `lost` (#2878, #2946): no answer could be read (none came, or its body was not the route's), so the server may have
+// taken the send; a caller that cannot read the session says it may have gone, never that it did or did not. An
+// accepted send whose body cannot be read still has no failure, as before, for the callers that read the session.
 export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null,lost?:true}> {
  let response:Response;
  try { response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
  catch { return {failure:'conversationFailed',answer:null,lost:true}; }
  try {
   if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
-  return {failure:null,answer:await response.json().catch(()=>null) as Accepted|null};
- } catch { return {failure:'conversationFailed',answer:null}; }
+ } catch { return {failure:'conversationFailed',answer:null,lost:true}; }
+ const answer=await response.json().catch(()=>undefined) as Accepted|null|undefined;
+ return answer===undefined?{failure:null,answer:null,lost:true}:{failure:null,answer};
 }
 
 // A message that carries images goes as a form, the images themselves beside the fields a text-only send posts (#155):

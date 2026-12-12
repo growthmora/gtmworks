@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import {
-  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue,
+  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue, withoutMovedMarker,
 } from '../scripts/flaky-record.mjs';
 import { LEDGER_LABEL, entriesOf, ledgerComments, uniqueEntries } from '../scripts/flaky-ledger.mjs';
 import { withStamp } from '../scripts/flaky-shape.mjs';
@@ -166,6 +166,21 @@ test('a person\'s close counts the recordings after it; the one-time move\'s clo
   assert.equal(countsFrom(closed), Date.parse(closedAt));
   assert.equal(countsFrom({ ...moved, closed_at: new Date(now).toISOString() }), now, 'a later close by a person, after it was reopened, counts again');
   assert.deepEqual(issuePlans({ entries: three, issues: [moved], now }).map(plan => plan.action), ['reopen']);
+  // #2960: a person's close soon after the move is their own, even if the marker were still there.
+  assert.equal(countsFrom({ ...moved, state_reason: 'completed' }), Date.parse(closedAt));
+  assert.equal(withoutMovedMarker(moved.body), 'text\n');
+  assert.equal(withoutMovedMarker('no marker'), undefined);
+});
+
+test('record: reopening an issue the move closed takes the marker out, so a fix soon after counts from its own close (#2960)', t => {
+  const movedAt = Date.now() - 10 * 60 * 1000;
+  const github = fakeGitHub(t, { issues: [
+    { number: 12, title: TITLE, body: `text\n\n${movedMarker(movedAt)}\n`, state: 'closed', state_reason: 'not_planned', closed_at: new Date(movedAt + 2000).toISOString(), labels: ['flaky'] },
+    ledgerWith(3, 2),
+  ] });
+  record(github, shardsFolder(t), 9);
+  assert.equal(github.issue(12).state, 'open');
+  assert.doesNotMatch(github.issue(12).body, /flaky-ledger-moved/);
 });
 
 test('a recording within 7 days of a fix\'s close reopens the issue at once; after 7 days it counts in the ledger like any other', () => {

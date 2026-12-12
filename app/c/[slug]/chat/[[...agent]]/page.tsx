@@ -84,7 +84,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
- const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>

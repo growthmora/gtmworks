@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace as provideCompanySharedSpace, completeSharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
+import { taskDraftsSkill, taskDraftsSkillUpdated } from '../lib/task-drafts-skill.mjs';
+import { indexLimit } from '../lib/business-lines-skill.mjs';
 import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill } from '../lib/engine/skills.mjs';
@@ -61,14 +63,14 @@ test('a profile made reading the shared folder lists each locked shared Skill as
   for(const name of [lead,made]) {
    assert.deepEqual(fake.settings.profiles.get(name).config,{...profileConfig(name),skills:{external_dirs:[folder(rs)]}},name);
    const listed=await (await fetch(`${fake.managementAddress}/api/skills?profile=${name}`,{headers:{Authorization:'Bearer test-only-key'}})).json();
-   for(const skill of ['company-knowledge','business-lines']) {
+   for(const skill of sharedSkillNames) {
     assert.ok(fake.settings.skillLocks.has(`${name}:${skill}`),`${name} holds ${skill} locked`);
     assert.deepEqual(listed.filter(row=>row.name===skill).map(row=>[row.provenance,row.locked]),[['external',true]],`${name} ${skill}`);
    }
   }
   // Made once: the key, the settings and the lock are written, and nothing is read back.
   const written=makes.filter(request=>request.path.endsWith(`?profile=${made}`)).map(request=>`${request.method} ${request.path.split('?')[0]}`);
-  assert.deepEqual(written,['PUT /api/env','PUT /api/config','PUT /api/skills/lock','PUT /api/skills/lock']);
+  assert.deepEqual(written,['PUT /api/env','PUT /api/config',...sharedSkillNames.map(()=>'PUT /api/skills/lock')]);
  } finally { await fake.close(); }
 });
 
@@ -76,7 +78,7 @@ test('the shared space is made with every locked Skill, each empty and locked th
  // #1155: the space holds any number of locked Skills, not only the Company knowledge.
  const fake=await bothServing();
  try {
-  assert.deepEqual(sharedSkillNames,['company-knowledge','business-lines']);
+  assert.deepEqual(sharedSkillNames,['company-knowledge','business-lines','task-drafts']);
   assert.equal((await provideCompanySharedSpace(await companyEngine(rs),rs)).state,'provided');
   assert.equal(skillOf(fake,rs,'business-lines'),noBusinessLines,'the Business lines start with none');
   for(const skill of sharedSkillNames) assert.ok(fake.settings.skillLocks.has(`${space(rs)}:${skill}`),`${skill} locked on the space`);
@@ -92,6 +94,24 @@ test('the shared space is made with every locked Skill, each empty and locked th
   assert.deepEqual((await provideCompanySpace(install(fake),{name:space(aleem),skills:[]})).state,'failed','a space needs a Skill');
   assert.deepEqual((await provideProfile(install(fake),{name:made1(aleem),soul:'',config:profileConfig(made1(aleem)),shared:{folder:made.folder,skills:[]}})).state,'failed');
  } finally { await fake.close(); }
+});
+
+// #2959: one draft in three places (the Agent's question, the Task's description, a file in its work folder) stopped
+// agreeing once a person edited the description. Every Agent loads the rule that the description is the one copy.
+test('the drafts rule says the draft is its Task\'s description, read again before more work, kept in no file, and linked in a conversation', () => {
+ const [front,body]=taskDraftsSkill.split(/\n---\n/);
+ assert.match(front,/^---\nname: task-drafts\ndescription: (.+)$/m);
+ assert.ok([.../^description: (.+)$/m.exec(front)[1]].length<=indexLimit,'the description fits the Engine\'s Skills index');
+ assert.match(body,/has one copy: the description of its Task on the board, where people edit it/);
+ assert.match(body,/Write the draft in its Task's description: give it as the body when you make the Task with kanban_create\./);
+ assert.match(body,/Before you work on a draft again, read its Task again with kanban_show and start from the description as it is now: a person may have changed it/);
+ assert.match(body,/Keep no second copy of the draft: no file in your work folder holds the same text\. When the Task's delivery is a file, make that file from the description once the work is done/);
+ assert.match(body,/In a conversation, name the Task, by its title and id, instead of pasting the draft a second time/);
+ // Hermes's own Kanban protocol says where a worker's files go and how a deliverable is handed in; the rule points to it.
+ assert.match(body,/when you complete the Kanban task, hand it in as its protocol says for deliverables/);
+ assert.doesNotMatch(body,/HERMES_KANBAN_WORKSPACE|hermes kanban/,'nothing of the protocol is restated or contradicted');
+ assert.deepEqual(lockedSkills.find(skill=>skill.name==='task-drafts'),{name:'task-drafts',content:taskDraftsSkill,update:taskDraftsSkillUpdated});
+ assert.equal(taskDraftsSkillUpdated('---\nname: task-drafts\ndescription: older\n---\nOlder.\n'),taskDraftsSkill,'gtmworks writes it whole');
 });
 
 test('a space made before a Skill joined the list is given it once, and a profile made before it is locked on it once', async () => {
@@ -206,7 +226,7 @@ test('a head that cannot be written does not drop the Skills the space was given
   const old='---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept.\n';
   fake.settings.skills.set(space(rs),new Map([['business-lines',old]]));
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge']});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge','task-drafts']});
   assert.equal(skillOf(fake,rs),knowledgeSkill({}),'the Company knowledge is given');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),'and locked on the space');
   assert.equal(skillOf(fake,rs,'business-lines'),old,'the Skill it could not write keeps its text');

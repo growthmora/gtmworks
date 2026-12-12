@@ -6,6 +6,7 @@ import { engineAgentNames, engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { noBusinessLines } from '../lib/shared-skills.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
+import { taskDraftsSkill } from '../lib/task-drafts-skill.mjs';
 
 // #1056 (spec #1054), the first start after the update, once: the section gtmworks kept in an Agent's instructions is taken
 // out, the rest of the text untouched, and the main Agent's own copy of the plugin and its line in the profile's settings
@@ -165,11 +166,12 @@ test('the lock on the team\'s lessons is let go once, the Company knowledge stay
   assert.equal(fake.settings.skills.get(space).get('team-lessons'),last,'their last text is kept');
   const again=await cleanUpProfiles(database([agent],[main]));
   assert.equal(again.released,0,'a later start lets go of nothing');
-  // The space's business-lines and each profile's lock on it are this start's other lock writes (#1155).
+  // The space's business-lines and task-drafts, and each profile's lock on them, are this start's other lock writes
+  // (#1155, #2959).
   const locks=fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock'));
   assert.equal(locks.filter(request=>request.body?.locked===false).length,2,'each lock is let go once');
   assert.deepEqual(locks.filter(request=>request.body?.locked===true).map(request=>`${request.path} ${request.body.name}`).sort(),
-   [`/api/skills/lock?profile=${agent} business-lines`,`/api/skills/lock?profile=${main} business-lines`,`/api/skills/lock?profile=${space} business-lines`].sort(),'and nothing else is locked');
+   [agent,main,space].flatMap(name=>['business-lines','task-drafts'].map(skill=>`/api/skills/lock?profile=${name} ${skill}`)).sort(),'and nothing else is locked');
  } finally { await fake.close(); }
 });
 
@@ -182,7 +184,7 @@ test('a locked shared Skill added by the update reaches the space and every prof
   const space=`cs-${main.slice(3)}`;
   const kept='---\nname: company-knowledge\ndescription: x\n---\nWe sell tea.\n';
   fake.settings.profiles.set(space,profile());
-  fake.settings.skills.set(space,new Map([['company-knowledge',kept]]));
+  fake.settings.skills.set(space,new Map([['company-knowledge',kept],['task-drafts',taskDraftsSkill]]));
   fake.settings.skillLocks.add(`${space}:company-knowledge`);
   const own=`ag-${'b'.repeat(28)}1155`;
   for(const name of [main,agent,own]) {
@@ -221,7 +223,8 @@ test('a shared space made before the new head gets it once, its parts and lines 
   fake.settings.profiles.set(space,profile());
   fake.settings.skills.set(space,new Map([
    ['company-knowledge',oldHead+part],
-   ['business-lines','---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept lines.\n']
+   ['business-lines','---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept lines.\n'],
+   ['task-drafts',taskDraftsSkill]
   ]));
   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
   for(const name of [main,agent]) fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
@@ -239,6 +242,36 @@ test('a shared space made before the new head gets it once, its parts and lines 
   assert.equal(skillWrites(),2,'a second start writes nothing');
   assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept);
   assert.deepEqual(calls.filter(name=>!['engine_tools_due','engine_agent_names'].includes(name)),[],'no edit is logged as a person\'s');
+ } finally { await fake.close(); }
+});
+
+// #2959: a Company made before the drafts rule gets it once, at the first start after the update: its shared space is
+// given the Skill, locked there, and every profile reading the space is locked on it, so every Agent loads it from its
+// next session (skills.auto_load). The Skills already there keep their text, and a later start writes nothing.
+test('an existing Company gets the drafts rule once, at the first start after the update, in its space and on every profile', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const knowledge=knowledgeSkill({voice:'Warm, never pushy.'});
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledge],['business-lines',noBusinessLines]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  const done=await cleanUpProfiles(database([agent],[main]));
+  assert.deepEqual([done.given,done.locked,done.pending],[1,2,0],'the space given one Skill, two profiles locked on it, none pending');
+  assert.equal(fake.settings.skills.get(space).get('task-drafts'),taskDraftsSkill,'the space holds the rule');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`),'locked on the space');
+  for(const name of [main,agent]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} holds it locked`);
+  assert.equal(fake.settings.skills.get(space).get('company-knowledge'),knowledge,'the Company knowledge keeps its text');
+  assert.equal(fake.settings.skills.get(space).get('business-lines'),noBusinessLines,'the Business lines keep theirs');
+  assert.ok(fake.settings.managedConfig.skills.auto_load.includes('task-drafts'),'loaded in every session');
+  const before=fake.settings.managementRequests.length;
+  const again=await cleanUpProfiles(database([agent],[main]));
+  assert.deepEqual([again.given,again.locked,again.pending],[0,0,0]);
+  assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method!=='GET'&&request.path.startsWith('/api/skills')).map(request=>`${request.method} ${request.path}`),[],'a later start writes nothing');
  } finally { await fake.close(); }
 });
 
