@@ -54,7 +54,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
   // Held twice the Engine's deadline, so it times out and never lands while held.
-  fake.settings.managedDelay=(method,path)=>signInRead(method,path)?engineDeadline*2:null;
+  let held=false;
+  fake.settings.managedDelay=(method,path)=>{ if(!signInRead(method,path)) return null; held=true; return engineDeadline*2; };
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
@@ -68,6 +69,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
   // The Engine answers again: each part's next read lands and takes its line's place. The time allowed covers the part's
   // pause before it asks again (app/settings-part-read.tsx).
+  // Only once the sign-in read has reached the Engine and is held: one that arrived later would not be held at all.
+  await expect.poll(()=>held).toBe(true);
   fake.settings.managedDelay=null;
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
