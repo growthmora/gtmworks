@@ -17,7 +17,7 @@
 // user message's text, and the system prompt's `## ` headings and its Bot Mode roster lines), so a probe can show which
 // tools, which prompt sections and which history a Run was offered. GET /requests?contains=<text> counts the kept
 // requests whose whole body (system prompt included) holds that text. A probe's requests are kept whole, up to 500.
-// GET /timings?contains=<text> gives, for each of the last 2000 completions whose newest user message holds that text,
+// GET /timings?contains=<text> gives, for each of the last 500 completions whose newest user message holds that text,
 // when it was asked (`at`) and when its answer ended (`done`, epoch ms) and how many tools it offered: the model's own
 // time of a Turn, which the member-load workload reports (#3080).
 import {createServer} from 'node:http';
@@ -112,7 +112,7 @@ const server=createServer((request,response)=>{
   }
   const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
   const timing={newest:newest.join('\n'),at:Date.now(),done:null,tools:(body.tools||[]).length};
-  timings.push(timing); if(timings.length>2000) timings.splice(0,timings.length-2000);
+  timings.push(timing); if(timings.length>500) timings.splice(0,timings.length-500);
   response.on('finish',()=>{ timing.done=Date.now(); });
   const system=text((body.messages||[]).find(message=>message.role==='system')?.content).split('\n');
   bodies.push(raw);

@@ -51,10 +51,12 @@ const env={...process.env,MEMBER_LOAD_ENGINE:values.engine,MEMBER_LOAD_LEVELS:va
 // would not pass the signal on, and in a process group of its own, so a signal sent to the run's whole group, as
 // `timeout` sends, reaches it only as this interrupt), which takes its lane's servers down, and then goes on to
 // remove the pinned Engine's stack as a finished run does: nothing is left running.
-let child=null;
-for(const signal of ['SIGINT','SIGTERM','SIGHUP']) process.on(signal,()=>{ console.error(`member-load: ${signal}, stopping`); child?.kill('SIGINT'); });
+// A signal that comes before Playwright is started (while the stack comes up or its forwards open) is kept, and the
+// workload is then never started: the run goes straight to removing the stack.
+let child=null; let stopping=false;
+for(const signal of ['SIGINT','SIGTERM','SIGHUP']) process.on(signal,()=>{ console.error(`member-load: ${signal}, stopping`); stopping=true; child?.kill('SIGINT'); });
 // A launcher that cannot start (missing, not executable) rejects, so the pinned stack's removal below still runs.
-const playwright=()=>new Promise((resolve,reject)=>{
+const playwright=()=>stopping?Promise.resolve(130):new Promise((resolve,reject)=>{
  child=spawn(join(repo,'node_modules/.bin/playwright'),['test','tests/member-load.spec.ts','-g','Members at once','--trace','off','--reporter','list','--retries','0'],{cwd:repo,env,stdio:'inherit',detached:true});
  child.on('error',error=>{ child=null; reject(error); });
  child.on('exit',code=>{ child=null; resolve(code??1); });

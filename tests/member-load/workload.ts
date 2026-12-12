@@ -127,7 +127,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const stamp=randomBytes(3).toString('hex');
   for(let n=0;n<earlier;n++) {
    await hydrated(teamBox); await teamBox.fill(`Team note ${n+1} of ${stamp}\nREPLY Noted ${n+1} of ${stamp}`); await teamBox.press('Enter');
-   await expect(lead.page.locator('.msg[data-author=agent]').filter({hasText:`Noted ${n+1} of ${stamp}`})).toBeVisible({timeout:30000});
+   // The stored reply, as the earlier messages' above: while it is drawn, the live row still shows the same words.
+   await expect(lead.page.locator('.turns li.msg[data-author=agent][data-reply]').filter({hasText:`Noted ${n+1} of ${stamp}`})).toBeVisible({timeout:30000});
   }
   engine.holdTeamRuns(true);
   await hydrated(teamBox); await teamBox.fill(`Team busy work of ${stamp}\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
