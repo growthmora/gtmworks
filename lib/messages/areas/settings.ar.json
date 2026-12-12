@@ -67,5 +67,6 @@
   "settingsDefaultConfirmOverOne": "وكيل واحد شغّال على موديل تاني، والتطبيق هيكتب فوقه:",
   "settingsDefaultConfirmOverTwo": "وكيلين شغّالين على موديل تاني، والتطبيق هيكتب فوقه:",
   "settingsDefaultConfirmOverFew": "{0} من الوكلاء شغّالين على موديل تاني، والتطبيق هيكتب فوقه:",
-  "settingsDefaultConfirmOverMany": "{0} من الوكلاء شغّالين على موديل تاني، والتطبيق هيكتب فوقه:"
+  "settingsDefaultConfirmOverMany": "{0} من الوكلاء شغّالين على موديل تاني، والتطبيق هيكتب فوقه:",
+  "settingsApplyAllRead": "كل الوكلاء اللي اتقروا: {0}."
 }

@@ -326,7 +326,7 @@ test('only an Owner starts, follows or removes a company sign-in, checked on the
   assert.deepEqual(member.logged,[]);
   assert.equal(fake.settings.signInSessions.size,0,'a member never reaches Hermes');
   // A member still reads whether the company is connected.
-  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanySignIns(member.db,{company:two})),{profile:companyProfile(two),profiles:[companyProfile(two)],signIns:{'openai-codex':{state:'notConnected',flow:'device_code'},anthropic:{state:'notConnected',flow:'external'}},accounts:[]});
+  assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanySignIns(member.db,{company:two})),{profile:companyProfile(two),profiles:[companyProfile(two)],signIns:{'openai-codex':{state:'notConnected',flow:'device_code'},anthropic:{state:'notConnected',flow:'external'}},accounts:[],keysOut:[]});
   const owner=sessions(fake,{owner:true});
   const started=await ask(owner,driver,{intent:'start'});
   assert.equal(started.status,200);
@@ -409,7 +409,7 @@ test('the Owner signs the Company in once on the root profile of its own Engine,
   assert.deepEqual(await provideWriter(),{state:'noModel'},'no sign-in yet');
   const owner=sessions(fake,{owner:true,agents:[agentProfile]});
   const read=()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
-  assert.deepEqual(await read(),{profile:companyProfile(two),profiles:[companyProfile(two),agentProfile],signIns:{'openai-codex':{state:'notConnected',flow:'device_code'},anthropic:{state:'notConnected',flow:'external'}},accounts:[]});
+  assert.deepEqual(await read(),{profile:companyProfile(two),profiles:[companyProfile(two),agentProfile],signIns:{'openai-codex':{state:'notConnected',flow:'device_code'},anthropic:{state:'notConnected',flow:'external'}},accounts:[],keysOut:[]});
   fake.settings.managementRequests.length=0;
   const started=await ask(owner,driver,{intent:'start'});
   assert.equal(started.status,200);
@@ -630,5 +630,24 @@ test('a new Agent profile starts with the main Agent\'s model, and learns by its
   assert.equal(read.state,'found');
   assert.deepEqual([read.config.memory?.write_approval,read.config.skills?.write_approval],[false,false],'the Engine reads both approvals off for it');
   assert.deepEqual(fake.settings.profiles.get(main).config,{memory:{write_approval:true},skills:{write_approval:true}},'the main Agent\'s profile is only read');
+ } finally { await fake.close(); }
+});
+
+// #2702: a key whose usage ran out is named by its provider, from the root's credential pool, so Settings › Providers says
+// it is out rather than "Key saved". Only a provider all of whose key entries the pool marks exhausted is named.
+test('the sign-in read names each provider whose keys the Engine\'s pool found out of usage', async () => {
+ const fake=await fakeHermes({managementPort:0});
+ engineRecord(two,fake);
+ try {
+  const driver=pointedAt(fake);
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
+  const key=(id,last_status)=>({id,label:id,auth_type:'api_key',source:`env:${id}`,priority:0,access_token:`sk-test-${id}-0123456789`,last_status});
+  fake.settings.defaultPool['opencode-go']=[key('go1','exhausted')];
+  fake.settings.defaultPool.openrouter=[key('or1','exhausted'),key('or2',null)];
+  const owner=sessions(fake,{owner:true});
+  const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
+  assert.deepEqual(read.keysOut,['opencode-go'],'OpenRouter still has a key left');
+  fake.settings.poolFail=true;
+  assert.equal((await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}))).keysOut??null,null,'an unread pool names none as out');
  } finally { await fake.close(); }
 });

@@ -50,6 +50,21 @@ test('a failed read with no good read shows its own line and the other parts sta
   await expect.element(screen.getByText(en.settingsPartReadAgain)).not.toBeInTheDocument();
 });
 
+// #2610: an Engine that is up but slow answers no sign-in. Providers says it cannot check the sign-in now and is reading it
+// again, never that the Engine is not running or to ask the install owner; once the Engine answers, the list fills in.
+test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine that is not running', async () => {
+  let slow = true;
+  stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);
+  const screen = await draw('co-slow-2610');
+  await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
+  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(en.signInUnknown);
+  expect(document.body.textContent).not.toContain(en.noEngine);
+  slow = false;
+  await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
+  await expect.poll(() => document.querySelector('#pv-no-profile'), { timeout: 8000 }).toBeNull();
+  expect(document.body.textContent).not.toContain(en.noEngine);
+});
+
 test('a failed read keeps the last good read and says it is read again', async () => {
   stub(part => read[part] as object);
   const first = await draw('co-kept');
@@ -60,3 +75,4 @@ test('a failed read keeps the last good read and says it is read again', async (
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
   await expect.element(again.getByText('claude-opus-4-6').first()).toBeVisible();
 });
+
