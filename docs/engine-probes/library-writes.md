@@ -77,4 +77,4 @@ over its ssh command, as `SshWorkspaceFs.stream_file` does: the folder asked for
   file and then it `deleted`; over the limit `tooLarge` before the Engine is asked; a link to another Agent's folder
   `missing`; `..` `invalid` before the Engine is asked.
 - **Next's proxy** buffers at most 10 MB of a request's body for `middleware.ts` by default and cuts the rest, so
-  `next.config.mjs` sets `experimental.middlewareClientMaxBodySize` to the Library's limit.
+  `next.config.mjs` sets `experimental.proxyClientMaxBodySize` (Next 16's name) to the Library's limit.

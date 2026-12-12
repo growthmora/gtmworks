@@ -2,6 +2,9 @@ import { test, expect } from './fresh-seed';
 import { hydrated } from './hydrated';
 import { seededPassword } from './sign-in';
 
+// The page's scripts only: Turbopack writes its stylesheets beside them (#2886), and a held stylesheet holds every frame.
+const scripts=/\/_next\/static\/chunks\/[^?]*\.js(\?|$)/;
+
 // #2814: the sign-in form is drawn on the server, and React gives it its submit handler only as the page hydrates. A
 // press on Sign in before that was the browser's own form submission, a GET that put the email and the password in the
 // address, the history and the server's request log, and came back with both fields empty. With the page's scripts held,
@@ -10,8 +13,8 @@ import { seededPassword } from './sign-in';
 // auth service's rate limit.
 test('Sign in pressed before the page hydrates keeps the password out of the address and keeps what was typed',async({page})=>{
  let release=()=>{};
- const scripts=new Promise<void>(resolve=>{release=resolve;});
- await page.route('**/_next/static/chunks/**',async route=>{await scripts;await route.continue();});
+ const arrived=new Promise<void>(resolve=>{release=resolve;});
+ await page.route(scripts,async route=>{await arrived;await route.continue();});
  // A form's submission starts with its submit event, in the same task as the press: counted from before the page's
  // first script (an init script is not held with them), and kept across the page a submission would load, a press that
  // fired none sent nothing.
@@ -43,7 +46,7 @@ test('Sign in pressed before the page hydrates keeps the password out of the add
 // A script that submits the form itself before the page hydrates, as a password manager may (form.submit() passes over a
 // disabled button), posts it: the password is in the request's body, never in an address.
 test('a form submitted by a script before the page hydrates puts the password in no address',async({page})=>{
- await page.route('**/_next/static/chunks/**',()=>{});
+ await page.route(scripts,()=>{});
  const addresses:string[]=[];
  page.on('request',request=>{if(request.isNavigationRequest()) addresses.push(request.url());});
  await page.goto('/sign-in',{waitUntil:'domcontentloaded'});

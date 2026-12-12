@@ -122,13 +122,16 @@ test('The Owner starts a private conversation from the board and from Home, and 
   let served!:()=>void; const codeLet=new Promise<void>(resolve=>{ served=resolve; });
   let heldChunks=0;
   const late=async(route:Route)=>{ heldChunks++; await codeLet; await route.continue().catch(()=>{}); };
-  await page.route('**/_next/static/chunks/**',late);
+  // Only its scripts: Turbopack writes the page's stylesheets beside them (#2886), and a held stylesheet would hold
+  // every frame.
+  const code=/\/_next\/static\/chunks\/[^?]*\.js(\?|$)/;
+  await page.route(code,late);
   await page.reload({waitUntil:'commit'});
   await expect.poll(()=>heldChunks,{message:'the page\'s code is held'}).toBeGreaterThan(0);
   await framesDrawn(page);
   served();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
-  await page.unroute('**/_next/static/chunks/**',late);
+  await page.unroute(code,late);
   await page.locator('.nav a[href$="/work/kanban"]').click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
@@ -315,6 +318,9 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   await expect(messages.last()).toBeInViewport();
   expect(placeholders.seen()).toEqual(['Loading the chat']);
  } finally {
+  // The page leaves first: open while its Agent and Conversation are deleted, the sidebar's poll would redraw it onto a
+  // Conversation that is gone (#2886).
+  await page.goto('about:blank').catch(()=>{});
   fake.settings.sessionDelay=0; await fake.close();
   query(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id='${agent}'; end $$;`);
  }

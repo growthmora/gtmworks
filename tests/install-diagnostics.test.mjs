@@ -13,11 +13,15 @@ import { installJob } from './install-job.mjs';
 const long=randomBytes(24).toString('base64url'), short='Qz7v';
 const markers=[long,short,short.toLowerCase(),short.toUpperCase(),encodeURIComponent(`${short}/+=`),Buffer.from(long).toString('hex'),Buffer.from(short).toString('base64').replace(/=+$/,''),[...long].reverse().join('')];
 const webLog=[
- '▲ Next.js 15.0.0',
+ '▲ Next.js 16.5.1',
  '✓ Ready in 120ms',
  ` ⨯ TypeError: Cannot read properties of undefined (reading '${long}')`,
  '    at render (/app/.next/server/app/sign-in/page.js:1:2345)',
  '    at async run (/app/.next/server/chunks/948.js:12:40)',
+ // Turbopack's chunks (Next 16, #2886): its runtime by its fixed name, a chunk named after its modules only as a chunk.
+ '    at load (/app/.next/server/chunks/ssr/[turbopack]_runtime.js:7:9)',
+ '    at page (/app/.next/server/chunks/ssr/[root-of-the-server]__03yyyvol1tdsf._.js:3:4)',
+ `    at q (/app/.next/server/chunks/ssr/1oeh_server_app_${short}_route_actions_mjs_0pey4-ew1wl_o._.js:5:6)`,
  '    at fetchKey (/app/node_modules/@supabase/supabase-js/dist/main/index.js:3:9)',
  '    at internal (node:internal/process/task_queues:95:5)',
  `    at ${short} (/app/.next/server/chunks/${short}.js:1:1)`,
@@ -86,11 +90,12 @@ test('the summary prints only fixed fields, enough to place an HTTP 500, and no 
   for(const line of result.stdout.trim().split('\n')) assert.match(line,grammar);
  }
  for(const line of ['web ready x1','web error TypeError x1','web at .next/server/app/sign-in/page.js:1:2345 x1','web at .next/server/chunks/948.js:12:40 x1',
+  'web at .next/server/chunks/ssr/[turbopack]_runtime.js:7:9 x1','web at .next/server/chunks/turbopack x2',
   'web at node_modules/@supabase/supabase-js x1','web at node-internal x1','web at other x4','web error other x1','web code ECONNREFUSED x1','web code PGRST301 x1',
   'web install-env SUPABASE_JWT_SECRET x1','web install-env POSTGRES_PASSWORD x1','web install-env other x1']) assert.ok(web.stdout.split('\n').includes(line),`missing: ${line}\n${web.stdout}`);
  for(const line of ['gateway request GET sign-in 500 x1','gateway request POST c 502 x1','gateway request other other 400 x1','gateway gateway upstream-refused x1','gateway gateway upstream-timeout x1'])
   assert.ok(gateway.stdout.split('\n').includes(line),`missing: ${line}\n${gateway.stdout}`);
- assert.match(web.stdout,/^web lines 19 recognised \d+ x1$/m);
+ assert.match(web.stdout,/^web lines 22 recognised \d+ x1$/m);
 });
 
 test('the summary prints nothing when it cannot read what it checks against', t => {

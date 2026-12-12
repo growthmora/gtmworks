@@ -559,7 +559,9 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsP
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
  const vendor=useRef<Window|null>(null); const left=useRef(following);
  const addressPage=place.kind==='address';
- const refreshApps=async()=>{ await appsChanged(reader); if(addressPage) router.refresh(); };
+ // An App to open moves the page before it reads again: on its own address, a refresh queued before the move keeps the
+ // old address on Next 16 and its late answer cuts into what comes next (#2886).
+ const refreshApps=async(open?:string)=>{ await appsChanged(reader); if(open) openApp(open); if(addressPage) router.refresh(); };
  // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken.
  const openApp=(key:string)=>{ if(place.kind==='address') router.replace(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };
  // The name as the Engine keys it (#2613): shown as it is typed, and a name with no English letter or digit is refused here.
@@ -595,7 +597,7 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsP
     // only when every picked Agent has connected, on the new App's own page (#2696).
     const rest=queue.slice(1);
     if(rest.length) { setQueue(rest); setToken(''); return; }
-    setQueue([]); await refreshApps(); openApp(key);
+    setQueue([]); await refreshApps(key);
    // A sign-in that did not finish has no Engine test answer to show: its own line, never a guessed reach (#947); a
    // failed request keeps the code its route answered, as every app's poll does.
    } else refuse(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
@@ -667,9 +669,10 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsP
    }
    setQueue([]); setToken(''); setBusy(false);
    const changed=outcomes.some(one=>one.state!=='failed'&&one.state!=='had');
-   if(changed) await refreshApps();
    // Every picked Agent has it and it answered: the new App's own page opens, with the toast (#2696).
-   if(addedKey&&changed&&outcomes.every(one=>one.state==='connected'||one.state==='had')) { toast(say('ownAdded',name.trim())); openApp(addedKey); return; }
+   const opens=addedKey&&changed&&outcomes.every(one=>one.state==='connected'||one.state==='had');
+   if(changed) await refreshApps(opens?addedKey:undefined);
+   if(opens) { toast(say('ownAdded',name.trim())); return; }
    setResults(outcomes); setAdded(outcomes.some(one=>one.state!=='failed')?addedKey:''); show('own-results');
   })();
  };

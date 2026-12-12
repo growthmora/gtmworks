@@ -23,6 +23,9 @@ export default defineConfig({
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
   // it to server code that imports `server-only`. Next's own empty stub lets the scan through, so it never gives up on
   // prebundling and reloads a running test.
+  // Next 16's next/navigation loads a server module that reads this variable when it loads (dynamic-rendering-utils), where
+  // Next's own browser build has already written it in; the test browser has no `process`, so it is written in here too.
+  define: { 'process.env.NEXT_PRIVATE_DEBUG_RUNTIME_DATA': 'undefined' },
   resolve: { alias: { '@': import.meta.dirname, 'server-only': 'next/dist/compiled/server-only/empty.js' } },
   test: {
     include: ['tests/components/**/*.test.tsx'],

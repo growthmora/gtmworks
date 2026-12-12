@@ -1,8 +1,10 @@
 file: `hydration-lag.spec.ts`
 promise: The board, Settings (also its Models section) and the Plan board hydrate with no React error, however late any row of their page's flight data arrives (#2392).
+promise: On Next 16, which sends a page's ready rows in one script, the page is cut before each of its scripts instead, its code and its flight row alike (#2886).
 runtime: 20 s
 also guarded by: —
 decision: new (#2392)
+decision, extended (#2886): the cut places follow Next 16's one flight script.
 
 ## Cases
 
