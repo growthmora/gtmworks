@@ -247,7 +247,8 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
 
 test('one Agent changed straight in the Engine stays changed, the section says it differs, and an apply writes over it', async({page},testInfo)=>{
  // The Agents as the tests above leave them, so this test also runs alone (`flaky-repeat`, #2676): Lead and the Writer the
- // main Agent made hold Claude Sonnet; a Writer is made here when no test above made it.
+ // main Agent made hold Claude Sonnet. When no test above ran, the Writer is made here and both are given it; after them,
+ // the check below still reads what their apply left.
  if(!writer||!(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length) {
   writer=randomUUID(); writerProfile=`ag-${writer.replaceAll('-','')}`;
   fake.settings.profiles.set(writerProfile,{soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:profileConfig(writerProfile),credentials:{}});
@@ -255,8 +256,8 @@ test('one Agent changed straight in the Engine stays changed, the section says i
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${writer}','${company}',true,true);
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${writer}','${company}','${randomUUID()}','Writer',false,'${writerProfile}');
   end $$;`);
+  for(const profile of [co,writerProfile]) fake.settings.profiles.get(profile)!.config.fallback_providers=[sonnet];
  }
- for(const profile of [co,writerProfile]) fake.settings.profiles.get(profile)!.config.fallback_providers=[sonnet];
  fake.settings.profiles.get(criticProfile)!.config.fallback_providers=[opus];
  // No loop writes it back: two passes of the worker later it still holds what the Engine was given.
  await workerPasses();
