@@ -19,8 +19,8 @@ const entry = (n, more = {}) => ({ test: `board.spec.ts › card ${n}`, issue: 1
 const now = Date.parse('2026-12-11T12:00:00Z');
 const hoursAgo = hours => new Date(now - hours * 3600e3).toISOString();
 /** The comment the recorder adds to a test's open issue (scripts/flaky-record.mjs `issueOf`), made `hours` ago. */
-const recorderComment = hours => ({ created_at: hoursAgo(hours), body: 'Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):\n\n- shard 2: `boom`' });
-const personComment = hours => ({ created_at: hoursAgo(hours), body: 'I looked at this one: Passed only on its retry at main, it seems.' });
+const recorderComment = hours => ({ created_at: hoursAgo(hours), bot: true, body: 'Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):\n\n- shard 2: `boom`' });
+const personComment = hours => ({ created_at: hoursAgo(hours), bot: false, body: 'I looked at this one: Passed only on its retry at main, it seems.' });
 /** Every open issue's comments: one recorder comment an hour ago. */
 const recorded = () => [recorderComment(1)];
 
@@ -169,13 +169,14 @@ test('an open flaky issue a person touched, with no recorder comment or ledger r
   const asked = [];
   const comments = list => number => { asked.push(number); return list; };
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([personComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a person\'s comment is no retry');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([{ ...recorderComment(1), bot: false }]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'nor is a person\'s comment worded as the recorder\'s');
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([recorderComment(20 * 24), personComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'nor is a recorder comment older than 14 days');
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'with no comments read, updated_at alone shows nothing');
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([personComment(1), recorderComment(13 * 24)]) }).due.map(item => item.issue), [9], 'a recorder comment within 14 days is a retry');
-  assert.deepEqual(asked, [9, 9, 9], 'only the issue of a test that failed the groups is read');
+  assert.deepEqual(asked, [9, 9, 9, 9], 'only the issue of a test that failed the groups is read');
   const closed = [{ ...touched[0], state: 'closed', state_reason: 'completed' }];
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, now, commentsOf: comments([recorderComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue\'s comments show nothing: the ledger holds its recordings');
-  assert.equal(asked.length, 3, 'and are not read');
+  assert.equal(asked.length, 4, 'and are not read');
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -285,7 +286,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
-  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, bot: true, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -318,7 +319,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
-  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, bot: true, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) [ -n "$FAIL_PULL" ] && { echo refused >&2; exit 1; }; echo '{"number":900}' ;;
@@ -381,7 +382,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
-  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, bot: true, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
 esac`;
@@ -420,7 +421,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
-  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, bot: true, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -570,7 +571,7 @@ esac`;
 
 // #2960: the hold reopens a moved issue, so it takes the move's marker out, as the recorder's reopen does.
 test('expire: the hold of an issue the one-time move closed takes the move\'s marker out of its body', t => {
-  for (const [state, labels] of [['closed', '["flaky"]'], ['open', '["flaky","priority:p0","ready-for-agent"]']]) {
+  for (const [state, labels] of [['closed', '["flaky"]'], ['open', '["flaky","needs-triage"]']]) {
     const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;

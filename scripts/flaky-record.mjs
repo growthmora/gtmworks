@@ -146,16 +146,26 @@ export const movedMarker = at => `<!-- flaky-ledger-moved: ${new Date(Math.floor
 
 /** An issue's body without the move's marker. Whatever reopens a moved issue (the recorder, the quarantine's hold) takes the
  * marker out, so the marker stands only for the move's own close and a later close counts from its own time (#2960). */
-export const withoutMovedMarker = body => String(body ?? '').replace(/\s*<!-- flaky-ledger-moved: \S+ -->/g, '');
+export const withoutMovedMarker = body => String(body ?? '').replace(new RegExp(`\\s*${MOVED.source}`, 'g'), '');
+
+/** The PATCH fields that take the move's marker out of a body that holds it, or none. */
+export const unmarkedBodyFields = body => {
+  const unmarked = withoutMovedMarker(body);
+  return unmarked === String(body ?? '') ? [] : ['-f', `body=${unmarked}`];
+};
+
+/** How long after its marker the move's own close comes: the move writes the marker in the request that closes the issue,
+ * so a close later than this is a person's, even one whose reopen by hand left the marker on (#2960). */
+const MOVE_CLOSE_MS = 60 * 1000;
 
 /** From when a closed issue's recordings count: after its close, since a person who closes an issue has dealt with what came
  * before. The one-time move's close is not such a close: the recordings it moved count as they did, while its marker is on
- * the issue (a reopen takes it out). An open issue counts them all. */
+ * the issue (a reopen takes it out) and the close is the one the marker was written with. An open issue counts them all. */
 export function countsFrom(issue) {
   if (!issue || issue.state !== 'closed' || !issue.closed_at) return -Infinity;
   const closed = Date.parse(issue.closed_at);
   const moved = Date.parse(String(issue.body ?? '').match(MOVED)?.[1] ?? '');
-  if (Number.isFinite(moved) && closed >= moved - 1000 && closed - moved <= 60 * 60 * 1000) return -Infinity;
+  if (Number.isFinite(moved) && closed >= moved - 1000 && closed - moved <= MOVE_CLOSE_MS) return -Infinity;
   return closed;
 }
 
@@ -258,9 +268,7 @@ const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: 
  * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
  * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
-  const body = withoutMovedMarker(issue.body);
-  const unmarked = body === String(issue.body ?? '') ? [] : ['-f', `body=${body}`];
-  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...unmarked, ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...unmarkedBodyFields(issue.body), ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
 }

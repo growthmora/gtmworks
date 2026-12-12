@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
 import { caseDecisions, readRows } from './testing-doc.mjs';
-import { RECORDING_COMMENT, dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue, withoutMovedMarker } from './flaky-record.mjs';
+import { RECORDING_COMMENT, dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue, unmarkedBodyFields } from './flaky-record.mjs';
 import { READ_DAYS, readLedger } from './flaky-ledger.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
@@ -119,9 +119,9 @@ export function dueTests({ runs, entries, issues, ledger = [], now, protectedNam
     const issue = recordingIssue(title, issues);
     const recordings = ledger.filter(entry => entry.title === title && now - entry.at <= READ_DAYS * DAY);
     // An open issue shows a retry when a run commented on it within 14 days: the recorder's own comment, never any update,
-    // since a person's comment or edit moves an issue's updated_at too (#2960).
+    // written by a bot, since a person's comment or edit moves an issue's updated_at too (#2960).
     const open = recordings.length === 0 && issues.some(item => item.number === issue && isOpen(item))
-      && commentsOf(issue).some(comment => RECORDING_COMMENT.test(String(comment.body ?? '')) && now - Date.parse(comment.created_at) <= READ_DAYS * DAY);
+      && commentsOf(issue).some(comment => comment.bot && RECORDING_COMMENT.test(String(comment.body ?? '')) && now - Date.parse(comment.created_at) <= READ_DAYS * DAY);
     if (!open && recordings.length === 0) unfiled.push({ test, prs });
     else due.push({ test, issue, prs, recordings });
   }
@@ -242,7 +242,7 @@ function watch(env) {
   for (const pull of open) resume(repo, pull);
   // An open issue's comments of the last 14 days, read only for a test that failed the groups and that the ledger does not show.
   const since = new Date(now - READ_DAYS * DAY).toISOString().replace(/\.\d+Z$/, 'Z');
-  const commentsOf = number => ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', '.[] | {created_at, body}']);
+  const commentsOf = number => ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', '.[] | {created_at, body, bot: (.user.type == "Bot")}']);
   const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, ledger, now, commentsOf, protectedNames: rowProtectedNames(caseDecisions(readRows())) });
   for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
   for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)}, and neither the flaky test ledger within ${READ_DAYS} days nor an open flaky issue shows it passed on a retry: it stays in the queue's run.`);
@@ -342,11 +342,9 @@ function openIssue(repo, item) {
  * changed them. */
 function holdIssue(repo, issue) {
   const found = ghJson(['api', `repos/${repo}/issues/${issue}`, '--jq', '{state, body, labels: [.labels[].name]}']);
-  const body = withoutMovedMarker(found.body);
-  const unmarked = body === String(found.body ?? '') ? [] : ['-f', `body=${body}`];
-  if (found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent') && unmarked.length === 0) return false;
+  if (found.state === 'open' && found.labels.includes('priority:p0') && found.labels.includes('ready-for-agent')) return false;
   const labels = [...new Set([...found.labels.filter(name => name !== 'needs-info' && name !== 'needs-triage' && !name.startsWith('priority:')), 'priority:p0', 'ready-for-agent'])];
-  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...unmarked, ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', 'state=open', ...unmarkedBodyFields(found.body), ...labels.flatMap(name => ['-f', `labels[]=${name}`])]);
   return true;
 }
 

@@ -181,6 +181,10 @@ test('a moved issue reopened and closed again by a person counts only the record
   const before = [entry(4), entry(3.5), entry(3.2)];
   assert.deepEqual(issuePlans({ entries: before, issues: [again], now }), [], 'the recordings before that close are what it dealt with');
   assert.deepEqual(issuePlans({ entries: [...before, entry(2), entry(1), entry(0.5)], issues: [again], now }).map(plan => plan.recordings.length), [3], 'only the three after it count');
+  // A reopen by hand leaves the marker on; a person's close a few minutes after the move is still theirs.
+  const byHand = { ...again, body, closed_at: new Date(moved + 5 * 60 * 1000).toISOString() };
+  assert.equal(countsFrom(byHand), Date.parse(byHand.closed_at));
+  assert.equal(countsFrom({ ...byHand, closed_at: new Date(moved + 20 * 1000).toISOString() }), -Infinity, 'the close the marker was written with counts them all');
 });
 
 test('a recording within 7 days of a fix\'s close reopens the issue at once; after 7 days it counts in the ledger like any other', () => {

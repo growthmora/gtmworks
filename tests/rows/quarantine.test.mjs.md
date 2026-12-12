@@ -14,7 +14,7 @@ promise; the pattern keeps a separator inside a title, and the open-pull-request
 promise; an open proposal that lacks its check or auto-merge is finished even when nothing is due, and a new proposal is built from `main` as it is, not from the list read before another one merged (#2781).
 promise; a test is also due when the flaky test ledger shows it passed on a retry within 14 days and it has no open issue: its closed issue is used, and `watch` opens one at `priority:p0` and `ready-for-agent` naming the ledger's recordings for a test that has none, its entry naming it; a closed issue, a recording older than 14 days and an open issue no run reached in 14 days show nothing (#2902).
 promise; the run summary lists each skipped test with its issue; the workflows set the queue's variable on the browser shards and the chat's open time only on a `merge_group`, and hold only the permissions they need (#2747).
-promise; an open flaky issue shows a retry only by the recorder's comment within 14 days, never by a person's comment or edit, and only such a test's open issue has its comments read; the hold of an issue the one-time move closed takes the move's marker out of its body (#2960).
+promise; an open flaky issue shows a retry only by the recorder's comment within 14 days, written by a bot, never by a person's comment or edit (even one worded as the recorder's), and only such a test's open issue has its comments read; the hold of an issue the one-time move closed takes the move's marker out of its body (#2960).
 runtime: 10 s
 also guarded by: `ci-verdict.test.mjs` for `check`
 decision: new (#2747)
