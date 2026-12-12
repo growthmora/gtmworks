@@ -57,7 +57,7 @@ running full run holds such an edit.
 | `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
-| `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; a failure opens or comments on its issue | |
+| `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; each failing test is a finding in `area:tests`'s triage issue (`scripts/finding.mjs`, #2903) | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) and no flaky issue it closes leaves its shape unknown (#2757) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Full suite after merge` (`full-suite.yml`, #2800) | the whole suite after the merge, CI called with `full`; each failure opens or comments on a `priority:p0`, `ready-for-agent` ticket (`scripts/full-suite-tickets.mjs`); blocks nothing | never | never | yes, every push | 01:17 UTC | and by hand |
@@ -68,6 +68,7 @@ running full run holds such an edit.
 | `Quarantine` (`quarantine.yml`, #2747) | a test whose failure fails the queue's groups of 2 different pull requests within 4 hours is added to `tests/quarantine.json` by a pull request with auto-merge armed; judges nothing | never | never | never | | `workflow_run`: a failed group of CI, from the default branch |
 | `Quarantine daily` (`quarantine-daily.yml`, #2747) | an entry older than 7 days reopens its issue at `priority:p0`, and the run fails | never | never | never | | every day, from the default branch |
 | `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
+| `Issue state` (`issue-state.yml`, #2903) | an issue opened with no state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) gets `needs-triage`; a `flaky` one is left to its recorder; judges nothing | never | never | never | | `issues: opened`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as `Full suite after merge` does, and with `-f repeat='<spec file>[:<grep>] ...'` it repeats the browser tests it names and nothing else (#2566, under "Recording an unstable test").
 
@@ -370,8 +371,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   of one session keep theirs, as the real Engine's do. A delay is drawn from the seed, what is delayed and how many of it
   came before in that spec file, so `FAKE_ENGINE_DISORDER=<seed> npx playwright test <spec> --retries=0` replays a failure
   (the page keeps its own speed, so a race that also hangs on it may need a second run).
-  On `main` each failing test opens one issue (`bug`, `needs-triage`) naming the spec, the seeds and that command, or
-  comments on the open one; a run by hand takes its own seeds. It blocks nothing. A change to the mode or its run runs it on
+  On `main` each failing test is a finding of `area:tests` naming the spec, the seeds and that command,
+  filed in the area's one `needs-triage` issue (`scripts/finding.mjs`, #2903): a line there, or a comment when the test
+  is listed already; a run by hand takes its own seeds. It blocks nothing. A change to the mode or its run runs it on
   its own pull request.
 - The browser suite waits on no fixed time or count of steps (`tests/fixed-waits.test.mjs`, #2753): a rule of the server
   timed by `Date.now()` is passed by moving the lane's web server clock on (`moveServerClockOn`, `tests/server-time.ts`;
