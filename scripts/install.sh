@@ -65,7 +65,13 @@ backup_release() {
   released=0
   while read -r container; do
     [ -n "$container" ] || continue
-    [ "$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null)" != true ] || docker unpause "$container" > /dev/null || released=1
+    if paused=$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null); then
+      [ "$paused" != true ] || docker unpause "$container" > /dev/null || released=1
+    else
+      # A container that is gone holds nothing; one whose state Docker cannot tell keeps the file, so a later run tries
+      # again.
+      gone=$(docker ps -aq --filter "id=$container") && [ -z "$gone" ] || released=1
+    fi
   done < .install-paused
   [ "$released" -eq 0 ] || return 1
   rm -f .install-paused
@@ -1901,17 +1907,26 @@ backup_archive() {
   mkdir -p "$1" .engines || return 1
   copied=0
   backup_writers > .install-lock/writers || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
-  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first.
-  docker volume rm -f "$backup_staging" > /dev/null 2>&1 || true
+  # Each one's health before the backup, which backup_ready waits for again.
+  while read -r container; do
+    [ -n "$container" ] || continue
+    printf '%s %s\n' "$container" "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)"
+  done < .install-lock/writers > .install-lock/health || { echo 'Could not read the containers the backup holds, so nothing was archived.' >&2; return 1; }
+  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first; one that cannot go is never reused.
+  docker volume rm -f "$backup_staging" > /dev/null \
+    || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
   docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
   backup_staged=yes
   backup_copy live || { echo 'The backup could not copy the install, so nothing was archived and nothing was held.' >&2; return 1; }
   held_at=$(date +%s)
-  if backup_hold; then
+  held=0
+  backup_hold || held=$?
+  if [ "$held" -eq 0 ]; then
     backup_copy held || copied=$?
     backup_let_go || return 1
   else
     backup_let_go || return 1
+    [ "$held" -eq 1 ] || { echo 'Could not write down the containers the backup holds, so nothing was archived; everything it held runs again.' >&2; return 1; }
     # Docker could not pause one of them: everything stops for the held copy and starts again as it was, as every backup
     # did before #3079.
     echo 'Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were.'
@@ -1941,21 +1956,26 @@ backup_let_go() {
 }
 # The containers that write what a backup copies, running now, in the order the backup holds them: the database first, so
 # nothing the copy holds can name what the database does not, then the stored files, then each Engine and its sandbox.
+# backup_writers restarting lists those Docker is restarting instead.
 backup_writers() {
-  compose ps -q --status running db || return 1
-  compose ps -q --status running storage || return 1
+  compose ps -q --status "${1:-running}" db || return 1
+  compose ps -q --status "${1:-running}" storage || return 1
   for name in $(engine_names); do
-    docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running || return 1
-    docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running || return 1
+    docker ps -q --filter "name=^$(engine_project "$name")$" --filter "status=${1:-running}" || return 1
+    docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter "status=${1:-running}" || return 1
   done
 }
 # Each writer paused, named in .install-paused before its pause: a run cut off while it holds them leaves that file, and
-# the next run of the installer (the updater's minute tick runs one) lets them run again before anything else.
+# the next run of the installer (the updater's minute tick runs one) lets them run again before anything else. Returns 1
+# when Docker would not hold one (the backup then stops the writers instead), and 2 when that file could not be written,
+# which stops the backup: a pause nothing names would outlive a run cut off.
 backup_hold() {
-  : > .install-paused || return 1
+  # A writer Docker is restarting may run again during the held copy, and no pause holds it: the writers stop instead.
+  restarting=$(backup_writers restarting) && [ -z "$restarting" ] || return 1
+  true > .install-paused || return 2
   while read -r container; do
     [ -n "$container" ] || continue
-    printf '%s\n' "$container" >> .install-paused || return 1
+    printf '%s\n' "$container" >> .install-paused || return 2
     docker pause "$container" > /dev/null 2>&1 || return 1
   done < .install-lock/writers
   # A container that went away between the list and its pause was not held, and its data may have moved: refused.
@@ -2061,19 +2081,26 @@ backup_copy() {
     ' > .install-lock/copy.log 2>&1 || { cat .install-lock/copy.log >&2; return 1; }
   cat .install-lock/copy.log
 }
-# Every container the backup held runs, and is healthy where it has a health check: a paused container keeps its state,
-# but a health check that met the pause may have failed and is waited out. The time this takes is part of what the backup
-# reports, so an install owner reads when every Engine answers again, not only when the app does.
+# Every container the backup held runs, and is healthy again where it was healthy before the backup: a paused container
+# keeps its state, but a health check that met the pause may have failed and is waited out. One that was not healthy
+# before (an Engine that keeps failing its check) is named and not waited for, so it never fails a backup it did not
+# cause (#3079). The time this takes is part of what the backup reports, so an install owner reads when every Engine
+# answers again, not only when the app does.
 backup_ready() {
   seconds=${GTMWORKS_ENGINE_WAIT:-300}
-  while read -r container; do
+  while read -r container before; do
     [ -n "$container" ] || continue
-    until [ "$(docker inspect -f '{{.State.Running}} {{.State.Paused}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)" = 'true false healthy' ]; do
+    if [ "$before" = healthy ]; then wanted='true false healthy'; else
+      wanted='true false'
+      echo "The container $container was ${before:-of unknown health} before the backup held it, so the backup does not wait for its health."
+    fi
+    until state=$(docker inspect -f '{{.State.Running}} {{.State.Paused}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null) \
+      && case "$state" in "$wanted"|"$wanted "*) true;; *) false;; esac; do
       [ "$seconds" -gt 0 ] || { echo "The container $container was not ready again after the backup: run the install command again." >&2; return 1; }
       seconds=$((seconds-1))
       sleep 1
     done
-  done < .install-lock/writers
+  done < .install-lock/health
 }
 # The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
@@ -2692,14 +2719,31 @@ if [ "$operation" = update ] && [ -n "$release_image" ]; then compose exec -T ga
 ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e ENGINE_ADDRESS -e ENGINE_KEY web node scripts/install-engine.mjs
 # Each address must answer 200. Right after the migrations PostgREST reloads its schema cache (and the gateway its
 # configuration), and the app's health answers 503 meanwhile: the probes try again once a second, 60 tries in all, and
-# fail naming the address and its last answer when 200 never comes.
+# fail naming the address and its last answer when 200 never comes. Each try waits 5 seconds at most for its answer.
 # Every Company's Engine answers too, not only the first (#3079): the install is not reported ready, and an update does not
 # record the release it runs, while the app answers and a Company's Engine is still starting. Each address has its own
 # minute, so many Companies do not share the app's.
 engine_healths=
 for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine_project "$name"):8642/health'"; done
 [ -n "$engine_healths" ] || engine_healths=",'$engine_address/health'"
-compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url)).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
+compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url,{signal:AbortSignal.timeout(5000)})).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
+# The worker too (#3079): running is not working, so the install waits up to 90 seconds, since this worker started, for
+# the line it logs after its Agent replies loop's first pass without an error (worker/index.mjs, #2807), which the
+# image's boot proof waits for as well (scripts/ci-image.sh). Its errors meanwhile are tries: an Engine that just started
+# may refuse one pass.
+worker_ready() {
+  worker=$(compose ps -q --status running worker) && [ -n "$worker" ] || return 1
+  worker_started=$(docker inspect -f '{{.State.StartedAt}}' "$worker") || return 1
+  docker logs --since "$worker_started" "$worker" 2>&1 | grep -qx 'worker: first pass finished (Agent replies)'
+}
+worker_wait=${GTMWORKS_WORKER_WAIT:-90}
+worker_tries=$worker_wait
+until worker_ready; do
+  worker_tries=$((worker_tries - 1))
+  [ "$worker_tries" -gt 0 ] || { echo "The worker finished no pass within $worker_wait seconds (its log: docker compose logs worker), so this install is not ready: run the install command again." >&2; exit 1; }
+  sleep 1
+done
+echo 'worker: first pass finished'
 # The cutover (ADR 0023): the migrations the release this one replaced could not run against apply now that this release's
 # app answers its health check and its worker runs in place of the previous one (the `up --wait` above fails unless it
 # does). What the cutover removes only the previous release calls; this release's worker records through the first

@@ -79,6 +79,8 @@ const seen=Object.fromEntries(await Promise.all(Object.entries(asks).map(([name,
 console.log(JSON.stringify(seen));
 for(const [name,found] of Object.entries(seen)) {
  assert.deepEqual(found.gateway,[],`the gateway answered ${name} with its own error page`);
+ // Every other answer is one a Member would see as a failure too: an error, a sign-in page, no answer in a minute.
+ assert.deepEqual(found.other,{},`${name} was not always answered: ${JSON.stringify(found)}`);
  assert.ok(found.lastOk,`${name} is answered once the backup ended: ${JSON.stringify(found)}`);
  assert.ok(found.answered>0,`${name} was answered`);
 }

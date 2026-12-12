@@ -321,7 +321,9 @@ case "$*" in
  *'tar -tvzf /backup/backup.tgz'*) printf -- '-rw-r--r-- 0/0 0 2026-12-12 00:00 %s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
  *alpine:3.21*) exit 0;;
  *'ps -q web'*) echo web-id;;
- *'ps -q worker'*) echo worker-id;;
+ *'ps -q worker'*|*'ps -q --status running worker') echo worker-id;;
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *install-env.mjs*)
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done

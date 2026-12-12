@@ -77,6 +77,9 @@ test('update preserves the serving containers on migration failure and hands the
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
@@ -171,6 +174,9 @@ test('update checks the new gateway config before migrating and recreates the ga
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *alpine:3.21*) exit 0;;
@@ -231,6 +237,9 @@ test('an update of an install with more than one Company is refused before it ch
  const dockerShim=`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
@@ -752,6 +761,9 @@ test('a failed backup leaves nothing held, no archive, no staging volume and no 
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
  'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
  *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
@@ -790,6 +802,9 @@ test('a backup killed while it holds the install leaves the held containers to t
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
  'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
  *'{{.State.Paused}}'*) grep -qx "\${*##* }" "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;
@@ -816,6 +831,96 @@ esac
  assert.equal(readFileSync(commands+'.paused','utf8'),'','every held container runs again');
  assert.match(readFileSync(commands,'utf8'),/^unpause db-id\n[\s\S]*^unpause storage-id\n/m);
  assert.equal(existsSync(join(directory,'.install-paused')),false);
+});
+
+// #3079: .install-paused goes only once every container it names runs again or is gone. A container whose state Docker
+// cannot tell (its daemon not answering) keeps the file, so the next run of the installer tries again.
+test('a held container whose state Docker cannot tell keeps .install-paused for the next run; a gone one does not', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-backup-release-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+ writeFileSync(join(directory,'.install-paused'),'gone-id\nunknown-id\n');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'{{.State.Paused}}'*'unknown-id') [ -f "$COMMANDS.answers" ] || exit 1; echo true;;
+ *'{{.State.Paused}}'*) exit 1;;
+ *'ps -aq --filter id=gone-id') ;;
+ *'ps -aq --filter id=unknown-id') exit 1;;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands');
+ const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands};
+ const unknown=spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,env,encoding:'utf8'});
+ assert.match(unknown.stderr,/^A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again\.$/m);
+ assert.equal(readFileSync(join(directory,'.install-paused'),'utf8'),'gone-id\nunknown-id\n','kept for the next run');
+ writeFileSync(commands+'.answers','');
+ const answered=spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,env,encoding:'utf8'});
+ assert.equal(answered.status,0,answered.stderr);
+ assert.match(answered.stderr,/^A backup that stopped while it held the install left containers paused: they run again\.$/m);
+ assert.match(readFileSync(commands,'utf8'),/^unpause unknown-id$/m);
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/^unpause gone-id$/m);
+ assert.equal(existsSync(join(directory,'.install-paused')),false);
+});
+
+// #3079: the held copy pauses the writers only when every one can be held and named. A writer Docker is restarting may
+// run again during the copy, so the writers stop instead, as before #3079; a .install-paused that cannot be written
+// stops the backup with nothing held; a staging volume an earlier run left that cannot be removed is never reused.
+test('a backup stops the writers for a restarting one, waits for no health a writer lacked before, and refuses an unwritable pause record or a staging volume it cannot remove', t => {
+ const backup=(name,{fake='',prepare=()=>{}}={})=>{
+  const directory=mkdtempSync(join(tmpdir(),`gtmworks-backup-${name}-`));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+  writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+  prepare(directory);
+  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+${fake}
+ 'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
+ 'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
+ *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
+ *'{{.State.Paused}}'*) grep -qx "\${*##* }" "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;
+ *'ps -q --status running db') echo db-id;;
+ *'ps -q --status running storage') echo storage-id;;
+ *'.State.Health.Status'*) echo healthy;;
+ *'tar -czf'*) exit 9;;
+esac
+`,{mode:0o755});
+  const commands=join(directory,'commands');
+  const result=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands},encoding:'utf8'});
+  return {result,ran:readFileSync(commands,'utf8'),paused:existsSync(commands+'.paused')?readFileSync(commands+'.paused','utf8'):''};
+ };
+ const restarting=backup('restarting',{fake:" *'ps -q --status restarting storage') echo storage-id;;"});
+ assert.match(restarting.result.stdout,/Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop/);
+ assert.doesNotMatch(restarting.ran,/^pause /m,'nothing paused');
+ assert.match(restarting.ran,/BACKUP_PASS=live[\s\S]*\ncompose [^\n]* stop\n[\s\S]*BACKUP_PASS=held[\s\S]*\ncompose [^\n]* start\n/);
+ // An Engine that kept failing its health check before the backup is held like the others, named, and not waited for.
+ const unhealthy=backup('unhealthy',{fake:` *'{{.State.Running}} {{.State.Paused}}'*storage-id) echo 'true false unhealthy';;
+ *'{{if .State.Health}}'*storage-id) echo unhealthy;;`});
+ assert.match(unhealthy.result.stdout,/^The container storage-id was unhealthy before the backup held it, so the backup does not wait for its health\.$/m);
+ assert.match(unhealthy.ran,/\npause db-id\npause storage-id\n/);
+ assert.match(unhealthy.result.stderr,/The backup could not compress the archive/,'the backup went on to its compression');
+ assert.equal(unhealthy.paused,'');
+ const unwritable=backup('unwritable',{prepare:directory=>mkdirSync(join(directory,'.install-paused'))});
+ assert.notEqual(unwritable.result.status,0);
+ assert.match(unwritable.result.stderr,/Could not write down the containers the backup holds, so nothing was archived; everything it held runs again\./);
+ assert.doesNotMatch(unwritable.ran,/^pause |BACKUP_PASS=held| stop$/m,'nothing held, copied again or stopped');
+ assert.equal(unwritable.paused,'');
+ const kept=backup('kept',{fake:" 'volume rm -f gtmworks-install-backup') exit 1;;"});
+ assert.notEqual(kept.result.status,0);
+ assert.match(kept.result.stderr,/Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm gtmworks-install-backup/);
+ assert.doesNotMatch(kept.ran,/volume create|BACKUP_PASS|^pause /m,'nothing copied into a volume it did not make');
 });
 
 // Every Company's Engine is in one archive (#386): each Engine's data volume, under the Engine's own folder name, and
@@ -940,6 +1045,8 @@ for(let index=0;index<args.length;index++) {
  if(existsSync(from)) renameSync(from,to); else mkdirSync(to,{recursive:true});
  symlinkSync(to,from);
 }
+// Nothing Docker is restarting: the backup holds what runs (#3079).
+if(args.includes('ps')&&(args.includes('restarting')||args.includes('status=restarting'))) process.exit(0);
 if(args[0]==='compose') {
  if(args.includes('stop')) writeFileSync(cwd+'/stopped','yes');
  if(args.includes('up')) writeFileSync(cwd+'/stopped','no');
@@ -1188,6 +1295,9 @@ test('restore refuses an archive it cannot fully restore before it changes anyth
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -tzf'*) printf '%s\\n' "$ARCHIVE_ENTRIES";;
@@ -1308,6 +1418,8 @@ const args=process.argv.slice(2),cwd=process.cwd(),root=cwd+'/volumes';
 appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
+// Nothing Docker is restarting: the backup holds what runs (#3079).
+if(args.includes('ps')&&(args.includes('restarting')||args.includes('status=restarting'))) process.exit(0);
 if(args[0]==='compose') {
  if(args.includes('ps')) console.log(args.at(-1)+'-id');
  if(args.includes('psql')) {
@@ -1376,7 +1488,9 @@ test('an archive made before Hermes data was included restores, says what it lac
  appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
- if(args[0]==='compose') {
+ // Nothing Docker is restarting: the backup holds what runs (#3079).
+if(args.includes('ps')&&(args.includes('restarting')||args.includes('status=restarting'))) process.exit(0);
+if(args[0]==='compose') {
   if(args.includes('stop')) writeFileSync(cwd+'/stopped','yes');
   if(args.includes('up')) { writeFileSync(cwd+'/stopped','no'); if(args.includes('--force-recreate')) writeFileSync(cwd+'/env-at-up',readFileSync(cwd+'/.env.install')); }
   if(args.includes('ps')) console.log(args.at(-1)+'-stopped');
@@ -1440,6 +1554,9 @@ test('restore refuses an occupied install before replacing any volume or key', t
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install;;
@@ -1470,6 +1587,9 @@ test('installer preserves secrets, tightens permissions and streams ordered tran
  writeFileSync(join(directory,'.env.install'),secrets,{mode:0o644});
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
@@ -1525,6 +1645,9 @@ test('a run of the installer carries out an Add-on an Administrator waits for', 
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 echo "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
@@ -1572,6 +1695,9 @@ test('a run of the installer on files without an Add-on the install has removes 
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 echo "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
@@ -1611,8 +1737,14 @@ test('an Add-on refuses to install before a migration this checkout carries is a
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 echo "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *'exec -T plan-board node'*) echo 0.1.0;;
  *'exec -T db psql'*) case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
    *to_regclass*) printf '%s\n' "\${RECORDED:-t}";;
    *'select name from gtmworks_install.schema_migrations'*) printf '%s\n' "$APPLIED"; exit "\${APPLIED_EXIT:-0}";;
    *'alter role plan_board'*) cat > /dev/null;;
@@ -1674,9 +1806,15 @@ test('an Add-on install uses a prebuilt image when one is there, and builds it a
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 echo "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *'image inspect'*) exit "\${IMAGE_MISSING:-0}";;
  *'exec -T plan-board node'*) echo 0.1.0;;
  *'exec -T db psql'*) case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
    *to_regclass*) echo t;;
    *'select name from gtmworks_install.schema_migrations'*) echo 001_first.sql;;
    *'alter role plan_board'*) cat > /dev/null;;
@@ -1719,6 +1857,9 @@ test('a migration transaction that deadlocks with the running app runs again who
   writeFileSync(join(directory,'.env.install'),secrets,{mode:0o600});
   writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
  *validate*) exit 0;;
@@ -1776,6 +1917,9 @@ test('a source install that skips building the app image says so in one line', t
   writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *validate*) exit 0;;
@@ -1977,6 +2121,9 @@ globalThis.setTimeout=(resolve,delay)=>{ appendFileSync(process.env.PROBE_LOG,'p
 const probeShim=`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *install-env.mjs*)
@@ -2021,6 +2168,38 @@ ${install.slice(start,end)}--input-type=module`;
  const failed=run('503');
  assert.notEqual(failed.status,0);
  assert.match(failed.stderr,/http:\/\/gtmworks-engine-second-company:8642\/health returned 503/);
+});
+
+// #3079: running is not working. The install waits for the worker's first pass without an error since the running
+// worker started (the line the image's boot proof waits for, #2807), and fails before the cutover when none comes.
+test('the installer waits for the worker\'s first pass since it started, and fails when none comes', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-worker-ready-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const install=readFileSync('scripts/install.sh','utf8');
+ const start=install.indexOf('worker_ready() {\n'),end=install.indexOf("echo 'worker: first pass finished'\n",start);
+ assert.ok(start>0&&end>start,'the installer waits for the worker');
+ const script=`compose() { echo worker-id; }
+docker() {
+  case "$1" in
+    inspect) echo 2026-12-12T00:00:00Z;;
+    logs) printf '%s\\n' "$*" >> asked; [ "$(wc -l < asked)" -lt "$PASS_AT" ] || echo 'worker: first pass finished (Agent replies)';;
+  esac
+}
+sleep() { :; }
+${install.slice(start,end)}echo ready`;
+ const run=(passAt,wait)=>{ rmSync(join(directory,'asked'),{force:true}); return spawnSync('sh',['-ec',script],{cwd:directory,encoding:'utf8',
+  env:{...process.env,PASS_AT:String(passAt),GTMWORKS_WORKER_WAIT:wait}}); };
+ // The worker's first pass comes on the third look: the install goes on, reading only what this worker logged.
+ const waited=run(3,'90');
+ assert.equal(waited.status,0,waited.stderr);
+ assert.match(waited.stdout,/^ready$/m);
+ assert.deepEqual(readFileSync(join(directory,'asked'),'utf8').trimEnd().split('\n'),Array(3).fill('logs --since 2026-12-12T00:00:00Z worker-id'));
+ // None comes: the install fails, naming the wait and where the worker's log is, and goes no further.
+ const never=run(1000,'5');
+ assert.notEqual(never.status,0);
+ assert.match(never.stderr,/^The worker finished no pass within 5 seconds \(its log: docker compose logs worker\), so this install is not ready: run the install command again\.$/m);
+ assert.equal(readFileSync(join(directory,'asked'),'utf8').trimEnd().split('\n').length,5);
+ assert.doesNotMatch(never.stdout,/ready/);
 });
 
 test('the installer waits for every address to answer 200, and fails naming the one that never does', t => {
@@ -2068,6 +2247,9 @@ test('a backup or a restore on an install the previous release made is refused b
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'label=com.docker.compose.service=hermes'*) echo hermes-container;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -2105,6 +2287,9 @@ test('a failed backup leaves no Engine folder and no adopted key behind', t => {
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) echo t;;
@@ -2138,6 +2323,9 @@ test('the Engine key file is written atomically, and the install keeps its key w
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
@@ -2186,6 +2374,9 @@ test('every Engine is started even when one fails, and the run fails naming the 
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'engine-template.yml up -d --wait'*)
@@ -2236,6 +2427,9 @@ test('a backup that cannot pause stops before an Engine that did not stop and wr
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  # Docker cannot pause here (#3079): the backup stops what it would hold instead.
@@ -2309,6 +2503,9 @@ test('a restore stops before an Engine that did not stop and replaces no volume'
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
   *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env;;
@@ -2378,6 +2575,9 @@ test('an archive that cannot be copied or listed is refused as unreadable', t =>
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'tar -tzf'*) keep=; for argument do [ "$previous" = -tzf ] && keep=$argument; previous=$argument; done; [ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -2422,6 +2622,9 @@ test('a backup that cannot read the Engine records stops before it stops anythin
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'from public.company_engines'*) echo 'ERROR: relation "public.company_engines" does not exist' >&2; exit 3;;
 esac
 `,{mode:0o755});
@@ -2479,6 +2682,9 @@ test('a restore applies the migrations before it recreates web and the worker, t
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install engines/first/ engines/first/data .engines/first/.env engines.list;;
  *'tar -tvzf'*) printf 'drwxr-xr-x root/root 0 var/lib/storage/\\n';;
  *'tar -xOzf'*'.env.install'*) printf '%s\\n' "$ARCHIVE_ENV";;
@@ -2627,6 +2833,9 @@ test('an update that drops tables backs up and checks the install before its fir
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *BACKUP_PASS=live*) ;;
   *BACKUP_PASS=held*) echo 'The held copy copied 0 of 12 entries again.';;
   *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
@@ -2638,6 +2847,7 @@ case "$*" in
   *'ps -q --status running db'*) echo db-container;;
   *'ps -q --status running storage'*) echo storage-container;;
   *'ps -q --status running'*) printf 'web-container\\nworker-container\\n';;
+  *'status=restarting') ;;
   *'ps -q --filter name=^gtmworks-engine-first$'*) echo engine-container;;
   *'ps -q --filter name=^gtmworks-sandbox-first$'*) echo sandbox-container;;
   *"to_regclass('gtmworks_install.schema_migrations')"*) echo "\${RECORDED:-t}";;

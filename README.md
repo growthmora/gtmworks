@@ -483,8 +483,8 @@ snapshot of its disk would be. A request that reaches a held container waits and
 answered, and a Turn is held, never cut. Everything runs again before the archive is
 compressed and checked as a restore checks it, and the backup says how many seconds it
 held the install. The copy needs free space where Docker keeps its volumes, about the size
-of the data, beside the archive. Where Docker cannot pause a container, the stack stops for
-the second copy and starts again as it was. The update that brings this backs up with the
+of the data, beside the archive. Where Docker cannot pause a container, or one it would hold
+is restarting, the stack stops for the second copy and starts again as it was. The update that brings this backs up with the
 installer of the release before it, which stops the stack while it copies; the updates
 after it keep serving.
 It leaves out the tool caches an Agent's commands leave in a work folder (folders named
