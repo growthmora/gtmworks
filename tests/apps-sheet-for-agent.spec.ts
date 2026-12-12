@@ -56,7 +56,7 @@ test('Connect apps opened from board-watch\'s chat ticks board-watch in the own-
  await openFromChat(page,watch);
  const sheet=sheetOf(page);
  await sheet.locator('#apps-own').click();
- await expect(sheet.locator('#apps-title, h3').first()).toHaveText('Your own tool (MCP)');
+ await expect(sheet.locator('#apps-title')).toHaveText('Your own tool (MCP)');
  await expect(sheet.locator(`#own-pick-${watch}`)).toHaveAttribute('aria-checked','true');
  await expect(sheet.locator(`#own-pick-${lead}`)).toHaveAttribute('aria-checked','false');
  // Back to the list, then an App: the sheet still holds the Agent it was opened for.
