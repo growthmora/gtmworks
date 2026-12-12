@@ -10,7 +10,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { newId, postMessageAnswer } from '@/app/conversation-composer';
 import { toast } from '@/app/toast';
-import { readyAsks, setReadyAsk, useReadyAsks } from '@/app/ready-made-asks';
+import { askSending, readyAsks, setReadyAsk, useReadyAsks, type ReadyAsk } from '@/app/ready-made-asks';
 import type { ReadyRole } from '@/lib/ready-roles';
 import enText from '@/lib/messages/ready-made.en.json';
 import arText from '@/lib/messages/ready-made.ar.json';
@@ -18,6 +18,8 @@ import arText from '@/lib/messages/ready-made.ar.json';
 type Category=ReadyRole['category'];
 // The reference's order of categories (TPL_CATS); one with no role is not offered.
 const order:Category[]=['ads','content','numbers','code'];
+// A role whose ask was taken, or may have been, opens its Conversation from its card.
+const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe';
 // The chat's failures that say the message is still in the box, in the gallery's own words (#2879).
 const boxed:Record<string,string>={conversationHermesFailed:'failEngine',conversationModelGone:'failModel',conversationEngineBusy:'failBusy',conversationImageStray:'failStray'};
 
@@ -41,7 +43,7 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.
  const asks=useReadyAsks(company);
- const sending=Object.values(asks).some(ask=>ask?.state==='sending');
+ const sending=askSending(asks);
  const chat=(conversation:string)=>`/c/${slug}/conversations/${conversation}`;
  // The send's failures say what the person meets here: there is no box and they typed nothing (#2879). Any other
  // refusal says the chat's own words, which name no box.
@@ -56,25 +58,25 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
   // Read now, not from the last draw: a second press in the same frame finds the first on its way.
   const now=readyAsks(company);
-  if(Object.values(now).some(ask=>ask?.state==='sending')||!active.current) return;
+  if(askSending(now)||!active.current) return;
   setFailure('');
   const known=now[role.id];
   const pick={conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId()};
   setReadyAsk(company,role.id,{...pick,state:'sending',at:Date.now()});
   // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
   const {failure:refused,lost}=await postMessageAnswer({company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
-  const at=Date.now(); const here=active.current;
+  const at=Date.now(); const stillOpen=active.current;
   const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
   if(!refused) {
    setReadyAsk(company,role.id,{...pick,state:'asked',at});
    // The gallery still open moves to the chat; one the person left says so where they are, with the way to it.
-   return here?leave(chat(pick.conversation)):toast(t('askedToast',lead,role.role),{action:open});
+   return stillOpen?leave(chat(pick.conversation)):toast(t('askedToast',lead,role.role),{action:open});
   }
   // No answer: the server may have taken it. Add it again sends the same key, which the server answers with the ask it
   // took (`again`) while it remembers it.
   const words=lost?t('maybe',lead,role.role):failed(refused,role.role);
   setReadyAsk(company,role.id,{...pick,state:lost?'maybe':'refused',at});
-  if(here) setFailure(words);
+  if(stillOpen) setFailure(words);
   else toast(words,{icon:'alert',...(lost?{action:open}:{})});
  }
  // Once the leave has run the gallery is taken out at once, scrim and all, as the reference's dialog.close() does.
@@ -105,7 +107,7 @@ export default function ReadyMade({slug,company,agent,companyName,alone,lead,rol
       {/* The tiles draw the apps (design-reference: tplCardHTML); a screen reader reads their names. */}
       <span className="tpl__tools">{role.apps.length?<>{role.apps.map(app=><AppTile key={app.key} app={app}/>)}<span className="tpl__apps sr-only">{role.apps.map((app,index)=><Fragment key={app.key}>{index>0&&' · '}<bdi>{app.name}</bdi></Fragment>)}</span></>:<span className="tpl__none">{t('noApps')}</span>}</span>
       {/* A role asked for, or maybe asked for, opens its chat; one asked for is not offered again (#2878). */}
-      {(asks[role.id]?.state==='asked'||asks[role.id]?.state==='maybe')&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(asks[role.id]!.conversation))}>{t('open')}</button>}
+      {opens(asks[role.id])&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(asks[role.id]?.conversation??''))}>{t('open')}</button>}
       {asks[role.id]?.state!=='asked'&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('addLabel',role.role)} disabled={sending} onClick={()=>void add(role)}>{asks[role.id]?.state==='sending'?t('adding'):t('add')}</button>}
      </div>
     </article>):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>

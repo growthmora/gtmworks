@@ -38,7 +38,7 @@ export function readyAsks(company:string):ReadyAsks {
  try {
   for(const [role,ask] of Object.entries(JSON.parse(now??'{}') as ReadyAsks)) {
    if(!ask||typeof ask.conversation!=='string'||typeof ask.sendKey!=='string'||typeof ask.at!=='number'||Date.now()-ask.at>readyAskLife) continue;
-   asks[role]={...ask,state:ask.state==='sending'&&!live.has(`${company}:${role}`)?'maybe':ask.state};
+   asks[role]={...ask,state:ask.state==='sending'&&!live.has(liveKey(company,role))?'maybe':ask.state};
   }
  } catch { /* A mark that cannot be read is no mark. */ }
  const settled=Object.keys(asks).length?asks:empty;
@@ -46,9 +46,15 @@ export function readyAsks(company:string):ReadyAsks {
  return settled;
 }
 
+const liveKey=(company:string,role:string)=>`${company}:${role}`;
+export const askSending=(asks:ReadyAsks)=>Object.values(asks).some(ask=>ask?.state==='sending');
+
 export function setReadyAsk(company:string,role:string,ask:ReadyAsk) {
- if(ask.state==='sending') live.add(`${company}:${role}`); else live.delete(`${company}:${role}`);
- const next=JSON.stringify({...readyAsks(company),[role]:ask});
+ if(ask.state==='sending') live.add(liveKey(company,role)); else live.delete(liveKey(company,role));
+ // The other roles' marks are written back as stored, never as read here: another tab's send on its way stays "sending".
+ let kept:ReadyAsks={};
+ try { kept=JSON.parse(raw(company)??'{}') as ReadyAsks; } catch { /* A mark that cannot be read is no mark. */ }
+ const next=JSON.stringify({...kept,[role]:ask});
  memory.set(company,next);
  try { localStorage.setItem(storeKey(company),next); } catch { /* Kept in memory alone. */ }
  version++;

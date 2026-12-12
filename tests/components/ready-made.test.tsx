@@ -298,3 +298,14 @@ test('a send the Engine could not take says Lead was not asked, never that a mes
   await screen.unmount();
  }
 });
+
+test('an ask on its way from another tab stays on its way when this tab asks for another role', async () => {
+ const other = { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() };
+ localStorage.setItem('gw-ready-asks:c-1', JSON.stringify({ hook: other }));
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(new Response(JSON.stringify({ error: 'conversationEngineBusy' }), { status: 503 }));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1')!).hook).toEqual(other);
+});
