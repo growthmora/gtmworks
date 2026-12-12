@@ -9,7 +9,9 @@ promise; then it carries out an Add-on an Administrator asked for (#1367): `inst
 promise; an install on main pulls the repository's own image path and no other, and one made before the move (#1218)
 promise, recorded under the owner it came from, updates from that path and never to an older build (#1222)
 promise, and names another owner when `lib/repository.json` does
+promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)
 decision, extended (#2889)
+decision, extended (#2685)

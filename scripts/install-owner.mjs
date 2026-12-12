@@ -31,7 +31,9 @@ try {
    if(error) sayError(error.message==='installOwnerNotAdministrator'
     ?`${person.email} is not an Administrator of a Company on this install. Nothing was changed. ${await ownerSentence()}`
     :`The install was not handed to ${person.email}: ${error.message}`);
-   else process.stdout.write(`${await ownerSentence()} Update now, Backup and each Company's Engine dashboard are theirs.\n`);
+   // The write names whom it made the owner: nothing is read back, so a failed read can never report a done handover as
+   // not done.
+   else process.stdout.write(`The install owner is ${person.email}. Update now, Backup and each Company's Engine dashboard are theirs.\n`);
   }
  }
 } catch(error) {

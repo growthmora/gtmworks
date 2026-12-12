@@ -11681,8 +11681,11 @@ CREATE FUNCTION public.set_install_owner(person uuid) RETURNS uuid
     AS $$
 begin
  -- An Administrator is an active Administrator of a Company on this install; a closed (deleted) account is no longer one,
- -- since deleting it removed every membership.
- if person is null or not exists(select 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null) then
+ -- since deleting it removed every membership. Their memberships are locked while this runs, so a Delete account of theirs
+ -- at the same moment waits: if it committed first, the membership is no longer active and the handover is refused; if
+ -- the handover commits first, delete_my_account finds them the install owner and is refused.
+ perform 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null for share;
+ if person is null or not found then
   raise exception 'installOwnerNotAdministrator' using errcode='42501';
  end if;
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
