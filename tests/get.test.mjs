@@ -194,14 +194,18 @@ case "$*" in
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
- inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
- # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES names the ones working, BUSY_FAIL an
- # answer the check could not get at all.
+ inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
+ # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES is what scripts/engines-busy.mjs prints
+ # (the Engines working, then its Unverified: and Note: lines, #3096), BUSY_FAIL an app that does not answer at all, and
+ # ENGINES_ASKED a file that keeps what the updater handed it.
  # BUSY_LATER names a file that, once it exists, holds the Engines working from then on (#3079).
- *'exec -T web node scripts/engines-busy.mjs'*) cat > /dev/null; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"
+ *'exec -T web node scripts/engines-busy.mjs'*) cat >> "\${ENGINES_ASKED:-/dev/null}"; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"
   [ -z "\${BUSY_LATER:-}" ] || [ ! -f "$BUSY_LATER" ] || cat "$BUSY_LATER"; exit 0;;
  *'exec -T web node'*) echo 'http://gateway:8080/api/health 200';;
  *'exec -i -u hermes gtmworks-engine-'*'hermes auth add anthropic'*) echo 'Open this address in a browser: https://claude.example/oauth';;
+ # The Engine's own live work report, asked inside it through its gateway's control socket (#3096): LIVE_WORK is the
+ # line the probe prints, PROBE_SEEN a file that keeps the probe it was handed.
+ *'exec -i -u hermes gtmworks-engine-'*' /opt/hermes/.venv/bin/python -') cat > "\${PROBE_SEEN:-/dev/null}"; [ -z "\${LIVE_WORK:-}" ] || printf '%s\\n' "$LIVE_WORK";;
 esac
 exit 0
 `;
@@ -2020,7 +2024,7 @@ test('an Engine with an Agent working keeps the automatic update waiting, with n
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ']);
- assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes\.$/m);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 60 minutes to go\.$/m);
  writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
@@ -2038,7 +2042,7 @@ test('with automatic updates just turned on, the Engines are watched idle for an
  const waited=m.gtmworks(['updater']);
  ok(waited);
  assert.deepEqual(m.updates(),['read ','read ']);
- assert.match(waited.stdout,/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes\.$/m);
+ assert.match(waited.stdout,/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 60 minutes to go\.$/m);
  // Turned off and on again, the watch begins again.
  m.idle();
  m.setRow('button=t auto=f state=idle used=');
@@ -2135,10 +2139,10 @@ test('an automatic update stopped at the install lock stays due, and the next fr
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
 });
 
-test('an Engine that does not answer does not hold an automatic update, and Update now never waits', t => {
+test('an install with no Engine to ask does not hold an automatic update, and Update now never waits', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- // The check itself gets no answer: nothing is known to be working, so the update runs.
+ // No Engine runs and the check itself gets no answer: nothing is there to cut, so the update runs.
  m.setRow('button=t auto=t state=idle used=');
  m.idle();
  m.clear(); m.clearUpdates();
@@ -2154,6 +2158,118 @@ test('an Engine that does not answer does not hold an automatic update, and Upda
  assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
  assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
  assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a quiet hour/);
+});
+
+// #3096: the updater read each Engine's saved count (GET /health/detailed), which can stay at 1 after the last Agent
+// finished, so a stale count renewed the quiet hour for ever. It now asks each Engine's own live work report, inside the
+// Engine, and the saved count speaks only when that answer cannot be had.
+const engineFolder=(m,name='first',key='k'.repeat(64))=>{
+ mkdirSync(join(m.dir,'.engines',name),{recursive:true});
+ writeFileSync(join(m.dir,'.engines',name,'.env'),`ENGINE_NAME=gtmworks-engine-${name}\nENGINE_KEY=${key}\n`);
+};
+const liveIdle=JSON.stringify({home:'/opt/data',before:{kind:'hermes-gateway',pid:202,start_time:7,hermes_home:'/opt/data'},work:{pid:202,active_agents:0,kinds:{}},after:{kind:'hermes-gateway',pid:202,start_time:7,hermes_home:'/opt/data'}});
+const staleNote='Note: Engine gtmworks-engine-first is idle on its live check, though its saved count says 1 Agent working';
+test('an Engine idle on its live check lets the quiet hour pass however its saved count stays, and the log names the mismatch (#3096)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ engineFolder(m);
+ const asked=join(m.root,'asked'), probe=join(m.root,'probe');
+ const live={LIVE_WORK:liveIdle,BUSY_ENGINES:staleNote,ENGINES_ASKED:asked,PROBE_SEEN:probe};
+ m.setRow('button=t auto=t state=idle used=');
+ // The previous failure: the saved count alone, read as work, renews the quiet hour run after run.
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3000}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
+ assert.deepEqual(m.updates(),['read ','read ']);
+ assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'work renews the quiet hour');
+ // Now the live check says idle while the saved count still says 1: the hour counts on, and the log says how long is
+ // left and which signals disagree.
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3000}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:live}));
+ assert.deepEqual(m.updates(),['read ','read ']);
+ assert.ok(Number(m.file('.gtmworks-busy-at'))<=Math.floor(Date.now()/1000)-2990,'a live idle answer does not renew the quiet hour');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 50 minutes, 10 minutes to go\. Signals that disagree: Engine gtmworks-engine-first is idle on its live check, though its saved count says 1 Agent working\.$/m);
+ assert.match(m.gtmworks(['status']).stdout,/^Why it waits: the Engines have been idle for 50 minutes, 10 minutes to go\. Signals that disagree: /m);
+ // The Engine was asked live, inside it, as its own user: its name and key on one line, the live answer last, the port
+ // empty. The probe asks identify, then active-work with no profile, then identify again, and keeps only kinds.
+ assert.match(m.docker(),/^exec -i -u hermes gtmworks-engine-first \/opt\/hermes\/\.venv\/bin\/python -$/m);
+ assert.equal(readFileSync(asked,'utf8').split('\n')[0],`gtmworks-engine-first\t${'k'.repeat(64)}\t\t${liveIdle}`);
+ const sent=readFileSync(probe,'utf8');
+ assert.match(sent,/query_gateway_control\(home, "identify"[^\n]*\n[\s\S]*query_gateway_control\(home, "active-work", timeout=8\)\nafter = who\(\)/);
+ assert.doesNotMatch(sent,/profile|goal|session/,'the query is the unscoped one, and nothing of the work but its kind leaves the Engine');
+ // The hour has passed on live idle answers alone: the next eligible run updates, with nobody stepping in.
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ rmSync(asked);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:live}));
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ // Asked again right before the backup and right before the switch (#3079), each time live.
+ assert.equal(readFileSync(asked,'utf8').split('\n').filter(Boolean).length,4);
+});
+
+test('an Engine whose work cannot be known holds the automatic update and its fallback; one that is stopped holds nothing (#3096)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ engineFolder(m);
+ const unverified='Unverified: Engine gtmworks-engine-first: its live check did not answer, and its saved count alone is no proof it is idle';
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified}}));
+ assert.deepEqual(m.updates(),['read ','read ']);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Engine's work could not be checked \(Engine gtmworks-engine-first: its live check did not answer, and its saved count alone is no proof it is idle\)\.$/m);
+ assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'an Engine not known to be idle renews the quiet hour');
+ // Due for 24 hours, at the fallback hour: an Engine not known to be idle holds it too.
+ const hour=String(new Date().getHours()).padStart(2,'0');
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
+ assert.deepEqual(m.updates(),['read ','read ']);
+ // The app that reads the answers does not answer: a running Engine is not known to be idle.
+ m.idle();
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{BUSY_FAIL:'1',LIVE_WORK:liveIdle}}));
+ assert.deepEqual(m.updates(),['read ','read ']);
+ assert.match(m.file('.gtmworks-updater.log'),/an Engine's work could not be checked \(Engine gtmworks-engine-first: the app did not answer to read its check\)/);
+ // A stopped Engine is not asked inside, and holds nothing, whether or not the app answers.
+ for(const extra of [{},{BUSY_FAIL:'1'}]) {
+  const down=machine(t);
+  ok(down.line(['--version','v1.2.3']));
+  engineFolder(down);
+  const asked=join(down.root,'asked');
+  down.setRow('button=t auto=t state=idle used=');
+  down.idle();
+  down.clear(); down.clearUpdates();
+  ok(down.gtmworks(['updater'],{extra:{...extra,ENGINE_STOPPED:'gtmworks-engine-first',ENGINES_ASKED:asked}}),JSON.stringify(extra));
+  assert.doesNotMatch(down.docker(),/\/opt\/hermes\/\.venv\/bin\/python/);
+  assert.equal(readFileSync(asked,'utf8').split('\n')[0],`gtmworks-engine-first\t${'k'.repeat(64)}\t\tstopped`);
+  assert.deepEqual(down.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0'],JSON.stringify(extra)+down.file('.gtmworks-updater.log'));
+ }
+});
+
+test('an Engine whose work cannot be known once the backup has begun holds the switch, and Update now never asks the Engines (#3096)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ engineFolder(m);
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const later=join(m.root,'busy-later');
+ const held=m.gtmworks(['updater'],{extra:{LIVE_WORK:liveIdle,BUSY_LATER:later,AT_BACKUP:`echo 'Unverified: Engine gtmworks-engine-first: its live check answered from another gateway, and its saved count alone is no proof it is idle' > '${later}'`}});
+ ok(held);
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup']);
+ assert.match(held.stdout,/^The automatic update waits: an Engine's work could not be checked after it was decided \(Engine gtmworks-engine-first: its live check answered from another gateway, and its saved count alone is no proof it is idle\)\. Nothing was switched/m);
+ // Update now is a person's own moment: no Engine is asked, live or saved.
+ const asked=machine(t);
+ ok(asked.line(['--version','v1.2.3']));
+ engineFolder(asked);
+ asked.setRow('button=t auto=t state=requested used=60');
+ asked.clear(); asked.clearUpdates();
+ ok(asked.gtmworks(['updater'],{extra:{LIVE_WORK:liveIdle,BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working (1 delegation, on its live check)'}}));
+ assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
+ assert.doesNotMatch(asked.docker(),/engines-busy\.mjs|\/opt\/hermes\/\.venv\/bin\/python/);
 });
 
 // #3079: an automatic update is decided while the install is quiet, then downloads and backs up before it switches,

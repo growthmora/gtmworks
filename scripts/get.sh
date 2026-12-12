@@ -698,15 +698,17 @@ install_lock_held() {
 # which can take minutes. A Member who came back or an Agent that began working meanwhile holds it (#3079): it is asked
 # again right before the backup and right before the switch, the only two steps that hold or stop what serves. The
 # updater names the moment it decided in GTMWORKS_AUTOMATIC_UPDATE; a person's own gtmworks update and Update now name
-# none and never wait (ADR 0020). Busy is what each Engine's own GET /health/detailed says, as the quiet hour reads it;
-# a person's use is the app's own record of it, moved past the moment of the decision. Returns 0 while still quiet.
+# none and never wait (ADR 0020). Busy is what each Engine's own live work report says, as the quiet hour reads it
+# (engines_look, #3096), so work that began during the backup is seen; a person's use is the app's own record of it,
+# moved past the moment of the decision. Returns 0 while still quiet.
 automatic_quiet() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
-  busy=$(engines_busy)
-  if [ -n "$busy" ]; then
+  engines_look
+  if [ -n "$holding" ]; then
     # The quiet hour counts again from now: the updater's own record of the last time it saw an Agent working.
     date +%s > .gtmworks-busy-at
-    waiting="an Agent began working after it was decided ($busy)"
+    if [ -n "$busy" ]; then waiting="an Agent began working after it was decided ($busy)"
+    else waiting="an Engine's work could not be checked after it was decided ($unverified)"; fi
     return 1
   fi
   last_use || { waiting='the database did not answer when it was asked who used gtmworks'; return 1; }
@@ -1027,6 +1029,12 @@ ROW
       automatic="on, waiting for a quiet hour ($last)"
     fi
     say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
+    # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
+    # be checked, or the rest of the quiet hour, with any signals that disagree.
+    if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
+      reason=$(sed -n 's/^The automatic update waits for a quiet hour: //p' .gtmworks-updater.log 2> /dev/null | tail -n 1)
+      [ -z "$reason" ] || say "Why it waits: $reason"
+    fi
   fi
   say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
   services=$(compose config --services) || fail 'Could not read the install compose file.'
@@ -1136,17 +1144,74 @@ addon_requests() {
     fi
   done
 }
-# The Engines of the install with an Agent working (#2119), asked inside the web container, which reaches every Engine's
-# own network: each Engine's GET /health/detailed with its key (Hermes's gateway_busy and active_agents). An Engine that
-# does not answer is not busy: an update cannot cut work on an Engine that is already down. Prints one line naming them.
+# What each Engine is running now, asked through the pinned Engine's own live work report (#3096): inside the Engine,
+# as its own user, Hermes's own client of the gateway's owner-only control socket (gateway/control_socket.py) asks
+# identify, then the active-work verb with no profile, so every profile and Company the gateway serves is counted with
+# its delegations (gateway/run_active_work_verb.py), then identify again, so an answer from a gateway that changed
+# meanwhile is known. Nothing leaves the Engine but its home, the gateway's identity and the work's kinds and counts:
+# never its goals or sessions. Each step has its own deadline, and so has the whole. An Engine whose container does not
+# run prints stopped; one that does not answer prints nothing, which is no proof of idle (scripts/engines-busy.mjs).
+engine_live_probe='import json, os, re, sys
+sys.path.insert(0, "/opt/hermes")
+from pathlib import Path
+from gateway.control_socket import query_gateway_control
+home = Path(os.environ.get("HERMES_HOME") or "/opt/data").resolve()
+def who():
+    answer = query_gateway_control(home, "identify", timeout=3)
+    return {k: answer.get(k) for k in ("kind", "pid", "start_time", "hermes_home")} if isinstance(answer, dict) else None
+before = who()
+work = query_gateway_control(home, "active-work", timeout=8)
+after = who()
+summary = None
+if isinstance(work, dict):
+    units = work.get("active_work")
+    kinds = None
+    if isinstance(units, list):
+        kinds = {}
+        for unit in units:
+            kind = unit.get("kind") if isinstance(unit, dict) else None
+            kind = kind if isinstance(kind, str) and re.fullmatch("[a-z_]{1,32}", kind) else "other"
+            kinds[kind] = kinds.get(kind, 0) + 1
+    summary = {"pid": work.get("pid"), "active_agents": work.get("active_agents"), "kinds": kinds}
+print(json.dumps({"home": str(home), "before": before, "work": summary, "after": after}))'
+bounded() { if command -v timeout > /dev/null 2>&1; then timeout 30 "$@"; else "$@"; fi; }
+engine_live() {
+  case "$(docker inspect -f '{{.State.Status}}' "$1" 2> /dev/null || true)" in
+    running*|paused*) printf '%s\n' "$engine_live_probe" | bounded docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - 2> /dev/null | tail -n 1 | tr -d '\t' || true;;
+    *) echo stopped;;
+  esac
+}
+# The Engines of the install that hold an automatic update (#2119, #3096), decided inside the web container, which
+# reaches every Engine's own network, from each Engine's live answer and its own GET /health/detailed with its key.
+# Prints the Engines with work running on one line, then those whose work could not be known after "Unverified: ", then
+# the signals that disagree after "Note: " (scripts/engines-busy.mjs). An Engine that is stopped holds nothing: an
+# update cannot cut work on an Engine that is down.
 engines_busy() {
   for file in "$dir"/.engines/*/.env; do
     [ -f "$file" ] || continue
     name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
     key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
     [ -n "$name" ] && [ -n "$key" ] || continue
-    printf '%s\t%s\n' "$name" "$key"
-  done | compose exec -T web node scripts/engines-busy.mjs 2> /dev/null || true
+    printf '%s\t%s\t\t%s\n' "$name" "$key" "$(engine_live "$name")"
+  done > "$dir/.gtmworks-engines-asked" 2> /dev/null || true
+  if ! compose exec -T web node scripts/engines-busy.mjs < "$dir/.gtmworks-engines-asked" 2> /dev/null; then
+    # The app that reads the answers did not answer: no Engine that runs is known to be idle.
+    tab=$(printf '\t')
+    names=$(while IFS= read -r line; do
+      [ "${line##*"$tab"}" = stopped ] || printf 'Engine %s: the app did not answer to read its check\n' "${line%%"$tab"*}"
+    done < "$dir/.gtmworks-engines-asked" | paste -sd ';' - | sed 's/;/; /g')
+    [ -z "$names" ] || printf 'Unverified: %s\n' "$names"
+  fi
+  rm -f "$dir/.gtmworks-engines-asked"
+}
+# What engines_busy found, as the updater reads it: $busy names the Engines with work running, $unverified those that
+# could not be known, and $engines_note the signals that disagree; $holding is set when either of the first two is.
+engines_look() {
+  looked=$(engines_busy)
+  busy=$(printf '%s\n' "$looked" | grep -v '^Unverified: ' | grep -v '^Note: ' | head -n 1 || true)
+  unverified=$(printf '%s\n' "$looked" | sed -n 's/^Unverified: //p' | head -n 1)
+  engines_note=$(printf '%s\n' "$looked" | sed -n 's/^Note: //p' | head -n 1)
+  holding=$busy$unverified
 }
 # A whole number of seconds from the environment (tests shorten the waits), or the default.
 seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
@@ -1187,10 +1252,11 @@ wait_line() {
 # runs after them, with no hourly gap. An update due for 24 hours with no quiet hour runs at 04:00, server time, once no
 # Agent is working, and never within 5 minutes of a person's action. Returns 0 when the update runs now.
 # Whether an Agent is working now, and the time one was last seen working; a watch just begun (automatic updates turned
-# on) counts from now, so the Engines are seen idle for the whole hour before it counts as quiet.
+# on) counts from now, so the Engines are seen idle for the whole hour before it counts as quiet. An Engine whose work
+# could not be known counts as working (#3096): only the Engines' own live answers, run after run, make the hour quiet.
 look_quiet() {
-  busy=$(engines_busy)
-  [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || date +%s > "$busy_file"
+  engines_look
+  [ -z "$holding" ] && [ -n "$(number_in "$busy_file")" ] || date +%s > "$busy_file"
 }
 auto_due() {
   now=$(date +%s)
@@ -1222,15 +1288,19 @@ auto_due() {
   [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
   overdue=
   if [ $((now - since)) -ge "$fallback_wait" ]; then
-    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$busy" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
+    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$holding" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
       fallback=yes
       return 0
     fi
     overdue=" It has waited $(minutes $((now - since))), so it runs at $fallback_hour:00 once no Agent is working."
   fi
+  # Why, in the words of what holds it (#3096): a person's use, work an Engine reports live, an Engine whose work could
+  # not be known, or the rest of the hour the Engines must still be seen idle; and any signals that disagree.
   if [ -n "$busy" ]; then why_waiting="an Agent is working ($busy)"
+  elif [ -n "$unverified" ]; then why_waiting="an Engine's work could not be checked ($unverified)"
   elif [ -z "$person_quiet" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
-  else why_waiting="the Engines have been idle for $(minutes $((now - busy_at)))"; fi
+  else why_waiting="the Engines have been idle for $(minutes $((now - busy_at))), $(minutes $((quiet_wait - (now - busy_at)))) to go"; fi
+  [ -z "$engines_note" ] || why_waiting="$why_waiting. Signals that disagree: $engines_note"
   wait_line "The automatic update waits for a quiet hour: $why_waiting.$overdue"
   return 1
 }
