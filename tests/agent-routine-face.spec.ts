@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { moveServerClockOn, workerPasses } from './server-time';
+import { everyLoop, moveServerClockOn, workerPasses } from './server-time';
 
 // #1035 (spec #1032): a running Routine is still its Agent's work, but the worker no longer copies it into a table every
 // 15 seconds. The web server reads which Routines each Agent's profile of a Company runs now from the fake Engine when
@@ -89,15 +89,16 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
 });
 
 test('with no browser polling, the fake Engine is asked for no Routine',async({page})=>{
- test.setTimeout(120000);
+ test.setTimeout(300000);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.close();
- // The worker has no "Running Routines" loop, and no page is left to poll: past the 15-second refresh window, two passes
- // of each of the worker's loops ask nothing.
+ // The worker has no "Running Routines" loop, and no page is left to poll: past the 15-second refresh window, a whole
+ // pass of every loop of the worker asks nothing. The slowest passes once a minute, so the wait also spans four of the
+ // 15-second windows a web-server timer would run on: moving the server's clock fires none of its timers.
  await moveServerClockOn(16000);
  await workerPasses();
  const before=cronReads();
  await moveServerClockOn(16000);
- await workerPasses();
+ await workerPasses(everyLoop(),2,150000);
  expect(cronReads(),'a Routine read with nobody polling').toBe(before);
 });

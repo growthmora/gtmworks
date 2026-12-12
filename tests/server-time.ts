@@ -16,6 +16,9 @@ export async function moveServerClockOn(ms: number) {
 /** The worker's loops that pass every ten seconds or sooner on a lane (worker/index.mjs): what a pass "a while later" means. */
 export const frequentLoops = ['Agent replies', 'Provider accounts', 'Plan board files', 'Plan board mentions', 'Plan board acts'] as const;
 
+/** Every loop of the worker that has passed on this lane so far, those that pass once a minute too. */
+export const everyLoop = () => [...new Set(readFileSync(serverLogOf(), 'utf8').split('\n').filter(line => line.startsWith('worker pass: ')).map(line => line.slice('worker pass: '.length)))];
+
 const passesSince = (from: number, name: string) => {
  const log = readFileSync(serverLogOf()).subarray(from).toString('utf8');
  return log.split('\n').filter(line => line === `worker pass: ${name}`).length;
@@ -25,7 +28,7 @@ const passesSince = (from: number, name: string) => {
  * Waits until each named loop of the worker ended `count` passes after this call (two by default, so one began after it):
  * what a test that says "a worker pass later, nothing was written" waits for. Fails naming the loop that did not pass.
  */
-export async function workerPasses(names: readonly string[] = frequentLoops, count = 2) {
+export async function workerPasses(names: readonly string[] = frequentLoops, count = 2, within = 60000) {
  const from = statSync(serverLogOf()).size;
- for (const name of names) await expect.poll(() => passesSince(from, name), { message: `the worker's ${name} loop passes ${count} times`, timeout: 60000 }).toBeGreaterThanOrEqual(count);
+ for (const name of names) await expect.poll(() => passesSince(from, name), { message: `the worker's ${name} loop passes ${count} times`, timeout: within }).toBeGreaterThanOrEqual(count);
 }
