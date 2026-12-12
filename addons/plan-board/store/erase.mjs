@@ -1,9 +1,21 @@
 import { companyLock } from './frame.mjs';
+import { dropBoard } from './board-menu.mjs';
+import { listDropped } from './copies.mjs';
+
+/**
+ * A person's own rows (#2086), keyed on them and theirs alone: what they chose, saved, follow and were told, and the
+ * browsers, addresses and calendar links that reach them. What they wrote on shared boards (cards, comments, votes,
+ * reactions, a board's members, the activity) is not here: it stays, as core keeps what a deleted account wrote.
+ */
+export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','focus_blocks','push_subscriptions','email_settings',
+ 'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
+ 'join_requests','copy_requests']);
 
 // Erasing a Company's boards (#1628, #1701), once an Administrator asked for its data to be deleted.
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** @param {StoreFrame} frame */
-export const eraseStore=({pool})=>({
+export const eraseStore=({pool})=>{
+ const store={
 
   /**
    * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
@@ -119,4 +131,51 @@ export const eraseStore=({pool})=>({
    }
    return done;
   },
-});
+
+  /**
+   * Erases the Plan board rows of each person who deleted their account (#2086, public.addon_person_erasures), in every
+   * Company: the rows of `ownTables`, and their Drawer (#1394), a board nobody else reads, with its files listed for
+   * gtmworks's worker to delete from storage as a deleted board's are. Everything they wrote on shared boards stays.
+   * Each Company is erased in a transaction of its own, under its lock alone, so a write of theirs the gate let through
+   * before the deletion is done first; none comes after, as the deletion ended their membership of every Company. The
+   * deletes find nothing a second time, so a request stopped half-way is done again whole. @returns {Promise<number>} requests done
+   */
+  async erasePeople() {
+   const {rows}=await pool.query("select id,person_id as person,companies from public.addon_person_erasures where addon='plan-board' and erased_at is null order by id");
+   let done=0;
+   // Each Company they were ever a Member or Guest of, as recorded when they deleted their account.
+   for(const {id,person,companies} of rows) {
+    for(const company of companies) await erasedIn(company,person);
+    await pool.query('update public.addon_person_erasures set erased_at=now() where id=$1 and erased_at is null',[id]);
+    done++;
+   }
+   return done;
+  },
+ };
+
+ /** One person's own rows in one Company. @param {string} company @param {string} person */
+ async function erasedIn(company,person) {
+  const client=await pool.connect();
+  try {
+   await client.query('begin');
+   await client.query(`select pg_advisory_xact_lock(${companyLock})`,[company]);
+   await client.query("select set_config('plan_board.company',$1::text,true)",[company]);
+   for(const table of ownTables) await client.query(`delete from plan_board.${table} where company_id=$1 and person_id=$2`,[company,person]);
+   // Their Drawer, as a board deleted for good goes, its files with it (board-menu.mjs dropBoard).
+   const [drawer]=(await client.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[company,person])).rows;
+   if(drawer) await dropBoard({query:async(text,values)=>(await client.query(text,values)).rows},company,drawer.id);
+   // Their sticker uploads no card holds go, their files listed; one placed on a card stays, as what they put there does.
+   const unplaced=(await client.query(`delete from plan_board.sticker_uploads u where u.company_id=$1 and u.person_id=$2
+    and not exists(select 1 from plan_board.card_stickers s where s.upload=u.id) returning u.file`,[company,person])).rows;
+   await listDropped(client,company,unplaced.map(one=>one.file));
+   // The AI acts they asked, offered to them alone (#1385): the Run's row first, then the act's, the order every act
+   // path locks them in. A Run under way then hands its result to no act; the act's files are listed by its row's
+   // trigger as it goes (0024_agent_acts.sql).
+   await client.query('delete from public.plan_board_acts where company_id=$1 and person_id=$2',[company,person]);
+   await client.query('delete from plan_board.agent_acts where company_id=$1 and person_id=$2',[company,person]);
+   await client.query('commit');
+  } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
+  finally { client.release(); }
+ }
+ return store;
+};

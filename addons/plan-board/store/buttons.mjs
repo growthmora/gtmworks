@@ -1,4 +1,5 @@
 import { Refused } from '../refused.mjs';
+import { guest } from '../contract.mjs';
 import { boardFor, idOf, notFound } from './access.mjs';
 import { linkIn, ruleRunner } from './rule-runs.mjs';
 
@@ -27,7 +28,7 @@ export const buttonsStore=frame=>{
    /** Who may press it: whoever changes the board's cards a button, its Admins a scheduled rule. @param {{trigger:{kind:string}}} rule */
    const least=rule=>rule.trigger.kind==='button'?'member':'admin';
    const asked=await inCompany(by,async db=>{
-    const [rule]=await db.query('select id,board_id as board,trigger,actions,enabled,stopped from plan_board.rules where id=$1 and company_id=$2',[idOf(ruleId),by.company]);
+    const [rule]=await db.query('select id,board_id as board,trigger,actions,enabled,stopped,changed_at::text as changed from plan_board.rules where id=$1 and company_id=$2',[idOf(ruleId),by.company]);
     if(!rule||(rule.trigger.kind!=='button'&&rule.trigger.kind!=='schedule')) throw notFound();
     await boardFor(db,by,rule.board,least(rule));
     if(!rule.enabled||rule.stopped) throw new Refused(409,'buttonOff');
@@ -39,15 +40,18 @@ export const buttonsStore=frame=>{
    // Whether the button, as it stood when it ran, closes its card once its actions are done (#2594).
    let closes=false;
    // Run under the turn-on the gate let the press through under, and only while the presser may still press it, asked
-   // again under the run's locks: one taken off the board or made an Observer meanwhile presses nothing.
+   // again under the run's locks: one taken off the board, made an Observer, or given a lesser Role in the Company
+   // meanwhile (a Viewer), or gone from it, presses nothing (#2089), as ruleRunner reads a maker's Role again.
    const ran=await runRule(by.company,asked.rule,{card:asked.card,calendar:!asked.card,pressed:by.person,onSince:by.onSince??null,link,
-    // Still what was pressed, as it now stands: one changed into another rule meanwhile does not run.
+    // Still what was pressed, as it then stood: one changed meanwhile, or turned off and on again, does not run (#2089).
     still:async(db,now)=>{
-     if(now.trigger.kind!==asked.rule.trigger.kind||(now.trigger.on==='card')!==Boolean(asked.card)) return false;
-     await boardFor(db,by,now.board,least(now));
+     if(now.changed!==asked.rule.changed||now.trigger.kind!==asked.rule.trigger.kind||(now.trigger.on==='card')!==Boolean(asked.card)) return false;
+     // Gone from the Company meanwhile, they count as a Guest, as ruleRunner counts a maker gone: the boards they are on alone.
+     const [presser]=await db.query('select role from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
+     await boardFor(db,{...by,role:presser?.role??guest},now.board,least(now));
      return true;
     },after:async(_db,now)=>{ closes=now.trigger.kind==='button'&&now.trigger.close===true; }});
-   // Changed meanwhile (turned off, or made another kind of rule), it did not run.
+   // Changed meanwhile (turned off, changed, or made another kind of rule), it did not run.
    if(!ran) throw new Refused(409,'buttonChanged');
    // "Close the card after running" is a button's own field, run when its actions are done: a run that failed keeps the card open, with why.
    return closes&&ran.outcome==='done'&&asked.card?{...ran,close:true}:ran;

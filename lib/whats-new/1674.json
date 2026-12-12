@@ -1,0 +1,6 @@
+{
+ "issue": 1674,
+ "date": "2026-12-12",
+ "en": { "title": "A Plan card's images follow the card", "body": "An image you put in a description and don't save is removed, an archived card's files close to a public board's visitors, and a description saved after its card moved to another board is kept back and says so." },
+ "ar": { "title": "صور كارت الخطة ماشية مع الكارت", "body": "الصورة اللي بتحطها في الوصف ومتحفظهاش بتتشال، وملفات الكارت المتأرشف متتفتحش لزوار البورد العام، والوصف اللي بيتحفظ بعد ما الكارت اتنقل لبورد تاني مبيتحفظش وبيقولك كده." }
+}

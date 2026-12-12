@@ -319,3 +319,160 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+/**
+ * A press admitted, then held where its run takes the rule's row (#2089): a session holds the row until the run waits on
+ * it, then makes `meanwhile` and commits, so the run reads the rule and the presser as they stand after it.
+ */
+async function pressedWhile<T>(rule:string,meanwhile:string,press:()=>Promise<T>) {
+ const holder=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAt']);
+ let out='';
+ holder.stdout.on('data',chunk=>{ out+=String(chunk); });
+ const closed=new Promise(done=>holder.once('close',done));
+ holder.stdin.write(`begin;\nselect 1 from plan_board.rules where id='${rule}' for update;\nselect 'held';\n`);
+ await expect.poll(()=>out.includes('held'),{timeout:10000}).toBe(true);
+ const pressed=press();
+ // Until the run waits on the row (at most 20 s), then what changed meanwhile, committed.
+ holder.stdin.end(`do $$ begin for i in 1..400 loop exit when exists(select 1 from pg_stat_activity where pid<>pg_backend_pid() and wait_event_type='Lock'
+  and query like '%from plan_board.rules where id=%and enabled and stopped is null for update%'); perform pg_sleep(0.05); end loop; end $$;\n${meanwhile};\ncommit;\n`);
+ await closed;
+ return pressed;
+}
+
+test('a press runs the button as it stood when pressed, and only while its presser\'s Company Role still lets them press it (#2089)',async({browser})=>{
+ test.setTimeout(120000);
+ const rs='10000000-0000-0000-0000-000000000001';
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ const [{role}]=JSON.parse(execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-tAqc',
+  `select json_agg(json_build_object('role',role::text)) from public.members where company_id='${rs}' and person_id='${people.manager}'`],{encoding:'utf8'}).trim()) as Array<{role:string}>;
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Pressed as it stood'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Reel'})).body.id as string;
+  const done=(await call(admin.request,'POST',`boards/${board}/rules`,{name:'Done',trigger:{kind:'button',on:'card',icon:'check',zone:'UTC'},actions:[{do:'complete',on:true}]})).body.id as string;
+  const press=()=>call(member.request,'POST',`rules/${done}/press`,{card});
+  const runs=async()=>(await logOf(admin.request,board)).length;
+
+  // Changed, or turned off and on again, after the press was let in and before its run: it does not run.
+  expect(await pressedWhile(done,`update plan_board.rules set changed_at=now() where id='${done}'`,press)).toEqual({status:409,body:{error:'buttonChanged'}});
+  expect([(await call(admin.request,'GET',`cards/${card}`)).body.complete,await runs()]).toEqual([false,0]);
+  // Turned off and on as an Admin does it: pressed after, it is the button as it now stands, and runs.
+  for(const enabled of [false,true]) expect((await call(admin.request,'PATCH',`rules/${done}`,{enabled})).status).toBe(200);
+  expect((await press()).body).toMatchObject({outcome:'done'});
+  expect((await call(admin.request,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
+
+  // Made a Company Viewer as the press waited: its run asks their Role again, and refuses.
+  const before=await runs();
+  expect(await pressedWhile(done,`update public.members set role='viewer' where company_id='${rs}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
+  query(`update public.members set role='${role}' where company_id='${rs}' and person_id='${people.manager}'`);
+  // Removed from the Company and taken off the board as it waited: with no Role, they count as a Guest, who presses only on
+  // the boards they are on (as ruleRunner counts a maker gone), and this one they are not on is the missing page.
+  expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${rs}' and person_id='${people.manager}';
+   delete from plan_board.members where board_id='${board}' and person_id='${people.manager}'`,press)).toEqual({status:404,body:{error:'notFound'}});
+  query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}';
+   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rs}','${board}','${people.manager}','member','${people.reviewer}')`);
+  expect([(await call(admin.request,'GET',`cards/${card}`)).body.complete,await runs()]).toEqual([false,before]);
+  // Their Role as it was: the press runs.
+  expect((await press()).body).toMatchObject({outcome:'done'});
+ } finally {
+  query(`update public.members set role='${role}',removed_at=null where company_id='${rs}' and person_id='${people.manager}'`);
+  for(const one of [admin,member]) await one.context.close();
+ }
+});
+
+test('the Activity view pages its runs once each, follows a new filter alone, and a board button pressed from the keyboard keeps it (#2089)',async({browser})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Paged activity'})).body.id as string;
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Reel'});
+  const make=(name:string)=>call(admin.request,'POST',`boards/${board}/rules`,{name,trigger:{kind:'button',on:'board',icon:'clock',zone:'UTC',list:ideas},actions:[{do:'sort',by:'name',order:'asc'}]});
+  const sorter=(await make('Sort')).body.id as string, other=(await make('Other')).body.id as string;
+  // 120 runs of Sort and 60 of Other, the oldest first: three pages of Sort's alone, two of Other's.
+  const company='10000000-0000-0000-0000-000000000001';
+  query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,outcome,did) select '${company}','${board}','${sorter}','done','["sort"]' from generate_series(1,120);
+   insert into plan_board.rule_runs(company_id,board_id,rule_id,outcome,did) select '${company}','${board}','${other}','done','["sort"]' from generate_series(1,60)`);
+
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=inside(admin.page);
+  // A board button pressed from the keyboard: the keyboard stays on it as the head is drawn again while it runs.
+  const sort=inner.locator('.board-buttons').getByRole('button',{name:'Sort'});
+  await sort.focus();
+  await admin.page.keyboard.press('Enter');
+  await expect(inner.locator('.board-buttons .button-said')).toHaveText(en.buttonRan);
+  await expect(sort).toBeFocused();
+
+  await inner.locator('#automation-button').click();
+  const panel=inner.getByRole('dialog',{name:en.automation});
+  await panel.locator('[data-auv="activity"]').click();
+  const rows=panel.locator('#rule-activity .rule-log li');
+  await expect(rows).toHaveCount(50);
+  const more=panel.locator('#rule-log-more');
+  // A double press appends the next page once: the button waits, disabled, for its page.
+  let held:(()=>void)|null=null;
+  const release=new Promise<void>(done=>{ held=done; });
+  await admin.page.route(/\/rules\/log\?.*before=/,async route=>{ await release; await route.continue(); });
+  // Both presses reach the button as it was drawn, the second before its page is read.
+  await more.evaluate((button:HTMLButtonElement)=>{ button.click(); button.click(); });
+  await expect(more).toBeDisabled();
+  held!();
+  await expect(rows).toHaveCount(100);
+  await admin.page.unroute(/\/rules\/log\?.*before=/);
+
+  // A page asked before the first page was read again is dropped: a rule changed meanwhile reads the first page again,
+  // and the page Load more asked follows rows no longer shown, so it is not appended (it would skip a run).
+  await panel.locator('#rule-log-of').selectOption({label:'Sort'});
+  await expect(rows).toHaveCount(50);
+  let next:(()=>void)|null=null;
+  const late=new Promise<void>(done=>{ next=done; });
+  let asked=0;
+  await admin.page.route(/\/rules\/log\?.*before=/,async route=>{ asked++; await late; await route.continue(); });
+  await more.click();
+  await expect.poll(()=>asked).toBe(1);
+  const reread=admin.page.waitForResponse(answer=>/\/rules\/log\?rule=[^&]+$/.test(answer.url()));
+  expect((await call(admin.request,'PATCH',`rules/${other}`,{name:'Another'})).status).toBe(200);
+  await reread;
+  next!();
+  await expect(more).toBeEnabled();
+  await admin.page.unroute(/\/rules\/log\?.*before=/);
+  await expect(rows).toHaveCount(50);
+  // Asked again, the next page follows the rows shown: 100, then the last 21 (121 runs of Sort in all).
+  await more.click();
+  await expect(rows).toHaveCount(100);
+  await more.click();
+  await expect(rows).toHaveCount(121);
+  await expect(panel.locator('#rule-activity')).toContainText(en.ruleLogNoMore);
+
+  // Load more pressed, then the filter changed as its page is read: the rows and Load more go at once, nothing can be
+  // pressed until the new filter's first page is read, and the old filter's page that answers late is not appended; it
+  // holds back none of the new filter's Load more.
+  await panel.locator('#rule-log-of').selectOption({label:en.ruleLogAll});
+  await expect(rows).toHaveCount(50);
+  const holds:Array<()=>void>=[];
+  const hold=(pattern:RegExp)=>{ const freed=new Promise<void>(done=>{ holds.push(done); }); return admin.page.route(pattern,async route=>{ await freed; await route.continue(); }); };
+  const nextPage=/\/rules\/log\?.*before=/, firstPage=/\/rules\/log(\?(?!.*before=).*)?$/;
+  await hold(nextPage);
+  await more.click();
+  await expect(more).toBeDisabled();
+  await hold(firstPage);
+  await panel.locator('#rule-log-of').selectOption({label:'Another'});
+  await expect(rows).toHaveCount(0);
+  await expect(more).toHaveCount(0);
+  await expect(panel.locator('#rule-activity')).toContainText(en.ruleActivityLoading);
+  holds[1]();
+  await expect(rows).toHaveCount(50);
+  await expect(more).toBeEnabled();
+  const answered=admin.page.waitForResponse(nextPage);
+  holds[0]();
+  await (await answered).finished();
+  // The new filter's next page follows its own rows: its last 10, and none of the old filter's.
+  await more.click();
+  await expect(panel.locator('#rule-activity')).toContainText(en.ruleLogNoMore);
+  await expect(rows).toHaveCount(60);
+  await admin.page.unroute(nextPage);
+  await admin.page.unroute(firstPage);
+ } finally { await admin.context.close(); }
+});

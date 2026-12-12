@@ -328,5 +328,6 @@
   "rulesGroupApps": "App automations",
   "rulesViewApps": "View apps",
   "rulesSuggestions": "Suggestions",
-  "rulesFeedback": "Send feedback"
+  "rulesFeedback": "Send feedback",
+  "ruleActivityLoading": "Loading…"
 }

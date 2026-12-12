@@ -173,8 +173,13 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 //   gtmworks's worker deletes it from the Company's folder.
 // - A row copied with its file (a card's description images, #1719) names a copy of it under a new id, written to
 //   public.plan_board_file_writes in the same transaction; gtmworks's worker makes the copy in the Company's folder.
+// - Before it reads the file, the gate asks the Add-on whether the person may send it there (#1674): the same POST, with
+//   no body and `uploadAskHeader`, answered 204 when they may, else refused as the upload would be; the gate then reads
+//   nothing of a file the Add-on would refuse.
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
+/** The header of the gate's ask whether a file may be sent where a page sends it, before the gate reads it (#1674). */
+export const uploadAskHeader='x-plan-board-upload-ask';
 /**
  * The paths a file is sent to: a card's attachments, an image of its description (#1719), a person's own stickers, a
  * board's background, and the image a Plan card is made from in a list (#1385). The gate stores a file sent anywhere

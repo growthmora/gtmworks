@@ -13,11 +13,28 @@ import { cardColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
 // closing, deleting and joining, and its archived items.
 /** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {import('./boards.mjs').Board} Board */
 /** @typedef {import('./access.mjs').Settings} Settings */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** A board's name as kept: its spaces folded too. @param {unknown} value */
 const boardNameOf=value=>nameOf(typeof value==='string'?value.replace(/\s+/g,' '):value,200);
+
+/**
+ * A board deleted for good, with its lists, Plan cards and activity (deleteBoard below; a deleted account's Drawer, #2086):
+ * its attachments' files go with it, its uploaded background (#1382) and those its Agents' comments handed (#1384), listed
+ * for gtmworks's worker to delete from storage, in this transaction (#1375); its cards' description images by their rows'
+ * own trigger (#1719). @param {Connection} db @param {string} company @param {string} board
+ */
+export async function dropBoard(db,company,board) {
+ const files=await db.query(`select file from plan_board.attachments where board_id=$1 and file is not null
+  union select background_file from plan_board.boards where id=$1 and background_file is not null
+  union select file from plan_board.comment_files where board_id=$1`,[board]);
+ await withdrawMentions(db,'board_id',board);
+ await withdrawActs(db,'board_id',board);
+ await db.query('delete from plan_board.boards where id=$1',[board]);
+ await listDropped(db,company,files.map(one=>one.file));
+}
 
 /** @param {StoreFrame} frame */
 export const boardMenuStore=({inCompany})=>({
@@ -172,16 +189,7 @@ export const boardMenuStore=({inCompany})=>({
    if(!access.closed) throw new Refused(409,'notClosed');
    // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
    await recordActivity(db,by,{board:access.id,kind:'board.deleted',before:{name:access.name}});
-   // Its attachments' files go with it, its uploaded background (#1382) and those its Agents' comments handed (#1384):
-   // listed for gtmworks's worker to delete from storage, in this transaction (#1375); its cards' description images by
-   // their rows' own trigger (#1719).
-   const files=await db.query(`select file from plan_board.attachments where board_id=$1 and file is not null
-    union select background_file from plan_board.boards where id=$1 and background_file is not null
-    union select file from plan_board.comment_files where board_id=$1`,[access.id]);
-   await withdrawMentions(db,'board_id',access.id);
-   await withdrawActs(db,'board_id',access.id);
-   await db.query('delete from plan_board.boards where id=$1',[access.id]);
-   await listDropped(db,by.company,files.map(one=>one.file));
+   await dropBoard(db,by.company,access.id);
    return {id:access.id};
   }),
   /**

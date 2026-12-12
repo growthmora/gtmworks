@@ -123,7 +123,7 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
   * @template T @param {{company:string,onSince?:string|null}} by the Company, and the turn-on the gate named (Asker)
   * @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean,fenced?:boolean}} [options] @returns {Promise<T>}
   */
- const inCompany=async({company,onSince=null},work,{snapshot=false,fenced=!snapshot}={})=>{
+ const inCompany=async({company,onSince=null,person=null},work,{snapshot=false,fenced=!snapshot}={})=>{
   const client=await pool.connect();
   /** @type {Change[]} */
   const changes=[];
@@ -142,6 +142,9 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
     // Turned off since the gate let the request through, even if turned on again since: the gate's own answer now, the
     // missing page.
     if(!(await client.query('select public.plan_board_on($1::uuid,$2::timestamptz) as "on"',[company,onSince])).rows[0].on) throw notFound();
+    // A person who deleted their account writes nothing more (#2086): a request the gate let through before the deletion
+    // that reaches this lock after their rows were erased (store/erase.mjs, which holds it whole) brings none back.
+    if(person&&(await client.query("select 1 from public.addon_person_erasures where addon='plan-board' and person_id=$1 limit 1",[person])).rows.length) throw notFound();
    }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };

@@ -328,5 +328,6 @@
   "rulesGroupApps": "أتمتة التطبيقات",
   "rulesViewApps": "شوف التطبيقات",
   "rulesSuggestions": "اقتراحات",
-  "rulesFeedback": "ابعت رأيك"
+  "rulesFeedback": "ابعت رأيك",
+  "ruleActivityLoading": "بيحمّل…"
 }

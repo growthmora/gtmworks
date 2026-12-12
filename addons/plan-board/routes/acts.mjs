@@ -1,6 +1,6 @@
 import { Refused } from '../refused.mjs';
 import { fileAnswer, storedOf } from './attachments.mjs';
-import { bodyOf, id } from './requests.mjs';
+import { boardAsked, bodyOf, id } from './requests.mjs';
 
 // The AI acts on a Plan card (#1385, store/acts.mjs): the routes a person's page asks an act, reads their own acts and
 // adds or dismisses what the main Agent suggested; and the routes of the main Agent's tools in an act's Run, which
@@ -35,7 +35,6 @@ export const actsRoutes=[
 ];
 
 /** The board an Agent's request names, if any, from its query. @param {import('node:http').IncomingMessage} request */
-const boardAsked=request=>new URL(request.url??'/','http://plan-board').searchParams.get('board')??undefined;
 /** @type {Route[]} */
 export const actTools=[
  ['GET',/^\/api\/agent\/card$/,async(store,by,_ids,request)=>[200,await store.agentActRead(by,{board:boardAsked(request)})]],

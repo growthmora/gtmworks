@@ -1,5 +1,5 @@
 import { storedOf } from './attachments.mjs';
-import { id } from './requests.mjs';
+import { boardAsked, bodyOf, id } from './requests.mjs';
 import { Refused } from '../refused.mjs';
 
 // The route of an image put in a Plan card's description (#1373, #1701).
@@ -11,6 +11,10 @@ export const descriptionFilesRoutes=[
  ['POST',new RegExp(`^/api/cards/${id}/files$`,'i'),async(store,by,[card],request)=>{
   const file=storedOf(request);
   if(!file) throw new Refused(400,'fileMissing');
-  return [201,await store.addFile(by,card,{name:file.name,stored:file.stored})];
+  // The board the editor was opened on (#1674): a card on another board now takes nothing there.
+  return [201,await store.addFile(by,card,{name:file.name,stored:file.stored,onBoard:boardAsked(request)})];
  }],
+ // The images the person put on the card that its saved description does not name, discarded as they leave its editor
+ // without saving (#1674).
+ ['POST',new RegExp(`^/api/cards/${id}/files/discard$`,'i'),async(store,by,[card],request)=>[200,await store.discardFiles(by,card,await bodyOf(request))]],
 ];

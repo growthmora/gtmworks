@@ -140,10 +140,20 @@ export function drawCardButtons(card, live) {
 
 /** The board's buttons, in its head beside Automation. */
 const boardButtons = el('div', { class: 'board-buttons', role: 'group', 'aria-label': t('rulesBoardButtons') });
+/**
+ * The board button that had the keyboard before a redraw, kept while it cannot take it back: a button pressed from the
+ * keyboard is drawn again disabled while it runs, and the keyboard is lost with it (#2089).
+ */
+let keptFocus = null;
 function drawBoardButtons() {
   const these = canChange && !closed ? held.buttons.filter(button => button.trigger.on === 'board') : [];
+  const active = document.activeElement;
+  // The keyboard comes back only when the person has not moved it elsewhere meanwhile.
+  const had = active && boardButtons.contains(active) ? active.id : !active || active === document.body ? keptFocus : null;
   boardButtons.replaceChildren(...these.map(button => buttonOf(button, () => press(button))), pressedSaid(null) || '');
   boardButtons.hidden = !these.length;
+  const again = had ? document.getElementById(had) : null;
+  if (again && !again.disabled) { again.focus(); keptFocus = null; } else keptFocus = again ? had : null;
 }
 heads.push(() => { const automation = document.getElementById('automation-button'); if (automation && !boardButtons.isConnected) automation.before(boardButtons); });
 

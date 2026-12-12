@@ -15,6 +15,13 @@ const drafts = new Map();
 const uploading = new Map();
 // Each card's latest description sent, so a save that fails after a later one was sent brings back nothing.
 const sent = new Map();
+// The board each card's draft was started on (#1674): its save and its images name it, so nothing is written on a board
+// the card has moved to since, where other people may read it.
+const startedOn = new Map();
+// The images on their way to each card, as their writes, and the images each card's draft put on it, by their ids (#1674):
+// those the person leaves without saving are discarded once every one on its way has come back.
+const sending = new Map();
+const draftImages = new Map();
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -83,7 +90,7 @@ export function drawDescription(card, editable) {
   return section;
 }
 function startDescribing(card) {
-  if (!drafts.has(card.id)) drafts.set(card.id, card.description);
+  if (!drafts.has(card.id)) { drafts.set(card.id, card.description); startedOn.set(card.id, held.board?.id ?? null); }
   drawCard();
   const area = held.describing?.area;
   if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
@@ -94,10 +101,14 @@ function stopDescribing(save) {
   const { card: id, area } = held.describing;
   if (save && uploading.get(id) > 0) { say(t('imagesUploading')); return; }
   drafts.delete(id);
+  const onBoard = startedOn.get(id) ?? undefined;
+  startedOn.delete(id);
   held.describing = null;
   const found = cardOf(id);
+  const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
+  // Left without saving, or with nothing to save: the images it put on the card and its description does not name go.
+  if (!save || found?.card.description === description) discardImages(id);
   if (save && found) {
-    const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
     const before = found.card.description;
     if (description !== before) {
       found.card.description = description;
@@ -107,10 +118,13 @@ function stopDescribing(save) {
       // started meanwhile.
       const mine = (sent.get(id) ?? 0) + 1;
       sent.set(id, mine);
-      saveCard(found.card, '', 'PATCH', { description }, { draw: false }).then(made => {
-        if (made || sent.get(id) !== mine || drafts.has(id)) return;
+      saveCard(found.card, '', 'PATCH', { description, ...onBoard ? { onBoard } : {} }, { draw: false }).then(made => {
+        // Saved: an image put on the card and taken out of the text before the save goes too.
+        if (made) { discardImages(id); return; }
+        if (sent.get(id) !== mine || drafts.has(id)) return;
         if (found.card.description === description) found.card.description = before;
         drafts.set(id, area.value);
+        startedOn.set(id, onBoard ?? null);
         draw();
         if (held.opened === id) drawCard();
       });
@@ -118,6 +132,27 @@ function stopDescribing(save) {
   }
   drawCard();
   cardWindow.querySelector('[data-focus="description-edit"]')?.focus();
+}
+/**
+ * The images the person put on a card from a draft that is done with, discarded (#1674): left without saving, or saved
+ * with an image taken out of the text. Once every image on its way there has come back, unless a new draft was started
+ * meanwhile; the Add-on keeps every image its saved description names.
+ */
+function discardImages(id) {
+  if (!draftImages.has(id) && !sending.has(id)) return;
+  void Promise.allSettled([...sending.get(id) ?? []]).then(() => {
+    const files = draftImages.get(id);
+    if (drafts.has(id) || !files?.size) return;
+    draftImages.delete(id);
+    // At most 100 a request, as the Add-on takes them; a batch that fails is kept for the next draft done with.
+    const all = [...files];
+    for (let at = 0; at < all.length; at += 100) {
+      const batch = all.slice(at, at + 100);
+      void write('POST', `cards/${id}/files/discard`, { files: batch }).then(done => {
+        if (!done) for (const file of batch) draftImages.set(id, (draftImages.get(id) ?? new Set()).add(file));
+      });
+    }
+  });
 }
 
 /** The commands `/` offers, in the order they are listed. */
@@ -285,10 +320,17 @@ function editorFor(card) {
       put(from, to, waiting);
       uploading.set(id, (uploading.get(id) ?? 0) + 1);
       save.disabled = true;
-      // Sent as an attachment is (#1719): kept in the install's storage by the gate, its name in the upload header.
-      write('POST', `cards/${id}/files`, file, { headers: { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name || 'image') } }).then(made => {
+      // Sent as an attachment is (#1719): kept in the install's storage by the gate, its name in the upload header, on the
+      // board the draft was started on (#1674).
+      const onBoard = startedOn.get(id);
+      const going = write('POST', `cards/${id}/files${onBoard ? `?board=${onBoard}` : ''}`, file, { headers: { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name || 'image') } });
+      const waits = sending.get(id) ?? new Set();
+      sending.set(id, waits.add(going));
+      void going.finally(() => { waits.delete(going); if (!waits.size) sending.delete(id); });
+      going.then(made => {
         uploading.set(id, uploading.get(id) - 1);
         const now = made ? `![${name}](${made.address})` : '';
+        if (made) draftImages.set(id, (draftImages.get(id) ?? new Set()).add(made.id));
         // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
         // saved or let go meanwhile is left as it is.
         if (held.describing?.card === id) held.describing.settle(waiting, now);

@@ -314,8 +314,12 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
   /**
    * A browser the person allowed to show the Plan board's notifications: its push address and keys, as its push
    * service gave them, and the person's language, which its notifications are written in. A browser is one person's: one
-   * that was another person's of the Company is theirs from now on.
-   * @param {Asker&{language?:string}} by @param {{endpoint?:unknown,keys?:any}} body
+   * that was another person's of the Company is theirs from now on, once they turned it on (#2078). A page load's
+   * `refresh` only renews a browser that is already the signed-in person's, and never moves one from another person: it
+   * answers whether the browser is theirs (`subscribed`), which is what their bell shows. A browser whose subscription
+   * had to be made again on the load (`previous`, the address it had) keeps being theirs at its new address, only when
+   * the old address was theirs.
+   * @param {Asker&{language?:string}} by @param {{endpoint?:unknown,keys?:any,refresh?:unknown,previous?:unknown}} body
    */
   subscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
@@ -323,6 +327,18 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    if(!endpoint) throw new Refused(400,'pushAddressInvalid');
    const keys=browserKeys(body.keys?.p256dh,body.keys?.auth);
    if(!keys) throw new Refused(400,'pushKeysInvalid');
+   if(body.refresh===true) {
+    const language=by.language==='ar'?'ar':'en';
+    // When it was given to them stays (#1799): a reload gives nothing anew.
+    const kept=await db.query('update plan_board.push_subscriptions set p256dh=$4,auth=$5,language=$6 where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint',
+     [by.company,by.person,endpoint,keys.p256dh,keys.auth,language]);
+    const previous=body.previous===undefined?null:pushAddress(body.previous);
+    if(kept.length||!previous||previous===endpoint) return {subscribed:kept.length>0};
+    // Made again at a new address, it is a new registration of the browser: given to them now.
+    const moved=await db.query(`update plan_board.push_subscriptions set endpoint=$4,p256dh=$5,auth=$6,language=$7,made_at=now()
+     where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint`,[by.company,by.person,previous,endpoint,keys.p256dh,keys.auth,language]);
+    return {subscribed:moved.length>0};
+   }
    await db.query(`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ($1,$2,$3,$4,$5,$6)
     on conflict (company_id,endpoint) do update set person_id=excluded.person_id,p256dh=excluded.p256dh,auth=excluded.auth,language=excluded.language,made_at=now()`,
    [by.company,by.person,endpoint,keys.p256dh,keys.auth,by.language==='ar'?'ar':'en']);

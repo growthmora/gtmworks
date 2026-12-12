@@ -19,5 +19,6 @@
   "commandEmoji": "إيموجي",
   "commandImage": "صورة",
   "uploadingImage": "بنرفع {0}…",
-  "imagesUploading": "استنى الصور تخلص رفع، وبعدين احفظ."
+  "imagesUploading": "استنى الصور تخلص رفع، وبعدين احفظ.",
+  "descriptionCardMoved": "الكارت ده اتنقل لبورد تاني. افتحه هناك عشان تحفظ تعديلاتك."
 }

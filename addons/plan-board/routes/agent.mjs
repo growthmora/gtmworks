@@ -1,6 +1,6 @@
 import { Refused } from '../refused.mjs';
 import { storedOf } from './attachments.mjs';
-import { bodyOf, id, largestComment } from './requests.mjs';
+import { boardAsked, bodyOf, id, largestComment } from './requests.mjs';
 
 // The routes of an Agent mentioned on a Plan card (#1384, store/agent.mjs). One a person's page reads: the Agents they may
 // mention. And the routes of an Agent's three tools in its Run, which gtmworks's route for the tools alone reaches, as the
@@ -14,7 +14,6 @@ export const mentionableAgentsRoutes=[
  ['GET',/^\/api\/me\/agents$/,async(store,by)=>[200,await store.agentsFor(by)],true],
 ];
 /** The board an Agent's request names, if any, from its query. @param {import('node:http').IncomingMessage} request */
-const boardAsked=request=>new URL(request.url??'/','http://plan-board').searchParams.get('board')??undefined;
 /** @type {Route[]} */
 export const agentTools=[
  ['GET',/^\/api\/agent\/card$/,async(store,by,_ids,request)=>[200,await store.agentCard(by,{board:boardAsked(request)})]],
