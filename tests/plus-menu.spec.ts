@@ -105,12 +105,13 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   await expect(page.getByRole('menuitem',{name:/^Attach a file/})).toBeFocused();
   const seen=await page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name').allTextContents();
   expect(seen).not.toContain('Reach');
-  // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
-  // A Contributor has no Commands (#1202): the Agents follow Attach a file under their own label (#1608).
-  // A person's own Conversation also has Add a link after Attach a file, since its box takes any file and links on the
-  // Engine's socket (#1494, #1511), and the Read replies aloud switch last (#1482); an Agent's empty chat has neither.
+  // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives,
+  // among the product's own rows before the Agents (#2707). A Contributor has no Commands (#1202): the Agents follow under
+  // their own label (#1608). A person's own Conversation also has Add a link after Attach a file, since its box takes any
+  // file and links on the Engine's socket (#1494, #1511), and the Read replies aloud switch last (#1482); an Agent's empty
+  // chat has neither.
   const open=path.includes('/conversations/');
-  await expect.poll(()=>groups(page)).toEqual({'':['Attach a file',...(open?['Add a link']:[])],'Call an agent':[...seen,'Connect apps',...(open?['Read replies aloud']:[])]});
+  await expect.poll(()=>groups(page)).toEqual({'':['Attach a file',...(open?['Add a link']:[]),'Connect apps'],'Call an agent':[...seen,...(open?['Read replies aloud']:[])]});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
@@ -121,9 +122,9 @@ test('in a Conversation the Administrator\'s Commands are /agent alone, after "/
  const plus=page.getByRole('button',{name:/^More: attach, call someone, commands/});
  await plus.click();
  // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
- // Attach a file comes first (#1608), and Connect apps after /agent (design-reference: CMDS).
- await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Make a new agent','Connect apps']);
- expect((await groups(page))['']).toEqual(['Attach a file']);
+ // Attach a file comes first (#1608), then Connect apps before the Agents (#2707), and /agent alone under Commands.
+ // Connect apps is drawn once its code arrives, so both groups are read together until it is.
+ await expect.poll(async()=>{ const found=await groups(page); return [found[''],found.Commands]; }).toEqual([['Attach a file','Connect apps'],['Make a new agent']]);
  // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
  const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
