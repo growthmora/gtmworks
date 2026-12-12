@@ -181,6 +181,8 @@ test('findings filed one after another while GitHub\'s list lags behind a new is
   assert.match(issues[extra].comments.at(-1), new RegExp(`Duplicate of #${first.number}`));
   assert.deepEqual(lines(issues[first.number].body).map(line => line.split(' — ')[0]), ['- [ ] The key field loses its focus on save', '- [ ] Second']);
   assert.match(issues[first.number].comments.at(-1), /Second/, 'the details are on the issue that stays');
+  const open = Object.values(issues).filter(issue => issue.state === 'open' && issue.labels.includes('needs-triage') && issue.labels.includes('area:apps'));
+  assert.equal(open.length, 1, 'one open triage issue for the area');
 });
 
 test('a filing that opens the lowest issue of its area keeps it, and waits once for the list to settle', () => {
