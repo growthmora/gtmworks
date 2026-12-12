@@ -61,12 +61,25 @@ export function issueTitle(name) {
 
 /** The comment a run adds to a test's open issue: the run, each shard and the failure. */
 export function issueOf(record, { sha, runUrl }) {
+  const title = issueTitle(record.name);
   const comment = [
     `Passed only on its retry at ${sha} ([run](${runUrl})):`,
     '',
     ...record.shards.map(({ shard, failure }) => `- shard ${shard}: \`${failure.replaceAll('`', "'")}\``),
+    '',
+    retryMarker(title),
   ].join('\n');
-  return { title: issueTitle(record.name), comment };
+  return { title, comment };
+}
+
+/** The hidden line a recorder comment ends with, naming the test it records: an issue may record several tests, and the
+ * quarantine counts the comment only for this one (#2960). */
+export const retryMarker = title => `<!-- flaky-retry: ${encodeURIComponent(title)} -->`;
+/** The title a comment's retry marker names, or undefined when it has none. */
+export function retriedTitle(body) {
+  const found = String(body ?? '').match(/<!-- flaky-retry: (\S+) -->/);
+  if (!found) return undefined;
+  try { return decodeURIComponent(found[1]); } catch { return undefined; }
 }
 
 /** A recording's key: its run and its test. A step or a job run again over the same run's reports writes it once, and the
@@ -253,7 +266,8 @@ const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: 
  * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
  * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
-  const body = withoutMovedMarker(issue.body);
+  // The marker is taken out of the body as it is now, not as this run first read it, so a person's edit since is kept.
+  const body = MOVED.test(String(issue.body ?? '')) ? withoutMovedMarker(gh(['api', `repos/${repo}/issues/${issue.number}`, '--jq', '.body']).replace(/\n$/, '')) : undefined;
   gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...(body === undefined ? [] : ['-f', `body=${body}`]), ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);

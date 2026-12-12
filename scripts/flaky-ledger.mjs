@@ -19,6 +19,12 @@ const COMMENT_LIMIT = 60_000;
 export const DAY = 24 * 60 * 60 * 1000;
 /** How far back the ledger is read: the quarantine's 14 days, which hold the recorder's 7. */
 export const READ_DAYS = 14;
+/** Who writes the ledger and the recorder's comments: the workflows' token. Anyone may comment on an issue, so a comment
+ * counts as a run's only when this login wrote it; a person's look-alike shows no retry (#2960). */
+export const RECORDER_LOGIN = 'github-actions[bot]';
+/** The `--jq` that reads comments with their author, and the test of one a run wrote. */
+export const COMMENT_JQ = '.[] | {body, created_at, login: .user.login}';
+export const byRecorder = comment => comment?.login === RECORDER_LOGIN;
 
 export const LEDGER_BODY = [
   `<!-- ${LEDGER_LABEL} -->`,
@@ -95,8 +101,8 @@ export function readLedger(repo, { now = Date.now(), days = READ_DAYS } = {}) {
   const entries = [];
   for (const ledger of ledgers(repo)) {
     if (!(Date.parse(ledger.updated_at) >= Date.parse(since))) continue;
-    const comments = ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${ledger.number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', '.[] | {body}']);
-    for (const comment of comments) entries.push(...entriesOf(comment.body));
+    const comments = ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${ledger.number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', COMMENT_JQ]);
+    for (const comment of comments.filter(byRecorder)) entries.push(...entriesOf(comment.body));
   }
   return uniqueEntries(entries).filter(entry => entry.at >= now - days * DAY);
 }

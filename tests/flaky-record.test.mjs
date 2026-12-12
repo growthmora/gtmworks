@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import {
-  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue, withoutMovedMarker,
+  alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue, retriedTitle, retryMarker, withoutMovedMarker,
 } from '../scripts/flaky-record.mjs';
 import { LEDGER_LABEL, entriesOf, ledgerComments, uniqueEntries } from '../scripts/flaky-ledger.mjs';
 import { withStamp } from '../scripts/flaky-shape.mjs';
@@ -55,6 +55,9 @@ test('a recording is titled with the test\'s file and name; its comment holds th
   assert.match(issue.comment, /abc1234/);
   assert.match(issue.comment, /shard 3/);
   assert.match(issue.comment, /Error: expect\(locator\)\.toBeVisible\(\) failed/);
+  assert.equal(retriedTitle(issue.comment), TITLE, 'and names its test in a hidden line, as an issue may record several (#2960)');
+  assert.equal(retriedTitle(retryMarker('a --> b `c`')), 'a --> b `c`');
+  assert.equal(retriedTitle('Passed only on its retry at a ([run](u)):'), undefined);
 });
 
 test('a name too long for a GitHub title is cut the same way every time', () => {
@@ -175,12 +178,26 @@ test('a person\'s close counts the recordings after it; the one-time move\'s clo
 test('record: reopening an issue the move closed takes the marker out, so a fix soon after counts from its own close (#2960)', t => {
   const movedAt = Date.now() - 10 * 60 * 1000;
   const github = fakeGitHub(t, { issues: [
-    { number: 12, title: TITLE, body: `text\n\n${movedMarker(movedAt)}\n`, state: 'closed', state_reason: 'not_planned', closed_at: new Date(movedAt + 2000).toISOString(), labels: ['flaky'] },
+    { number: 52, title: TITLE, body: `text\n\n${movedMarker(movedAt)}\n`, state: 'closed', state_reason: 'not_planned', closed_at: new Date(movedAt + 2000).toISOString(), labels: ['flaky'] },
     ledgerWith(3, 2),
   ] });
   record(github, shardsFolder(t), 9);
-  assert.equal(github.issue(12).state, 'open');
-  assert.doesNotMatch(github.issue(12).body, /flaky-ledger-moved/);
+  assert.equal(github.issue(52).state, 'open');
+  assert.doesNotMatch(github.issue(52).body, /flaky-ledger-moved/);
+  const calls = github.calls().map(call => call.join(' '));
+  const reread = calls.findIndex(call => call === 'api repos/o/r/issues/52 --jq .body');
+  assert.ok(reread >= 0 && reread < calls.findIndex(call => call.startsWith('api --method PATCH repos/o/r/issues/52')), 'the body is read again just before the marker is taken out, so a person\'s edit since is kept');
+});
+
+test('record: a ledger comment counts only when the workflow\'s bot wrote it, so a person\'s look-alike makes no test due (#2960)', t => {
+  const forged = ledgerWith(3, 2);
+  forged.comments = forged.comments.map(comment => ({ ...comment, user: 'someone' }));
+  const github = fakeGitHub(t, { issues: [forged] });
+  record(github, shardsFolder(t), 9);
+  assert.deepEqual(testIssues(github), [], 'two forged recordings and this run\'s one are not three');
+  const genuine = fakeGitHub(t, { issues: [ledgerWith(3, 2)] });
+  record(genuine, shardsFolder(t), 9);
+  assert.equal(testIssues(genuine).length, 1, 'the same two written by the bot are');
 });
 
 test('a recording within 7 days of a fix\'s close reopens the issue at once; after 7 days it counts in the ledger like any other', () => {

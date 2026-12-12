@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const self = fileURLToPath(import.meta.url);
 
 /** A stand-in GitHub for one test, with `state` as its start: `{ issues: [{ number, title, body, state, state_reason,
- * closed_at, labels: [name], comments: [{ body, created_at }] }] }`. */
+ * closed_at, labels: [name], comments: [{ body, created_at, user }] }] }`; a comment's `user` (its author's login) is
+ * the workflow's bot unless it says another. */
 export function fakeGitHub(t, state = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'gtmworks-fake-github-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -57,7 +58,7 @@ const shown = issue => ({
   closed_at: issue.closed_at, created_at: issue.created_at, updated_at: issue.updated_at, comments: issue.comments.length,
   labels: issue.labels.map(name => ({ name })), html_url: `https://github.com/o/r/issues/${issue.number}`,
 });
-const shownComment = (issue, comment) => ({ id: comment.id, body: comment.body, created_at: comment.created_at, updated_at: comment.created_at, html_url: `https://github.com/o/r/issues/${issue.number}#issuecomment-${comment.id}` });
+const shownComment = (issue, comment) => ({ id: comment.id, user: { login: comment.user ?? 'github-actions[bot]' }, body: comment.body, created_at: comment.created_at, updated_at: comment.created_at, html_url: `https://github.com/o/r/issues/${issue.number}#issuecomment-${comment.id}` });
 
 function parse(args) {
   const out = { method: undefined, path: undefined, fields: {}, paginate: false, jq: undefined };
