@@ -87,7 +87,7 @@ cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"
 printf '%s\\n' "$release_image" > .install-release
 echo 'gtmworks is ready: http://localhost:3000/sign-in'
 `;
-const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:${'f'.repeat(64)}\n  web:\n    image: @REF@\n  worker:\n    image: @REF@\n  plan-board:\n    image: @ADDON@\n`;
+const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:${'f'.repeat(64)}\n  web:\n    image: @REF@\n  worker:\n    image: @REF@\n  plan-board:\n    image: @ADDON@\nvolumes:\n  database:\n`;
 
 const fakeDocker=`#!/bin/sh
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
@@ -1315,6 +1315,11 @@ test('the updater removes the Plan board container an install runs after its fil
  writeFileSync(join(m.dir,'docker-compose.install.yml'),'services:\n  db:\n');
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(removed(m),[],'a compose file cut short removes nothing');
+ // Nor one cut between the app's service and the Add-on's, which follows it in a release's file.
+ writeFileSync(join(m.dir,'docker-compose.install.yml'),readFileSync(join(m.env.FIXTURE,'v1.2.3','docker-compose.install.yml'),'utf8').replace(/  plan-board:[\s\S]*/,''));
+ assert.match(m.file('docker-compose.install.yml'),/^  web:$/m);
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(removed(m),[],'a compose file cut short after the app removes nothing');
  // The older release's two files put back by hand, and `sh install.sh update` run: that installer knows no Add-on.
  for(const file of ['install.sh','docker-compose.install.yml']) copyFileSync(join(m.env.FIXTURE,'v1.1.0',file),join(m.dir,file));
  // While a person's update holds the update lock, the files may be mid-swap: the updater leaves the container to the next run.
@@ -1322,7 +1327,10 @@ test('the updater removes the Plan board container an install runs after its fil
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(removed(m),[]);
  await update.release();
- ok(m.gtmworks(['updater'],{extra}));
+ // An updater run from a folder that does not own the install Docker runs (another folder's) removes nothing of it.
+ ok(m.gtmworks(['updater'],{extra:{...extra,PROJECT_DIRS:join(m.root,'elsewhere')}}));
+ assert.deepEqual(removed(m),[],'only the folder that owns the install removes its Add-on');
+ ok(m.gtmworks(['updater'],{extra:{...extra,PROJECT_DIRS:m.dir}}));
  assert.deepEqual(removed(m),['rm -f id-plan-board']);
  m.clear();
  ok(m.gtmworks(['updater']));
@@ -1661,7 +1669,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
