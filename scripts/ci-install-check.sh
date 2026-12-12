@@ -803,6 +803,23 @@ compose exec -T -e LINK_SECRET="$password_secret" web node --input-type=module -
   || fail 'sending the password link sets the new password and signs its Administrator in'
 cat password-link-proof
 [[ $(db -c "select count(*) from public.company_links where secret_hash='$password_hash' and used_at is not null") == 1 ]] || fail 'the password link is used once'
+# `gtmworks install-owner --email` (#2685, vault gtmworks decision 0179): the server hands the install's ownership to
+# another Administrator and refuses a Member who is none, saying who owns the install either way. The first owner is
+# handed it back, so the rest of the proof runs as before.
+first_owner=$(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id")
+[[ -n $first_owner ]] || fail 'the install has an owner before its handover'
+if sh scripts/install.sh install-owner --email proxy-joined@example.com > install-owner-not-admin.log 2>&1; then
+  cat install-owner-not-admin.log
+  fail 'install-owner must refuse a Member who is not an Administrator'
+fi
+grep -Fxq "proxy-joined@example.com is not an Administrator of a Company on this install. Nothing was changed. The install owner is $first_owner." install-owner-not-admin.log \
+  || { cat install-owner-not-admin.log; fail 'the install-owner refusal names the Member and the owner it keeps'; }
+handed=$(sh scripts/install.sh install-owner --email proxy-owner@example.com) || fail 'install-owner hands the install to an Administrator'
+[[ $handed == "The install owner is proxy-owner@example.com. Update now, Backup and each Company's Engine dashboard are theirs." ]] \
+  || fail "install-owner says who owns the install now: $handed"
+[[ $(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id") == proxy-owner@example.com ]] \
+  || fail 'the install is owned by the Administrator it was handed to'
+sh scripts/install.sh install-owner --email "$first_owner" > /dev/null || fail 'install-owner hands the install back to its first owner'
 }
 
 # The Engine holds none of gtmworks's own keys and passwords (#2): its environment and every file its user can

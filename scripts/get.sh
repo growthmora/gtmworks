@@ -14,6 +14,7 @@
 #   gtmworks company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | gtmworks company link <Company>
 #   gtmworks company password-link <Company> --email <email>
 #   gtmworks company list
+#   gtmworks install-owner --email <email>  (hand the install to another Administrator, #2685)
 #
 # The latest stable release is the highest published vX.Y.Z that GitHub does not mark as a prerelease, the release the
 # stable image tag follows. `--channel main` installs the newest main image instead: main publishes no GitHub Release, so
@@ -62,6 +63,7 @@ Usage:
   gtmworks company link <Company>  (a fresh first-Administrator link for a Company still waiting)
   gtmworks company password-link <Company> --email <email>  (a password link for its Administrator)
   gtmworks company list     (each Company, the state of its Engine and of its work sandbox)
+  gtmworks install-owner --email <email>  (hand the install's ownership, Update now, Backup and the Engine dashboard, to another Administrator)
   gtmworks update-button on|off  (the Update now button Administrators see; on by default)
   gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits for an hour with no one using gtmworks and no Agent working)
   gtmworks updater          (one run of the updater; its timer runs it every minute)
@@ -70,17 +72,18 @@ USAGE
 }
 wrong() { printf '%s\n' "$*" >&2; usage; }
 
-command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting=
+command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting= email=
 destination= restore_archive=
 while [ $# -gt 0 ]; do
   case "$1" in
     --command) command_mode=yes;;
-    --version|--channel|--dir|--company) [ $# -ge 2 ] || wrong "$1 needs a value."
-      case "$1" in --version) version=$2;; --channel) channel=$2;; --dir) dir=$2;; --company) company=$2;; esac; shift;;
+    --version|--channel|--dir|--company|--email) [ $# -ge 2 ] || wrong "$1 needs a value."
+      case "$1" in --version) version=$2;; --channel) channel=$2;; --dir) dir=$2;; --company) company=$2;; --email) email=$2;; esac; shift;;
     --version=*) version=${1#*=};;
     --channel=*) channel=${1#*=};;
     --dir=*) dir=${1#*=};;
     --company=*) company=${1#*=};;
+    --email=*) email=${1#*=};;
     --no-backup) backup=no;;
     --yes) yes=yes;;
     -h|--help|help) usage 0;;
@@ -99,7 +102,7 @@ while [ $# -gt 0 ]; do
 done
 # The line installs; the gtmworks command does what it is told and nothing when told nothing.
 if [ -z "$operation" ]; then [ "$command_mode" = no ] || usage; operation=install; fi
-case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update) ;; *) wrong "Unknown command: $operation";; esac
+case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update|install-owner) ;; *) wrong "Unknown command: $operation";; esac
 case "$operation" in update-button|auto-update) case "$setting" in on|off) ;; *) wrong "gtmworks $operation takes on or off.";; esac;; esac
 if [ -n "$version" ] && ! printf '%s\n' "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+|main@sha256:[a-f0-9]{64}'; then
   wrong "--version takes a release version such as v1.2.3, not $version."
@@ -118,6 +121,11 @@ if [ "$operation" = sign-in ]; then
   [ -n "$company" ] || wrong 'gtmworks sign-in claude needs --company <id-or-name>.'
 else
   [ -z "$company" ] || wrong "--company belongs to gtmworks sign-in."
+fi
+if [ "$operation" = install-owner ]; then
+  [ -n "$email" ] || wrong 'gtmworks install-owner needs --email <email>: the address of the Administrator to hand the install to.'
+else
+  [ -z "$email" ] || wrong '--email belongs to gtmworks install-owner.'
 fi
 [ -z "$channel" ] || [ "$operation" = install ] || [ "$operation" = update ] || wrong "--channel belongs to the install and to gtmworks update."
 case "$operation" in install|update|restore) ;; *) [ -z "$version" ] || wrong "--version does not apply to gtmworks $operation.";; esac
@@ -902,6 +910,9 @@ op_backup() { check_prerequisites; in_install; check_project_owner; run_installe
 # an install or update on this machine. The ownership check of `gtmworks backup` comes first, as it is a check only: one
 # machine runs one install, so a command from another folder stops before it changes anything (#378, C5).
 op_company() { check_prerequisites; in_install; check_project_owner; run_installer company "$@"; }
+# `gtmworks install-owner --email <email>` (#2685, vault gtmworks decision 0179): the install's ownership handed to another
+# Administrator, from the server only, as the Company commands are: install.sh owns the script that runs it.
+op_install_owner() { check_prerequisites; in_install; check_project_owner; run_installer install-owner --email "$email"; }
 
 op_status() {
   check_prerequisites
@@ -1307,6 +1318,7 @@ case "$operation" in
   sign-in) op_signin;;
   update-button|auto-update) op_switch;;
   company) "op_company" "$@";;
+  install-owner) op_install_owner;;
   *) "op_$operation";;
 esac
 }
