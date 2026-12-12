@@ -15,8 +15,9 @@ import { iconPaths } from '../button-icons.mjs';
 function editingCard() {
   if (!held.opened) return false;
   if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
+  // The title while the person is in it: a redraw meanwhile saves what they typed (card.js drawCard), but they are not done.
   const title = cardWindow.querySelector('#card-title');
-  if (title && 'drawn' in title.dataset && title.value !== title.dataset.drawn) return true;
+  if (title && (title === document.activeElement || ('drawn' in title.dataset && title.value !== title.dataset.drawn))) return true;
   if (held.quick && held.quickDraft) return true;
   return commentDrafted() || [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
 }
