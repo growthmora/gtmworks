@@ -1,0 +1,6 @@
+{
+ "issue": 2536,
+ "date": "2026-12-12",
+ "en": { "title": "Right-click a Plan card to edit it, and a list's head for its actions", "body": "Right-clicking a card front opens its quick editor, a list's head opens its actions at the pointer, and text, fields and the board's background keep the browser's own menu." },
+ "ar": { "title": "كليك يمين على الكارت يفتح تعديله، وعلى راس القائمة يفتح أوامرها", "body": "كليك يمين على وش الكارت بيفتح التعديل السريع، وعلى راس القائمة بيفتح أوامرها عند الماوس، والنص والخانات وخلفية البورد بيفضل فيهم منيو المتصفح." }
+}

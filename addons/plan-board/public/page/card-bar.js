@@ -105,7 +105,7 @@ export function drawCardAutomation(card, list, shell) {
   return shell(t('automation'),
     el('p', { class: 'hint', text: t('cardAutomationSaid') }),
     el('h4', { text: t('cardAutomationButtons') }),
-    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => buttonOf(button, () => press(button, card)))) : el('p', { class: 'empty', text: t('cardAutomationNoButtons') }),
+    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t('cardAutomationNoButtons') }),
     mayChange() ? el('button', { type: 'button', class: 'wide', 'data-focus': 'auto-add-button', onclick: addButton }, icon('plus'), el('span', { text: t('buttonAdd') })) : null,
     el('h4', { text: t('cardAutomationRules') }),
     held.cardRules.rules === null ? el('p', { class: 'empty', role: 'status', text: t('cardAutomationReading') })
