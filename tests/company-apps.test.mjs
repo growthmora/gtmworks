@@ -1297,6 +1297,25 @@ test('a Token App\'s new token replaces the old one for each Agent that has it o
  } finally { await fake.close(); }
 });
 
+// #2908 review (#2851): a catalogue App that signs in with a token (Brevo) is added through the same server route at the
+// catalogue's address, and its token is replaced for each Agent as a server an Administrator added is.
+test('a catalogue Token App\'s new token replaces the old one for each Agent that has it on', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  for(const agent of [lead,writer]) assert.equal((await changeCompanyApp(omar.db,{company,person:owner,agent,app:'brevo',action:'connect',token:'brevo-mon'})).status,200);
+  assert.deepEqual([companyProfile(company),agentProfile(writer)].map(profile=>fake.settings.profiles.get(profile).env.MCP_BREVO_API_KEY),['brevo-mon','brevo-mon']);
+  for(const agent of [lead,writer]) assert.equal((await changeCompanyApp(omar.db,{company,person:owner,agent,app:'brevo',action:'rotate',token:'brevo-wed'})).status,200);
+  assert.deepEqual([companyProfile(company),agentProfile(writer)].map(profile=>fake.settings.profiles.get(profile).env.MCP_BREVO_API_KEY),['brevo-wed','brevo-wed']);
+  assert.deepEqual([companyProfile(company),agentProfile(writer)].map(profile=>serversOf(fake,profile).brevo.url),['https://mcp.brevo.com/v1/brevo/mcp','https://mcp.brevo.com/v1/brevo/mcp'],'still at the catalogue\'s address');
+  assert.deepEqual(callsOf(omar,'record_app_keys_replaced'),[lead,writer].map(agent=>({c:company,app_key:'brevo',agent,env_names:['MCP_BREVO_API_KEY']})));
+  assert.equal(JSON.stringify(omar.calls).includes('brevo-wed'),false,'no database call holds the token');
+  // A catalogue App that signs in another way has no token to replace.
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'notion',action:'rotate',token:'x-1'}),{status:400,body:{error:'appsInvalid'}});
+ } finally { await fake.close(); }
+});
+
 // #2609, #2614: a line is written only for what changed, saying what the profile held before; a removal or a switch-off
 // of an App the profile no longer holds writes none and tells the page it is gone.
 test('the Activity log is written from what the profile held, and nothing is logged for an App already gone', async () => {
