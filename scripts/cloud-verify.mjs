@@ -329,9 +329,10 @@ try {
   try { await journey(page); }
   catch(error) {
    await screenshot(page,'failed').catch(()=>{});
-   if(reloads.length) error.message+=`\nThe dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`;
-   if(rebuilds.length) error.message+=`\nThe dev server rebuilt while the journey walked (on ${rebuilds.join(', ')}).`;
-   if(reported.length) error.message+=`\nThe page reported ${reported.length} client errors while the journey walked: ${reported.join('; ')}`;
+   // Printed on their own: Node prints the error's stack, which an assertion wrote before the message could be added to (#2906).
+   if(reloads.length) console.error(`The dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`);
+   if(rebuilds.length) console.error(`The dev server rebuilt while the journey walked (on ${rebuilds.join(', ')}).`);
+   if(reported.length) console.error(`The page reported ${reported.length} client errors while the journey walked: ${reported.join('; ')}`);
    throw error;
   }
   // Passed or not, the journey ends on the seed as local-db.sh left it: no journey Owner, Company or Card stays behind.
