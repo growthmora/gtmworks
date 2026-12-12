@@ -3809,5 +3809,5 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
  const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); };
  const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); };
- return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }
