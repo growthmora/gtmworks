@@ -94,13 +94,15 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
    const response=await request.response();
    const body=response?await response.json().catch(()=>null):null;
    // The page's first ask (`kept=1`) is what the web process kept, no read of the Engine: it never counts as a read done,
-   // whatever it answered, so a kept display cannot stand in for the fresh read behind it.
-   if(new URL(request.url()).searchParams.get('kept')==='1') { pending.delete(request); return; }
+   // so a kept display cannot stand in for the fresh read behind it. Nothing kept (`{kept:false}`) is its one answer that
+   // is no part; any other is still judged as a whole answer.
+   const kept=new URL(request.url()).searchParams.get('kept')==='1';
+   if(kept&&body?.kept===false) { pending.delete(request); return; }
    const state=unreadIn(body?.data??(body?.error?null:body));
    // The Apps route answers 200 with `{apps:null}` (or `{tools:null}`) when its read failed: a list, empty or not, is the read.
    const list=body&&!('data' in body)&&('apps' in body||'tools' in body)?body.apps??body.tools:[];
    if(response?.status()!==200||body?.error||body?.partial===true||state||!Array.isArray(list)) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'no list')}`);
-   else succeeded++;
+   else if(!kept) succeeded++;
   } catch { failed.push(`${where}: no answer`); }
   pending.delete(request);
  };
