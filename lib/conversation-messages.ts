@@ -430,6 +430,14 @@ export async function personImageTrust(engine:ImageTrustEngine,session:string,me
 // which is not made again. gtmworks keeps none of it. The Conversation the main Agent opened draws its
 // opening above the session's first message, and alone before its Owner answers, when it has no session yet (#882).
 /** @param {Database} db @param {string} company @param {Found} found @param {{offset:number,limit:number}} page */
+// Only a connections tool's answer in the newest Turn holds a sign-in, and the page with the reads back to its Turn's start
+// (`prefix`) holds that Turn whole: one with no such answer keeps nothing, so the newest messages are not held by asking
+// (#3078). Reads back that failed or ran out before the Turn's start may leave the answer unseen, and that page still asks.
+export function newestTurnMaySignIn(prefix:SessionMessage[],page:SessionMessage[]) {
+ const seen=[...prefix,...page];
+ return seen.some(message=>message.tool_name===connectionsTool)||(seen.length>0&&!startsTurn(seen[0]));
+}
+
 export async function conversationMessagesPage(db:Database,company:string,found:Found,{offset,limit}:{offset:number,limit:number}):Promise<ConversationMessagesPage> {
  if(found.agent_id) {
   const target=await agentEngine(db,{company,agent:found.agent_id});
@@ -467,12 +475,9 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(read.state!=='found') return {state:read.state};
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
-  // kept is never opened again, and nothing here fails the page.
-  // Only a connections tool's answer in the newest Turn holds one, and the page with the reads back to its Turn's start
-  // (`prefix`) holds that Turn whole: a page without such an answer keeps nothing and asks the Engine nothing more, so the
-  // newest messages are not held by it (#3078). One with it is kept before the page answers, so the link it draws always
-  // finds its sign-in.
-  if(offset===0&&[...read.prefix,...read.messages].some(message=>message.tool_name===connectionsTool))
+  // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
+  // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
+  if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
