@@ -85,9 +85,10 @@ test('a version any tag already published fails, the newest or an older one, and
     assert.match(result.stderr, /plan-board-v0\.9\.0 already published \(the newest is plan-board-v0\.10\.0\)/);
     assert.match(result.stderr, /past 0\.10\.0/, 'the highest version, not the last in name order');
   });
-  withRepository({ tags: ['0.9.0', '0.10.0'], version: '0.11.0' }, repo => {
+  withRepository({ tags: ['0.9.0', '0.10.0'], version: '0.10.0' }, repo => {
     repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
-    repo.commit('change the contract');
+    repo.raise('0.11.0');
+    repo.commit('change the contract and raise the Add-on past 0.10.0');
     assert.equal(repo.check().status, 0);
   });
 });
@@ -111,6 +112,33 @@ test("a change that puts back the contract its version's tag published passes: a
     const result = repo.check();
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /back to what plan-board-v0\.2\.0 published/);
+  });
+});
+
+// #2899: between a pull request that raises the version and Hermes tagging it on that merge commit, a second contract
+// change under the same untagged version passed, and the tag's image would then hold another contract than main's. A
+// change to the contract must raise the version itself: past the newest tag and past the version on its base.
+test('a contract change under a version the base already raised but no tag published yet fails; raising it again passes', () => {
+  withRepository({}, repo => {
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
+    repo.raise('0.3.0');
+    repo.commit('the first pull request raises the Add-on to 0.3.0, not tagged yet');
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 3;\n');
+    repo.commit('a second pull request changes the contract under the untagged 0.3.0');
+    const result = repo.check();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /0\.3\.0, which the base already raised to and plan-board-v0\.3\.0 will publish from its merge commit/);
+    assert.match(result.stderr, /raise the Add-on's version past 0\.3\.0/i);
+  });
+  withRepository({}, repo => {
+    repo.raise('0.3.0');
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
+    repo.commit('the first pull request');
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 3;\n');
+    repo.raise('0.4.0');
+    repo.commit('the second pull request changes the contract and raises again');
+    const result = repo.check();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
   });
 });
 

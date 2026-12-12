@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 // green, and the main image froze for 31 hours over 117 merges (#2888). This fails such a pull request before it merges:
 // its diff against the base it was tested on (the merge commit's first parent, or the ref given as the one argument)
 // touches a file the pair compares while addons/plan-board/package.json's version is not past the newest plan-board-v*
-// tag, unless the change puts back the contract that version's own tag published.
+// tag, unless the change puts back the contract that version's own tag published. A version the base already raised past
+// the newest tag is waiting for Hermes to tag the merge commit that raised it (#2899): that tag's image holds the contract
+// of that commit, so a later change to the contract must raise the version again, past the base's.
 // The tags are read from `origin`, so the check job's shallow checkout needs none of them.
 const paired = ['addons/plan-board/contract.mjs'];
 const base = process.argv[2] ?? 'HEAD^1';
@@ -41,9 +43,20 @@ const newestParts = tags.sort(order).at(-1) ?? [0, 0, 0];
 const newest = newestParts.join('.');
 const version = JSON.parse(readFileSync('addons/plan-board/package.json', 'utf8')).version;
 const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '')?.slice(1, 4).map(Number);
+// The version on the base, when it is already past the newest tag: its tag will be pushed on the commit that raised it.
+const baseVersion = (() => {
+  try { return JSON.parse(execFileSync('git', ['show', `${base}:addons/plan-board/package.json`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).version; }
+  catch { return undefined; }
+})();
+const baseParts = /^(\d+)\.(\d+)\.(\d+)$/.exec(baseVersion ?? '')?.slice(1, 4).map(Number);
+const pending = baseParts && order(baseParts, newestParts) > 0 ? baseParts : undefined;
+const floor = pending ?? newestParts;
+const raise = `Raise the Add-on's version past ${floor.join('.')} in addons/plan-board/package.json and lib/addons.mjs (and every test that names it); Hermes tags plan-board-v<new version> on the merge commit.`;
 if (!parts) refuse(`addons/plan-board/package.json names no Plan board Add-on version: ${version}`);
-else if (order(parts, newestParts) > 0)
-  console.log(`This change touches ${changed.join(', ')} and raises the Plan board Add-on to ${version}, past its newest tag plan-board-v${newest}.`);
+else if (order(parts, floor) > 0)
+  console.log(`This change touches ${changed.join(', ')} and raises the Plan board Add-on to ${version}, past ${pending ? `the ${pending.join('.')} its base raised to and ` : ''}its newest tag plan-board-v${newest}.`);
+else if (pending && order(parts, newestParts) > 0)
+  refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, which the base already raised to and plan-board-v${pending.join('.')} will publish from its merge commit, holding that commit's contract (the newest tag is plan-board-v${newest}). Merged as it is, that image's contract differs from main's and every Release run refuses main (#2899, #2888). ${raise}`);
 else {
   // A version a tag published pairs with the contract that tag's commit holds: a change that puts those very bytes back
   // (a rollback that clears a mismatch with the image already published) is the pair the Release gate accepts.
@@ -54,5 +67,5 @@ else {
     return git(['show', `${tag}:${file}`], `${file} at ${tag}`) === readFileSync(file, 'utf8');
   });
   if (restored) console.log(`This change puts ${changed.join(', ')} back to what ${tag} published: the Add-on ${version} pairs with it.`);
-  else refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, ${tagged ? `which its tag ${tag} already published` : 'which is not past the newest tag'} (the newest is plan-board-v${newest}). The gate and the Add-on ship as a pair (#1773): merged as it is, every Release run refuses main (#2888). Raise the Add-on's version past ${newest} in addons/plan-board/package.json and lib/addons.mjs (and every test that names it); Hermes tags plan-board-v<new version> on the merge commit.`);
+  else refuse(`This change touches ${changed.join(', ')} while the Plan board Add-on's version is still ${version}, ${tagged ? `which its tag ${tag} already published` : 'which is not past the newest tag'} (the newest is plan-board-v${newest}). The gate and the Add-on ship as a pair (#1773): merged as it is, every Release run refuses main (#2888). ${raise}`);
 }

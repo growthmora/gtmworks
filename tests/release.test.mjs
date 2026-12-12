@@ -778,7 +778,7 @@ test('a release published after its run started, or a releases list that cannot 
 
 // Decides which release jobs GitHub runs from provenance's outputs and the jobs that fail. A job whose condition has
 // no status function runs only when every job it needs succeeded, as on GitHub.
-const laterJobs=['plan-board','image','install-test','release','promote'];
+const laterJobs=['plan-board','main-again','image','install-test','release','promote'];
 function schedule({outputs,fail=[],cancelled=false}) {
  const results={provenance:fail.includes('provenance')?'failure':'success'};
  const jobOutputs={provenance:results.provenance==='success'?outputs:{}};
@@ -808,15 +808,17 @@ test('a published release builds and tags nothing on a re-run, and still promote
  const all=(result,changes={})=>({...Object.fromEntries(laterJobs.map(name=>[name,result])),...changes});
  assert.deepEqual(schedule({outputs:published}),all('skipped',{promote:'success'}));
  // A new or interrupted (draft) release builds, tests, publishes and promotes; main only builds.
- assert.deepEqual(schedule({outputs:tag}),all('success',{'plan-board':'skipped'}));
- // A Plan board Add-on tag builds its image alone (#1546); a re-run of a published version builds nothing.
- assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board':'success'}));
+ assert.deepEqual(schedule({outputs:tag}),all('success',{'plan-board':'skipped','main-again':'skipped'}));
+ // A Plan board Add-on tag builds its image alone (#1546), then runs the newest refused main release again (#2895); a
+ // re-run of a published version builds nothing, and a failed build runs nothing again.
+ assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board':'success','main-again':'success'}));
+ assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'},fail:['plan-board']}),all('skipped',{'plan-board':'failure'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:''}}),all('skipped'));
  assert.deepEqual(schedule({outputs:main}),all('skipped',{image:'success'}));
  // Every failure, cancellation or empty answer stops promotion.
  assert.deepEqual(schedule({outputs:tag,fail:['image']}),all('skipped',{image:'failure'}));
  assert.deepEqual(schedule({outputs:tag,fail:['install-test']}),all('skipped',{image:'success','install-test':'failure'}));
- assert.deepEqual(schedule({outputs:tag,fail:['release']}),all('success',{'plan-board':'skipped',release:'failure',promote:'skipped'}));
+ assert.deepEqual(schedule({outputs:tag,fail:['release']}),all('success',{'plan-board':'skipped','main-again':'skipped',release:'failure',promote:'skipped'}));
  for(const outputs of [published,tag,{}]) assert.deepEqual(schedule({outputs,fail:['provenance']}),all('skipped'));
  assert.deepEqual(schedule({outputs:published,cancelled:true}),all('skipped'));
  assert.deepEqual(schedule({outputs:{sha:'',tag:'',release:'',addon:''}}),all('skipped'));
@@ -1251,4 +1253,68 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  assert.match(runs('install-test'),/docker manifest inspect "\$IMAGE-plan-board@\$\{PLAN_BOARD_IMAGE##\*@\}"/);
  assert.match(runs('install-test'),/sh install\.sh addon plan-board/);
  assert.match(workflow.jobs.release.steps.find(step=>/gh release create/.test(step.run||'')).run,/Plan board Add-on image: \$PLAN_BOARD_IMAGE/);
+});
+
+// #2895: a main run whose commit raised the pinned Add-on version is refused by the pin check above until the tag
+// publishes that version, and nothing ran main again until the next push. The Add-on path now runs the newest refused main
+// run again, whole, so its provenance reads the published main image afresh and publishes only a newer commit.
+// Runs the step with gh a program answering from numbered files: list-1 is the first read of main's runs, list-2 the next.
+function mainAgain(t,{lists,rerun=true}) {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-main-again-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ lists.forEach((list,index)=>writeFileSync(join(directory,`list-${index+1}`),typeof list==='string'?list:JSON.stringify(list)));
+ mkdirSync(join(directory,'bin'));
+ writeFileSync(join(directory,'bin','gh'),`#!/bin/bash
+printf '%s\\n' "$*" >> "$STUB/calls"
+[[ $1 == api ]] || exit 1
+case "$*" in
+ *"-X POST repos/$GITHUB_REPOSITORY/actions/runs/"*/rerun) [[ -n $RERUN ]] || { echo 'gh: HTTP 403' >&2; exit 1; }; echo '{}';;
+ "api repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&event=workflow_run&per_page=100")
+  read=$(( $(cat "$STUB/reads" 2>/dev/null || echo 0) + 1 )); echo "$read" > "$STUB/reads"
+  [[ -f $STUB/list-$read ]] || { echo 'gh: HTTP 502' >&2; exit 1; }
+  cat "$STUB/list-$read";;
+ *) echo "unexpected gh $*" >&2; exit 1;;
+esac
+`,{mode:0o755});
+ writeFileSync(join(directory,'bin','sleep'),'#!/bin/bash\nprintf "sleep %s\\n" "$*" >> "$STUB/calls"\n',{mode:0o755});
+ const step=workflow.jobs['main-again'].steps.find(step=>step.id==='main-again');
+ const result=spawnSync('bash',['-c',`set -e\nexport PATH="$STUB/bin:$PATH"\n${step.run}`],{encoding:'utf8',env:{...process.env,STUB:directory,
+  GITHUB_REPOSITORY:repo,GH_TOKEN:'',RERUN:rerun?'1':''}});
+ return {result,calls:existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):''};
+}
+const releaseRun=(id,changes={})=>({id,run_number:id,head_branch:'main',status:'completed',conclusion:'failure',...changes});
+
+test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main release runs again, without a person or another push (#2895)', t => {
+ const job=workflow.jobs['main-again'];
+ // After the Add-on's image is pushed, and only then: a re-run of a published version builds nothing and runs nothing.
+ assert.deepEqual(job.needs,['provenance','plan-board']);
+ assert.equal(job.if,"${{ needs.plan-board.result == 'success' }}");
+ assert.deepEqual(job.permissions,{actions:'write'});
+ // The newest failed main run (number 12) runs again whole, not an older one, not a tag's, not one that passed.
+ const list={workflow_runs:[releaseRun(13,{conclusion:'success'}),releaseRun(14,{head_branch:'plan-board-v0.3.0'}),releaseRun(12),releaseRun(11),releaseRun(15,{conclusion:'skipped'})]};
+ const again=mainAgain(t,{lists:[list]});
+ assert.equal(again.result.status,0,again.result.stderr);
+ assert.match(again.calls,new RegExp(`api -X POST repos/${repo}/actions/runs/12/rerun\\n`),'the whole run, so provenance compares with the published main image again');
+ assert.doesNotMatch(again.calls,/runs\/(11|13|14|15)\/rerun|rerun-failed-jobs/);
+ assert.match(again.result.stdout,/main Release run 12 runs again/);
+ // A main run still in progress may have read the pin before the image was published: it is waited for, then judged.
+ const busy={workflow_runs:[releaseRun(16,{status:'in_progress',conclusion:null}),releaseRun(12)]};
+ const waited=mainAgain(t,{lists:[busy,{workflow_runs:[releaseRun(16),releaseRun(12)]}]});
+ assert.equal(waited.result.status,0,waited.result.stderr);
+ assert.match(waited.calls,/sleep \d+\n[^]*runs\/16\/rerun\n/);
+ // Nothing was refused: nothing runs again, and the step passes.
+ const quiet=mainAgain(t,{lists:[{workflow_runs:[releaseRun(13,{conclusion:'success'})]}]});
+ assert.equal(quiet.result.status,0,quiet.result.stderr);
+ assert.doesNotMatch(quiet.calls,/rerun/);
+ assert.match(quiet.result.stdout,/::notice::/);
+ // A list that cannot be read, or a re-run GitHub refuses, fails the job rather than passing blind.
+ const unreadable=mainAgain(t,{lists:[]});
+ assert.notEqual(unreadable.result.status,0);
+ assert.match(unreadable.result.stderr,/::error::the main Release runs cannot be read/);
+ const refused=mainAgain(t,{lists:[list],rerun:false});
+ assert.notEqual(refused.result.status,0);
+ assert.match(refused.result.stderr,/::error::main Release run 12 cannot run again/);
+ // The pin check and the pair gate are what the run meets again, unchanged.
+ assert.match(runs('image'),/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision"/);
+ assert.match(runs('image'),/and \$ref cannot be read: its tag plan-board-v\$version publishes it first/);
 });
