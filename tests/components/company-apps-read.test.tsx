@@ -149,3 +149,38 @@ test('a list read that began under an earlier sign-in takes no place in the orde
  lists[4]([item('linear', 'attention')]);
  await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('attention');
 });
+
+// #2614: an App removed in another tab of this browser no longer reads as on here, and a tab come back to after a while
+// reads its list again, so a press never acts on an App another tab or another Administrator removed.
+test('a change made in another tab, or a tab come back to after a while, reads the apps again', async () => {
+ let list = [item('linear', 'connected')];
+ const asked = { lists: 0 };
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  asked.lists++;
+  return Promise.resolve(Response.json({ apps: list }));
+ });
+ const company = `c-tabs-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-state>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('linear');
+ // Another tab removes it and says so.
+ list = [];
+ const other = new BroadcastChannel('gtmworks-apps');
+ other.postMessage({ company, person: '' });
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('none');
+ const heard = asked.lists;
+ // Another browser adds it again; this tab, come back to after more than a few seconds, reads again.
+ list = [item('linear', 'connected')];
+ window.dispatchEvent(new Event('focus'));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(asked.lists).toBe(heard);
+ const now = Date.now();
+ const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 20_000);
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('linear');
+ clock.mockRestore(); other.close();
+});

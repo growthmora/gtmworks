@@ -51,6 +51,12 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
    if(gone||(state!==undefined&&state!==last)) { seen.current.set(key,state); reload(); }
   }
  },[held,agent,handedOff,reload]);
+ // An App the sheet's list shows this Agent holding that its own list lacks (#2697: added from Connect apps, in this tab
+ // or another) reads the Agent's list again, once for each such set of Apps, so it shows without a reload.
+ const lacking=Array.isArray(held)&&tools?held.filter(item=>{ const state=item.agents.find(one=>one.id===agent)?.state; return state!=null&&state!=='off'; })
+  .map(item=>item.key).filter(key=>!handedOff.has(key)&&!tools.some(tool=>tool.key===key&&tool.state!=='missing')).sort().join(','):'';
+ const askedFor=useRef('');
+ useEffect(()=>{ if(given!==undefined||!lacking||askedFor.current===lacking) return; askedFor.current=lacking; reload(); },[lacking,given,reload]);
  const stateOf=(tool:AgentToolItem):State=>{
   const own=states[tool.key];
   if(own) return own;

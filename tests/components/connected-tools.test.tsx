@@ -223,6 +223,29 @@ test('after a hand-off, a custom App removed on the sheet leaves the row', async
   expect(reads.length, 'one read when the sheet drops the App').toBe(before + 1);
  } finally { vi.unstubAllGlobals(); }
 });
+// #2697: an App added from the Connect apps sheet (or anywhere else in this tab) shows in the Agent's open details without a
+// reload: a change to the Company's Apps reads the Agent's list again.
+test('an App added on the sheet while the details are open shows in its Connected tools', async () => {
+ let listed: AgentToolItem[] = [tools[0]];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+  const address = new URL(String(url), 'http://gtm.test');
+  if (address.searchParams.has('agent')) return Response.json({ tools: listed });
+  if (address.searchParams.has('test')) return Response.json({ state: 'connected', agents: [{ id: 'ag-1', state: 'connected' }] });
+  return Response.json({ apps: listed.map(tool => ({ key: tool.key, name: tool.name, mark: tool.mark, state: 'connected',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] })) });
+ });
+ try {
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697', person: '', open: vi.fn() }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697" agent="ag-1" name="Mona" owner/></div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
+  // The sheet has read the Company's Apps, as it has once opened.
+  await readApps({ company: 'co-2697', person: '', language: 'en' });
+  listed = [tools[0], { ...tools[2], key: 'own-docs', name: 'own-docs', state: 'connected' }];
+  void appsChanged({ company: 'co-2697', person: '', language: 'en' });
+  await expect.poll(() => rows(screen).map(row => row[0]), { timeout: 4000 }).toEqual(['Canva', 'own-docs']);
+ } finally { fetch.mockRestore(); }
+});
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' }); toast.mockReset();
  const screen = await drawn({ owner: true });
@@ -321,3 +344,4 @@ test('after one good read, a read that fails keeps the last good list and is tri
   expect(rows(again).length).toBe(4);
  } finally { fetch.mockRestore(); }
 });
+
