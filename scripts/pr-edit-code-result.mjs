@@ -52,14 +52,14 @@ export function judge(checks, runId) {
   // An edit's run tested no code (#2881): it registers `edit-code-result`, which a code run skips, or its `changes` passed
   // and its `fast` skipped, which `fast` does only on an edit or a cancel. A run an edit cancelled can leave its
   // `edit-code-result` skipped or unregistered, so `fast` tells it apart, whatever that job's state.
-  const isEdit = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
+  const testedNoCode = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
     || (newest(run).get('changes')?.conclusion === 'success'
       && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped'));
   // A code run is final once its own `check` registered after each of its judged results (#2648): `check` needs every
   // judged job and runs always, so it registers only when they have all finished, a re-run's included.
   const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
     > Math.max(...run.filter(check => judged(check.name)).map(check => check.id));
-  const runs = [...byRun].filter(([, run]) => !isEdit(run))
+  const runs = [...byRun].filter(([, run]) => !testedNoCode(run))
     .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
     .filter(run => run.jobs.size);
   const results = jobs => [...jobs.values()];
@@ -84,14 +84,14 @@ export function report(verdict, waitSeconds = 0) {
   }
   if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
-  if (verdict.waitedOut && (verdict.open.length || verdict.unfinished?.length)) {
+  if (verdict.waitedOut && (verdict.open.length || verdict.unfinished.length)) {
     const minutes = Math.round(waitSeconds / 60);
     lines.push(['error', `The edit waited its whole ${minutes} minute${minutes === 1 ? '' : 's'} for the commit's code run, which is still running.`]);
   }
   const result = check => check.status === 'completed' ? check.conclusion : check.status;
   for (const check of verdict.red) lines.push(['error', `The commit's newest ${check.name} result is ${result(check)}, not a green suite; an edit alone cannot pass over it.`]);
   if (verdict.waitedOut) {
-    for (const { run, names } of verdict.unfinished ?? []) lines.push(['error', `The commit's code run ${run} had not finished its jobs when the wait ran out: it has registered ${names.join(', ')} so far.`]);
+    for (const { run, names } of verdict.unfinished) lines.push(['error', `The commit's code run ${run} had not finished its jobs when the wait ran out: it has registered ${names.join(', ')} so far.`]);
   }
   return lines;
 }
