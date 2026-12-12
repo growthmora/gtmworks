@@ -110,5 +110,5 @@ test('discovery accepts a helper a spec, a helper, a config or a script names, a
 
 test('the discovery check keeps no hand-kept list of helpers', () => {
  const script = readFileSync('scripts/check-test-discovery.mjs', 'utf8');
- assert.doesNotMatch(script, /tests\/[\w/-]+\.(?:ts|mjs|json)'/, 'a helper path is listed in the script again');
+ assert.doesNotMatch(script.replace(/^\s*\/\/.*$/gm, ''), /(['"`])tests\/[\w/.-]+\.(?:tsx?|mjs|json|sql)\1/, 'a helper path is listed in the script again');
 });

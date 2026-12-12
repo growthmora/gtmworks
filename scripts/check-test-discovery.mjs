@@ -61,28 +61,28 @@ const candidates = everything.filter(path =>
 );
 // A helper is named from code that already counts: a covered test, a file outside the test folders (a config, a script,
 // package.json), or another helper. A comment or a document does not name it, and a file named as a test is never a helper.
-const code = /\.(?:[cm]?[jt]sx?|json|sh|sql)$/;
-const extensions = ['', '.ts', '.tsx', '.mjs', '.js', '/index.ts', '/index.mjs'];
+const codeFile = /\.(?:[cm]?[jt]sx?|json|sh|sql)$/;
+const extensions = ['', '.ts', '.tsx', '.mjs', '.js'];
 const orphanTests = candidates.filter(testName);
-const left = new Set(candidates.filter(path => !testName(path)));
-function named(from) {
- if (!code.test(from)) return [];
+const unnamedHelpers = new Set(candidates.filter(path => !testName(path)));
+function pathsNamedIn(from) {
+ if (!codeFile.test(from)) return [];
  // A path stands after a quote, a space, `=` or `(`, as in an import, a config entry or a command (`--import ./tests/offline.mjs`).
  const text = readFileSync(from, 'utf8')
-  .replace(from.endsWith('.sh') ? /(^|\s)#.*$/gm : /\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
- const paths = [...text.matchAll(/(?:^|[\s'"`=(])((?:\.\.?\/)[^\s'"`;),$]*|tests\/[^\s'"`;),$]*)/gm)].map(match => match[1]);
+  .replace(from.endsWith('.sh') ? /(^|\s)#.*$/gm : /(^|\s)\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
+ const paths = [...text.matchAll(/(?:^|[\s'"`=(])((?:\.\.?\/)[^\s'"`;),$]*|tests\/[^\s'"`;),$<>\]}]*)/gm)].map(match => match[1]);
  const directory = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '.';
  return paths.flatMap(path => /^\.\.?\//.test(path) ? [join(directory, path), normalize(path)] : [normalize(path)])
   .flatMap(path => extensions.map(extension => path + extension));
 }
-const unreached = new Set(candidates);
-let reached = everything.filter(path => !unreached.has(path));
+const unproven = new Set(candidates);
+let reached = everything.filter(path => !unproven.has(path));
 while (reached.length) {
  const next = [];
- for (const path of reached.flatMap(named)) if (left.delete(path)) next.push(path);
+ for (const path of reached.flatMap(pathsNamedIn)) if (unnamedHelpers.delete(path)) next.push(path);
  reached = next;
 }
-const orphans = [...left, ...orphanTests].sort();
+const orphans = [...unnamedHelpers, ...orphanTests].sort();
 for (const path of orphans) console.error(`No runner discovers: ${path}`);
 console.log(`Test discovery: ${orphans.length} orphan(s)`);
 process.exitCode = orphans.length ? 1 : 0;
