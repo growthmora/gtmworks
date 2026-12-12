@@ -9,3 +9,6 @@ install_addons
 # An Outside assistant's last use is the person's across every Company (ADR 0051), like `people`: the connection reaches
 # all of them, so the row cannot carry one Company.
 outside_assistant_uses
+# A deleted account waiting for each Add-on to erase their own rows is the person's across every Company (#2086), like
+# `people`: an Add-on erases them in each Company they were in.
+addon_person_erasures

@@ -172,7 +172,7 @@ export function readRules() {
       if (mine !== reads) return newest;
       held.rules = read.rules; held.ruleAgents = read.agents;
       const log = await readLog();
-      if (log && mine === reads) held.ruleLog = log;
+      if (log && mine === reads) shownLog(log.page, log.more);
       // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
       const boards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
       if (mine === reads) held.ruleBoards = boards;
@@ -186,24 +186,52 @@ export function readRules() {
 /** Which filter of the log is asked for: a page read for an earlier one, answered late, is not shown. */
 let logFilter = 0;
 /**
- * A page of the log, newest first: of the rule picked, its warnings and errors alone when asked, older than `before`;
- * nothing when the filter changed while it was read.
+ * Which first page the log shows (#2089): each first page read again replaces the rows a Load more's cursor came from, so
+ * a later page asked of an older one is dropped, not appended after rows it does not follow.
+ */
+let logGeneration = 0;
+/**
+ * The first page whose Load more is under way (#2089): a second press waits for it, so no page is appended twice. One of
+ * an older first page, still on its way, holds back none of the new one's.
+ */
+let loadingFor = null;
+/**
+ * A page of the log, newest first: of the rule picked, its warnings and errors alone when asked, older than `before`, and
+ * whether more follow it; nothing when the filter changed while it was read.
  */
 async function readLog(before) {
   const filter = logFilter;
   const asked = new URLSearchParams({ ...held.ruleLogOf ? { rule: held.ruleLogOf } : {}, ...held.ruleLogProblems ? { problems: 'true' } : {}, ...before ? { before: String(before) } : {} });
   const page = await api('GET', `boards/${boardId}/rules/log${asked.size ? `?${asked}` : ''}`);
   if (filter !== logFilter) return null;
-  held.ruleLogMore = page.length === logPage;
-  return page;
+  return { page, more: page.length === logPage };
+}
+/** The log's first page shown, in place of what was: a new generation. `null` while a filter's first page is read. */
+function shownLog(page, more = false) {
+  logGeneration++;
+  held.ruleLog = page;
+  held.ruleLogMore = more;
+}
+/** The log's filter changed: its rows and Load more go until the new filter's first page is read (#2089). */
+function logFiltered() {
+  logFilter++;
+  shownLog(null);
+  redraw();
 }
 /** How many runs the log reads at a time (store/automation.mjs). */
 const logPage = 50;
 async function loadMore() {
-  const shown = held.ruleLog?.length ?? 0;
-  try { const more = await readLog(held.ruleLog?.at(-1)?.id); if (more) held.ruleLog = [...held.ruleLog ?? [], ...more]; } catch { held.autoSaid = t('loadFailed'); }
+  if (loadingFor === logGeneration || !held.ruleLog?.length) return;
+  const generation = logGeneration, shown = held.ruleLog.length;
+  loadingFor = generation;
   redraw();
-  document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
+  try {
+    const more = await readLog(held.ruleLog.at(-1).id);
+    if (more && generation === logGeneration) { held.ruleLog = [...held.ruleLog, ...more.page]; held.ruleLogMore = more.more; }
+  } catch { held.autoSaid = t('loadFailed'); }
+  finally { if (loadingFor === generation) loadingFor = null; }
+  redraw();
+  if (generation === logGeneration) document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
 }
 /** Another board's open lists, read once. */
 export async function boardLists(id) {
@@ -403,19 +431,22 @@ function drawReports(main) {
 /** The directory's Activity: every run of every rule and button, or of one rule picked, each with how it went. */
 function drawActivity(main) {
   const log = held.ruleLog ?? [];
-  const end = log.length ? held.ruleLogMore ? el('button', { type: 'button', class: 'btn', id: 'rule-log-more', text: t('ruleLogMore'), onclick: loadMore }) : el('p', { class: 'empty', text: t('ruleLogNoMore') })
+  // While a filter's first page is read, neither its rows nor a Load more of the filter before (#2089).
+  const end = held.ruleLog === null ? el('p', { class: 'empty', text: t('ruleActivityLoading') })
+    : log.length ? held.ruleLogMore ? el('button', { type: 'button', class: 'btn', id: 'rule-log-more', text: t('ruleLogMore'), disabled: loadingFor === logGeneration, 'aria-busy': String(loadingFor === logGeneration), onclick: loadMore })
+      : el('p', { class: 'empty', text: t('ruleLogNoMore') })
     : el('p', { class: 'empty', text: t('ruleLogNone') });
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('ruleActivity') })),
     el('div', { class: 'au-quota' }, el('strong', { text: t('ruleNoQuota') })));
   main.append(el('section', { class: 'rule-activity', id: 'rule-activity' },
     held.rules?.length > 0 && choose('rule-log-of', t('ruleLogOf'), held.ruleLogOf ?? '', [['', t('ruleLogAll')], ...held.rules.map(rule => [rule.id, rule.name])], rule => {
       held.ruleLogOf = rule || null;
-      logFilter++;
+      logFiltered();
       readRules().then(() => document.getElementById('rule-log-of')?.focus());
     }, () => {}),
     el('label', { class: 'rule-log-filter', for: 'rule-log-problems' }, el('input', { type: 'checkbox', id: 'rule-log-problems', checked: held.ruleLogProblems, onchange: event => {
       held.ruleLogProblems = event.target.checked;
-      logFilter++;
+      logFiltered();
       readRules().then(() => document.getElementById('rule-log-problems')?.focus());
     } }), el('span', { text: t('ruleLogProblems') })),
     log.length > 0 && el('ul', { class: 'rule-log' }, log.map(run => el('li', { tabindex: '-1', 'data-outcome': run.outcome, 'data-severity': run.severity },

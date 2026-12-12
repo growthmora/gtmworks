@@ -39,15 +39,22 @@ export async function copyStored(db,company,source,file) {
  await db.query(`insert into public.plan_board_file_writes(company_id,file,source)
   select $1,$3,coalesce((select w.source from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2 for share),$2::uuid)`,[company,source,file]);
 }
+/** The ids of the description images a card's description names, each by its image's own address. @param {string} description */
+const namedFiles=description=>[...new Set([...description.matchAll(/\]\(files\/([0-9a-f-]{36})\)/gi)].map(([,id])=>id.toLowerCase()))];
 /**
- * A copied card's files (#1373): each of its source's copied as its own, its image copied in the storage (#1719), and its
- * description naming the copies, so it keeps its images whatever becomes of its source.
- * @param {Connection} db @param {string} from @param {string} to @param {string} person
+ * A copied card's files (#1373): each of its source's that its description names copied as its own, its image copied in
+ * the storage (#1719), and its description naming the copies, so it keeps its images whatever becomes of its source. A
+ * file the description no longer names (an upload never saved, an image taken out of the text) is not copied (#1674).
+ * No bytes are written here: the copy's write waits for gtmworks's worker (`copyStored`), so the board's lock the copy
+ * holds covers its rows alone. @param {Connection} db @param {string} from @param {string} to @param {string} person
  */
 export async function copyFiles(db,from,to,person) {
+ const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);
+ const named=namedFiles(description);
+ if(!named.length) return;
  // Held until the copy commits: the source card's files deleted meanwhile are listed to go only after the copies' writes
  // are there to hold them (plan_board_files_to_drop), or are not copied.
- const sources=await db.query('select id from plan_board.files where card_id=$1 order by added_at,id for share',[from]);
+ const sources=await db.query('select id from plan_board.files where card_id=$1 and id=any($2::uuid[]) order by added_at,id for share',[from,named]);
  if(!sources.length) return;
  /** @type {Map<string,string>} */
  const copied=new Map();
@@ -58,7 +65,6 @@ export async function copyFiles(db,from,to,person) {
   await copyStored(db,copy.company,id,copy.id);
   copied.set(id,copy.id);
  }
- const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);
  // Only an image's own address names a file of the card; the same id in a link elsewhere, or in text, is left as written.
  const renamed=description.replace(/\]\(files\/([0-9a-f-]{36})\)/gi,(/** @type {string} */ whole,/** @type {string} */ id)=>copied.has(id.toLowerCase())?`](files/${copied.get(id.toLowerCase())})`:whole);
  if(renamed!==description) await db.query('update plan_board.cards set description=$2 where id=$1',[to,renamed]);

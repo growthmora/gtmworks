@@ -29,7 +29,14 @@ await store.migrate();
 pushOut({store,install:pushKeys(key,process.env.PLAN_BOARD_ORIGIN)});
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
 // The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
-const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);
+// So are the own rows of each person who deleted their account (#2086, erase.mjs erasePeople), one pass at a time.
+let erasingPeople=false;
+const erasing=setInterval(()=>{
+ void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`));
+ if(erasingPeople) return;
+ erasingPeople=true;
+ void store.erasePeople().catch(error=>console.error(`Erasing a person's own rows failed: ${error.message}`)).finally(()=>{ erasingPeople=false; });
+},2000);
 // The copy request keys a retry may still name, older than a day, deleted by the Add-on's own pass (#1814).
 const sweeping=setInterval(()=>void store.sweepCopyRequests().catch(error=>console.error(`Deleting old copy requests failed: ${error.message}`)),60*60*1000);
 // The Plan cards' reminders that came due, recorded within half a minute of their time (db.mjs remind, #1372); the local

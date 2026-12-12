@@ -161,6 +161,8 @@ export const putBack = (item, from, to) => {
   from.splice(at === -1 ? from.length : at, 0, item);
 };
 const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly',
+  // A card's description saved, or an image put on it, after the card moved to another board (#1674).
+  cardMoved: 'descriptionCardMoved',
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',

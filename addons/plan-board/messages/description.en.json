@@ -19,5 +19,6 @@
   "commandEmoji": "Emoji",
   "commandImage": "Image",
   "uploadingImage": "Uploading {0}…",
-  "imagesUploading": "Wait for the images to finish uploading, then save."
+  "imagesUploading": "Wait for the images to finish uploading, then save.",
+  "descriptionCardMoved": "This card moved to another board. Open it there to save your changes."
 }

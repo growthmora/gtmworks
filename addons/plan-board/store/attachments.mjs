@@ -1,7 +1,7 @@
 import { photoOf, uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, idOf, lockedCard, notFound, readBoard } from './access.mjs';
+import { accessOf, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { listDropped, takeFile } from './copies.mjs';
 import { aboutCard, attachmentOf, cardRead } from './rows.mjs';
@@ -184,7 +184,8 @@ export const attachmentsStore=({inCompany})=>({
   }),
 
   /**
-   * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
+   * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever opens its card
+   * (#1674: an archived card's, whoever opens its archive alone); a board's background, whoever reads it; a person's uploaded sticker, that person,
    * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file the gate sends
    * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774, #1788), as a
    * description image's is (#1719). The missing page for anyone else.
@@ -192,16 +193,18 @@ export const attachmentsStore=({inCompany})=>({
    */
   fileOf:(by,file)=>inCompany(by,async db=>{
    const id=idOf(file);
-   const [attached]=await db.query('select board_id as board,name,type,size from plan_board.attachments where file=$1 and company_id=$2',[id,by.company]);
+   const [attached]=await db.query('select card_id as card,name,type,size from plan_board.attachments where file=$1 and company_id=$2',[id,by.company]);
    if(attached) {
-    await readBoard(db,by,attached.board);
+    // Read as its card is opened (#1674): an archived card's by whoever opens its archive alone.
+    await readCardFile(db,by,attached.card);
     // A copy is read from where its source is until the worker has written it, so a copied attachment is there at once.
     const [waiting]=await db.query('select coalesce(w.source,w.file) as send from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2',[by.company,id]);
     return {name:attached.name,type:attached.type,size:Number(attached.size),send:waiting?.send??id};
    }
    // A file an Agent handed with its comment (#1384), read by whoever reads its board, as an attachment is.
-   const [handed]=await db.query('select board_id as board,name,type,size from plan_board.comment_files where file=$1 and company_id=$2',[id,by.company]);
-   if(handed) { await readBoard(db,by,handed.board); return {name:handed.name,type:handed.type,size:Number(handed.size)}; }
+   const [handed]=await db.query(`select c.card_id as card,f.name,f.type,f.size from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id
+    where f.file=$1 and f.company_id=$2`,[id,by.company]);
+   if(handed) { await readCardFile(db,by,handed.card); return {name:handed.name,type:handed.type,size:Number(handed.size)}; }
    // A board's uploaded background (#1382): read by whoever reads the board. A copy of it is not written yet (#1774): its
    // source is sent meanwhile, as a copied description image reads from its own (#1719).
    const [ground]=await db.query('select id,name,background_type as type from plan_board.boards where background_file=$1 and company_id=$2',[id,by.company]);

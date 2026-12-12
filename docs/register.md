@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 95 |
+| Tables | 96 |
 |---|---|
-| people | 32 |
+| people | 33 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,11 +42,12 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (32)
+## Tables: people (33)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
+| `addon_person_erasures` | Who deleted their account, so each Add-on erases the rows that are theirs alone as its own role and marks it (#2086, ADR 0045). |  |
 | `plan_board_file_drops` | A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375). |  |
 | `plan_board_file_writes` | A Plan board file a row names that is not in the install's storage yet, until the worker writes it there: a copy of another of the Company's files, made with a copied Plan card's description images, or a description image carried from the Add-on's schema (#1719). |  |
 | `plan_board_mentions` | Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4). |  |

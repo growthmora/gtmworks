@@ -243,6 +243,22 @@ test('through the gate, each notification reaches the people it is about and no 
   // A push to that registration: the row goes.
   expect((await asked(people.manager,again,mark(company,people.manager,shared,again))).body).toEqual({subscribed:false,forgotten:true});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+
+  // A page load tells the Add-on of the browser again only to renew it (#2078): another person signed in to a browser
+  // the Member turned on renews nothing, it stays the Member's and is off for them; the Member's own renewal keeps it
+  // theirs, given when it was. Turned on by the other person, it is theirs, and the Member's renewal takes it back no more.
+  expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
+  expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+  expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
+  const turnedOn=given().made;
+  expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
+  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:true});
+  expect(given().made).toBe(turnedOn);
+  expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
+  expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
+  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer}]);
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
 
@@ -288,6 +304,31 @@ const pushService=()=>{
   const endpoint=`https://push.invalid/send/${b64(crypto.getRandomValues(new Uint8Array(12)))}`;
   held={endpoint,options:{applicationServerKey:unb64(String(options?.applicationServerKey))},toJSON:()=>({endpoint,keys:{p256dh:b64(point),auth:b64(auth)}}),unsubscribe:async()=>{ held=null; return true; }};
   return held as PushSubscription;
+ };
+};
+
+/**
+ * The browser's push as pushService gives it, kept by the browser across its page loads as a push service's is (#2078):
+ * the subscription is held in the origin's storage, so a page loaded after another person signs in finds it.
+ */
+const keptPushService=()=>{
+ const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const unb64=(text:string)=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0)).buffer;
+ const place='plan-board-test-push';
+ const held=()=>{
+  const kept=localStorage.getItem(place);
+  if(!kept) return null;
+  const {endpoint,p256dh,auth,key}=JSON.parse(kept);
+  return {endpoint,options:{applicationServerKey:unb64(key)},toJSON:()=>({endpoint,keys:{p256dh,auth}}),unsubscribe:async()=>{ localStorage.removeItem(place); return true; }} as unknown as PushSubscription;
+ };
+ PushManager.prototype.getSubscription=async function() { return held(); };
+ PushManager.prototype.subscribe=async function(options?:PushSubscriptionOptionsInit) {
+  const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+  const p256dh=b64(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey)));
+  const auth=b64(crypto.getRandomValues(new Uint8Array(16)));
+  const endpoint=`https://push.invalid/send/${b64(crypto.getRandomValues(new Uint8Array(12)))}`;
+  localStorage.setItem(place,JSON.stringify({endpoint,p256dh,auth,key:String(options?.applicationServerKey)}));
+  return held()!;
  };
 };
 
@@ -485,5 +526,39 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
+ } finally { await reader.context.close(); }
+});
+
+test('a browser\'s desktop notifications stay their person\'s when another person signs in there, off for them until they turn them on, then theirs alone (#2078)',async({browser})=>{
+ query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+ query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ const reader=await signedIn(browser,'manager@example.com');
+ await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
+ await reader.context.addInitScript(keptPushService);
+ try {
+  await reader.page.goto(frame);
+  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
+  const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
+  await panel.getByRole('button',{name:en.desktopOn}).click();
+  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  const [first]=laneRows('select endpoint,person_id from plan_board.push_subscriptions');
+  expect(first.person_id).toBe(people.manager);
+
+  // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
+  // renews nothing of the Member's. The browser stays the Member's, and the bell shows desktop notifications off.
+  await reader.context.clearCookies();
+  const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
+  await signIn(reader.page,'reviewer@example.com',frame);
+  expect(await (await renewed).json()).toEqual({subscribed:false});
+  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([first]);
+  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
+  await expect(panel.getByRole('button',{name:en.desktopOn})).toBeVisible();
+  await expect(panel.getByText(en.desktopIsOn)).toBeHidden();
+
+  // They turn them on: the browser is theirs, and the Member gets nothing there afterwards.
+  await panel.getByRole('button',{name:en.desktopOn}).click();
+  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
+  expect(laneRows(`select count(*)::int as n from plan_board.push_subscriptions where person_id='${people.manager}'`)).toEqual([{n:0}]);
  } finally { await reader.context.close(); }
 });

@@ -4672,6 +4672,9 @@ begin
  update public.people set username = null, bio = null where id = me;
  -- The auth server reads banned_until into a time of its own, so the ban is a date far ahead, not 'infinity'.
  update auth.users set banned_until = '2999-12-31 00:00:00+00' where id = me;
+ -- Each Add-on the install has had erases the person's own rows (#2086).
+ insert into public.addon_person_erasures(person_id, addon) select me, a.addon from public.install_addons a
+  on conflict (addon, person_id) where erased_at is null do nothing;
 end $$;
 
 ALTER FUNCTION public.delete_my_account() OWNER TO postgres;
@@ -13023,6 +13026,40 @@ CREATE SEQUENCE public.addon_log_ids
 ALTER SEQUENCE public.addon_log_ids OWNER TO postgres;
 
 --
+-- Name: addon_person_erasures; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.addon_person_erasures (
+    id bigint NOT NULL,
+    person_id uuid NOT NULL,
+    addon text NOT NULL,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    erased_at timestamp with time zone,
+    CONSTRAINT addon_person_erasures_addon_check CHECK ((addon = 'plan-board'::text))
+);
+
+ALTER TABLE public.addon_person_erasures OWNER TO postgres;
+
+--
+-- Name: TABLE addon_person_erasures; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.addon_person_erasures IS 'A person who deleted their account, whose own rows of an Add-on the Add-on erases as its own role (#2086, ADR 0045).';
+
+--
+-- Name: addon_person_erasures_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.addon_person_erasures ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.addon_person_erasures_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: agent_access_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -15054,6 +15091,13 @@ ALTER TABLE ONLY public.addon_erasures
     ADD CONSTRAINT addon_erasures_pkey PRIMARY KEY (id);
 
 --
+-- Name: addon_person_erasures addon_person_erasures_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.addon_person_erasures
+    ADD CONSTRAINT addon_person_erasures_pkey PRIMARY KEY (id);
+
+--
 -- Name: agent_access_requests agent_access_requests_conversation_id_run_id_call_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16012,6 +16056,12 @@ ALTER TABLE ONLY public.work_projects
 CREATE UNIQUE INDEX addon_erasures_waiting ON public.addon_erasures USING btree (addon, company_id) WHERE (erased_at IS NULL);
 
 --
+-- Name: addon_person_erasures_waiting; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX addon_person_erasures_waiting ON public.addon_person_erasures USING btree (addon, person_id) WHERE (erased_at IS NULL);
+
+--
 -- Name: agent_access_requests_asked; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -16780,6 +16830,13 @@ ALTER TABLE ONLY public.addon_erasures
 
 ALTER TABLE ONLY public.addon_erasures
     ADD CONSTRAINT addon_erasures_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: addon_person_erasures addon_person_erasures_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.addon_person_erasures
+    ADD CONSTRAINT addon_person_erasures_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
 -- Name: agent_access_requests agent_access_requests_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -18282,6 +18339,18 @@ ALTER TABLE public.addon_erasures ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY addon_erasures_plan_board ON public.addon_erasures TO plan_board USING ((addon = 'plan-board'::text)) WITH CHECK ((addon = 'plan-board'::text));
+
+--
+-- Name: addon_person_erasures; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.addon_person_erasures ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: addon_person_erasures addon_person_erasures_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY addon_person_erasures_plan_board ON public.addon_person_erasures TO plan_board USING ((addon = 'plan-board'::text)) WITH CHECK ((addon = 'plan-board'::text));
 
 --
 -- Name: agent_access_requests; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -23333,6 +23402,18 @@ GRANT UPDATE(erased_at) ON TABLE public.addon_erasures TO plan_board;
 --
 
 GRANT UPDATE(boards) ON TABLE public.addon_erasures TO plan_board;
+
+--
+-- Name: TABLE addon_person_erasures; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.addon_person_erasures TO plan_board;
+
+--
+-- Name: COLUMN addon_person_erasures.erased_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(erased_at) ON TABLE public.addon_person_erasures TO plan_board;
 
 --
 -- Name: TABLE agent_change_proposals; Type: ACL; Schema: public; Owner: postgres

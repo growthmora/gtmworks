@@ -11,6 +11,11 @@ export const descriptionFilesRoutes=[
  ['POST',new RegExp(`^/api/cards/${id}/files$`,'i'),async(store,by,[card],request)=>{
   const file=storedOf(request);
   if(!file) throw new Refused(400,'fileMissing');
-  return [201,await store.addFile(by,card,{name:file.name,stored:file.stored})];
+  // The board the editor was opened on (#1674): a card on another board now takes nothing there.
+  const onBoard=new URL(request.url??'/','http://plan-board').searchParams.get('board');
+  return [201,await store.addFile(by,card,{name:file.name,stored:file.stored,onBoard})];
  }],
+ // The images the person put on the card that its saved description does not name, discarded as they leave its editor
+ // without saving (#1674).
+ ['POST',new RegExp(`^/api/cards/${id}/files/discard$`,'i'),async(store,by,[card],request)=>{ request.resume(); return [200,await store.discardFiles(by,card)]; }],
 ];

@@ -249,6 +249,30 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
 const scalar=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-tAc',sql],{encoding:'utf8'}).trim();
 const reviewer='20000000-0000-0000-0000-000000000003', multi='20000000-0000-0000-0000-000000000005';
 const seededPassword='local-seed-password';
+const rsLearning='10000000-0000-0000-0000-000000000001';
+/** The Plan board's tables whose rows are a person's own (#2086), as the Add-on erases them (store/erase.mjs). */
+const ownTables=['person_settings','saved_searches','company_views','focus_blocks','push_subscriptions','email_settings','board_emails','notifications',
+ 'board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers','join_requests','copy_requests'] as const;
+/** A row of each of a person's own tables in RS Learning, about the board, list and card given. */
+const ownRows=(person:string,tag:string,{board,list,card,elsewhere}:{board:string,list:string,card:string,elsewhere:string})=>`
+ insert into plan_board.person_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
+ insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${rsLearning}','${person}','is:open','Open ${tag}');
+ insert into plan_board.company_views(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
+ insert into plan_board.focus_blocks(company_id,person_id,title,starts_at,ends_at) values ('${rsLearning}','${person}','Focus',now(),now()+interval '1 hour');
+ insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rsLearning}','${person}','https://push.example.com/${tag}','${'A'.repeat(87)}','${'A'.repeat(22)}','en');
+ insert into plan_board.email_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
+ insert into plan_board.board_emails(company_id,board_id,person_id,token) values ('${rsLearning}','${board}','${person}','${tag.padEnd(24,'a')}');
+ insert into plan_board.board_stars(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.board_views(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.card_views(company_id,card_id,person_id) values ('${rsLearning}','${card}','${person}') on conflict do nothing;
+ insert into plan_board.calendar_links(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.list_watchers(company_id,list_id,person_id) values ('${rsLearning}','${list}','${person}') on conflict do nothing;
+ insert into plan_board.board_watchers(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ('${rsLearning}','${board}','${card}','${person}') on conflict do nothing;
+ insert into plan_board.join_requests(company_id,board_id,person_id) values ('${rsLearning}','${elsewhere}','${person}') on conflict do nothing;
+ insert into plan_board.copy_requests(company_id,person_id,request_key) values ('${rsLearning}','${person}',gen_random_uuid());`;
+/** How many rows of each of a person's own tables there are. */
+const ownCounts=(person:string)=>Object.fromEntries(ownTables.map(table=>[table,Number(scalar(`select count(*) from plan_board.${table} where person_id='${person}'`))]));
 
 test('Change password opens gtmworks\'s own password setting, and the new password signs the person in (#2583)',async({browser})=>{
  test.setTimeout(120_000);
@@ -362,6 +386,23 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
  try {
   await signIn(second,'multi@example.com','/c/aleem/home');
   await signIn(person,'multi@example.com',`${frame}/account`);
+  // Their own Plan board rows (#2086), and the Manager's beside them; a shared board where they wrote a card and a comment
+  // and mentioned the Manager; their Drawer, with a card.
+  const plan=async(method:string,path:string,body?:unknown)=>(await call(person.request,method,path,body)).body;
+  const board=(await plan('POST','boards',{name:'Shared work',visibility:'company'})).id as string;
+  const elsewhere=(await plan('POST','boards',{name:'Elsewhere',visibility:'company'})).id as string;
+  const list=(await plan('POST',`boards/${board}/lists`,{name:'Ideas'})).id as string;
+  const card=(await plan('POST',`lists/${list}/cards`,{name:'Written by them'})).id as string;
+  expect((await call(person.request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  expect((await call(person.request,'POST',`cards/${card}/comments`,{body:`Over to [@مدير](mention:${manager})`})).status).toBe(201);
+  const drawer=await plan('GET','me/drawer');
+  expect((await call(person.request,'POST',`lists/${drawer.list}/cards`,{name:'Mine alone'})).status).toBe(201);
+  const about={board,list,card,elsewhere};
+  query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
+   `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
+  const managers=ownCounts(manager);
+  expect(Object.entries(ownCounts(multi)).filter(([,n])=>n===0)).toEqual([]);
+  expect(Object.entries(managers).filter(([,n])=>n===0)).toEqual([]);
   const inner=inside(person);
   await expect(inner.locator('#account-email')).toHaveText('multi@example.com');
   await inner.getByRole('button',{name:words.deleteAccount}).click();
@@ -378,5 +419,15 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   const again=await person.request.post(`${config.url}/auth/v1/token?grant_type=password`,{headers:{apikey:config.anonKey,'content-type':'application/json'},data:{email:'multi@example.com',password:seededPassword}});
   expect(again.status()).toBe(400);
   expect((await again.json()).error_code).toBe('user_banned');
+  // The Plan board Add-on erases their own rows in every Company within seconds (#2086), their Drawer with them; the
+  // Manager's stay, and so do the card and the comment they wrote on the shared board.
+  await expect.poll(()=>scalar(`select erased_at is not null from public.addon_person_erasures where person_id='${multi}' and addon='plan-board'`),{timeout:20000}).toBe('t');
+  expect(ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
+  expect(ownCounts(manager)).toEqual(managers);
+  expect(scalar(`select count(*) from plan_board.boards where drawer_of='${multi}'`)).toBe('0');
+  expect(scalar(`select count(*) from plan_board.cards where name='Mine alone'`)).toBe('0');
+  expect(scalar(`select count(*) from plan_board.cards where id='${card}'`)).toBe('1');
+  expect(scalar(`select count(*) from plan_board.comments where card_id='${card}' and person_id='${multi}'`)).toBe('1');
+  expect(scalar(`select count(*) from plan_board.boards where id in ('${board}','${elsewhere}')`)).toBe('2');
  } finally { await mine.close(); await elsewhere.close(); }
 });

@@ -62,6 +62,7 @@ function fake() {
      repeat:null,reminder:null,description:'',number:cards.size+1,template:false,mirror_of:null,archived_at:null});
     return [{id:made}];
    }
+   if(sql.startsWith('select description from plan_board.cards where id=$1')) return [{description:at(/** @type {string} */(values[0]))?.description??''}];
    if(sql.startsWith('select id from plan_board.files where card_id=$1')) return [];
    if(sql.startsWith('select id,name,file,type,size,url,created_at from plan_board.attachments where card_id=$1')) return [];
    if(sql.startsWith('with held as (select id from plan_board.sticker_uploads')) return [];

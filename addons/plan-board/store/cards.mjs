@@ -90,7 +90,8 @@ export async function changeDates(db,by,card,dates,seen) {
  *   not, as its front's checkbox does; one marked so that has since been given a due date is not changed.
  * A card in an archived list is out of the board, and is not changed. In the transaction given: a bulk act (#1378)
  * changes each card of its selection in one.
- * @param {Connection} db @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown}} body
+ * `onBoard`, the board the page showed the card on: a card on another board now is refused 409 cardMoved (#1674).
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown,onBoard?:unknown}} body
  */
 export async function changeOne(db,by,cardId,body) {
  const asked=['position','name','dates','complete','description','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
@@ -112,7 +113,8 @@ export async function changeOne(db,by,cardId,body) {
   // Moved to another board by someone else between the read above and the lock: the page reads the board again (#1769).
   card=await lockedCard(db,by,cardId,{board:found.board,archived});
  }
- card??=await lockedCard(db,by,cardId,{archived});
+ // Saved from the board the page showed it on, when it names one (#1674): a card on another board now is not written there.
+ card??=await lockedCard(db,by,cardId,{archived,onBoard:body.onBoard});
  if(asked.length!==1||((body.list!==undefined||body.board!==undefined)&&field!=='position')||(body.due!==undefined&&field!=='complete'&&field!=='dates')) throw new Refused(400,'oneChange');
  if(to===undefined) throw new Refused(400,'boardInvalid');
  // A mirror card shows another card: its name, dates, description and template are that card's, never its own.

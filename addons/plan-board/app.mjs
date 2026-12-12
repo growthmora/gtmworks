@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
-import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
+import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
@@ -225,6 +225,17 @@ export function planBoardServer({key,store}) {
   // What a board brought in holds of whoever claimed its Guest link (#1398) becomes theirs, a Guest's or, made a Member
   // before they came, a Member's.
   if(by.person&&store.importedArrived) await store.importedArrived(by);
+  // The gate's ask whether a file may be sent where the page sends it, before it reads the file (#1674): 204, or refused as
+  // the upload itself would be.
+  if(request.method==='POST'&&request.headers[uploadAskHeader]==='1'&&store.mayUpload) {
+   request.resume();
+   if(!uploadPath.test(path)) return json(response,400,{error:'noFileHere'});
+   if(!writes(by.role)) return json(response,403,{error:'readOnly'});
+   try {
+    await store.mayUpload(by,path,{onBoard:new URL(request.url??'/','http://plan-board').searchParams.get('board')});
+    return response.writeHead(204,{'Cache-Control':'no-store'}).end();
+   } catch(error) { if(error instanceof Refused) return json(response,error.status,{error:error.reason}); throw error; }
+  }
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
   // A person's calendar link to a board (#1383): the board's dated cards and items, for a calendar that asks with no

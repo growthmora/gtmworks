@@ -214,20 +214,36 @@ export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  return list;
 };
 /**
+ * Whether the person reads a Plan card's file (#1674): as they open the card. An open card's, whoever reads its board (a
+ * visitor a public board's); an archived card's, or one of an archived list, only someone signed in who reads its board,
+ * as its archive opens for them alone: a visitor who kept its address reads it no more. The missing page otherwise.
+ * @param {Connection} db @param {Asker} by @param {string} card
+ */
+export async function readCardFile(db,by,card) {
+ const [found]=await db.query(`select c.board_id as board,(c.archived_at is not null or l.archived_at is not null) as archived
+  from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.company_id=$2`,[card,by.company]);
+ if(!found) throw notFound();
+ await readBoard(db,by,found.board);
+ if(found.archived&&(!by.person||by.role===visitor)) throw notFound();
+}
+/**
  * An open Plan card of a board of the Company (in an open list), its board locked for the change and the card read
  * once it is, so a change that waited for another starts from what that one left. By default the person changes the
  * card (a Member or Admin of its board); `may` 'comment' asks only that they may comment on it (#1376), and 'read' that
  * they read its board (watching it is their own). With `archived`, an archived card of an open list is the one asked
  * for (#1379): `true` that one alone, `'any'` either.
  * @param {Connection} db @param {Asker} by @param {string} id
- * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string,cards?:boolean}} [options] `board`, a board already locked
+ * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string,cards?:boolean,onBoard?:unknown}} [options] `onBoard`, the board the
+ * page showed the card on, when it names one: a card on another board now is refused 409 cardMoved, so nothing is written
+ * where the person did not see it (#1674); `board`, a board already locked
  * for the change (a card moving to another board locks both, in their order) and not locked again: a card no longer on
  * it is refused 409 changed, the board it is on now neither locked nor checked (#1769); `cards`, a change that makes a
  * card on its own board (an item turned into a card, #1811): a Drawer about to be erased takes none
  */
-export const lockedCard=async(db,by,id,{may='change',archived=false,board,cards=false}={})=>{
+export const lockedCard=async(db,by,id,{may='change',archived=false,board,cards=false,onBoard}={})=>{
  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
+ if(onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==found.board)) throw new Refused(409,'cardMoved');
  if(board!==undefined&&found.board!==board) throw new Refused(409,'changed');
  if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board,{cards}); }
  else {

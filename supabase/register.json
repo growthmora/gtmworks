@@ -5,6 +5,10 @@
    "group": "people",
    "why": "Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045)."
   },
+  "addon_person_erasures": {
+   "group": "people",
+   "why": "Who deleted their account, so each Add-on erases the rows that are theirs alone as its own role and marks it (#2086, ADR 0045)."
+  },
   "plan_board_file_drops": {
    "group": "people",
    "why": "A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375)."
