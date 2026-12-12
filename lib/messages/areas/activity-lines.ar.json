@@ -185,5 +185,6 @@
   "logActKanbanStopped": "وقّف مهمة",
   "logActKanbanContinued": "كمّل مهمة كانت واقفة",
   "logActKanbanPassed": "وافق على مهمة في المراجعة",
-  "logActKanbanSentBack": "رجّع مهمة"
+  "logActKanbanSentBack": "رجّع مهمة",
+  "logActAppGivenOnMake": "خلّى {1} يعمل {0}، و{1} ادّاه"
 }

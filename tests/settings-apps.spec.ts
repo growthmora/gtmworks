@@ -291,7 +291,10 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await expect(page.locator('#app-guide')).toHaveAttribute('href',`https://github.com/${repository}/blob/main/docs/open-design.md`);
  await page.screenshot({path:test.info().outputPath('open-design-preset.png')});
  await page.locator('#own-add').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
+ // #2696: an Add that every picked Agent answered opens the new App's own page.
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=open-design$/);
+ await expect(page.locator('#sov-h')).toHaveText('Open Design');
+ await page.goto('/c/rs-learning/settings?section=apps');
  const entry=servers()['open-design'] as {command:string,args:string[],enabled:boolean};
  expect(entry.command).toBe('ssh');
  expect(entry.args).toContain('pn@sandbox');

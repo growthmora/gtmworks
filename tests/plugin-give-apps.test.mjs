@@ -80,7 +80,7 @@ def ask_in(home, names):
         raise RuntimeError('the reload request was not taken')
     connects.append([pathlib.Path(str(home)).name, list(names)])
 module.servers.ask_in = ask_in
-module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new')])
+module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new'), values.get('old')])
 
 module.marks.read = lambda session: None
 unmarked = json.loads(module.give_apps({'agent': 'Analyst', 'app': 'all'}, session_id='s'))
@@ -189,6 +189,10 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
  assert.deepEqual(made_acts.map(row=>[row[0],row[3],row[4],row[5],row[6]]),[
   ['gtmworks_make_agent',made.profile,'Researcher','made',null],['gtmworks_give_apps',made.profile,'Researcher','meta-ads','sign_in'],['gtmworks_give_apps',made.profile,'Researcher','klaviyo','working'],
   ['gtmworks_give_apps',made.profile,'Researcher','odoo','working']]);
+ // #2593: an App given as the make tool made the Agent says so, so the Activity log names the main Agent; a give asked
+ // for by name says nothing of the kind.
+ assert.deepEqual(made_acts.slice(1).map(row=>row[7]),['made','made','made']);
+ assert.ok(run().recorded.slice(0,5).every(row=>row[7]==null),'a give asked for by name is not marked made');
  assert.ok(made_acts.every(row=>row[1]==='s'&&row[2]==='owner-1'),'each in the session, naming the Administrator');
  assert.ok(!JSON.stringify(made).includes('klaviyo-secret-value'));
 });
