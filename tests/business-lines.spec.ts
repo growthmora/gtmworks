@@ -5,7 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
-import { businessLinesSkill, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, lineSkillName, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
 
 // An Administrator makes a Business line (#1157, spec #1050) in Settings → Business lines, over a fake Engine: the shared
 // space then holds the business-lines Skill with the line and the line's own Skill, and the line is in the Activity log
@@ -127,6 +127,22 @@ test('in Arabic an Administrator adds a line with an Arabic name, and every answ
 });
 
 
+// The lines the two tests that add them leave, so a test after them also runs alone (`flaky-repeat`, #2694, #2721): when
+// the Engine's business-lines Skill holds no line, no test above ran, and the lines and their own Skills are written
+// here as those tests leave them; after them, nothing is written and the test reads what they left.
+const linesAbove=[
+ {slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'},
+ {slug:'rs-learning-2',name:'RS-Learning!',description:'The same platform, by mistake.'},
+ {slug:'line',name:'الكورسات الأوفلاين واللايف',description:'ورش في القاهرة ودورات لايف.'},
+];
+const leftAbove=()=>{
+ if(linesOf(skill('business-lines')!).length) return;
+ const skills=fake.settings.skills.get(space)!;
+ skills.set('business-lines',businessLinesSkill(linesAbove));
+ for(const line of linesAbove) skills.set(lineSkillName(line.slug),lineSkill(line));
+};
+
+
 // Save does nothing until the page has hydrated: the row's form is opened, filled and sent again until its request
 // leaves, then the toast or the error in the row answers.
 const edit=async(page:Page,slug:string,name:string,description:string,answer:string)=>{
@@ -147,6 +163,7 @@ const edit=async(page:Page,slug:string,name:string,description:string,answer:str
 };
 
 test('an Administrator edits a line: business-lines is rewritten, the slug stays, the line\'s own Skill keeps Lead\'s detail, and the log names the rename',async({page})=>{
+ leftAbove();
  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
  fake.settings.skills.get(space)!.set('line-rs-learning',`${skill('line-rs-learning')}${detail}`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
@@ -227,6 +244,7 @@ const openRemoval=async(page:Page,slug:string,answer:string)=>{
 const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_removed' order by id`);
 
 test('an Administrator removes a line: told how many Cards carry it, refused while an open one does, and with none open the line and its own Skill leave',async({page})=>{
+ leftAbove();
  const open=fake.settings.kanban.create({title:'Spring promo',tenant:'rs-learning-2',assignee:profile});
  const old=fake.settings.kanban.create({title:'Old webinar',tenant:'rs-learning-2',assignee:profile}); old.status='archived';
  const own=skill('line-rs-learning-2');
