@@ -29,5 +29,13 @@
   "plannerInList": "{0}: {1}",
   "plannerPickDay": "روح ليوم",
   "plannerPickDaySaid": "اختار اليوم اللي يظهر.",
-  "plannerTomorrow": "بكرة"
+  "plannerTomorrow": "بكرة",
+  "plannerDays": "التلات أسابيع الجايين",
+  "plannerPreviousWeek": "الأسبوع اللي قبله",
+  "plannerNextWeek": "الأسبوع اللي بعده",
+  "plannerNothingToday": "مفيش حاجة متخططة النهارده",
+  "plannerNothing": "مفيش حاجة متخططة",
+  "plannerMore": "أوامر تانية للأجندة",
+  "plannerSettings": "إعدادات الأجندة",
+  "plannerShowWeekends": "اعرض الويك إند"
 }

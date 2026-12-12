@@ -757,3 +757,176 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
   await context.close();
  }
 });
+
+// #2597 and #2598 (design-reference-plan-board/c/inbox-planner.html): the Planner's days ahead beside its one-day views,
+// an Inbox card dragged onto a board list or a Planner day (and put back when the store refuses), no calendar banner
+// (decision 0179: no calendar is connected), the weekends setting kept per person, and Switch boards'
+// Recent boards and Your Workspaces with only boards the person may see. In English and Arabic, light and dark, and the
+// days ahead on a phone.
+test('the Planner\'s days ahead and its settings, an Inbox card dragged to a list or a day, and Switch boards\' sections (#2597, #2598)',async({browser})=>{
+ test.setTimeout(240000);
+ const localDate=(at:Date)=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
+ const settings=()=>laneRows(`select planner_weekends as weekends from plan_board.person_settings where person_id='${reviewer}'`);
+ const administrator=await signedIn(browser,'omar@example.com');
+ const hidden=(await call(administrator.page.request,'POST','boards',{name:'Not the reviewer\'s'})).body.id as string;
+ expect((await call(administrator.page.request,'PATCH',`boards/${hidden}`,{visibility:'private'})).status).toBe(200);
+ await administrator.context.close();
+ for(const [language,t] of [['en',en],['ar',ar]] as const) {
+  query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
+  query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":274,"planner":402}}')
+   on conflict (company_id,person_id) do update set layout=excluded.layout,planner_weekends=true`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
+  const request=page.request;
+  // Each language's dated cards go at its end, so the next language's days ahead hold only its own.
+  const dated:string[]=[];
+  try {
+   // Settings are the person's own, through the gate: refused unless each is yes or no.
+   expect((await call(request,'GET','me/planner/settings')).body).toEqual({weekends:true});
+   for(const body of [{},{weekends:'no'},{weekends:true,colour:true},{bannerDismissed:true}]) expect((await call(request,'PUT','me/planner/settings',body)).status).toBe(400);
+   // The Planner reads three weeks and a day, but Plan my day still lays blocks over a week and a day at most (a stretch
+   // with nothing due in it, so no block is laid).
+   expect((await call(request,'GET','me/planner?from=2031-06-01T00:00:00.000Z&to=2031-06-23T00:00:00.000Z')).status).toBe(200);
+   expect((await call(request,'POST','me/plan-day',{from:'2031-06-01T00:00:00.000Z',to:'2031-06-09T00:00:00.000Z',start:'2031-06-08T23:59:00.000Z'})).status).toBe(200);
+   expect(await call(request,'POST','me/plan-day',{from:'2031-06-01T00:00:00.000Z',to:'2031-06-09T00:00:01.000Z',start:'2031-06-08T23:59:00.000Z'})).toEqual({status:400,body:{error:'stretchInvalid'}});
+   // A board with a list and a card due in three days, another board viewed before it, and three Inbox cards.
+   const other=(await call(request,'POST','boards',{name:`Viewed before ${language}`})).body.id as string;
+   const board=(await call(request,'POST','boards',{name:`Days ahead ${language}`})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   await call(request,'POST',`lists/${list}/cards`,{name:'Already here'});
+   const later=(await call(request,'POST',`lists/${list}/cards`,{name:'Due later'})).body.id as string;
+   const inThree=new Date(); inThree.setDate(inThree.getDate()+3); inThree.setHours(10,0,0,0);
+   await call(request,'PATCH',`cards/${later}`,{dates:{start:null,due:inThree.toISOString(),repeat:null,reminder:null}});
+   await call(request,'POST',`cards/${later}/members`,{person:reviewer});
+   dated.push(later);
+   const drawer=await drawerOf(request);
+   for(const one of drawer.cards) await call(request,'PATCH',`cards/${one.id}`,{archived:true});
+   const toList=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Inbox to a list',at:'top'})).body.id as string;
+   const toDay=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Inbox to a day',at:'top'})).body.id as string;
+   dated.push(toDay);
+   const refused=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Starts later',at:'top'})).body.id as string;
+   const tenOn=new Date(); tenOn.setDate(tenOn.getDate()+10); tenOn.setHours(9,0,0,0);
+   await call(request,'PATCH',`cards/${refused}`,{dates:{start:tenOn.toISOString(),due:null,repeat:null,reminder:null}});
+   await page.goto(`${addon}/b/${other}`);
+   await page.goto(`${addon}/b/${board}`);
+   const planner=page.locator('#planner-panel');
+   // No calendar is connected, so Trello's calendar banner is not drawn (decision 0179); the Planner in light and dark.
+   await expect(planner.locator('.planner-day')).toHaveCount(1);
+   await expect(planner.locator('.planner-banner')).toHaveCount(0);
+   for(const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await page.screenshot({path:test.info().outputPath(`planner-${language}-${theme}.png`)});
+   }
+   await page.emulateMedia({colorScheme:'light'});
+   const more=planner.locator('.planner-more');
+   // The one-day List still shows the day; the days ahead show three weeks from it, each day with its cards.
+   await expect(planner.locator('.planner-day h3')).toContainText(t.plannerToday);
+   await planner.getByRole('button',{name:t.plannerView}).click();
+   await page.getByRole('menuitemradio',{name:t.plannerDays}).click();
+   await expect(planner.locator('.planner-ahead .planner-day')).toHaveCount(21);
+   await expect(planner.locator(`.planner-day[data-day="${localDate(inThree)}"] .planner-card`)).toHaveText(/Due later/);
+   await expect(planner.locator('.planner-day').first().getByText(t.plannerNothingToday)).toBeVisible();
+   await expect(planner.getByRole('button',{name:t.plannerNextWeek})).toBeVisible();
+   // The weekends setting, from the ⋯: kept for the person, and the days ahead leave Saturdays and Sundays out. The ⋯
+   // opens the settings and closes them again.
+   await planner.getByRole('button',{name:t.plannerMore}).click();
+   await expect(more).toHaveAccessibleName(t.plannerSettings);
+   await planner.getByRole('button',{name:t.plannerMore}).click();
+   await expect(more).toBeHidden();
+   await planner.getByRole('button',{name:t.plannerMore}).click();
+   await more.getByLabel(t.plannerShowWeekends).uncheck();
+   await expect.poll(settings).toEqual([{weekends:false}]);
+   const weekdays=Array.from({length:21},(_,n)=>{ const at=new Date(); at.setDate(at.getDate()+n); return at; }).filter(at=>at.getDay()!==0&&at.getDay()!==6).map(localDate);
+   await expect(planner.locator('.planner-ahead .planner-day')).toHaveCount(weekdays.length);
+   await page.keyboard.press('Escape');
+   await page.reload();
+   await planner.getByRole('button',{name:t.plannerView}).click();
+   await page.getByRole('menuitemradio',{name:t.plannerDays}).click();
+   await expect(planner.locator('.planner-ahead .planner-day')).toHaveCount(weekdays.length);
+   expect(await planner.locator('.planner-ahead .planner-day').evaluateAll(days=>days.map(one=>(one as HTMLElement).dataset.day))).toEqual(weekdays);
+
+   // Dragging: carried by the pointer onto a place, and let go there.
+   const drag=async(card:string,to:import('@playwright/test').Locator,bottom=false)=>{
+    await to.scrollIntoViewIfNeeded();
+    const from=(await page.locator(`.drawer-card[data-card="${card}"] .drawer-card-name`).boundingBox())!, at=(await to.boundingBox())!;
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(from.x+from.width/2+10,from.y+from.height/2+10,{steps:3});
+    await page.mouse.move(at.x+at.width/2,bottom?at.y+at.height-12:at.y+Math.min(at.height/2,40),{steps:10});
+    await expect(to).toHaveClass(/inbox-drop-target/);
+    await page.mouse.up();
+   };
+   // Onto a Planner day: the card has that due date, at noon, and stays in the Inbox.
+   const second=planner.locator(`.planner-day[data-day="${weekdays[1]}"]`);
+   await drag(toDay,second);
+   await expect(second.locator('.planner-card',{hasText:'Inbox to a day'})).toHaveCount(1);
+   const given=(await drawerOf(request)).cards.find(one=>one.id===toDay)!;
+   expect(localDate(new Date(given.due!))).toBe(weekdays[1]);
+   expect(new Date(given.due!).getHours()).toBe(12);
+   // A day before the card's start is refused: the card keeps no due date and the person is told.
+   await drag(refused,planner.locator(`.planner-day[data-day="${weekdays[0]}"]`));
+   await expect(page.locator('#status')).toHaveText(t.saveFailed);
+   expect((await drawerOf(request)).cards.find(one=>one.id===refused)?.due).toBeNull();
+   await expect(page.locator(`.drawer-card[data-card="${refused}"]`)).toBeVisible();
+   // Escape while carrying puts the card down where it was: nothing is saved.
+   const ideas=page.locator(`#canvas .list[data-list="${list}"]`);
+   const start=(await page.locator(`.drawer-card[data-card="${toList}"] .drawer-card-name`).boundingBox())!, over=(await ideas.boundingBox())!;
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await page.mouse.down();
+   await page.mouse.move(over.x+over.width/2,over.y+over.height-12,{steps:10});
+   await expect(ideas).toHaveClass(/inbox-drop-target/);
+   await page.keyboard.press('Escape');
+   await expect(ideas).not.toHaveClass(/inbox-drop-target/);
+   await page.mouse.up();
+   await expect(page.locator(`.drawer-card[data-card="${toList}"]`)).toBeVisible();
+   await expect(ideas.locator('.card')).toHaveCount(2);
+   // Onto a board list: the card is on that list, at the end, and leaves the Inbox.
+   await drag(toList,page.locator(`#canvas .list[data-list="${list}"]`),true);
+   await expect(page.locator(`#canvas .list[data-list="${list}"] .card`)).toHaveCount(3);
+   await expect(page.locator(`.drawer-card[data-card="${toList}"]`)).toHaveCount(0);
+   const read=(await call(request,'GET',`boards/${board}`)).body as {lists:{id:string,cards:{id:string,name:string}[]}[]};
+   expect(read.lists.find(one=>one.id===list)!.cards.map(one=>one.name)).toEqual(['Already here','Due later','Inbox to a list']);
+   await page.screenshot({path:test.info().outputPath(`planner-days-${language}.png`)});
+
+   // Switch boards: Recent boards, the board viewed before first after this one, and the Company with only boards the person may see.
+   query(`update plan_board.person_settings set layout='{"open":["board"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
+   await page.reload();
+   const seen=((await call(request,'GET','boards')).body as {id:string}[]).map(one=>one.id);
+   expect(seen).not.toContain(hidden);
+   for(const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await page.getByRole('button',{name:t.switchBoards}).click();
+    const switcher=page.locator('#switcher');
+    await expect(switcher.locator('.sec-h')).toContainText([t.switchRecent,t.yourWorkspaces]);
+    await expect(switcher.locator('.switch-ws')).toHaveText(/RS Learning/);
+    const recent=(await call(request,'GET','me/recent-boards')).body as {company:string,boards:{id:string}[]};
+    expect(recent.company).toBe('RS Learning');
+    expect(recent.boards.slice(0,2).map(one=>one.id)).toEqual([board,other]);
+    const listed=await switcher.locator('.switch-star').evaluateAll(stars=>stars.map(star=>(star as HTMLElement).dataset.board));
+    expect(listed.slice(0,2)).toEqual([board,other]);
+    expect(listed).not.toContain(hidden);
+    expect(new Set(listed)).toEqual(new Set(seen));
+    await page.screenshot({path:test.info().outputPath(`switch-boards-${language}-${theme}.png`)});
+    await page.keyboard.press('Escape');
+    await expect(switcher).toBeHidden();
+   }
+   await page.emulateMedia({colorScheme:'light'});
+
+   // On a phone, the days ahead fit its width.
+   query(`update plan_board.person_settings set layout='{"open":["planner"],"widths":{"drawer":274,"planner":402}}' where person_id='${reviewer}'`);
+   await page.setViewportSize({width:390,height:844});
+   await page.reload();
+   await planner.getByRole('button',{name:t.plannerView}).click();
+   await page.getByRole('menuitemradio',{name:t.plannerDays}).click();
+   await expect(planner.locator('.planner-ahead .planner-day').first()).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
+   const days=await planner.locator('.planner-days').evaluate(element=>element.scrollWidth<=element.clientWidth);
+   expect(days).toBe(true);
+   await page.screenshot({path:test.info().outputPath(`planner-phone-${language}.png`)});
+  } finally {
+   for(const card of dated) await call(request,'PATCH',`cards/${card}`,{archived:true}).catch(()=>{});
+   query(`update plan_board.person_settings set layout=null,planner_weekends=true where person_id='${reviewer}'`);
+   query(`update public.people set language='en' where id='${reviewer}'`);
+   await context.close();
+  }
+ }
+});
