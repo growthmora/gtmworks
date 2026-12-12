@@ -1093,6 +1093,9 @@ auto_due() {
   # The time an Agent was last seen working; a watch just begun (automatic updates turned on) counts from now, so the
   # Engines are seen idle for the whole hour before it counts as quiet.
   [ -z "$busy" ] && [ -n "$(number_in "$busy_file")" ] || printf '%s\n' "$now" > "$busy_file"
+  # For an hour after a failed automatic update nothing is asked (ADR 0020's pause after one failure).
+  failed_at=$(number_in "$failed_file")
+  if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
   newer_out || out=$?
   # Nothing newer ends a wait; a registry that does not answer this minute does not restart the 24 hours.
@@ -1142,6 +1145,7 @@ ROW
   due_file=$dir/.gtmworks-auto-due
   busy_file=$dir/.gtmworks-busy-at
   checked_file=$dir/.gtmworks-auto-checked
+  failed_file=$dir/.gtmworks-auto-failed
   # This updater holds its lock, so an update still marked running belongs to one the machine stopped.
   if [ "$state" = updating ]; then updates failed "$(running_version)" > /dev/null; return 0; fi
   if [ "$state" = requested ] && [ "$button" != t ]; then
@@ -1178,8 +1182,14 @@ ROW
     say "Another install step holds the install lock, and the updater could not record that the update waits: see $log." >&2
     return 1
   fi
-  # An update that had to run ends the wait, whether it worked or failed.
+  # An update that had to run ends the wait, whether it worked or failed. A failed automatic one pauses the next for an
+  # hour, as a failed Update now does (ADR 0020), and the build behind the tag it read is not tried again until the tag
+  # moves: a quiet install never repeats a backup-and-restore cycle every minute.
   rm -f "$due_file"
+  if [ "$status" -ne 0 ] && [ "$why" = auto ]; then
+    date +%s > "$failed_file"
+    [ -z "$probed" ] || printf '%s\n' "$probed" > "$checked_file"
+  fi
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
       # Nothing newer behind the tag it read: that tag is not asked about again until it moves.

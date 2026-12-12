@@ -1925,6 +1925,30 @@ test('an update due for 24 hours with no quiet hour runs at 04:00, once no Agent
  assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The automatic update runs at ${hour}:00: it waited 25 hours 0 minutes without a quiet hour, and no Agent is working\\.$`,'m'));
 });
 
+// #2889 (ADR 0020, one failure then a pause): a quiet install whose newest release fails is not updated again every minute.
+test('a failed automatic update is not run again on the next run, nor on the same build, until the hour has passed', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const failed=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}});
+ assert.equal(failed.status,1);
+ assert.deepEqual(m.updates(),['read ','checked ','failed v1.2.3']);
+ assert.equal(m.file('.gtmworks-auto-checked'),`sha256:${mainHex}\n`,'the build behind the tag is not tried again until the tag moves');
+ // The next run, still quiet: nothing is asked, and no backup is taken.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}}));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.deepEqual(m.installer(),[]);
+ // An hour on, the tag has moved: the update is asked again.
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ rmSync(join(m.dir,'.gtmworks-auto-checked'));
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+});
+
 // #1596: an update a held install lock stops deploys nothing, so it stays due with the time it has waited.
 test('an automatic update stopped at the install lock stays due, and the next free run goes ahead', async t => {
  const m=machine(t);
