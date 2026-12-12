@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
 import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // #1510: the acceptance of spec #1460. Its seven seeded tasks, one per group, as a marketing manager does them: Nour
@@ -339,6 +340,9 @@ async function pressSearchKey(page:Page) {
 
 test('7. The list: a Conversation is renamed, pinned, marked unread, searched for and found',async({page})=>{
  test.setTimeout(180000);
+ // The lane's web server runs its clock ahead of the database's, as another test on the lane may have moved it (#2904):
+ // the Conversation's activity is timed by the server that heard it, and a read must still cover it.
+ await moveServerClockOn(20000);
  const conversation=fresh();
  await opening(page,conversation);
  // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
