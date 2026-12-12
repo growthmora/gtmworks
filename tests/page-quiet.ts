@@ -8,20 +8,25 @@ import { expect, type Page, type Request } from '@playwright/test';
 /** Two frames drawn: what the page does in the same task as a change is drawn by then. */
 export const framesDrawn = (page: Page) => page.evaluate(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))));
 
+let bindings = 0;
+
 /** Counts the page's requests from now, those `which` takes when given (leave out one the page holds open, as a Screen's
  * picture): `quiet()` waits until every one that began has ended, then for two frames. */
-export function pageRequests(page: Page, which: (url: URL) => boolean = () => true) {
+export async function pageRequests(page: Page, which: (url: URL) => boolean = () => true) {
   const open = new Set<Request>();
-  // A request of a document the page is leaving never ends, also one it began after the new document was asked for: the
-  // new document asks again for what it needs. So what is open is forgotten once the new document is in. A move inside the
-  // document (a route of its own) asks for no document, and leaves what is open alone.
+  // A request of a document the page is leaving never ends, and Playwright never says it failed: also one the old document
+  // begins as it unloads, after the new document was asked for and even after it came in. The new document asks again
+  // for what it needs, and only once its first script runs, after the old one's last. So what is open is forgotten then,
+  // when this file's own script tells it, ahead of the page's. A move inside the document asks for no new one.
+  const started = `pageRequestsDocumentStarted${++bindings}`;
   let leaving = false;
+  await page.exposeBinding(started, source => {
+    if (source.frame === page.mainFrame() && leaving) { leaving = false; open.clear(); }
+  });
+  await page.addInitScript(name => { (window as unknown as Record<string, () => void>)[name]?.(); }, started);
   page.on('request', request => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true;
     if (which(new URL(request.url()))) open.add(request);
-  });
-  page.on('framenavigated', frame => {
-    if (frame === page.mainFrame() && leaving) { leaving = false; open.clear(); }
   });
   const ended = (request: Request) => { open.delete(request); };
   page.on('requestfinished', ended);

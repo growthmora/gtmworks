@@ -381,7 +381,7 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  localQuery(`update public.companies set work_mode='alone' where slug='${slug}' returning id`,baseURL);
  await recordLeave(page);
  await dialog.getByRole('radio',{name:'Alone'}).check();
- const requests=pageRequests(page);
+ const requests=await pageRequests(page);
  await dialog.getByRole('button',{name:'Open the workspace'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Your answer wasn’t saved. Try again.');
  // A leave would begin as the answer's failure is drawn: once every request the press began has ended and two frames

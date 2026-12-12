@@ -109,7 +109,7 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
  const reloaded=seen.boards().length;
  // The page reads the whole board again when its stream says it is open (#2439): that read must have landed before the
  // card moves, or it brings the move in itself.
- const boardReads=pageRequests(page,url=>url.pathname==='/api/board');
+ const boardReads=await pageRequests(page,url=>url.pathname==='/api/board');
  await page.clock.install(); await page.reload();
  const sinceReload=()=>seen.boards().slice(reloaded).flatMap(one=>one.frames);
  await expect(inColumn(page,'ready',card.id)).toBeVisible();

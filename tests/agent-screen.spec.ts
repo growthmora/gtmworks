@@ -407,7 +407,7 @@ test(`a view torn down while its page is regaining control says control went bac
  });
  const stateRead=/\/api\/agent-screen\?/;
  // The view's own reads of the Screen's state: its picture is a stream the page holds open.
- const requests=pageRequests(page,url=>stateRead.test(url.href));
+ const requests=await pageRequests(page,url=>stateRead.test(url.href));
  await page.route(stateRead,route=>route.fulfill(answer));
  await expect(wentBack).toHaveText('Control went back to Ads',{timeout:15000});
  await expect(done).toBeHidden();
