@@ -2221,12 +2221,22 @@ test('an Engine whose work cannot be known holds the automatic update and its fa
  assert.deepEqual(m.updates(),['read ','read ']);
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Engine's work could not be checked \(Engine gtmworks-engine-first: its live check did not answer, and its saved count alone is no proof it is idle\)\.$/m);
  assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'an Engine not known to be idle renews the quiet hour');
- // Due for 24 hours, at the fallback hour: an Engine not known to be idle holds it too.
+ // Due for 24 hours, at the fallback hour: an Engine not checked live whose saved count says an Agent works holds it.
  const hour=String(new Date().getHours()).padStart(2,'0');
  writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
  m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
+ ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Unverified: Engine gtmworks-engine-first: its live check did not answer, and its saved count says 1 Agent working',GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
  assert.deepEqual(m.updates(),['read ','read ']);
+ // One that answers neither way (its gateway down, its container paused) holds the quiet hour but not the fallback, so no
+ // Engine can hold the install's updates for good.
+ const fallen=machine(t);
+ ok(fallen.line(['--version','v1.2.3']));
+ engineFolder(fallen);
+ fallen.setRow('button=t auto=t state=idle used=');
+ writeFileSync(join(fallen.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ fallen.clear(); fallen.clearUpdates();
+ ok(fallen.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
+ assert.deepEqual(fallen.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  // The app that reads the answers does not answer: a running Engine is not known to be idle.
  m.idle();
  m.clear(); m.clearUpdates();

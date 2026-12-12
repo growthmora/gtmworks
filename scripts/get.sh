@@ -704,6 +704,9 @@ install_lock_held() {
 automatic_quiet() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
   engines_look
+  # The 24-hour fallback decided it (the updater says so in GTMWORKS_AUTOMATIC_FALLBACK): it is held by what holds the
+  # fallback, not by an Engine that answers neither way.
+  [ -z "${GTMWORKS_AUTOMATIC_FALLBACK:-}" ] || holding=$fallback_holding
   if [ -n "$holding" ]; then
     # The quiet hour counts again from now: the updater's own record of the last time it saw an Agent working.
     date +%s > .gtmworks-busy-at
@@ -1187,22 +1190,37 @@ engine_live() {
 # the signals that disagree after "Note: " (scripts/engines-busy.mjs). An Engine that is stopped holds nothing: an
 # update cannot cut work on an Engine that is down.
 engines_busy() {
+  # Every Engine is asked at once, each in its own process, so a check that waits out its deadline does not hold the
+  # others; the answers wait in a folder of the updater's own, which holds no key: the keys stay in this process and
+  # reach the app through its pipe alone.
+  answers=$( umask 077; mktemp -d "${TMPDIR:-/tmp}/gtmworks-engines.XXXXXX" 2> /dev/null ) || return 0
+  count=0
   for file in "$dir"/.engines/*/.env; do
     [ -f "$file" ] || continue
+    count=$((count + 1))
     name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
-    key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
-    [ -n "$name" ] && [ -n "$key" ] || continue
-    printf '%s\t%s\t\t%s\n' "$name" "$key" "$(engine_live "$name")"
-  done > "$dir/.gtmworks-engines-asked" 2> /dev/null || true
-  if ! compose exec -T web node scripts/engines-busy.mjs < "$dir/.gtmworks-engines-asked" 2> /dev/null; then
+    [ -n "$name" ] || continue
+    engine_live "$name" > "$answers/$count" &
+  done
+  wait
+  asked=$(count=0
+    for file in "$dir"/.engines/*/.env; do
+      [ -f "$file" ] || continue
+      count=$((count + 1))
+      name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
+      key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
+      [ -n "$name" ] && [ -n "$key" ] || continue
+      printf '%s\t%s\t\t%s\n' "$name" "$key" "$(cat "$answers/$count" 2> /dev/null || true)"
+    done)
+  rm -rf "$answers"
+  if ! printf '%s\n' "$asked" | compose exec -T web node scripts/engines-busy.mjs 2> /dev/null; then
     # The app that reads the answers did not answer: no Engine that runs is known to be idle.
     tab=$(printf '\t')
-    names=$(while IFS= read -r line; do
-      [ "${line##*"$tab"}" = stopped ] || printf 'Engine %s: the app did not answer to read its check\n' "${line%%"$tab"*}"
-    done < "$dir/.gtmworks-engines-asked" | paste -sd ';' - | sed 's/;/; /g')
+    names=$(printf '%s\n' "$asked" | while IFS= read -r line; do
+      [ -z "$line" ] || [ "${line##*"$tab"}" = stopped ] || printf 'Engine %s: the app did not answer to read its check\n' "${line%%"$tab"*}"
+    done | paste -sd ';' - | sed 's/;/; /g')
     [ -z "$names" ] || printf 'Unverified: %s\n' "$names"
   fi
-  rm -f "$dir/.gtmworks-engines-asked"
 }
 # What engines_busy found, as the updater reads it: $busy names the Engines with work running, $unverified those that
 # could not be known, and $engines_note the signals that disagree; $holding is set when either of the first two is.
@@ -1212,6 +1230,11 @@ engines_look() {
   unverified=$(printf '%s\n' "$looked" | sed -n 's/^Unverified: //p' | head -n 1)
   engines_note=$(printf '%s\n' "$looked" | sed -n 's/^Note: //p' | head -n 1)
   holding=$busy$unverified
+  # What holds the 24-hour fallback: work an Engine reports live, or an Engine not checked live whose saved count says
+  # an Agent works. An Engine that answers neither way (its gateway down, its container paused) holds the quiet hour,
+  # never the fallback, so no Engine can hold the install's updates for good (ADR 0020).
+  fallback_holding=$busy
+  case "$unverified" in *'its saved count says '*) fallback_holding=$busy$unverified;; esac
 }
 # A whole number of seconds from the environment (tests shorten the waits), or the default.
 seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
@@ -1288,7 +1311,7 @@ auto_due() {
   [ -z "$person_quiet" ] || [ -z "$agents_quiet" ] || return 0
   overdue=
   if [ $((now - since)) -ge "$fallback_wait" ]; then
-    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$holding" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
+    if [ "$(date +%H)" = "$fallback_hour" ] && [ -z "$fallback_holding" ] && { [ -z "$used" ] || [ "$used" -ge 360 ]; }; then
       fallback=yes
       return 0
     fi
@@ -1373,7 +1396,7 @@ ROW
   # It was decided when auto_due began to read the install (its `now`), before the registry and the row were read again.
   decided=
   [ "$why" != auto ] || decided=$now
-  GTMWORKS_AUTOMATIC_UPDATE=$decided sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
