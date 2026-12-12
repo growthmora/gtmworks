@@ -1411,6 +1411,47 @@ esac
  assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
 });
 
+// #1672: files of a release without an Add-on's service (one that dropped it): compose removes no container of a service
+// its file lacks, so the installer removes the one the install runs, with its gate key and database password, and writes
+// nothing on its row, so a release that has it starts it again on the same boards. A backup's resume skips it too.
+test('a run of the installer on files without an Add-on the install has removes its container and keeps its row', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-install-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ const compose=readFileSync('docker-compose.install.yml','utf8');
+ const without=compose.replace(/^  plan-board:\n(?:(?: {4}.*)?\n)*/m,'');
+ assert.ok(without!==compose&&!/^  plan-board:/m.test(without)&&/^volumes:/m.test(without));
+ writeFileSync(join(directory,'docker-compose.install.yml'),without);
+ writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+echo "$*" >> "$COMMANDS"
+case "$*" in
+  *'.State.Health.Status'*) echo healthy;;
+  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+  *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
+  'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') echo id-plan-board;;
+  *' -v addon='*) sql=$(cat); case "$sql" in *'coalesce(version'*) echo 0.1.0;; *"'waiting'"*) ;; *) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
+  *'exec -T db psql'*) cat > /dev/null;;
+esac
+`,{mode:0o755});
+ const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
+  COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),ENGINE_KEY:'a1'.repeat(32)}});
+ assert.equal(result.status,0,result.stderr);
+ const commands=readFileSync(join(directory,'commands'),'utf8');
+ assert.match(commands,/^rm -f id-plan-board$/m);
+ assert.doesNotMatch(commands,/(build|pull|up -d --no-deps --wait --wait-timeout 300) plan-board|alter role plan_board/);
+ assert.equal(existsSync(join(directory,'addon.sql')),false,'nothing is written on the Add-on\'s row');
+ assert.match(result.stdout,/^This release has no plan-board Add-on: its container is removed, and its data and boards are kept for a release that has it\.$/m);
+ assert.doesNotMatch(result.stderr,/plan-board Add-on did not start/);
+ // A backup's resume starts again only the Add-ons this release has.
+ const script=readFileSync('scripts/install.sh','utf8');
+ assert.match(script.slice(script.indexOf('addons_resume() {'),script.indexOf('addons_again() {')),/addon_gone "\$addon" && continue/);
+});
+
 // #1686: an Add-on's install or update does not migrate, so on a source install whose checkout is newer than its database
 // it refuses before it builds or starts anything and names the migrations the database has not applied, leaving the
 // running container untouched; with every migration applied it builds and starts it as before.

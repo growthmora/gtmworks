@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -17,6 +17,8 @@ const getText=readFileSync(getScript,'utf8');
 const repo=repository;
 const hex=letter=>letter.repeat(64);
 const releases={
+ // A release from before #1546 (#1672): its compose file has no Plan board Add-on service, and it carries none of its migrations.
+ 'v1.1.0':{hex:hex('5'),addon:null,migrations:['001.sql'],addonMigrations:[]},
  'v1.2.3':{hex:hex('a'),addon:hex('1'),migrations:['001.sql'],addonMigrations:['0001_boards.sql']},
  'v1.3.0':{hex:hex('b'),addon:hex('2'),migrations:['001.sql','002.sql'],addonMigrations:['0001_boards.sql']},
  'v1.3.1':{hex:hex('d'),addon:hex('3'),migrations:['001.sql','002.sql'],addonMigrations:['0001_boards.sql']},
@@ -93,6 +95,8 @@ case "$*" in
  'compose version --short') [ -z "\${COMPOSE_MISSING:-}" ] || exit 1; echo "\${COMPOSE_VERSION:-2.29.1}"; exit 0;;
  info) exit "\${INFO_EXIT:-0}";;
  'ps -a --filter label=com.docker.compose.project=gtmworks-install '*) [ -z "\${PROJECT_DIRS:-}" ] || printf '%s\\n' "$PROJECT_DIRS"; exit 0;;
+ # The Plan board Add-on's container (#1672), running when the test says so.
+ 'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board') [ -z "\${ADDON_CONTAINER:-}" ] || echo "$ADDON_CONTAINER"; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -244,9 +248,10 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  for(const [tag,release] of Object.entries(releases)) {
   mkdirSync(join(fixture,tag));
   writeFileSync(join(fixture,tag,'install.sh'),installerTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@SANDBOX@',sandboxRef(tag)));
-  writeFileSync(join(fixture,tag,'docker-compose.install.yml'),composeTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@ADDON@',addonRef(tag)));
+  const compose=composeTemplate.replaceAll('@REF@',ref(tag));
+  writeFileSync(join(fixture,tag,'docker-compose.install.yml'),release.addon?compose.replaceAll('@ADDON@',addonRef(tag)):compose.replace(/  plan-board:\n.*\n/,''));
   writeFileSync(join(fixture,'migrations',release.hex),release.migrations.join('\n')+'\n');
-  writeFileSync(join(fixture,'addon-migrations',release.addon),release.addonMigrations.join('\n')+'\n');
+  if(release.addon) writeFileSync(join(fixture,'addon-migrations',release.addon),release.addonMigrations.join('\n')+'\n');
  }
  writeFileSync(join(fixture,'migrations',mainHex),'001.sql\n002.sql\n003.sql\n004.sql\n');
  writeFileSync(join(fixture,'addon-migrations',mainAddonHex),'0001_boards.sql\n0014_files.sql\n');
@@ -1254,6 +1259,55 @@ test('gtmworks restore --version goes back: backs up the current data, makes the
  assert.match(back.stdout,/The data from before is in .*gtmworks-test\.tgz\./);
 });
 
+// #1672: a release from before #1546 has no Plan board service, and compose removes no container of a service its file
+// lacks. Going back to it, with gtmworks restore --version or by putting its two files back by hand, removes the Add-on's
+// container, with its gate key and database password, as soon as the install holds that release's files; its schema,
+// data and row are the database's and stay, so moving forward again starts it on the same boards.
+const removed=m=>m.docker().split('\n').filter(line=>line==='rm -f id-plan-board');
+test('going back to a release without the Plan board removes its container and writes nothing on its row (#1672)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.3.0']));
+ const archive=join(m.root,'old.tgz');
+ writeFileSync(archive,'archive');
+ const extra={ADDON_CONTAINER:'id-plan-board'};
+ // A restore onto the release that runs it, and an update to another that has it, leave it running.
+ m.clear(); rmSync(m.env.ADDONS_LOG,{force:true});
+ ok(m.gtmworks(['restore',archive],{extra}));
+ ok(m.gtmworks(['update','--version','v1.3.1'],{extra}));
+ assert.equal(m.file('.gtmworks-version'),'v1.3.1\n');
+ assert.deepEqual(removed(m),[]);
+ const back=m.gtmworks(['restore',archive,'--version','v1.1.0','--yes'],{extra});
+ ok(back);
+ const docker=m.docker().split('\n');
+ // Removed once the old release's files are in place, before its installer runs on the install made anew.
+ assert.deepEqual(removed(m),['rm -f id-plan-board']);
+ assert.ok(docker.indexOf('rm -f id-plan-board')>docker.findIndex(line=>/^volume rm /.test(line)));
+ assert.match(back.stdout,/^The release this install now holds has no plan-board Add-on: its container is removed, and its data and boards are kept for a release that has it\.$/m);
+ assert.deepEqual(m.addons(),[],'nothing is written on the Add-on\'s row');
+ assert.match(m.file('docker-compose.install.yml'),/^  web:/m);
+ assert.doesNotMatch(m.file('docker-compose.install.yml'),/plan-board/);
+});
+
+test('the updater removes the Plan board container an install runs after its files went back by hand to a release without it (#1672)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const extra={ADDON_CONTAINER:'id-plan-board'};
+ m.clear();
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(removed(m),[],'a release with the Add-on keeps it');
+ // The older release's two files put back by hand, and `sh install.sh update` run: that installer knows no Add-on.
+ for(const file of ['install.sh','docker-compose.install.yml']) copyFileSync(join(m.env.FIXTURE,'v1.1.0',file),join(m.dir,file));
+ // While a person's update holds the update lock, the files may be mid-swap: the updater leaves the container to the next run.
+ const held=spawnSync('flock',[join(m.home,'.local/state/gtmworks/update.lock'),'/bin/sh',join(m.home,'.local/bin/gtmworks'),'updater'],{env:{...m.env,...extra},encoding:'utf8'});
+ assert.equal(held.status,0,held.stderr);
+ assert.deepEqual(removed(m),[]);
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(removed(m),['rm -f id-plan-board']);
+ m.clear();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(removed(m),[],'nothing left to remove');
+});
+
 test('gtmworks restore --version checks the archive and asks before it replaces anything', t => {
  const m=machine(t);
  ok(m.line());
@@ -1586,7 +1640,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
