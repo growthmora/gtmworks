@@ -347,7 +347,7 @@ for(const language of ['en','ar'] as const) {
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:`Plan ${language}`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:language,for:people.manager,neutral:t.pushNeutral})});
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-   await expect.poll(async()=>{ const {at,error}=await shown(); if(error) throw new Error(`The service worker could not show the notification: ${error}`); return at; },{timeout:10000}).toBeGreaterThan(0);
+   await shown.settled();
    await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000}).
     toEqual([[`Plan ${language}`,said,`card-${brief}`,language==='ar'?'rtl':'ltr']]);
    // Turned off: this browser is no longer theirs.
@@ -403,14 +403,9 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   // before Chrome has displayed the notification makes Chrome delete it, and then no read finds it.
   const watching=await watchingShown(reader.context,addon);
   const deliverAndAwaitShown=async(endpoint=row.endpoint)=>{
-   const before=(await watching()).count;
+   const before=(await watching.read()).count;
    await deliver(endpoint);
-   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
-   // call succeeded.
-   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(before); } catch(wait) {
-    const {error}=await watching();
-    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
-   }
+   await watching.settled(before);
   };
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{

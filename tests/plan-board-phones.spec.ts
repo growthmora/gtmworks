@@ -358,12 +358,7 @@ for(const language of ['en','ar'] as const) {
    const watching=await watchingShown(context,addon);
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
-   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
-   // call succeeded.
-   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(0); } catch(wait) {
-    const {error}=await watching();
-    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
-   }
+   await watching.settled();
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
    expect(await addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
     .toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
