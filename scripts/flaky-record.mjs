@@ -139,6 +139,9 @@ const MOVED = /<!-- flaky-ledger-moved: (\S+) -->/;
 /** The marker the one-time move (scripts/flaky-move.mjs) writes on an issue it closes: its close moved the issue's recordings
  * to the ledger, so they still count. */
 export const movedMarker = at => `<!-- flaky-ledger-moved: ${new Date(Math.floor(at / 1000) * 1000).toISOString()} -->`;
+/** The body without the move's marker, or undefined when it holds none. A reopen takes it out, so a later close counts from
+ * its own time (#2960). */
+export const withoutMovedMarker = body => (MOVED.test(String(body ?? '')) ? String(body).replace(/\n*<!-- flaky-ledger-moved: \S+ -->\n*/, '\n') : undefined);
 
 /** From when a closed issue's recordings count: after its close, since a person who closes an issue has dealt with what came
  * before. The one-time move's close is not such a close: the recordings it moved count as they did. An open issue counts
@@ -147,7 +150,7 @@ export function countsFrom(issue) {
   if (!issue || issue.state !== 'closed' || !issue.closed_at) return -Infinity;
   const closed = Date.parse(issue.closed_at);
   const moved = Date.parse(String(issue.body ?? '').match(MOVED)?.[1] ?? '');
-  if (Number.isFinite(moved) && closed >= moved - 1000 && closed - moved <= 60 * 60 * 1000) return -Infinity;
+  if (issue.state_reason === 'not_planned' && Number.isFinite(moved) && closed >= moved - 1000 && closed - moved <= 60 * 60 * 1000) return -Infinity;
   return closed;
 }
 
@@ -250,7 +253,8 @@ const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: 
  * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
  * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
-  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
+  const body = withoutMovedMarker(issue.body);
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...(body === undefined ? [] : ['-f', `body=${body}`]), ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
 }
