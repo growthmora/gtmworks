@@ -492,7 +492,7 @@ for(const language of ['en','ar'] as const) {
    const comment=open.locator('.history-item.comment').first();
    await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
    await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   expect(laneRows(`select body from plan_board.comments where card_id='${card}'`)).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
+   await expect.poll(()=>laneRows(`select body from plan_board.comments where card_id='${card}'`)).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
    await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-drawn-${language}.png`)});
 
    // The description's @ offers them too.
@@ -503,7 +503,7 @@ for(const language of ['en','ar'] as const) {
    await expect(area).toHaveValue(`Before [@Zebra secrets ${language}](board:${secret}) `);
    await open.getByRole('button',{name:t.save,exact:true}).click();
    await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   expect(laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret}) `}]);
+   await expect.poll(()=>laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret}) `}]);
 
    // The Member, not on the private board, reads the card's name and no title of the board.
    await reader.page.goto(`${frame}/c/${card}`);
