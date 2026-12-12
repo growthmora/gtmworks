@@ -84,7 +84,7 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  await expect(row).toContainText('The online platform: courses on demand.');
  await expect(row).toContainText('Its tasks carry rs-learning');
  await expect(overlay.locator('#bl-name')).toHaveValue('');
- const line={slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'};
+ const line=linesAbove[0];
  expect(skill('business-lines')).toBe(businessLinesSkill([line]));
  expect(skill('line-rs-learning')).toBe(lineSkill(line));
  expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
@@ -129,13 +129,14 @@ test('in Arabic an Administrator adds a line with an Arabic name, and every answ
 
 // The lines the two tests that add them leave, so a test after them also runs alone (`flaky-repeat`, #2694, #2721): when
 // the Engine's business-lines Skill holds no line, no test above ran, and the lines and their own Skills are written
-// here as those tests leave them; after them, nothing is written and the test reads what they left.
+// in the Engine as those tests leave them (not their log rows, which no test below reads); after them, nothing is
+// written and the test reads what they left.
 const linesAbove=[
  {slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'},
  {slug:'rs-learning-2',name:'RS-Learning!',description:'The same platform, by mistake.'},
  {slug:'line',name:'الكورسات الأوفلاين واللايف',description:'ورش في القاهرة ودورات لايف.'},
 ];
-const leftAbove=()=>{
+const putBackLinesAbove=()=>{
  if(linesOf(skill('business-lines')!).length) return;
  const skills=fake.settings.skills.get(space)!;
  skills.set('business-lines',businessLinesSkill(linesAbove));
@@ -163,7 +164,7 @@ const edit=async(page:Page,slug:string,name:string,description:string,answer:str
 };
 
 test('an Administrator edits a line: business-lines is rewritten, the slug stays, the line\'s own Skill keeps Lead\'s detail, and the log names the rename',async({page})=>{
- leftAbove();
+ putBackLinesAbove();
  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
  fake.settings.skills.get(space)!.set('line-rs-learning',`${skill('line-rs-learning')}${detail}`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
@@ -244,7 +245,7 @@ const openRemoval=async(page:Page,slug:string,answer:string)=>{
 const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_removed' order by id`);
 
 test('an Administrator removes a line: told how many Cards carry it, refused while an open one does, and with none open the line and its own Skill leave',async({page})=>{
- leftAbove();
+ putBackLinesAbove();
  const open=fake.settings.kanban.create({title:'Spring promo',tenant:'rs-learning-2',assignee:profile});
  const old=fake.settings.kanban.create({title:'Old webinar',tenant:'rs-learning-2',assignee:profile}); old.status='archived';
  const own=skill('line-rs-learning-2');
