@@ -54,7 +54,7 @@ test('a diff touching contract.mjs with the Add-on version unchanged fails, nami
     assert.match(result.stderr, /addons\/plan-board\/contract\.mjs/);
     assert.match(result.stderr, /0\.2\.0/);
     assert.match(result.stderr, /plan-board-v0\.2\.0/);
-    assert.match(result.stderr, /raise the Add-on's version in addons\/plan-board\/package\.json and lib\/addons\.mjs/i);
+    assert.match(result.stderr, /raise the Add-on's version past 0\.2\.0 in addons\/plan-board\/package\.json and lib\/addons\.mjs/i);
   });
 });
 
@@ -76,20 +76,27 @@ test('a diff that leaves contract.mjs alone passes with the version unchanged', 
   });
 });
 
-test('the newest tag is the highest version, not the last in name order', () => {
+test('a version any tag already published fails, the newest or an older one, and the message names the newest', () => {
   withRepository({ tags: ['0.9.0', '0.10.0'], version: '0.9.0' }, repo => {
     repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
     repo.commit('change the contract');
     const result = repo.check();
-    assert.equal(result.status, 0, 'its version 0.9.0 is not the newest tag 0.10.0, so a release with it pins another image');
+    assert.equal(result.status, 1, "0.9.0's image was built from an older contract too");
+    assert.match(result.stderr, /plan-board-v0\.9\.0 already published \(the newest is plan-board-v0\.10\.0\)/);
+    assert.match(result.stderr, /past 0\.10\.0/, 'the highest version, not the last in name order');
   });
-  withRepository({ tags: ['0.9.0', '0.10.0'], version: '0.10.0' }, repo => {
+  withRepository({ tags: ['0.9.0', '0.10.0'], version: '0.11.0' }, repo => {
     repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
     repo.commit('change the contract');
-    const result = repo.check();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /plan-board-v0\.10\.0/);
+    assert.equal(repo.check().status, 0);
   });
+});
+
+test('the file it watches is the one the Release pair gate compares', () => {
+  const pair = readFileSync('scripts/check-plan-board-pair.mjs', 'utf8');
+  const own = readFileSync(script, 'utf8');
+  assert.deepEqual([...pair.matchAll(/addons\/plan-board\/[\w.]+\.mjs/g)].map(m => m[0]).filter((v, i, a) => a.indexOf(v) === i), ['addons/plan-board/contract.mjs']);
+  assert.match(own, /const paired = \['addons\/plan-board\/contract\.mjs'\];/);
 });
 
 test('with no tag published yet there is no image to pair with, and a tag list it cannot read fails rather than passing blind', () => {

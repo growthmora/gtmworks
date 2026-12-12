@@ -317,8 +317,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   title edited to fix it is read by the edit's own run.
   It also fails a change to the Plan board contract that does not raise the Add-on's version
   (`scripts/check-plan-board-version.mjs`, #2892): a diff against the merge commit's first parent that touches
-  `addons/plan-board/contract.mjs` while `addons/plan-board/package.json`'s version is still the newest `plan-board-v*`
-  tag's, read from `origin`, so the Release's pair gate (`scripts/check-plan-board-pair.mjs`) no longer finds it only after
+  `addons/plan-board/contract.mjs` while `addons/plan-board/package.json`'s version is one a `plan-board-v*` tag already
+  published (the newest or an older one), the tags read from `origin`, so the Release's pair gate (`scripts/check-plan-board-pair.mjs`) no longer finds it only after
   the merge (#2888).
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
