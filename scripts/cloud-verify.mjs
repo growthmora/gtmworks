@@ -312,12 +312,21 @@ try {
  if(mode==='sign-in') console.log(await signInOnly(page));
  else {
   // A reload the dev server forces on the page drops what was being done there; the journey names it when it fails.
-  const reloads=[];
-  page.on('console',message=>{ if(message.text().startsWith('[Fast Refresh] performing full reload')) reloads.push(page.url()); });
+  // A rebuild and a client error the page reports are named too: a report's first request compiles its route in the
+  // middle of the walk, and a step behind that compile times out (#2906).
+  const reloads=[], rebuilds=[], reported=[];
+  page.on('console',message=>{
+   const text=message.text();
+   if(text.startsWith('[Fast Refresh] performing full reload')) reloads.push(page.url());
+   else if(text.startsWith('[Fast Refresh] rebuilding')) rebuilds.push(page.url());
+  });
+  page.on('request',request=>{ if(new URL(request.url()).pathname==='/api/client-errors') reported.push(request.postData()); });
   try { await journey(page); }
   catch(error) {
    await screenshot(page,'failed').catch(()=>{});
    if(reloads.length) error.message+=`\nThe dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`;
+   if(rebuilds.length) error.message+=`\nThe dev server rebuilt while the journey walked (on ${rebuilds.join(', ')}).`;
+   if(reported.length) error.message+=`\nThe page reported client errors while the journey walked: ${reported.join('; ')}`;
    throw error;
   }
   // Passed or not, the journey ends on the seed as local-db.sh left it: no journey Owner, Company or Card stays behind.
