@@ -8,7 +8,7 @@ import { hydrated } from '../hydrated';
 import { settled } from '../settled';
 import { originOf } from '../lane.mjs';
 import { memberLoadProbe } from './in-page.mjs';
-import { loadEngine, loadMessage } from './engines.mjs';
+import { loadEngine, loadMessage, profileOf } from './engines.mjs';
 import { watchResources, cores } from './resources.mjs';
 import { stopReason } from './guard.mjs';
 import { deliveryFaults } from './delivery.mjs';
@@ -46,8 +46,11 @@ const earlier=3;
 
 /** Where a page's probe stands, read from the page. */
 type Probe={firstReal:number|null,details:number|null,pressed:number|null,marks:Record<string,{own:number|null,reply:number|null}>,lines:{at:number,kind:'start'|'end',run:string|null,end?:string}[],holdLive:number};
+/** A sample as a journey takes it: the level, round, Member and mode are added where it is kept. */
+type Taken=Omit<Sample,'level'|'round'|'member'|'mode'>;
 const probeOf=(page:Page)=>page.evaluate(()=>(window as unknown as {__memberLoad:Probe}).__memberLoad);
 async function waitProbe<T>(page:Page,read:(probe:Probe)=>T|null|undefined,limit:number):Promise<T|null> {
+ // A limit passed is no failure here: it answers null, which the caller keeps as a timed-out or missing sample.
  let got:T|null=null;
  await expect.poll(async()=>{ const probe=await probeOf(page).catch(()=>null); got=probe?read(probe)??null:null; return got!==null; },{timeout:limit,intervals:[25]}).toBe(true).catch(()=>{});
  return got;
@@ -76,9 +79,9 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   query(`update public.people set language='en' where id in (${members.map(member=>`'${member.id}'`).join(',')})`);
   query(`do $$ begin
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profileOf(company,'',true)}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   ${agents.map(agent=>`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent.id}','${company}','${randomUUID()}','${agent.name}',${agent.main},'${agent.main?`co-${company.replaceAll('-','')}`:`ag-${agent.id.replaceAll('-','')}`}');`).join('\n')}
+   ${agents.map(agent=>`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent.id}','${company}','${randomUUID()}','${agent.name}',${agent.main},'${profileOf(company,agent.id,agent.main)}');`).join('\n')}
    -- Every Member of the run may talk to the second Agent, as an Owner shares one (agent_visible_to).
    insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${agents[1].id}'::uuid from unnest(array[${members.map(member=>`'${member.id}'::uuid`).join(',')}]) person;
   end $$;`);
@@ -131,7 +134,10 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
 
   const levels:{level:number,samples:Sample[],faults:ReturnType<typeof deliveryFaults>,stopped:string|null,resources?:Record<string,string>,notes:string[]}[]=[];
   const sent:{marker:string,conversation:string}[]=[];
+  // Load or memory past the guard after a level's last round: the next level is not started, and the report says why.
+  let pressure:string|null=null;
   for(const level of options.levels) {
+   if(pressure) { levels.push({level,samples:[],faults:[],stopped:`not started: ${pressure} after the level before`,notes:[]}); break; }
    const inLevel=joined.slice(0,level);
    // The recovery check is a round of its own before the measured ones, so it takes no measured sample's place.
    const rounds=Math.ceil(options.samples/level)+(options.recovery?1:0);
@@ -149,15 +155,16 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const read=watch.latest();
     const ending=stopReason({errors,maxErrors:options.maxErrors,load:read.load,cores,maxLoad:options.maxLoad??2*cores,freeRatio:read.freeRatio,elapsedMs:Date.now()-started,limitMs:options.levelLimitMs});
     // Pressure read after a level's last round stops nothing it still had to do: it is reported beside the level, and the
-    // next level's rounds are guarded as every round is. Errors past those allowed always stop the run.
+    // next level is not started. Errors past those allowed always stop the run.
     if(round<rounds-1||errors>options.maxErrors) stopped=ending;
-    else if(ending) notes.push(`after its last round: ${ending}`);
+    else if(ending) { notes.push(`after its last round: ${ending}`); pressure=ending; }
    }
    // Every page read again, as each Member opens it now, and the stored sessions: each message and reply once, to its
    // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
    progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
-   await Promise.all(inLevel.map(async(member,at)=>{
+   const peeks:ReturnType<typeof deliveryFaults>=[];
+   await Promise.all(inLevel.map(async member=>{
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
     await member.page.goto(`/c/${slug}/conversations/${member.conversation}`,{waitUntil:'commit'});
     // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read.
@@ -171,18 +178,22 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     await member.page.goto(team,{waitUntil:'commit'});
     await waitProbe(member.page,probe=>probe.firstReal,openLimit);
     views.push({viewer:member.name,conversation:'team',rows:await rowsOf(member.page)});
-    const other=inLevel[(at+1)%inLevel.length];
+    // Every Member of the run signed in has a private Conversation, so a level of one checks it too.
+    const other=joined[(joined.indexOf(member)+1)%joined.length];
     if(other!==member) {
      await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
      // A page that drew a Conversation after all is read once its own read settled; one that refused draws none.
      const transcript=member.page.locator('.transcript');
      if(await transcript.count()) await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}).catch(()=>{});
-     views.push({viewer:member.name,conversation:other.conversation,rows:await rowsOf(member.page)});
+     const peeked=await rowsOf(member.page);
+     views.push({viewer:member.name,conversation:other.conversation,rows:peeked});
+     // Not one row of it, its earlier messages included: a Member who may not read it sees none of it.
+     if(peeked.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${peeked.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`});
     }
-    views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,member.agent.main?`co-${company.replaceAll('-','')}`:`ag-${member.agent.id.replaceAll('-','')}`).catch(()=>[] as Row[])});
+    views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main)).catch(()=>[] as Row[])});
    }));
    const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
-   const faults=deliveryFaults({conversations,sent,views});
+   const faults=[...deliveryFaults({conversations,sent,views}),...peeks];
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
    notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
    // The opens told apart: the shared Team chat and the private Conversations, each cold and warm.
@@ -196,7 +207,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    if(stopped) break;
 
    async function journey(member:Joined,{level,round,recovering}:{level:number,round:number,recovering:boolean}) {
-    const take=(sample:Omit<Sample,'level'|'round'|'member'|'mode'>&{mode?:Sample['mode']})=>samples.push({level,round,member:member.name,mode:'live',...sample});
+    const take=(sample:Taken&{mode?:Sample['mode']})=>samples.push({level,round,member:member.name,mode:'live',...sample});
     // The busy Team chat, opened as a page of its own, then the Member's own Conversation.
     const cold=round%2===0;
     await open(member,team,'team',cold,take);
@@ -219,17 +230,17 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     // The held-back live read touches the Turn's start and end on the page only: the own message's draw and the model's
     // time are measured as in any round.
     const plain={kind:'private' as const,cold:false};
-    const tag={...plain,...(recovering?{delayed:true,mode:'replayed' as const}:{})};
+    const heldBack={...plain,...(recovering?{delayed:true,mode:'replayed' as const}:{})};
     // From the open to the press: the box hydrated and Send enabled, as soon as the page let the Member send.
     take({kind:'private',cold,stage:'ready',...measured(opened,pressed)});
     take({...plain,stage:'ownDrawn',...measured(pressed,own)});
     const start=pressed===null?undefined:probe.lines.find(line=>line.kind==='start'&&line.at>=pressed);
     const end=pressed===null?undefined:probe.lines.find(line=>line.kind==='end'&&line.end==='ended'&&line.at>=pressed);
-    if(start) take({...tag,stage:'turnStart',ms:Math.round(start.at-pressed!),state:'ok'});
-    else take({...tag,stage:'turnStart',ms:null,state:end?'failed':'timedOut',note:end?'the Turn ended with no start event reaching the page':'no start event within the limit'});
+    if(start) take({...heldBack,stage:'turnStart',ms:Math.round(start.at-pressed!),state:'ok'});
+    else take({...heldBack,stage:'turnStart',ms:null,state:end?'failed':'timedOut',note:end?'the Turn ended with no start event reaching the page':'no start event within the limit'});
     const model=await modelHeld??await engine.modelTime(marker);
     take({...plain,stage:'model',ms:model??null,state:model===null||model===undefined?'unavailable':'ok'});
-    take({...tag,stage:'replyDrawn',...measured(end?.at??null,reply)});
+    take({...heldBack,stage:'replyDrawn',...measured(end?.at??null,reply)});
     if(pressed!==null&&end) turns.push({from:start?.at??pressed,to:end.at});
    }
   }
@@ -238,7 +249,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   // engine-page.ts), so its messages come from the Engine's read; a warm one draws the tab's copy first, as a Member
   // coming back to a Conversation does. Rounds take turns, the first cold.
   // Answers the page's time origin, null when it did not open.
-  async function open(member:Joined,url:string,kind:'private'|'team',cold:boolean,take:(sample:Omit<Sample,'level'|'round'|'member'|'mode'>)=>void):Promise<number|null> {
+  async function open(member:Joined,url:string,kind:'private'|'team',cold:boolean,take:(sample:Taken)=>void):Promise<number|null> {
    if(cold) await member.page.evaluate(()=>sessionStorage.clear()).catch(()=>{});
    const response=await member.page.goto(url,{waitUntil:'commit'}).catch(()=>null);
    if(!response||!response.ok()) {

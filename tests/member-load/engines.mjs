@@ -8,6 +8,7 @@
 //           when it answered. scripts/member-load.mjs forwards the lane's usual Engine address to it, and a loopback port
 //           to its model, so the stack keeps its network with no route out and the suite's offline guard holds.
 // Both give the session's stored rows by the Engine's own management route, read with the key the lane's app uses.
+import { execFileSync } from 'node:child_process';
 import { fakeHermes } from '../fake-hermes.mjs';
 import { hermesHostOf } from '../lane.mjs';
 import { encryptSecret } from '../../lib/agent-crypto.mjs';
@@ -16,7 +17,8 @@ import { encryptSecret } from '../../lib/agent-crypto.mjs';
 const laneEncryptionKey='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const profileOf=(company,agent,main)=>main?`co-${company.replaceAll('-','')}`:`ag-${agent.replaceAll('-','')}`;
+/** The Engine profile of an Agent of the Company: the main Agent's is the Company's own. */
+export const profileOf=(company,agent,main)=>main?`co-${company.replaceAll('-','')}`:`ag-${agent.replaceAll('-','')}`;
 
 /** A message of the workload: its marker, the model's hold, and the reply it asks for, read by both fake models alike. */
 export const loadMessage=(marker,engine,modelMs)=>`Load check ${marker}\nDELAY ${engine==='pinned'?Math.max(0.001,modelMs/1000):1}\nREPLY done ${marker}`;
@@ -69,7 +71,6 @@ export async function loadEngine(kind,{company}) {
   if(!answer.ok) throw new Error(`the Engine answered ${answer.status} to ${path}: ${(await answer.text()).slice(0,200)}`);
   return answer.json().catch(()=>null);
  };
- const {execFileSync}=await import('node:child_process');
  return {
   kind,describe:`the pinned Engine ${process.env.MEMBER_LOAD_ENGINE_IMAGE??''}, unmodified, with this release's managed configuration and gtmworks's plugin`,
   model:'the stack\'s local fake model provider (docs/engine-probes/engine-stack/fake-model.mjs) holds each answer the DELAY the message asks',

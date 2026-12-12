@@ -1,12 +1,16 @@
 # Simultaneous Members: the first measured report (#3080)
 
-**Highest level that passed: 1 Member, on the fake Engine. First target unmet: 3 Members, First visible real messages
-(p95 1533 ms against 1 s).** On the pinned Engine no level passed. The first Member's 20-sample level was stopped by its
-time limit after 6 of its 21 rounds: from opening their Conversation until Send could be pressed took 100 s at p50, while
-every stage the ticket judges passed in the rounds that ran. A short pinned run (3 samples) first misses First visible
-real messages already at 1 Member (p95 1055 ms), and at 3 Members (2051 ms). The fake Engine's numbers are a
-deterministic simulation. Neither run is a production capacity figure: both ran on one 4-core cloud sandbox, on the
-browser suite's lane, with synthetic data.
+**On the pinned Engine, no level passed.** The first Member's 20-sample level was stopped by its time limit after 6 of
+its 21 rounds. From opening their Conversation until Send could be pressed took 100 s at p50, while every stage the
+ticket judges passed in the rounds that ran. A short pinned run (3 samples) misses its first target, First visible real
+messages, already at 1 Member (p95 1055 ms) and at 3 Members (2051 ms).
+
+**On the fake Engine, a deterministic simulation: highest level passed 1 Member, first target unmet 3 Members, First
+visible real messages (p95 1533 ms against 1 s).**
+
+Neither run is a production capacity figure: both ran on one 4-core cloud sandbox, on the browser suite's lane, with
+synthetic data. The reports name their build as `9678cfc with uncommitted changes`: this pull request's branch while
+the report was written.
 
 Rollout is not recommended from this report. The Open to Send pressable wait on the pinned Engine (filed in #3028) and
 the 3-Member message read are still open. Repeat the workload after their fixes and compare against these reports
@@ -63,11 +67,13 @@ read, as a Member coming back). The first round holds one Member's live read bac
 delayed read. Its samples are marked delayed and replayed, and judged by what was drawn, not by their time.
 
 **Delivery check.** After each level, every Member reads again: their own Conversation (scrolling up for earlier rows),
-the Team chat, and the next Member's Conversation, which must show them nothing. The Engine's stored session is read
+the Team chat, and the next Member's Conversation, of which they must see not one row. The Engine's stored session is read
 too. Each marker and its reply must be drawn exactly once, only where its readers are, and in order.
 
-**Hard stop.** The run stops at more errors than allowed, a load average past twice the cores (or `--max-load`), under
-10% memory free, or a level past its time. A stop is reported with its reason.
+**Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
+`--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start
+the next level. A stop is reported with its reason. A round that has started runs to its end, so a level can run a little
+past its time (1003 s against 900 s below).
 
 **Open to Send pressable** is reported beside the ticket's stages, with no target. It is the time from opening the
 Member's Conversation until Send was pressed (the box hydrated and Send enabled), because the pinned run showed it is

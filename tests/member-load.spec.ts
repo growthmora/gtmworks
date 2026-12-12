@@ -29,19 +29,20 @@ test('Members at once: every message and reply drawn once, to its readers, in or
  const levels=ramp(env.MEMBER_LOAD_LEVELS??'1,3',{members:writers.length});
  const samples=Number(env.MEMBER_LOAD_SAMPLES??3);
  test.setTimeout(Number(env.MEMBER_LOAD_TIMEOUT_SECONDS??600)*1000);
- const report=await runWorkload(browser,{...base,levels,samples,fault:fault(env.MEMBER_LOAD_FAULT??''),recovery:true,
-  name:env.MEMBER_LOAD_NAME??`member-load-${engine}`,...(env.MEMBER_LOAD_BASELINE?{baseline:env.MEMBER_LOAD_BASELINE}:{})});
- console.log(`member-load report: ${out}/${env.MEMBER_LOAD_NAME??`member-load-${engine}`}.md; highest level passed: ${report.highestPassed??'none'}; first target unmet: ${report.firstUnmet?`${report.firstUnmet.level} Members, ${report.firstUnmet.label}: ${report.firstUnmet.why}`:'none'}`);
+ const given=fault(env.MEMBER_LOAD_FAULT??''); const name=env.MEMBER_LOAD_NAME??`member-load-${engine}`;
+ const report=await runWorkload(browser,{...base,levels,samples,fault:given,recovery:true,name,...(env.MEMBER_LOAD_BASELINE?{baseline:env.MEMBER_LOAD_BASELINE}:{})});
+ console.log(`member-load report: ${out}/${name}.md; highest level passed: ${report.highestPassed??'none'}; first target unmet: ${report.firstUnmet?`${report.firstUnmet.level} Members, ${report.firstUnmet.label}: ${report.firstUnmet.why}`:'none'}`);
  for(const level of report.levels) {
   expect(level.faults,`${level.level} Members: lost, duplicated, misrouted or disordered work`).toEqual([]);
-  if(Object.keys(fault(env.MEMBER_LOAD_FAULT??'')).length) continue;
+  if(Object.keys(given).length) continue;
   for(const stage of ['ownDrawn','turnStart','replyDrawn'] as const) {
    expect(level.stages[stage].failed+level.stages[stage].timedOut,`${level.level} Members: ${stage} never came`).toBe(0);
   }
  }
 });
 
-// The workload's own check: a fault put in on purpose fails the stage it belongs to, and no other stage is blamed for it.
+// The workload's own check: a fault put in on purpose fails the stage it belongs to, and the stages it does not touch stay
+// clean. A held message read also holds the reply's final row, which comes from that read, so it fails both its stages.
 // Always on the deterministic fake Engine: the pinned run (scripts/member-load.mjs) runs the first test alone, and puts a
 // fault in with MEMBER_LOAD_FAULT.
 test('a deliberately delayed or missing event fails the right measure',async({browser})=>{

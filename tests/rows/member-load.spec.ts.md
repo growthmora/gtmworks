@@ -6,6 +6,7 @@ promise: The measured run with 20 samples per level, on the pinned Engine too, i
 runtime: 130 s
 also guarded by: member-load.test.mjs (the report's rules)
 decision: new (#3080)
+decision, in `functional` beside other specs: its limits (15 s for an open, 60 s for a Turn) tell a missing open or Turn from a present one and judge no time, so a busy shard slows it without failing it
 
 ## Cases
 
