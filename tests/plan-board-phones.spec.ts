@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { pushService, watchingShown } from './plan-board-push';
 import { messages as appMessages } from '../lib/i18n.mjs';
 const gtmworksEn = appMessages.en;
 const gtmworksAr = appMessages.ar;
@@ -44,22 +45,6 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const text=await answer.text();
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
-/** The browser's push, as headless Chromium has no push service: a subscription with its own keys, as one gives it. */
-const pushService=()=>{
- const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
- const unb64=(text:string)=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0)).buffer;
- let held:unknown=null;
- PushManager.prototype.getSubscription=async function() { return held as PushSubscription|null; };
- PushManager.prototype.subscribe=async function(options?:PushSubscriptionOptionsInit) {
-  const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
-  const point=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
-  const auth=crypto.getRandomValues(new Uint8Array(16));
-  const endpoint=`https://push.invalid/send/${b64(crypto.getRandomValues(new Uint8Array(12)))}`;
-  held={endpoint,options:{applicationServerKey:unb64(String(options?.applicationServerKey))},toJSON:()=>({endpoint,keys:{p256dh:b64(point),auth:b64(auth)}}),unsubscribe:async()=>{ held=null; return true; }};
-  return held as PushSubscription;
- };
-};
-
 /** The phone's next frame drawn: what a finger's move and a scroll's step wait for, as a phone's screen does. */
 const nextFrame=(page:Page)=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(1))));
 /** A finger on the phone's screen, by the browser's own touch events, so the page gets them as a phone gives them. */
@@ -361,8 +346,6 @@ for(const language of ['en','ar'] as const) {
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
    const versions:Array<{registrationId:string,status:string}>=[];
-   const logged:string[]=[];
-   context.on('console',message=>{ logged.push(message.text()); });
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
    cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
@@ -370,17 +353,20 @@ for(const language of ['en','ar'] as const) {
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
    // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
    await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
+   // The notification is read once the worker's own showNotification has settled: a read before the browser has displayed
+   // it makes Chrome delete it, and then no read finds it (#1833, #2101).
+   const watching=await watchingShown(context,addon);
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
-   const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
-   const shown=()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url]));
-   try {
-    await expect.poll(shown,{timeout:10000}).toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
-   } catch(error) {
-    // What the worker and the browser held when the push was not shown (#2101): a failure names them, not only its absence.
-    const held=await Promise.all(context.serviceWorkers().map(worker=>worker.evaluate(async()=>{ const own=(self as unknown as {registration:ServiceWorkerRegistration}).registration; return {scope:own.scope,permission:Notification.permission,shown:(await own.getNotifications()).length}; }).catch(failure=>String(failure))));
-    throw new Error(`${(error as Error).message}\nworkers: ${JSON.stringify(held)}\nregistrations: ${JSON.stringify(registrations)}\nversions: ${JSON.stringify(versions)}\ndelivered to: ${registration.registrationId}\nconsole: ${JSON.stringify(logged.slice(-10))}`);
+   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
+   // call succeeded.
+   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(0); } catch(wait) {
+    const {error}=await watching();
+    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
    }
+   const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
+   expect(await addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
+    .toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
    // The installed app's scope holds the card's address, so the notification opens in it.
    expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
    await page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});

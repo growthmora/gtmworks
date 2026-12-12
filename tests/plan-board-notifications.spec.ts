@@ -1,10 +1,11 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
+import { pushService, watchingShown } from './plan-board-push';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -255,41 +256,6 @@ test('the database keeps each Company to its own notifications and browsers (row
  expect(asAddon(null,'select count(*) from plan_board.notifications')).toBe('0');
  expect(()=>asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).toThrow(/row-level security/);
 });
-
-/**
- * The reader's service worker, with the calls it makes to show a notification noted as they settle. Chrome writes a
- * notification to its database and then displays it; a read of the registration's notifications that arrives in between
- * makes Chrome treat the notification as obsolete and delete it, so no later read finds it (#1833). Chrome's own promise
- * settles with the display, so a read made after it is safe.
- */
-async function watchingShown(context:BrowserContext,scope:string) {
- const worker=context.serviceWorkers().find(one=>one.url().endsWith(`${scope}/sw.js`));
- if(!worker) throw new Error('The Plan board\'s service worker is not running.');
- await worker.evaluate(()=>{
-  const shown:{at:number,count:number,error:string|null}=((self as unknown as {shown?:{at:number,count:number,error:string|null}}).shown={at:0,count:0,error:null});
-  const real=ServiceWorkerRegistration.prototype.showNotification;
-  ServiceWorkerRegistration.prototype.showNotification=function(this:ServiceWorkerRegistration,...args:Parameters<ServiceWorkerRegistration['showNotification']>) {
-   return real.apply(this,args).then(made=>{ shown.at=Date.now(); shown.count++; return made; },(error:unknown)=>{ shown.error=String(error); throw error; });
-  };
- });
- return () => worker.evaluate(()=>(self as unknown as {shown:{at:number,count:number,error:string|null}}).shown);
-}
-
-/** The browser's push, as headless Chromium has no push service: a subscription with its own keys, as one gives it. */
-const pushService=()=>{
- const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
- const unb64=(text:string)=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0)).buffer;
- let held:unknown=null;
- PushManager.prototype.getSubscription=async function() { return held as PushSubscription|null; };
- PushManager.prototype.subscribe=async function(options?:PushSubscriptionOptionsInit) {
-  const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
-  const point=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
-  const auth=crypto.getRandomValues(new Uint8Array(16));
-  const endpoint=`https://push.invalid/send/${b64(crypto.getRandomValues(new Uint8Array(12)))}`;
-  held={endpoint,options:{applicationServerKey:unb64(String(options?.applicationServerKey))},toJSON:()=>({endpoint,keys:{p256dh:b64(point),auth:b64(auth)}}),unsubscribe:async()=>{ held=null; return true; }};
-  return held as PushSubscription;
- };
-};
 
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
