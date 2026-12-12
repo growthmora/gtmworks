@@ -2564,7 +2564,7 @@ test('the install\'s Conversation check sends on the Engine and reads the reply 
  assert.match(script,/from\('conversation_messages'\)[^;]*\)\)\.length,0/,'the old record holds nothing of the Conversation');
 });
 
-// A Member coming back during a backup (#3079, ADR 0056): the every-Engine backup area slows the backup's copy and its
+// A Member coming back during a backup (#3079, ADR 0057): the every-Engine backup area slows the backup's copy and its
 // compression, and the first Company's Owner reads a Conversation with a reply through the gateway the whole time. The
 // gateway's own error page fails it, and so does a wait for an answer as long as the slowed copy, which a backup that
 // stopped the install would cause. What it measured is written to the job's summary.
@@ -2608,7 +2608,7 @@ test('the every-Engine backup area reads a Conversation through a slowed backup,
 // cutover marked `-- drops tables` that the database has not applied backs up the whole install before its first
 // migration, checks the archive as a restore does and names it. It copies while the release serves and holds the
 // database, the stored files, each Engine and its sandbox still (`docker pause`) only for the second copy (#3079, ADR
-// 0056): nothing is stopped, brought up or recreated. An archive that fails its check stops the update before any
+// 0057): nothing is stopped, brought up or recreated. An archive that fails its check stops the update before any
 // migration. An update whose marked cutover is already applied, or a fresh database, takes no backup.
 test('an update that drops tables backs up and checks the install before its first migration, and stops on a failed check', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-drop-backup-'));

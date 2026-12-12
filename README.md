@@ -472,7 +472,7 @@ gtmworks backup                              # dated archive in backups/
 ```
 
 Backup keeps gtmworks serving: nothing stops or starts again, and Members keep opening and
-reading their Conversations while it runs (ADR 0056). It copies the database and its
+reading their Conversations while it runs (ADR 0057). It copies the database and its
 configuration (which holds each Company's Engine record), the Storage files,
 each Company's Engine data volume, each Company's work folder (the files its Agents made
 in its work sandbox), each Engine's key file (`.engines/`) and `.env.install` while

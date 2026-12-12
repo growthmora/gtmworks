@@ -1,5 +1,5 @@
 // CI runs this in /app of the installed app's image, on the install machine's host network, while `install.sh backup`
-// runs (#3079, ADR 0056): a Member coming back during a backup still opens a populated Conversation and reads its
+// runs (#3079, ADR 0057): a Member coming back during a backup still opens a populated Conversation and reads its
 // messages. It signs in as first run's Owner through the install's public address, as the browser's own sign-in leaves
 // the session (the @supabase/ssr cookie), and until the area writes /tmp/backup-serving.stop it asks that address, as the
 // browser does, again and again for three things: the app's health,
