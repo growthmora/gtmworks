@@ -9,6 +9,7 @@ import { listedSpecs } from './playwright-list.mjs';
 import { closedIssues } from '../scripts/flaky-repeat.mjs';
 import { caseDecisions, readRows } from '../scripts/testing-doc.mjs';
 import { FILE, LIMIT, grepInvert, isProtected, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
+import { ledgerComments } from '../scripts/flaky-ledger.mjs';
 import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, rowProtectedNames, staleEntries, summary } from '../scripts/quarantine.mjs';
 
 // #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
@@ -44,7 +45,7 @@ test('a sign-in or Company isolation test is never quarantined, by a list or by 
   assert.equal(isProtected('board.spec.ts › card 1'), false);
   assert.deepEqual(entryProblems([entry(1, { test: 'company-sign-in.spec.ts › any case' })], { today: '2026-12-11' }), ['company-sign-in.spec.ts › any case: a sign-in or Company isolation test is never quarantined']);
   const failed = ['company-sign-in.spec.ts › any case'];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
 });
 
@@ -57,9 +58,9 @@ test('a case protected only by its row is never quarantined by the watcher eithe
   const names = rowProtectedNames(rows);
   assert.deepEqual([...names], ['failed-reads.spec.ts › a person who is not a Member still gets not found']);
   const failed = [...names];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now, protectedNames: names });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, protectedNames: names });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
-  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now }).due.length, 1, 'with no rows read, the file name is all there is');
+  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now }).due.length, 1, 'with no rows read, the file name is all there is');
 });
 
 test('an entry is stale after 7 whole days, and not before', () => {
@@ -109,12 +110,12 @@ test('a group is for the pull request its branch names', () => {
   assert.equal(pullRequestOf(undefined), undefined);
 });
 
-const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › card 1', body: '' }];
+const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › card 1', body: '', updated_at: hoursAgo(1) }];
 const run = (id, pr, failed, hours = 1) => ({ id, pr, failed, createdAt: hoursAgo(hours) });
 
 test('a test that failed the groups of 2 different pull requests inside 4 hours is due, with its open flaky issue', () => {
   const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now });
-  assert.deepEqual(due, [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12] }]);
+  assert.deepEqual(due, [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12], recordings: [] }]);
   assert.deepEqual(unfiled, []);
 });
 
@@ -131,8 +132,26 @@ test('a test with no open flaky issue is reported and not quarantined, and a mer
   const failed = ['board.spec.ts › card 9'];
   const runs = [run(1, 11, failed), run(2, 12, failed)];
   assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
-  const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)' }];
-  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12] }]);
+  const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)', updated_at: hoursAgo(1) }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
+});
+
+// #2902: a test's first recordings are in the ledger, not in an open issue, so the quarantine reads the ledger too.
+test('a test the ledger shows passed on a retry within 14 days is due with no open issue: its closed issue, or none to open', () => {
+  const failed = ['board.spec.ts › card 9'];
+  const runs = [run(1, 11, failed), run(2, 12, failed)];
+  const title = 'Flaky browser test: board.spec.ts › card 9';
+  const recorded = daysAgo => ({ key: `k${daysAgo}`, title, at: now - daysAgo * 24 * 3600e3, sha: 's', run: 'r', shards: [] });
+  const none = dueTests({ runs, entries: [], issues, ledger: [recorded(13)], now });
+  assert.deepEqual(none.due, [{ test: failed[0], issue: undefined, prs: [11, 12], recordings: [recorded(13)] }]);
+  assert.deepEqual(none.unfiled, []);
+  const closed = [{ number: 8, title, body: '', state: 'closed', state_reason: 'completed' }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(2)], now }).due.map(item => item.issue), [8]);
+  assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(15)], now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue and a recording older than 14 days show nothing');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: [], ledger: [{ ...recorded(1), title: 'Flaky browser test: another' }], now }).due, []);
+  const quiet = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(15 * 24) }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'an open issue no run reached in 14 days shows nothing');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, ledger: [recorded(2)], now }).due.map(item => item.issue), [9]);
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -237,10 +256,11 @@ test('watch: 2 failed groups of different pull requests open one pull request th
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -267,10 +287,11 @@ const failingMachine = t => {
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
@@ -329,10 +350,11 @@ test('watch: one failed group, or a test with no flaky issue, or a full list ope
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = branches => `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' ${branches.map(([id, pr]) => `'{"id":${id},"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-${pr}-aaaa"}'`).join(' ')} ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
 esac`;
@@ -346,7 +368,7 @@ esac`;
   shardZip(unfiled.folder, 'shard', ['card 7']);
   const result = unfiled.exec('watch', { ZIP: join(unfiled.folder, 'shard.zip') });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /no open flaky issue/);
+  assert.match(result.stdout, /nor an open flaky issue shows it passed on a retry/);
   assert.equal(readFileSync(join(unfiled.work, FILE), 'utf8'), '[]\n');
 
   const full = machine(t, { gh: gh([[1, 11], [2, 12]]) });
@@ -365,11 +387,12 @@ const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names 
   const created = new Date(Date.now() - 3600e3).toISOString();
   const gh = `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"-f branch=quarantine/"*) echo ${run} ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -415,6 +438,37 @@ test('watch: the issue of a test it quarantines is set to priority:p0 and ready-
   assert.ok(!patch.includes('needs-triage'), patch);
 });
 
+test('watch: a test the ledger shows passed on a retry, with no flaky issue, gets one at priority:p0 and ready-for-agent, and its entry names it (#2902)', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) echo '{"number":40,"comments":1,"updated_at":"${new Date().toISOString()}"}' ;;
+  *"repos/o/r/issues/40/comments"*) cat "$LEDGER" ;;
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"labels=flaky"*) true ;;
+  *"repos/o/r/issues -f title="*) echo 501 ;;
+  *"repos/o/r/issues/501"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const { folder, work, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1']);
+  const recording = { key: 'k', title: 'Flaky browser test: board.spec.ts › card 1', where: 'board.spec.ts:4', at: Date.now() - 3 * 24 * 3600e3, sha: 'abc', run: 'https://github.com/o/r/actions/runs/5', shards: [{ shard: '2', failure: 'Error: boom' }] };
+  writeFileSync(join(folder, 'ledger.jsonl'), `${JSON.stringify({ body: ledgerComments([recording])[0] })}\n`);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip'), LEDGER: join(folder, 'ledger.jsonl') });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const open = calls().find(call => call[1] === 'repos/o/r/issues' && call.some(arg => arg.startsWith('title=')));
+  assert.ok(open, 'an issue is opened');
+  assert.ok(open.includes('title=Flaky browser test: board.spec.ts › card 1'));
+  assert.deepEqual(open.filter(arg => arg.startsWith('labels[]=')), ['labels[]=flaky', 'labels[]=priority:p0', 'labels[]=ready-for-agent']);
+  assert.match(open.find(arg => arg.startsWith('body=')), /actions\/runs\/5\)/, 'naming the ledger\'s recording');
+  assert.match(open.find(arg => arg.startsWith('body=')), /pull requests #11, #12/);
+  assert.equal(JSON.parse(readFileSync(join(work, FILE), 'utf8'))[0].issue, 501, 'the entry names the issue it opened');
+  assert.ok(calls().some(call => call.join(' ') === 'pr merge 900 --auto --squash -R o/r'));
+});
+
 test('watch: a quarantine proposal beyond the first page of open pull requests is still found (#2777)', t => {
   const { result, calls } = waitingMachine(t, { run: 1, autoMerge: '{"merge_method":"SQUASH"}' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -451,6 +505,7 @@ test('watch: a quarantine pull request with its check run only arms auto-merge, 
 test('expire: an entry older than 7 days reopens its issue at priority:p0 and fails the run; a younger list passes', t => {
   const gh = `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"--method PATCH"*|*"/comments"*) echo ok ;;
   *"repos/o/r/issues/101"*) echo '{"state":"closed","labels":["flaky","needs-info","priority:p2"]}' ;;
 esac`;
@@ -476,6 +531,7 @@ esac`;
 test('expire: an issue that is open at priority:p0 and ready-for-agent already is not commented on again', t => {
   const gh = `
 case "$*" in
+  *"labels=flaky-ledger"*) true ;;
   *"repos/o/r/issues/101"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
 esac`;
   const { work, exec, calls } = machine(t, { gh });
