@@ -21,10 +21,10 @@ let answer: (response: Response) => void = () => {};
 let lose: () => void = () => {};
 const sent = vi.fn<(body: { conversation: string, role?: string, message?: string, sendKey?: string }) => void>();
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
-const gallery = async ({ language = 'en' }: { language?: Language } = {}) => {
+const gallery = async ({ language = 'en', person = 'p-1' }: { language?: Language, person?: string } = {}) => {
  vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); }); });
  const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
+ return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -249,16 +249,21 @@ test('a lost answer says Lead may have been asked, and Add it again, here or aft
  await again.getByRole('button', { name: 'Add SEO content writer' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(3);
  expect(sent.mock.calls[2][0]).toEqual(sent.mock.calls[0][0]);
+ // Settled, so no send stays on its way into the next test.
+ lose();
+ await expect.element(again.getByRole('button', { name: 'Add SEO content writer' })).not.toBeDisabled();
 });
 
 test('an ask the page was reloaded during reads as maybe asked, with its chat and its key', async () => {
- localStorage.setItem('gw-ready-asks:c-1', JSON.stringify({ hook: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() } }));
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() } }));
  const screen = await gallery();
  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).toHaveTextContent('Add it');
  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
  expect(sent.mock.calls[0][0]).toMatchObject({ conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', role: 'hook' });
+ lose();
+ await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
 });
 
 test('a send that fails after the gallery was left says so where the person is', async () => {
@@ -301,11 +306,76 @@ test('a send the Engine could not take says Lead was not asked, never that a mes
 
 test('an ask on its way from another tab stays on its way when this tab asks for another role', async () => {
  const other = { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() };
- localStorage.setItem('gw-ready-asks:c-1', JSON.stringify({ hook: other }));
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: other }));
  const screen = await gallery();
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
  answer(new Response(JSON.stringify({ error: 'conversationEngineBusy' }), { status: 503 }));
  await expect.element(screen.getByRole('alert')).toBeVisible();
- expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1')!).hook).toEqual(other);
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1')!).hook).toEqual(other);
+});
+
+// #2946: the review of #2928, each finding proved here.
+test('another Owner in the same browser has none of the first one\'s asks', async () => {
+ const first = await gallery();
+ await first.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(new Response('{}', { status: 200 }));
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ await first.unmount();
+ const other = await gallery({ person: 'p-2' });
+ await expect.element(other.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
+ expect(other.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).query()).toBeNull();
+});
+
+test('a browser that will not take the write still asks once with the same key', async () => {
+ const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+ try {
+  const screen = await gallery({ person: 'p-full' });
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(2);
+  expect(sent.mock.calls[1][0]).toEqual(sent.mock.calls[0][0]);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
+ } finally { write.mockRestore(); }
+});
+
+test('a mark that ends while the page is open gives the role its Add it back', async () => {
+ const day = 24 * 60 * 60 * 1000;
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ writer: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: Date.now() - day + 400 } }));
+ const screen = await gallery();
+ await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
+ expect(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).query()).toBeNull();
+});
+
+test('a lost answer never makes uncertain an ask another tab had taken with the same key', async () => {
+ const ask = { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222' };
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { ...ask, state: 'sending', at: Date.now() } }));
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ // The other tab's send is answered first, and its mark written.
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { ...ask, state: 'asked', at: Date.now() } }));
+ lose();
+ await expect.poll(() => replace.mock.calls).toEqual([[`/c/rs-learning/conversations/${ask.conversation}`]]);
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1')!).hook.state).toBe('asked');
+});
+
+test('an answer that cannot be read says Lead may have been asked, whatever its status', async () => {
+ for (const response of [new Response('<html>ok</html>', { status: 200 }), new Response('<html>Bad gateway</html>', { status: 502 })]) {
+  const screen = await gallery();
+  await screen.getByRole('button', { name: 'Add Numbers analyst' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  answer(response);
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain('No answer came back, so Lead may have been asked to make “Numbers analyst”.');
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Numbers analyst' })).toBeVisible();
+  expect(replace).not.toHaveBeenCalled();
+  await screen.unmount();
+  localStorage.clear(); sent.mockReset();
+ }
 });
