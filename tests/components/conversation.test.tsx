@@ -470,6 +470,12 @@ test('an App taken from the Agent while the Conversation is open offers no sign-
  await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
  expect(document.querySelector('.turns [data-kind="sign-in"]')?.textContent).not.toContain('Sign in');
+ // Given again from its page (or a read that had answered from a list kept from before the give): the next read that
+ // finds the App with the Agent offers its sign-in again.
+ gone = false;
+ await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 4000 }).toContain('Sign in');
+ expect(document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state')).toBeNull();
 });
 
 // #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.

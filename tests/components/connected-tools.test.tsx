@@ -246,6 +246,33 @@ test('an App added on the sheet while the details are open shows in its Connecte
   await expect.poll(() => rows(screen).map(row => row[0]), { timeout: 4000 }).toEqual(['Canva', 'own-docs']);
  } finally { fetch.mockRestore(); }
 });
+// #2908 review: a read of the Agent's list that still lacks the App (the Engine's read failed and an older list answered)
+// is asked again on the next App change, never given up on for that App.
+test('an App the Agent\'s list still lacks is asked for again on the next App change', async () => {
+ let listed: AgentToolItem[] = [tools[0]]; let agentListed: AgentToolItem[] = [tools[0]];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+  const address = new URL(String(url), 'http://gtm.test');
+  if (address.searchParams.has('agent')) return Response.json({ tools: agentListed });
+  if (address.searchParams.has('test')) return Response.json({ state: 'connected', agents: [{ id: 'ag-1', state: 'connected' }] });
+  return Response.json({ apps: listed.map(tool => ({ key: tool.key, name: tool.name, mark: tool.mark, state: 'connected',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] })) });
+ });
+ try {
+  const reader = { company: 'co-2697b', person: '', language: 'en' as const };
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-2697b', person: '', open: vi.fn() }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697b" agent="ag-1" name="Mona" owner/></div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
+  await readApps(reader);
+  listed = [tools[0], { ...tools[2], key: 'own-docs', name: 'own-docs', state: 'connected' }];
+  await appsChanged(reader);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(rows(screen).map(row => row[0])).toEqual(['Canva']);
+  agentListed = listed;
+  await appsChanged(reader);
+  await expect.poll(() => rows(screen).map(row => row[0]), { timeout: 4000 }).toEqual(['Canva', 'own-docs']);
+ } finally { fetch.mockRestore(); }
+});
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' }); toast.mockReset();
  const screen = await drawn({ owner: true });

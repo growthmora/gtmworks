@@ -1298,6 +1298,10 @@ test('a Token App\'s new token replaces the old one for each Agent that has it o
   assert.deepEqual([companyProfile(company),agentProfile(writer),agentProfile(analyst)].map(profile=>fake.settings.profiles.get(profile).env.MCP_CLIENT_KB_API_KEY),['wed-2','wed-2','mon-1']);
   assert.deepEqual(callsOf(omar,'record_app_keys_replaced'),[lead,writer].map(agent=>({c:company,app_key:'client-kb',agent,env_names:['MCP_CLIENT_KB_API_KEY']})));
   assert.equal(JSON.stringify(omar.calls).includes('wed-2'),false,'no database call holds the token');
+  // A name that stands for servers at two addresses (#2607) is never sent one token for both.
+  fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers['client-kb'].url='https://kb.other.example/mcp';
+  assert.deepEqual(await rotate(lead),{status:409,body:{error:'appsTokenSplit'}});
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).env.MCP_CLIENT_KB_API_KEY,'wed-2','the token is not sent');
  } finally { await fake.close(); }
 });
 
@@ -1363,8 +1367,11 @@ test('a new token and an Off for the same Agent at once end with the App off', a
    changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-kb',action:'rotate',token:'wed-2'}),
    changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-kb',action:'disconnect'}),
   ]);
-  assert.deepEqual([rotated.status,off.status],[200,200]);
-  assert.equal(serversOf(fake,agentProfile(writer))['client-kb']?.enabled,false,'the Off made last holds');
+  // Whichever reaches the Agent's server first, the other waits for it: a token replaced and then turned off, or turned off
+  // and then left to its switch.
+  assert.equal(off.status,200);
+  assert.ok(rotated.status===200||rotated.body.error==='appsKeysOff',JSON.stringify(rotated));
+  assert.equal(serversOf(fake,agentProfile(writer))['client-kb']?.enabled,false,'the Off holds');
  } finally { await fake.close(); }
 });
 

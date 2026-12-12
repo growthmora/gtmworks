@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, appTestTimes } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, replaceServerToken, appTestTimes } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -300,6 +300,23 @@ test('a server added again with a new address or token replaces the old one; the
   const kept=fake.settings.managementRequests.length;
   await prepareServer(target,{key:'my-oauth',url:'https://oauth.example/mcp',auth:'oauth',redirectUri:back('my-oauth')});
   assert.equal(fake.settings.managementRequests.slice(kept).filter(request=>request.path?.startsWith('/api/mcp/servers')&&request.method==='DELETE').length,0,'the same OAuth server keeps its sign-in');
+ } finally { await fake.close(); }
+});
+
+// #2908 review: a new token waits for an Off of the same server asked before it ends, and an Off asked after it waits for
+// it, so neither undoes the other: the server ends as the later one left it.
+test('a new token and an Off of the same server never undo each other', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  assert.equal(await prepareServer(target,{key:'client-kb',url:'https://kb.example/mcp',auth:'header',token:'mon-1',redirectUri:null}),null);
+  const [rotated,off]=await Promise.all([replaceServerToken(target,'client-kb','wed-2'),turnOffApp(target,'client-kb')]);
+  assert.equal(rotated,null);
+  assert.deepEqual(off,{state:'disconnected',was:'on'});
+  assert.equal(servers()['client-kb']?.enabled,false,'the later Off holds');
+  const [first,second]=await Promise.all([turnOffApp(target,'client-kb'),replaceServerToken(target,'client-kb','thu-3')]);
+  assert.equal(first.state,'already');
+  assert.equal(second,'off','an Off asked first is left to its switch');
+  assert.equal(servers()['client-kb']?.enabled,false);
  } finally { await fake.close(); }
 });
 

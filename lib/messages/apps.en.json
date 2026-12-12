@@ -452,6 +452,7 @@
  "error.appsNameInvalid": "Write the name with English letters or digits: the engine names a tool with those only.",
  "error.appsNameTaken": "A tool of that name is already here, with another address, sign-in or command. Adding never replaces it: give it to more agents on its page, or choose another name.",
  "error.appsServerSplit": "This name stands for different servers on these agents, so it can’t be turned on for another one. Remove it, then add each server again under its own name.",
+ "error.appsTokenSplit": "This name stands for different servers on these agents, so one token can’t go to all of them. Remove it, then add each server again under its own name.",
  "error.appsGone": "{0} isn’t here anymore: it was removed in another tab or by another Administrator.",
  "alreadyGone": "{0} was already removed",
  "takenOpen": "Open {0}",

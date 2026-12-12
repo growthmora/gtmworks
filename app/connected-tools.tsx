@@ -12,7 +12,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { removeAgentApp } from '@/app/agent-app-remove';
-import { appsChanged, useHeldApps } from '@/app/company-apps-read';
+import { appsChanged, useAppsChanges, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
 import type { AppState } from '@/lib/app-catalogue.mjs';
@@ -55,8 +55,11 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  // or another) reads the Agent's list again, once for each such set of Apps, so it shows without a reload.
  const lacking=Array.isArray(held)&&tools?held.filter(item=>{ const state=item.agents.find(one=>one.id===agent)?.state; return state!=null&&state!=='off'; })
   .map(item=>item.key).filter(key=>!handedOff.has(key)&&!tools.some(tool=>tool.key===key&&tool.state!=='missing')).sort().join(','):'';
+ // Asked once more on each later App change: a read that still lacks it (the Engine's read failed and an older list
+ // answered) is never the last word on it.
+ const changed=useAppsChanges();
  const askedFor=useRef('');
- useEffect(()=>{ if(given!==undefined||!lacking||askedFor.current===lacking) return; askedFor.current=lacking; reload(); },[lacking,given,reload]);
+ useEffect(()=>{ const ask=`${lacking}|${changed}`; if(given!==undefined||!lacking||askedFor.current===ask) return; askedFor.current=ask; reload(); },[lacking,changed,given,reload]);
  const stateOf=(tool:AgentToolItem):State=>{
   const own=states[tool.key];
   if(own) return own;

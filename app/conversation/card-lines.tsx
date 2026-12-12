@@ -56,7 +56,10 @@ export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepS
    .then(response=>response.ok?response.json():null).catch(()=>null).then(body=>{
     if(!live||!Array.isArray(body?.tools)) return;
     const tool=(body.tools as {key:string,state:string}[]).find(one=>one.key===signIn.app);
-    if(!tool||tool.state==='missing'||tool.state==='turnedOff') setState(now=>now==='waiting'?'taken':now);
+    // A read that finds the App with the Agent again (given again from its page, or a read before it that answered from a
+    // list kept from before the give) offers the sign-in again; a sign-in on its way is left as it is.
+    const gone=!tool||tool.state==='missing'||tool.state==='turnedOff';
+    setState(now=>gone?(now==='waiting'?'taken':now):(now==='taken'?'waiting':now));
    });
   return ()=>{ live=false; };
   // Read again on every App change this tab makes or hears of: an Undo pressed in this open Conversation takes the
