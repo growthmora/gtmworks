@@ -124,7 +124,7 @@ test('the integration job runs as 10 shards, and check reads the matrix result (
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { integration, check } = jobs;
   // #2494: a pull request runs no shard; every run that asks for the browser suite has every shard.
-  // A manual run with `repeat` (#2566) runs one shard per entry; any other run gets all ten (tests/ci-repeat.test.mjs).
+  // A manual run with `repeat` (#2566) runs the shards its planner splits by time; any other run gets all ten (tests/ci-repeat.test.mjs).
   assert.equal(integration.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}");
   const steps = integration.steps;
   const suite = steps.findIndex(step => step.name === 'integration');

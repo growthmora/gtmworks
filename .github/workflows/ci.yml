@@ -43,11 +43,11 @@ on:
         type: boolean
         default: false
       repeat:
-        description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, at most ten, each on a shard of its own, with no retry. Every other stage is skipped"
+        description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, each split over shards by measured time to fit the job's hour (#2865), with no retry. Every other stage is skipped"
         type: string
         default: ''
       repeat_each:
-        description: How many times each `repeat` entry runs
+        description: How many times each `repeat` entry runs, over all its shards
         type: number
         default: 20
 
@@ -729,7 +729,8 @@ jobs:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
       matrix:
-        # A manual run with `repeat` (#2566) runs one shard per entry: `changes` answers the shards' numbers.
+        # A manual run with `repeat` (#2566) runs the shards `changes` answers: each entry's repeats split by measured time
+        # so a shard fits the hour below (#2865, scripts/ci-repeat.mjs).
         shard: ${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
@@ -809,7 +810,7 @@ jobs:
       - name: integration
         env:
           CI_IMAGE_PREBUILT: 'true'
-          # A manual run's `repeat` (#2566): this shard runs its entry alone, `repeat_each` times with no retry (ci.sh).
+          # A manual run's `repeat` (#2566): this shard runs its entry alone, its share of `repeat_each` with no retry (ci.sh).
           CI_REPEAT: ${{ needs.changes.outputs.repeat == 'true' && inputs.repeat || '' }}
           CI_REPEAT_EACH: ${{ inputs.repeat_each }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
