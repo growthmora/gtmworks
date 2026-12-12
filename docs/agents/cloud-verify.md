@@ -108,6 +108,8 @@ role the change concerns and click through it yourself, the same way: with Playw
 database (`npx supabase db query "<sql>" -o json --agent no`). `scripts/cloud-verify.mjs` is a starting point to copy
 from. Any email goes to the local inbox; a test that must name an outside address uses `delivered@resend.dev`.
 
+The `cloud:up` app has no email, photos or maps (no receiving domain, photo library or map tiles), and holds the port a browser spec's lane serves on: to run a spec, stop it and use `npx playwright test <file>` as `AGENTS.md`'s "Browser spec, run locally" says (#2868).
+
 ## The image and integration jobs
 
 `./ci.sh integration` (the browser suite; `--shard=<i>/<n>` for shard i of n, as CI's matrix passes it) and `bash scripts/ci-image.sh` (the

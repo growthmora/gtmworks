@@ -5,6 +5,7 @@ promise; `browser` installs Chromium only when Playwright's own build is missing
 promise; `npm run cloud:up`, `cloud:down` and `cloud:verify` name their scripts, `docs/agents/cloud-verify.md` exists and AGENTS.md points at it, and `cloud:up` refuses an unknown argument before starting anything; `next dev` keeps every page it compiled (`onDemandEntries`) and the journey compiles its pages before it walks them, so no dev-server reload drops a press mid-walk; `stamp` records CI's restored node_modules as the lock file's so `deps` installs nothing, and fails with no node_modules (#1221)
 promise; AGENTS.md's "Cloud sessions" tells a session to ask Hermes in a comment on its issue whose first words are `ASK-HERMES:`, with its default, where Hermes's answer arrives and that it can take an hour, and the rule near the top points a cloud session there (#1518).
 promise; the journey asks the routes a Conversation uses once before it walks, so no first compile keeps the reply to its first message off the page (#2738)
+promise; AGENTS.md's "Browser spec, run locally:" line runs one spec on its own lane with `npx playwright test <file>`, `docs/agents/cloud-verify.md` says the `cloud:up` app has no email, photos or maps, and a Playwright config of a session's own (`playwright.local.*`, `playwright.*.local.*`) is ignored while `playwright.config.ts` is kept (#2868)
 runtime: 0.5 s
 also guarded by: `npm run cloud:up` and `npm run cloud:verify`
 also guarded by, run by hand in a cloud session
@@ -13,3 +14,4 @@ decision, stale pid files (#522)
 decision, stamp (#1221)
 decision, ASK-HERMES (#1518)
 decision, extended (#2738)
+decision, browser spec run locally (#2868)
