@@ -5,7 +5,8 @@
 // every 2 seconds, so a Conversation just started is listed by its first words with the next poll rather than by its
 // Agent's name for up to 15 seconds (#2731). One the Engine answered missing is not.
 // `read`: begin a read now. `wait`: the list waits a moment for the read out, as it may hold what was asked.
-export const freshFor=15000, settleEvery=2000, youngFor=10*60*1000;
+export const freshFor=15000, youngFor=10*60*1000;
+const settleEvery=2000;
 
 type Listed={title?:string|null,preview?:string|null};
 export type ListKept={at:number,tried:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
