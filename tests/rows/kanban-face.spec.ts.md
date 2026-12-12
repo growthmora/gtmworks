@@ -1,10 +1,12 @@
 file: `kanban-face.spec.ts`
-promise: A Task's face and the Kanban board's toolbar on the fake Engine (spec #2118, #2156): the face shows its id, warning badge, priority above 0, Business line, children done of all, "Needs assignee", title, Agent's name and face, comment and link counts and age, and the Engine's amber or red border by its status and age; the attention strip lists the Tasks the Engine flags and opens one's window; search finds a Task by id, title, description, result, latest summary, Agent or Business line (#2941); the header says what the board is for in one line with the Engine's `?` link to its Kanban docs (#2941); the Business line (from the Company's Skills) and Assignee filters offer only what the reader sees; "Lanes by profile", Clear filters and Refresh work; "Nudge dispatcher" asks the Engine for one tick for a Member who may write, a Viewer has no button and the server refuses it; a phone keeps one row of tools with the same acts in its Filter menu; and every word is in Egyptian Arabic with the board read right to left.
+promise: A Task's face and the Kanban board's toolbar on the fake Engine (spec #2118, #2156): the face shows its id, warning badge, priority above 0, Business line, children done of all, "Needs assignee", title, Agent's name and face, comment and link counts and age, and the Engine's amber or red border by its status and age; the attention strip lists the Tasks the Engine flags and opens one's window; search finds a Task by id, title or description; the Business line (from the Company's Skills) and Assignee filters offer only what the reader sees; "Lanes by profile", Clear filters and Refresh work; "Nudge dispatcher" asks the Engine for one tick for a Member who may write, a Viewer has no button and the server refuses it; a phone keeps one row of tools with the same acts in its Filter menu; and every word is in Egyptian Arabic with the board read right to left.
+promise; search also finds a Task by its result, its latest summary, its Agent or its Business line, and the header says what the board is for in one line with the Engine's `?` link to its Kanban docs, which a phone keeps without the line (#2941)
 runtime: 60 s
 also guarded by: board-face.test.mjs (the thresholds and the age words)
 also guarded by, company-board.test.mjs (the face fields)
 also guarded by, company-board-dispatch.test.mjs (the Role rule on the server)
 decision: new (#2156)
+decision, extended (#2941)
 
 ## Cases
 

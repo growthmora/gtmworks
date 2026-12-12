@@ -302,6 +302,14 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   assert.equal(shown[one].summary,'Wrote the sales page.');
   assert.equal(shown[parent].result,'');
   assert.equal(shown[parent].summary,'');
+  // A file the Agent named, as a tag or a bare path in its own work folder, is out of both, as the Task window has it: the
+  // board names no path and no profile (lib/company-card.mjs withoutFiles).
+  const filed=card({title:'Cut the reel',status:'done',assignee:profileOf(ads),result:`Cut.\nMEDIA:/work/${profileOf(ads)}/reel/final.mp4`,
+   latest_summary:`Saved in /work/${profileOf(ads)}/reel/final.mp4 today.`});
+  const again=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found]));
+  assert.equal(again[filed].result,'Cut.');
+  assert.equal(again[filed].summary,'Saved in final.mp4 today.');
+  assert.ok(!JSON.stringify(again[filed]).includes(profileOf(ads)),'no profile in the board\'s Task');
   // A Running Task's border counts from its current Run's start (10 minutes: amber); a Ready one from when it was made.
   assert.equal(shown[parent].stale,'amber');
   assert.equal(shown[loose].stale,'red');
