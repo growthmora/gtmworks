@@ -118,6 +118,8 @@ const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUU
 // the live read answered after 11 s). A Conversation nobody has makes none of these requests, so the pages above never
 // compile them; each is asked once here, as the Owner, for a Conversation that does not exist, so it refuses and writes
 // nothing. A step that asks the app for a route of its own adds it here.
+// A request from another site: a route that writes for a person (app/api/install-use) answers it at once and marks nothing.
+const anotherSite='http://warm-up.invalid';
 const journeyRequests=company=>{
  const conversation=randomUUID(), agent=randomUUID();
  const get=(route,params)=>({route,method:'GET',params:{company,...params}});
@@ -135,11 +137,8 @@ const journeyRequests=company=>{
   post('conversations',{company,conversation,intent:'stop'}),
   post('agent-face',{company,agent}),
   post('waits',{}),
-  // Every page followed inside the app says so (lib/install-use.tsx), but only on a client navigation: the pages above
-  // are each a page load, so they never ask for it, and the journey's first press that moves the page (Open the
-  // workspace) compiled it mid-walk, and Numbers waited behind that rebuild (#3049). Asked from another site, it answers
-  // at once and marks nothing (app/api/install-use).
-  post('install-use',{},{origin:'http://warm-up.invalid'}),
+  // Asked by the page only on a client navigation, which no page load above makes (#3049, docs/agents/cloud-verify.md).
+  post('install-use',{},{origin:anotherSite}),
  ];
 };
 async function compileJourneyRoutes(page) {
