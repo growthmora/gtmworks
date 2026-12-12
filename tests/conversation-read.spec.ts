@@ -383,7 +383,12 @@ test('with the profile list held, two overlapping reads draw the newest messages
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await expect(page.locator('[data-refresh]')).toHaveCount(0);
   for(const words of ['Plan the launch','Here is the plan.','Add the newer step','Added it.']) await expect(list.getByText(words,{exact:true})).toHaveCount(1);
- } finally { fake.settings.managedDelay=null; fake.settings.messagesFail=()=>false; releaseList(); }
+ } finally {
+  // The page keeps reading on its own after the last step: its reads still in the route at the test's end are let go
+  // rather than failed into the next test.
+  await page.unrouteAll({behavior:'ignoreErrors'});
+  fake.settings.managedDelay=null; fake.settings.messagesFail=()=>false; releaseList();
+ }
 });
 
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
