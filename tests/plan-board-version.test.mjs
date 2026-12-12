@@ -92,6 +92,28 @@ test('a version any tag already published fails, the newest or an older one, and
   });
 });
 
+test('a version below the newest tag fails even with no tag of its own', () => {
+  withRepository({ tags: ['0.2.0', '0.10.0'], version: '0.3.0' }, repo => {
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
+    repo.commit('change the contract');
+    const result = repo.check();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not past the newest tag \(the newest is plan-board-v0\.10\.0\)/);
+  });
+});
+
+test("a change that puts back the contract its version's tag published passes: a rollback clears a mismatch", () => {
+  withRepository({}, repo => {
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 2;\n');
+    repo.commit('a contract change merged without a raise, as in #2888');
+    repo.write('addons/plan-board/contract.mjs', 'export const contract = 1;\n');
+    repo.commit('roll the contract back to what plan-board-v0.2.0 published');
+    const result = repo.check();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /back to what plan-board-v0\.2\.0 published/);
+  });
+});
+
 test('the file it watches is the one the Release pair gate compares', () => {
   const pair = readFileSync('scripts/check-plan-board-pair.mjs', 'utf8');
   const own = readFileSync(script, 'utf8');
