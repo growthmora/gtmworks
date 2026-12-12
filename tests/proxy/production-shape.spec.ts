@@ -3,8 +3,8 @@ import { test, expect, type Page } from '../offline-browser';
 import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
 
-// Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test, on the port
-// tests/lane.mjs names (#2921): the public origin is the config's baseURL.
+// Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test, an origin with
+// no port, as a public install's (#2921).
 // What the browser sees is printed ("[evidence] ...") so a failure shows the failing request or error, not a guess.
 function watch(page: Page) {
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) console.log(`[evidence] console ${message.type()}: ${message.text()}`); });
@@ -46,7 +46,7 @@ test('Make an invite link shows it on the public origin, and the new Person join
   await page.getByLabel('Person’s name').fill('Proxy Invited');
   await page.getByRole('button', { name: 'Make the link' }).click();
   const link = await page.getByLabel('Invite link for Proxy Invited').inputValue();
-  expect(link.startsWith(`${test.info().project.use.baseURL}/join#code=`)).toBe(true);
+  expect(link.startsWith('https://app.gtmworks.test/join#code=')).toBe(true);
   await context.clearCookies();
   await page.goto(link);
   // A new Person chooses a password on the link's page before the Company opens (#41, #950).
