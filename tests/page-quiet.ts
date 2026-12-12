@@ -12,11 +12,16 @@ export const framesDrawn = (page: Page) => page.evaluate(() => new Promise(drawn
  * picture): `quiet()` waits until every one that began has ended, then for two frames. */
 export function pageRequests(page: Page, which: (url: URL) => boolean = () => true) {
   const open = new Set<Request>();
+  // A request of a document the page is leaving never ends, also one it began after the new document was asked for: the
+  // new document asks again for what it needs. So what is open is forgotten once the new document is in. A move inside the
+  // document (a route of its own) asks for no document, and leaves what is open alone.
+  let leaving = false;
   page.on('request', request => {
-    // A request of a document the page is leaving never ends: the new document asks again for what it needs. A move inside
-    // the document (a route of its own) starts no navigation request, and leaves what is open alone.
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) open.clear();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true;
     if (which(new URL(request.url()))) open.add(request);
+  });
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame() && leaving) { leaving = false; open.clear(); }
   });
   const ended = (request: Request) => { open.delete(request); };
   page.on('requestfinished', ended);
