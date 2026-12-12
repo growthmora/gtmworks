@@ -147,6 +147,21 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
  }
 });
 
+// #2707: Connect apps comes right after Attach a file and Add a link, before the Agents and the Commands, so on a phone it
+// is not under every Agent the Company has (as #1608 moved Attach up).
+test('"+" lists Connect apps right after Attach a file and Add a link, before the Agents',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await conversationWith(page,'Plan the launch');
+ await plus(page).click();
+ const items=menu(page).locator('.menu__item');
+ await expect(items.nth(0)).toHaveText(/^Attach a file/);
+ await expect(items.nth(1)).toHaveText('Add a link');
+ await expect(items.nth(2)).toHaveText(/^Connect apps/);
+ await expect(items.nth(3)).toHaveAccessibleName(/^Lead/);
+ // Attach, Add a link and Connect apps are one group; a line keeps it apart from the Agents below it.
+ await expect.poll(()=>menu(page).evaluate(box=>[...box.children].map(child=>child.classList.contains('menu__sep')?'|':child.getAttribute('role')??'label').slice(0,5))).toEqual(['menuitem','menuitem','menuitem','|','label']);
+});
+
 test('in a Company worked alone the Owner has no New channel',async({page})=>{
  // R&S Consultations has Omar as its only Member, so it may be worked alone; Sage is its Agent.
  const alone='10000000-0000-0000-0000-000000000002'; const [connection,sage]=[randomUUID(),randomUUID()];

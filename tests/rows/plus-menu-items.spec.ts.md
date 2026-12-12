@@ -8,6 +8,7 @@ also guarded by: components/plus-menu-items.test.tsx (the lines)
 also guarded by; conversation-socket.spec.ts (a Turn names no model)
 decision: new
 decision, extended (#1907)
+decision, extended (#2707)
 
 ## Cases
 
@@ -24,3 +25,4 @@ decision, extended (#1907)
 | `plus-menu-items.spec.ts` "the Agent's settings set its model, and the Conversation's next Turn names none" | stays | Changed (#1511); was "the Agent's settings set its model, and the Conversation's next Run names none". Item 4 of #1095 through the server, the fake Engine and the database: `/api/agent-settings` writes Lead's profile model, the following message is a Turn on the Conversation's session on Lead's profile, which names no model, and the profile still holds the model just set. |
 | `plus-menu-items.spec.ts` "a model the Engine refuses leaves the Conversation on its earlier model and says so in one line under the composer" | removed | A Conversation has no model of its own (#1095): its Run names none, so the Engine cannot refuse a Conversation's model, and the line and the revert are gone. |
 | `plus-menu-items.spec.ts` "an App waiting for its first sign-in is told beside the count, never inside it" | stays | The count through the server and the fake Engine (#1362): an App on the Agent with no token is not counted connected by the sidebar or the "+" menu, and the menu tells it after the count. `components/settings-apps.test.tsx` covers the Apps list's count faster. |
+| `plus-menu-items.spec.ts` ""+" lists Connect apps right after Attach a file and Add a link, before the Agents" | stays | The menu's order in a Conversation of the built app (#2707), Connect apps drawn with the Company's apps read from the server; `components/plus-menu-items.test.tsx` covers the order faster. |

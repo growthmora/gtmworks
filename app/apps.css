@@ -13,6 +13,11 @@
 @container (max-width: 34rem) {
   .gw :is(.sov-apps, .apps-sheet) .sheet__top > .apps-tallies { order: 1; flex-basis: 100%; }
 }
+/* The search and "Add your own tool" share a row (#2706), as Hermes Desktop's toolbar holds its search and "Add MCP
+   server"; the search takes what is left, and on a very narrow width the button moves under it. */
+.gw :is(.sov-apps, .apps-sheet) .apps-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.gw :is(.sov-apps, .apps-sheet) .apps-find .tpl-search { flex: 1 1 12rem; min-width: 0; }
+.gw :is(.sov-apps, .apps-sheet) .apps-own-btn { flex: none; }
 .gw :is(.sov-apps, .apps-sheet) .sheet__meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw :is(.sov-apps, .apps-sheet) .badge:is(.apps-count, .apps-tally) { align-self: center; --od-icon-size: 12px; color: var(--gw-text-2); }
 .gw :is(.sov-apps, .apps-sheet) .badge--warn { background: var(--gw-wait-bg); color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }

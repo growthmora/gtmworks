@@ -965,7 +965,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    pick={name=>{ const next=`${name} `; put(next,next.length); updateList(next,next.length); }}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { closeList(); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
-    link={attachAny&&linksOffered&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}
+    link={attachAny&&linksOffered&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined} agent={voice?.agent}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>
    {dictation.recording&&dictation.wave}
@@ -1056,7 +1056,7 @@ function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
 // suggestion list closes it (#154).
 // In a box that takes any file (#1494), Attach a file says the limits under it, and Add a link follows it: it turns the
 // menu into the link field (`linkField`), which Esc or Cancel closes, the focus back on "+".
-function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
+function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link,agent}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,agent?:string,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
  const {t}=useI18n();
  const place=useContext(Place);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
@@ -1093,22 +1093,22 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
  const label=`${t('chatMore')}: ${[attach&&t('plusPartAttach'),agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands')].filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
-   {/* design-reference-conversation: "The + menu" (#1608). Attach a file and Add a link come first, with the limits under
-       Attach, so a picture is one press away however many Agents the Company has; the Agents and Commands follow after a line. */}
+   {/* design-reference-conversation: "The + menu" (#1608, #2707). Attach a file and Add a link come first, with the limits
+       under Attach, then Connect apps (#2707), so a picture and an App are one press away however many Agents the Company
+       has; the Agents and Commands follow after a line. */}
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{anyFile?<><span>{t('plusAttach')}</span><span className="menu__d">{t('attachLimits',maxFiles)}</span></>:t('plusAttach')}</span></button>}
    {attach&&anyFile&&link&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link.set(true); }}>
     <ShellIcon name="link"/><span className="menu__t">{t('attachLink')}</span></button>}
-   {attach&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
+   {/* design-reference: plusMenuHTML's open-apps item, opened for the Agent this box writes to (#2704). */}
+   {place&&<Suspense fallback={null}><ConnectApps place={place} agent={agent} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
+   {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
    {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
     <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
    {commands.length>0&&<>{agents.length>0&&<div className="menu__sep" role="separator"/>}<div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
     <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}
-   {/* design-reference: plusMenuHTML. Connect apps keeps its line from the rows above it, as before (#1608). */}
-   {place&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
-   {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
    {/* Read replies aloud (#1482): the person's own switch, after the product's entries, in their own Conversation only. */}
    <ReadRepliesSwitch close={()=>close(true)}/>
   </div>}

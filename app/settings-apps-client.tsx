@@ -85,7 +85,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
  const say=sayer(text); const items=read??[];
  const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
  const search=useRef<HTMLInputElement>(null);
- const needle=searchFold(query);
+ const needle=searchFold(query); const ownCard=items.find(item=>item.key==='own');
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
  // "Connected" holds only the apps that work; an app that waits for its sign-in, needs attention or is being checked sits
  // under "Waiting for you" (#2513).
@@ -115,7 +115,10 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
     {read!==undefined&&<Tally items={items} say={say}/>}<Close place={place}/></div>
    {/* In Settings the line is the title's optional help (#614); the Connect apps sheet keeps it under its title. */}
    {place.kind==='sheet'&&<p className="apps-sub">{say(owner?'subOwner':'subOther')}</p>}
-   <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{say('search')}</span><input ref={search} id="apps-q" type="search" autoComplete="off" placeholder={say('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+   {/* "Add your own tool" beside the search (#2706), as Hermes Desktop keeps "Add MCP server" in its toolbar: the form is
+       one press away for an Administrator, however long the list. Its card stays at the list's end and in an empty search. */}
+   <div className="apps-find"><label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{say('search')}</span><input ref={search} id="apps-q" type="search" autoComplete="off" placeholder={say('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+    {owner&&ownCard&&<To place={place} step={{open:ownCard.key}} className="btn btn--secondary btn--sm apps-own-btn" id="apps-own">{say('reachOwnDo')}</To>}</div>
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
@@ -222,7 +225,7 @@ function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,
 
 export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
- return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text}/>:<CatalogueDetail {...props}/>;
+ return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent}/>:<CatalogueDetail {...props}/>;
 }
 function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
@@ -527,7 +530,7 @@ function Guide({href,name,say}:{href:string,name:string,say:Say}) {
 // then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
 // gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
 // its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
-function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text}) {
+function OwnTool({place,company,owner,rtl,item,text,agent:askedFor}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string}) {
  const say=sayer(text); const router=useRouter(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
  const preset=item.preset;
@@ -542,7 +545,8 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const keysOf=()=>keyRows.filter(row=>row.name!==''||row.value!=='').map(row=>({name:row.name,value:row.value,...(row.file?{file:true}:{})}));
  const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
  const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
- const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
+ // Opened for an Agent (from its chat's "+", #2704), the form starts with that Agent ticked, as an App's page does.
+ const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
  // Which press runs (#2701): only the pressed button says so.

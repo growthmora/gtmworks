@@ -49,7 +49,9 @@ export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{comp
   (opener?.isConnected&&opener.offsetParent?opener:document.getElementById('btn-apps'))?.focus();
  };
  const place:AppsPlace={kind:'sheet',slug,close,
-  open:key=>{ focusNext.current='apps-back'; kept.current=null; setSheet(now=>now.phase==='open'?{...now,view:key,agent:undefined}:now); },
+  // The Agent the sheet was opened for stays while the person moves between its Apps (#2704): an App opened from the
+  // list, or the own-tool form, starts with that Agent ticked.
+  open:key=>{ focusNext.current='apps-back'; kept.current=null; setSheet(now=>now.phase==='open'?{...now,view:key}:now); },
   back:from=>{ focusNext.current=kept.current=`app-btn-${from}`; setSheet(now=>now.phase==='open'?{...now,view:null}:now); }};
  useLayoutEffect(()=>{ if(sheet.phase==='open'&&box.current&&!box.current.open) box.current.showModal(); },[sheet.phase]);
  useLayoutEffect(()=>{

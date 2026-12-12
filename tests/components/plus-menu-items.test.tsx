@@ -83,12 +83,13 @@ test('the Administrator\'s "Commands" lists /agent "Make a new agent" alone, and
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/agent ');
 });
 
-test('the Administrator\'s Arrow keys move from Attach a file to the Agents and on to /agent', async () => {
+test('the Administrator\'s Arrow keys move from Attach a file to Connect apps, the Agents and on to /agent', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
  const screen = await composer(place);
  await screen.getByRole('button', { name: 'More: attach, call someone, commands' }).click();
- const [attach, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
+ const [attach, apps, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: /^Connect apps/ }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
  await expect.element(attach).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(apps).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(command).toHaveFocus();
  await userEvent.keyboard('{ArrowUp}'); await expect.element(lead).toHaveFocus();
@@ -113,7 +114,8 @@ test('in Arabic the Administrator\'s /agent reads «اعمل وكيل جديد»
 
 // #1608 (design-reference-conversation: "The + menu"): the product's own rows come first, Attach a file then Add a link,
 // the Agents and Commands follow after a line, and Connect apps and Read replies aloud stay last.
-test('the "+" menu orders Attach a file, Add a link, Call an agent, Commands, Connect apps, Read replies aloud', async () => {
+// #2707: Connect apps comes right after Attach a file and Add a link, before the Agents.
+test('the "+" menu orders Attach a file, Add a link, Connect apps, Call an agent, Commands, Read replies aloud', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000aa' }; engine(place.company);
  const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
   <LanguageProvider language="en"><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={false}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'rs-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
@@ -125,7 +127,7 @@ test('the "+" menu orders Attach a file, Add a link, Call an agent, Commands, Co
  await expect.element(screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ })).toBeVisible();
  const menu = screen.getByRole('menu').element();
  expect([...menu.querySelectorAll<HTMLElement>('.menu__item')].map(item => item.querySelector('.menu__t')?.firstChild?.textContent))
-  .toEqual(['Attach a file', 'Add a link', 'Lead', 'Make a new agent', 'Connect apps', 'Read replies aloud']);
+  .toEqual(['Attach a file', 'Add a link', 'Connect apps', 'Lead', 'Make a new agent', 'Read replies aloud']);
 });
 
 // #1608: a Member with no Agent to call and no Commands still sees Attach first, and no separator is drawn for rows that
