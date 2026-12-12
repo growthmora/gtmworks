@@ -1,6 +1,5 @@
 import { api, el, failedWith, locale, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
-import { connectApps } from './inbox.js';
 
 // The Planner (#1394, spec #1365 story 84; #2359 draws it as Trello's Planner): the person's own day, a panel of the split
 // screen (split.js). One day of their own time zone at a time, the day before and after a press away, today's at another,
@@ -11,9 +10,9 @@ import { connectApps } from './inbox.js';
 // that has none, from 09:00 or, today, from the next quarter hour; a block of focus time is added for one of the day's
 // things or under a title of its own, and taken off. Every block is theirs alone (store/planner.mjs).
 // Trello's list of the days ahead (#2597) is a third shape: three weeks from the day shown, a day a section with its
-// cards, a week at a press, the weekends left out when the person's settings say so. Its calendar banner and its ⋯ menu
-// (#2598) lead to gtmworks's Connect apps, where Google Calendar and Microsoft Outlook are connected as Hermes's Apps:
-// nothing of a calendar is connected here. Putting the banner away and showing the weekends are the person's own settings.
+// cards, a week at a press, the weekends left out when the person's settings say so. The ⋯ opens the Planner's settings
+// (#2598), kept for the person. Trello's calendar banner and its connect-a-calendar panel are not drawn: gtmworks connects no
+// calendar (Omar, 2026-12-12, decision 0179).
 
 let panel = null;
 /** The day shown, as its local midnight, and the Planner as last read for it. */
@@ -23,8 +22,8 @@ let held = null;
 let view = 'list';
 /** How many days the days ahead show, and how far a press of the arrows moves them. */
 const ahead = 21, week = 7;
-/** The person's Planner settings (#2598): the banner stays away until they are read. */
-let settings = { weekends: true, bannerDismissed: true };
+/** The person's Planner settings (#2598), as they are until read. */
+let settings = { weekends: true };
 const time = at => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 const localDate = at => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 const monthShort = at => new Intl.DateTimeFormat(locale, { month: 'short' }).format(at);
@@ -257,23 +256,22 @@ function closeMenus() {
   closeMore();
 }
 
-// ---------- the calendar banner, the ⋯ menu and the Planner's settings (#2598) ----------
-let banner = null, moreButton = null, moreBox = null;
-/** The ⋯ popover's panel ('menu', 'connect', 'settings'), or null while it is closed; and the control that opened it. */
-let moreMode = null, moreOpener = null;
+// ---------- the ⋯ and the Planner's settings (#2598) ----------
+let moreButton = null, moreBox = null;
+/** Whether the ⋯ popover, the Planner's settings, is open. */
+let moreOpen = false;
 /** The days ahead drawn again when they are shown: the weekends setting changes them. */
 const redrawAhead = () => { if (held && view === 'days') draw(); };
-/** The person's Planner settings read, and the banner drawn as they say. */
+/** The person's Planner settings read, and drawn where they show. */
 async function readSettings() {
   const mine = settingsAsks;
   let read;
-  try { read = await api('GET', 'me/planner/settings'); } catch { read = { weekends: true, bannerDismissed: true }; }
+  try { read = await api('GET', 'me/planner/settings'); } catch { read = { weekends: true }; }
   // A choice made while the read was on its way is newer than what it read.
   if (mine !== settingsAsks) return;
   settings = read;
-  drawBanner();
   redrawAhead();
-  if (moreMode === 'settings') drawMore();
+  if (moreOpen) drawMore();
 }
 /** The settings' saves, one after another in the order they were made, and how many were asked for: only the last one's answer is kept. */
 let settingsSaves = Promise.resolve(), settingsAsks = 0;
@@ -284,7 +282,6 @@ let settingsSaves = Promise.resolve(), settingsAsks = 0;
 async function saveSetting(change) {
   const mine = ++settingsAsks;
   settings = { ...settings, ...change };
-  drawBanner();
   redrawAhead();
   const save = settingsSaves.then(() => api('PUT', 'me/planner/settings', change));
   settingsSaves = save.catch(() => {});
@@ -293,81 +290,38 @@ async function saveSetting(change) {
   if (mine !== settingsAsks) return;
   if (failed) { say(failedWith(failed)); await readSettings(); return; }
   settings = saved;
-  drawBanner();
   redrawAhead();
-  if (moreMode === 'settings') drawMore();
-}
-/** Trello's banner over the days: Connect your calendar account, and the way to put it away for good. */
-function drawBanner() {
-  banner.hidden = settings.bannerDismissed;
-  if (banner.hidden) { banner.replaceChildren(); return; }
-  const arcs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  for (const [key, value] of Object.entries({ class: 'planner-arcs', viewBox: '0 0 376 200', preserveAspectRatio: 'none', 'aria-hidden': 'true' })) arcs.setAttribute(key, value);
-  for (const d of ['M262 -10 C 330 50, 392 130, 366 214', 'M314 -14 C 372 50, 352 150, 300 214', 'M-12 124 C 40 140, 84 176, 100 214']) {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    arcs.append(path);
-  }
-  const connect = el('button', { type: 'button', class: 'planner-connect', 'aria-haspopup': 'dialog', 'aria-expanded': String(moreMode === 'connect' && moreOpener === 'banner'),
-    onclick: event => { event.stopPropagation(); openMore('connect', 'banner', true); } }, icon('sync'), el('span', { text: t('plannerConnect') }));
-  banner.replaceChildren(arcs,
-    el('button', { type: 'button', class: 'planner-dismiss', 'aria-label': t('plannerBannerDismiss'), title: t('plannerBannerDismiss'), onclick: () => {
-      saveSetting({ bannerDismissed: true });
-      moreButton.focus();
-    } }, icon('close')),
-    el('h3', { id: 'planner-banner-title', text: t('plannerConnectTitle') }), el('p', { text: t('plannerConnectSaid') }), connect);
+  if (moreOpen) drawMore();
 }
 function closeMore(focus = false) {
-  if (!moreBox || moreMode === null) return;
-  const opener = moreOpener;
-  moreMode = null; moreOpener = null;
+  if (!moreBox || !moreOpen) return;
+  moreOpen = false;
   drawMore();
-  if (focus) (opener === 'banner' ? banner.querySelector('.planner-connect') : moreButton)?.focus();
+  if (focus) moreButton?.focus();
 }
-/** The ⋯ popover opened at a panel, from the ⋯ itself or from the banner's Connect an account. */
-/** Opens the ⋯ popover's `which` panel; `toggle` when its own button was pressed, which closes it again (Back only moves to the menu). */
-function openMore(which, from = 'more', toggle = false) {
-  const was = moreMode;
+/** The ⋯ pressed: its popover opened, or put away when it is open. */
+function toggleMore() {
   picker.hidden = true; viewMenu.hidden = true;
   monthButton.setAttribute('aria-expanded', 'false'); viewButton.setAttribute('aria-expanded', 'false');
-  if (toggle && was !== null && moreOpener === from) { closeMore(); return; }
-  moreMode = which; moreOpener = from;
+  if (moreOpen) { closeMore(); return; }
+  moreOpen = true;
   drawMore();
-  moreBox.querySelector('a, button:not(.pane-icon), input')?.focus();
+  moreBox.querySelector('input')?.focus();
 }
-const moreTitles = { menu: 'plannerTitle', connect: 'plannerConnectPick', settings: 'plannerSettings' };
-/** The ⋯ popover: its menu (Connect an account, Planner settings), the calendars to connect, and the settings. */
+/** The ⋯ popover: the Planner's settings. */
 function drawMore() {
-  moreBox.hidden = moreMode === null;
-  moreButton.setAttribute('aria-expanded', String(moreMode !== null && moreOpener === 'more'));
-  banner.querySelector('.planner-connect')?.setAttribute('aria-expanded', String(moreMode !== null && moreOpener === 'banner'));
-  moreBox.classList.toggle('from-banner', moreOpener === 'banner');
-  if (moreMode === null) { moreBox.replaceChildren(); return; }
-  const body = el('div', { class: 'planner-more-body' });
-  if (moreMode === 'menu') body.append(
-    el('button', { type: 'button', class: 'planner-more-item', id: 'planner-more-connect', onclick: () => openMore('connect', 'more') }, icon('sync'), el('span', { text: t('plannerConnect') })),
-    el('button', { type: 'button', class: 'planner-more-item', id: 'planner-more-settings', onclick: () => openMore('settings', 'more') }, icon('gear'), el('span', { text: t('plannerSettings') })));
-  // The calendars are Hermes's Apps, connected in gtmworks's Connect apps, outside the frame (Omar, 2026-12-11).
-  if (moreMode === 'connect') body.append(
-    ...[['google', 'plannerGoogle'], ['outlook', 'plannerOutlook']].map(([name, key]) =>
-      el('a', { class: 'planner-more-item', href: connectApps(), target: '_top', 'data-calendar': name, 'aria-label': t('plannerConnectApp', t(key)) }, icon('calendar'), el('span', { text: t(key) }))),
-    el('p', { class: 'planner-more-note', text: t('plannerConnectNote') }));
-  if (moreMode === 'settings') {
-    const weekends = el('input', { type: 'checkbox', id: 'planner-weekends', role: 'switch', checked: settings.weekends, onchange: () => saveSetting({ weekends: weekends.checked }) });
-    body.append(el('label', { class: 'planner-setting', for: weekends.id }, el('span', { text: t('plannerShowWeekends') }), weekends));
-  }
-  moreBox.setAttribute('aria-label', t(moreTitles[moreMode]));
+  moreBox.hidden = !moreOpen;
+  moreButton.setAttribute('aria-expanded', String(moreOpen));
+  if (!moreOpen) { moreBox.replaceChildren(); return; }
+  const weekends = el('input', { type: 'checkbox', id: 'planner-weekends', role: 'switch', checked: settings.weekends, onchange: () => saveSetting({ weekends: weekends.checked }) });
+  moreBox.setAttribute('aria-label', t('plannerSettings'));
   const kept = moreBox.contains(document.activeElement) ? document.activeElement.id : '';
   moreBox.replaceChildren(
     el('div', { class: 'planner-more-head' },
-      moreMode !== 'menu' && moreOpener === 'more' ? el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('back'), onclick: () => openMore('menu', 'more') }, icon('chevLeft')) : null,
-      el('h3', { text: t(moreTitles[moreMode]) }),
+      el('h3', { text: t('plannerSettings') }),
       el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('close'), onclick: () => closeMore(true) }, icon('close'))),
-    body);
+    el('div', { class: 'planner-more-body' }, el('label', { class: 'planner-setting', for: weekends.id }, el('span', { text: t('plannerShowWeekends') }), weekends)));
   if (kept) moreBox.querySelector(`#${CSS.escape(kept)}`)?.focus();
-  // Opened from the banner, it stands 8 px under the banner's button; from the ⋯, under the head (split.css).
-  const connect = banner.querySelector('.planner-connect');
-  moreBox.style.insetBlockStart = moreOpener === 'banner' && connect ? `${connect.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 8}px` : '';
 }
 /** The view menu: Trello's List and Day, the one shown marked. */
 function openView() {
@@ -409,24 +363,23 @@ export function startPlanner(into) {
   picked.id = 'planner-picked-day';
   viewMenu = el('div', { class: 'planner-view-menu', role: 'menu', hidden: true });
   moreButton = el('button', { type: 'button', class: 'planner-view planner-more-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('plannerMore'), title: t('plannerMore'),
-    onclick: event => { event.stopPropagation(); openMore('menu', 'more', true); } }, icon('more'));
+    onclick: event => { event.stopPropagation(); toggleMore(); } }, icon('more'));
   moreBox = el('div', { class: 'planner-more', role: 'dialog', hidden: true });
-  banner = el('section', { class: 'planner-banner', 'aria-labelledby': 'planner-banner-title', hidden: true });
   panel.append(
     el('div', { class: 'pane-head' }, monthButton,
       el('div', { class: 'planner-nav' }, prev, today, next), el('span', { class: 'planner-grow' }), viewButton, moreButton),
-    picker, viewMenu, moreBox, banner,
+    picker, viewMenu, moreBox,
     el('h2', { id: 'planner-title', class: 'visually-hidden', text: t('plannerTitle') }),
     el('div', { class: 'planner-days' }, el('p', { class: 'planner-empty', text: '…' })));
   document.addEventListener('pointerdown', event => {
     const outOfPicker = !picker.hidden && !picker.contains(event.target) && !monthButton.contains(event.target);
     const outOfView = !viewMenu.hidden && !viewMenu.contains(event.target) && !viewButton.contains(event.target);
     if (outOfPicker || outOfView) closeMenus();
-    if (moreMode !== null && !moreBox.contains(event.target) && !moreButton.contains(event.target) && !banner.querySelector('.planner-connect')?.contains(event.target)) closeMore();
+    if (moreOpen && !moreBox.contains(event.target) && !moreButton.contains(event.target)) closeMore();
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    if (moreMode !== null) { event.stopPropagation(); closeMore(true); return; }
+    if (moreOpen) { event.stopPropagation(); closeMore(true); return; }
     const wasPicker = !picker.hidden, wasView = !viewMenu.hidden;
     if (!wasPicker && !wasView) return;
     event.stopPropagation();

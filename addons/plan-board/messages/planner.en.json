@@ -36,15 +36,6 @@
   "plannerNothingToday": "Nothing planned today",
   "plannerNothing": "Nothing planned",
   "plannerMore": "More Planner actions",
-  "plannerConnect": "Connect an account",
-  "plannerConnectTitle": "Connect your calendar account",
-  "plannerConnectSaid": "See all of your events. Drag, drop, get it done. Schedule your to-dos on your calendar and make time for what truly matters.",
-  "plannerBannerDismiss": "Dismiss",
-  "plannerConnectPick": "Connect a calendar",
-  "plannerGoogle": "Google Calendar",
-  "plannerOutlook": "Microsoft Outlook",
-  "plannerConnectApp": "Connect {0} in Connect apps",
-  "plannerConnectNote": "Calendars are connected in gtmworks's Connect apps, which open in place of the board.",
   "plannerSettings": "Planner settings",
   "plannerShowWeekends": "Show weekends"
 }

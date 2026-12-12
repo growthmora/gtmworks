@@ -759,14 +759,14 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
 });
 
 // #2597 and #2598 (design-reference-plan-board/c/inbox-planner.html): the Planner's days ahead beside its one-day views,
-// an Inbox card dragged onto a board list or a Planner day (and put back when the store refuses), the calendar banner
-// that leads to Connect apps and is put away for the person, the weekends setting kept per person, and Switch boards'
+// an Inbox card dragged onto a board list or a Planner day (and put back when the store refuses), no calendar banner
+// (decision 0179: no calendar is connected), the weekends setting kept per person, and Switch boards'
 // Recent boards and Your Workspaces with only boards the person may see. In English and Arabic, light and dark, and the
 // days ahead on a phone.
-test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged to a list or a day, and Switch boards\' sections (#2597, #2598)',async({browser})=>{
+test('the Planner\'s days ahead and its settings, an Inbox card dragged to a list or a day, and Switch boards\' sections (#2597, #2598)',async({browser})=>{
  test.setTimeout(240000);
  const localDate=(at:Date)=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
- const settings=()=>laneRows(`select planner_weekends as weekends,planner_banner_dismissed as dismissed from plan_board.person_settings where person_id='${reviewer}'`);
+ const settings=()=>laneRows(`select planner_weekends as weekends from plan_board.person_settings where person_id='${reviewer}'`);
  const administrator=await signedIn(browser,'omar@example.com');
  const hidden=(await call(administrator.page.request,'POST','boards',{name:'Not the reviewer\'s'})).body.id as string;
  expect((await call(administrator.page.request,'PATCH',`boards/${hidden}`,{visibility:'private'})).status).toBe(200);
@@ -774,15 +774,15 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
  for(const [language,t] of [['en',en],['ar',ar]] as const) {
   query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
   query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":274,"planner":402}}')
-   on conflict (company_id,person_id) do update set layout=excluded.layout,planner_weekends=true,planner_banner_dismissed=false`);
+   on conflict (company_id,person_id) do update set layout=excluded.layout,planner_weekends=true`);
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
   const request=page.request;
   // Each language's dated cards go at its end, so the next language's days ahead hold only its own.
   const dated:string[]=[];
   try {
    // Settings are the person's own, through the gate: refused unless each is yes or no.
-   expect((await call(request,'GET','me/planner/settings')).body).toEqual({weekends:true,bannerDismissed:false});
-   for(const body of [{},{weekends:'no'},{weekends:true,colour:true}]) expect((await call(request,'PUT','me/planner/settings',body)).status).toBe(400);
+   expect((await call(request,'GET','me/planner/settings')).body).toEqual({weekends:true});
+   for(const body of [{},{weekends:'no'},{weekends:true,colour:true},{bannerDismissed:true}]) expect((await call(request,'PUT','me/planner/settings',body)).status).toBe(400);
    // The Planner reads three weeks and a day, but Plan my day still lays blocks over a week and a day at most (a stretch
    // with nothing due in it, so no block is laid).
    expect((await call(request,'GET','me/planner?from=2031-06-01T00:00:00.000Z&to=2031-06-23T00:00:00.000Z')).status).toBe(200);
@@ -809,32 +809,15 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    await page.goto(`${addon}/b/${other}`);
    await page.goto(`${addon}/b/${board}`);
    const planner=page.locator('#planner-panel');
-   const banner=planner.locator('.planner-banner');
-   // The banner, light and dark, and its Connect an account: Google Calendar and Microsoft Outlook lead to Connect apps.
-   for(const [theme,wash] of [['light','rgb(233, 242, 254)'],['dark','rgb(28, 43, 66)']] as const) {
+   // No calendar is connected, so Trello's calendar banner is not drawn (decision 0179); the Planner in light and dark.
+   await expect(planner.locator('.planner-day')).toHaveCount(1);
+   await expect(planner.locator('.planner-banner')).toHaveCount(0);
+   for(const theme of ['light','dark'] as const) {
     await page.emulateMedia({colorScheme:theme});
-    await expect(banner.getByRole('heading',{name:t.plannerConnectTitle})).toBeVisible();
-    expect(await banner.evaluate(element=>getComputedStyle(element).backgroundColor)).toBe(wash);
-    await page.screenshot({path:test.info().outputPath(`planner-banner-${language}-${theme}.png`)});
+    await page.screenshot({path:test.info().outputPath(`planner-${language}-${theme}.png`)});
    }
    await page.emulateMedia({colorScheme:'light'});
-   await banner.getByRole('button',{name:t.plannerConnect}).click();
    const more=planner.locator('.planner-more');
-   await expect(more).toHaveAccessibleName(t.plannerConnectPick);
-   for(const key of ['plannerGoogle','plannerOutlook'] as const) {
-    const link=more.getByRole('link',{name:fill(t.plannerConnectApp,t[key])});
-    await expect(link).toHaveAttribute('href',/\/settings\?section=apps$/);
-    await expect(link).toHaveAttribute('target','_top');
-   }
-   await page.keyboard.press('Escape');
-   await expect(more).toBeHidden();
-   // Dismissed, it stays away for the person, after a reload too.
-   await banner.getByRole('button',{name:t.plannerBannerDismiss}).click();
-   await expect(banner).toBeHidden();
-   await expect.poll(settings).toEqual([{weekends:true,dismissed:true}]);
-   await page.reload();
-   await expect(planner.locator('.planner-day')).toHaveCount(1);
-   await expect(banner).toBeHidden();
    // The one-day List still shows the day; the days ahead show three weeks from it, each day with its cards.
    await expect(planner.locator('.planner-day h3')).toContainText(t.plannerToday);
    await planner.getByRole('button',{name:t.plannerView}).click();
@@ -843,15 +826,15 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    await expect(planner.locator(`.planner-day[data-day="${localDate(inThree)}"] .planner-card`)).toHaveText(/Due later/);
    await expect(planner.locator('.planner-day').first().getByText(t.plannerNothingToday)).toBeVisible();
    await expect(planner.getByRole('button',{name:t.plannerNextWeek})).toBeVisible();
-   // The weekends setting, from the ⋯ menu: kept for the person, and the days ahead leave Saturdays and Sundays out.
+   // The weekends setting, from the ⋯: kept for the person, and the days ahead leave Saturdays and Sundays out. The ⋯
+   // opens the settings and closes them again.
    await planner.getByRole('button',{name:t.plannerMore}).click();
-   await more.getByRole('button',{name:t.plannerSettings}).click();
-   // Back returns to the menu, and Settings opens again from it.
-   await more.getByRole('button',{name:t.back}).click();
-   await expect(more).toHaveAccessibleName(t.plannerTitle);
-   await more.getByRole('button',{name:t.plannerSettings}).click();
+   await expect(more).toHaveAccessibleName(t.plannerSettings);
+   await planner.getByRole('button',{name:t.plannerMore}).click();
+   await expect(more).toBeHidden();
+   await planner.getByRole('button',{name:t.plannerMore}).click();
    await more.getByLabel(t.plannerShowWeekends).uncheck();
-   await expect.poll(settings).toEqual([{weekends:false,dismissed:true}]);
+   await expect.poll(settings).toEqual([{weekends:false}]);
    const weekdays=Array.from({length:21},(_,n)=>{ const at=new Date(); at.setDate(at.getDate()+n); return at; }).filter(at=>at.getDay()!==0&&at.getDay()!==6).map(localDate);
    await expect(planner.locator('.planner-ahead .planner-day')).toHaveCount(weekdays.length);
    await page.keyboard.press('Escape');
@@ -941,7 +924,7 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    await page.screenshot({path:test.info().outputPath(`planner-phone-${language}.png`)});
   } finally {
    for(const card of dated) await call(request,'PATCH',`cards/${card}`,{archived:true}).catch(()=>{});
-   query(`update plan_board.person_settings set layout=null,planner_weekends=true,planner_banner_dismissed=false where person_id='${reviewer}'`);
+   query(`update plan_board.person_settings set layout=null,planner_weekends=true where person_id='${reviewer}'`);
    query(`update public.people set language='en' where id='${reviewer}'`);
    await context.close();
   }

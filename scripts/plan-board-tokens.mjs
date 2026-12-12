@@ -103,7 +103,7 @@ export function planBoardTokens() {
   ['card-mention-bg',colour('pb-card-mention-bg')],['card-mention-fg',colour('pb-card-mention-fg')],
   ['card-highlight',colour('pb-card-highlight')],['card-item-hover',colour('pb-card-item-hover')],['card-blanket',colour('pb-card-blanket')],
   // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
-  ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],['planner-banner',colour('pb-planner-banner')],['planner-banner-arc',colour('pb-planner-banner-arc')],
+  ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
   ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
   ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],['fs-24',fontSize('pb-settings-title')],['fs-20',fontSize('pb-dialog-title')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],

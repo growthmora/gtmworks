@@ -68,31 +68,28 @@ const blockOf=row=>({id:row.id,title:row.title,start:iso(row.start),end:iso(row.
 const blocksLock=(db,by)=>db.query("select pg_advisory_xact_lock(hashtext('plan_board.focus'),hashtext($1))",[by.person]);
 
 /** The Planner's settings (#2598) as the page reads them, from their columns. @param {any} [row] */
-const settingsOf=row=>({weekends:row?.weekends!==false,bannerDismissed:row?.dismissed===true});
+const settingsOf=row=>({weekends:row?.weekends!==false});
 
 /** @param {StoreFrame} frame */
 export const plannerStore=({inCompany})=>({
   /** The person's Planner over a stretch of time. @param {Asker} by @param {Record<string,unknown>} asked `from` and `to` */
   planner:(by,asked)=>inCompany(by,db=>plannerOf(db,by,stretchOf(asked)),{snapshot:true}),
 
-  /** The person's own Planner settings (#2598): whether its days ahead show the weekends, and whether they put the calendar banner away. @param {Asker} by */
+  /** The person's own Planner settings (#2598): whether its days ahead show the weekends. @param {Asker} by */
   plannerSettings:by=>inCompany(by,async db=>{
-   const [row]=await db.query('select planner_weekends as weekends,planner_banner_dismissed as dismissed from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,person(by)]);
+   const [row]=await db.query('select planner_weekends as weekends from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,person(by)]);
    return settingsOf(row);
   },{snapshot:true}),
   /**
-   * One or both of the Planner's settings changed (#2598), kept with the person's other choices: `weekends` and
-   * `bannerDismissed`, each a boolean. Theirs alone, so a Viewer and a Guest keep theirs too. @param {Asker} by @param {Record<string,unknown>} body
+   * The Planner's settings changed (#2598), kept with the person's other choices: `weekends`, a boolean. Theirs alone, so a Viewer and a Guest keep theirs too. @param {Asker} by @param {Record<string,unknown>} body
    */
   changePlannerSettings:(by,body)=>inCompany(by,async db=>{
    const me=person(by);
    const asked=Object.keys(body??{});
-   if(!asked.length||asked.some(key=>!['weekends','bannerDismissed'].includes(key)||typeof body[key]!=='boolean')) throw new Refused(400,'plannerSettingsInvalid');
-   const weekends=typeof body.weekends==='boolean'?body.weekends:null, dismissed=typeof body.bannerDismissed==='boolean'?body.bannerDismissed:null;
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,planner_weekends,planner_banner_dismissed) values ($1,$2,coalesce($3,true),coalesce($4,false))
-    on conflict (company_id,person_id) do update set planner_weekends=coalesce($3,plan_board.person_settings.planner_weekends),
-     planner_banner_dismissed=coalesce($4,plan_board.person_settings.planner_banner_dismissed),set_at=now()
-    returning planner_weekends as weekends,planner_banner_dismissed as dismissed`,[by.company,me,weekends,dismissed]);
+   if(!asked.length||asked.some(key=>key!=='weekends'||typeof body[key]!=='boolean')) throw new Refused(400,'plannerSettingsInvalid');
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,planner_weekends) values ($1,$2,$3)
+    on conflict (company_id,person_id) do update set planner_weekends=$3,set_at=now()
+    returning planner_weekends as weekends`,[by.company,me,body.weekends]);
    return settingsOf(row);
   }),
 

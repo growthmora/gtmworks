@@ -11,7 +11,7 @@ export const plannerRoutes=[
  }],
  ['POST',/^\/api\/me\/focus$/,async(store,by,_,request)=>[201,await store.addFocus(by,await bodyOf(request))],true],
  ['DELETE',new RegExp(`^/api/me/focus/${id}$`,'i'),async(store,by,[block])=>[200,await store.removeFocus(by,block)],true],
- // The Planner's own settings (#2598): its weekends and its calendar banner, the person's alone.
+ // The Planner's own settings (#2598): whether it shows the weekends, the person's alone.
  ['GET',/^\/api\/me\/planner\/settings$/,async(store,by)=>[200,await store.plannerSettings(by)]],
  ['PUT',/^\/api\/me\/planner\/settings$/,async(store,by,_,request)=>[200,await store.changePlannerSettings(by,await bodyOf(request))],true],
  ['POST',/^\/api\/me\/plan-day$/,async(store,by,_,request)=>[200,await store.planDay(by,await bodyOf(request))],true],
