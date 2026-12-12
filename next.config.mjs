@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { libraryUploadLimit } from './lib/library-rules.mjs';
 import { foreignFormRoom, foreignLogLimit } from './lib/foreign-log.mjs';
 import { boardArchiveFormRoom, boardArchiveLimit } from './lib/board-archive-limit.mjs';
@@ -29,6 +30,13 @@ const nextConfig = {
   // between renders without a hand-written useCallback or useMemo, and a store fed from an effect cannot loop on a new one
   // each render (#2225). The component tests build with the same compiler (vitest.config.mts).
   experimental: { reactCompiler: true, staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
-  ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
+  // React's own fix for an element replayed while the page hydrates, given to the React Next 15 bundles for the browser
+  // (#2813, scripts/react-replay-fix-loader.mjs): without it a long page, the Activity log first, could report its own
+  // HTML as a mismatch (React #418) and be drawn again in the browser.
+  webpack(config) {
+   config.module.rules.push({ test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom(-experimental)?[\\/]cjs[\\/]react-dom-(client|profiling)\.[a-z]+\.js$/, use: [{ loader: fileURLToPath(new URL('./scripts/react-replay-fix-loader.mjs', import.meta.url)) }] });
+   return config;
+  },
+  ...(skipChecks ?{ eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;
