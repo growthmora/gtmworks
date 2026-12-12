@@ -4673,7 +4673,10 @@ begin
  -- The auth server reads banned_until into a time of its own, so the ban is a date far ahead, not 'infinity'.
  update auth.users set banned_until = '2999-12-31 00:00:00+00' where id = me;
  -- Each Add-on the install has had erases the person's own rows (#2086).
- insert into public.addon_person_erasures(person_id, addon) select me, a.addon from public.install_addons a
+ insert into public.addon_person_erasures(person_id, addon, companies)
+  select me, a.addon, array(select company_id from public.members where person_id = me
+   union select company_id from public.company_guests where person_id = me order by 1)
+  from public.install_addons a
   on conflict (addon, person_id) where erased_at is null do nothing;
 end $$;
 
@@ -13033,6 +13036,7 @@ CREATE TABLE public.addon_person_erasures (
     id bigint NOT NULL,
     person_id uuid NOT NULL,
     addon text NOT NULL,
+    companies uuid[] DEFAULT '{}'::uuid[] NOT NULL,
     requested_at timestamp with time zone DEFAULT now() NOT NULL,
     erased_at timestamp with time zone,
     CONSTRAINT addon_person_erasures_addon_check CHECK ((addon = 'plan-board'::text))

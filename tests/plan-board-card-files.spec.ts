@@ -57,26 +57,32 @@ test('through the gate, a card\'s files are read, copied and written as its card
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch'})).body.id as string;
   expect((await call(request,'POST',`boards/${board}/members`,{person:managerId,role:'member'})).status).toBe(201);
 
-  // 1. An image put on the card from a description that is not saved is discarded: the person's own images its saved
-  // description does not name go, row and file; one it names, and another person's, stay.
+  // 1. An image put on the card from a description that is not saved is discarded: of the images a draft put there, the
+  // person's own its saved description does not name go, row and file; one it names, another person's, and one a saved
+  // description once named (for its undo to name again) stay.
   const named=(await send(request,`cards/${card}/files`)).body.id as string;
   const dropped=(await send(request,`cards/${card}/files`)).body.id as string;
+  const once=(await send(request,`cards/${card}/files`)).body.id as string;
   const made=await send(manager.page.request,`cards/${card}/files`);
   expect(made.status,JSON.stringify(made.body)).toBe(201);
   const theirs=made.body.id as string;
+  await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](files/${once})`});
   await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](files/${named})`});
-  expect(filesOf(card).sort()).toEqual([named,dropped,theirs].sort());
-  expect(await call(request,'POST',`cards/${card}/files/discard`)).toEqual({status:200,body:{discarded:[dropped]}});
-  expect(filesOf(card).sort()).toEqual([named,theirs].sort());
+  expect(filesOf(card).sort()).toEqual([named,dropped,once,theirs].sort());
+  const discard=(by:APIRequestContext,files:unknown)=>call(by,'POST',`cards/${card}/files/discard`,{files});
+  expect(await discard(request,[named,dropped,once,theirs])).toEqual({status:200,body:{discarded:[dropped],entries:0}});
+  expect(filesOf(card).sort()).toEqual([named,once,theirs].sort());
   expect(await served(request,dropped)).toBe(404);
   expect(await served(request,named)).toBe(200);
   await expect.poll(()=>stored(),{timeout:20000}).not.toContain(dropped);
-  expect(stored()).toEqual(expect.arrayContaining([named,theirs]));
-  // Asked again, nothing more goes; a Viewer, who may not change the card, discards nothing.
-  expect(await call(request,'POST',`cards/${card}/files/discard`)).toEqual({status:200,body:{discarded:[]}});
-  expect(await call(viewer.page.request,'POST',`cards/${card}/files/discard`)).toEqual({status:403,body:{error:'readOnly'}});
-  await call(manager.page.request,'POST',`cards/${card}/files/discard`);
-  expect(filesOf(card)).toEqual([named]);
+  expect(stored()).toEqual(expect.arrayContaining([named,once,theirs]));
+  // Asked again, nothing more goes; a list that is not one is refused; a Viewer, who may not change the card, discards
+  // nothing; the other person discards their own draft's image.
+  expect(await discard(request,[named,once])).toEqual({status:200,body:{discarded:[],entries:0}});
+  expect(await discard(request,'all')).toEqual({status:400,body:{error:'filesInvalid'}});
+  expect(await discard(viewer.page.request,[theirs])).toEqual({status:403,body:{error:'readOnly'}});
+  expect((await discard(manager.page.request,[theirs])).body.discarded).toEqual([theirs]);
+  expect(filesOf(card).sort()).toEqual([named,once].sort());
 
   // 2. A file is read by whoever opens its card. On a public board a visitor reads an open card's image and attachment;
   // once the card is archived, or its list is, only someone signed in who reads the board does, as its archive opens.
@@ -88,6 +94,9 @@ test('through the gate, a card\'s files are read, copied and written as its card
   expect([await visitorImage(named),await visitorReads(attachment)]).toEqual([200,200]);
   await call(request,'PATCH',`cards/${card}`,{archived:true});
   expect([await visitorImage(named),await visitorReads(attachment)]).toEqual([404,404]);
+  // The archive itself is not the visitor's: their read of the board names no archived card; a reader's does.
+  const archivedOf=async(by:APIRequestContext)=>((await by.get(`${addon}/api/boards/${board}`)).json()).then(read=>read.archivedCards.map((one:{id:string})=>one.id));
+  expect([await archivedOf(signedOut.request),await archivedOf(request)]).toEqual([[],[card]]);
   expect([await served(request,named),(await request.get(`${addon}/api/files/${attachment}`)).status()]).toEqual([200,200]);
   expect(await served(viewer.page.request,named)).toBe(200);
   await call(request,'PATCH',`cards/${card}`,{archived:false});
@@ -102,7 +111,7 @@ test('through the gate, a card\'s files are read, copied and written as its card
   // description names stays behind. Nothing of a file's bytes is written while the board is locked: each copy waits,
   // by its id, for gtmworks's worker to write it once the copy has committed.
   const stray=(await send(request,`cards/${card}/files`)).body.id as string;
-  expect(filesOf(card).sort()).toEqual([named,stray].sort());
+  expect(filesOf(card).sort()).toEqual([named,once,stray].sort());
   const copied=(await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).body;
   const copy=copied.cards[0];
   const copiedFiles=filesOf(copy.id);

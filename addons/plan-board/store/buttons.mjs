@@ -1,4 +1,5 @@
 import { Refused } from '../refused.mjs';
+import { guest } from '../contract.mjs';
 import { boardFor, idOf, notFound } from './access.mjs';
 import { linkIn, ruleRunner } from './rule-runs.mjs';
 
@@ -45,10 +46,9 @@ export const buttonsStore=frame=>{
     // Still what was pressed, as it then stood: one changed meanwhile, or turned off and on again, does not run (#2089).
     still:async(db,now)=>{
      if(now.changed!==asked.rule.changed||now.trigger.kind!==asked.rule.trigger.kind||(now.trigger.on==='card')!==Boolean(asked.card)) return false;
+     // Gone from the Company meanwhile, they count as a Guest, as ruleRunner counts a maker gone: the boards they are on alone.
      const [presser]=await db.query('select role from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
-     // Gone from the Company meanwhile, they press nothing: no longer a person of it, as a rule's maker gone stops it.
-     if(!presser) throw new Refused(403,least(now)==='admin'?'adminOnly':'readOnly');
-     await boardFor(db,{...by,role:presser.role},now.board,least(now));
+     await boardFor(db,{...by,role:presser?.role??guest},now.board,least(now));
      return true;
     },after:async(_db,now)=>{ closes=now.trigger.kind==='button'&&now.trigger.close===true; }});
    // Changed meanwhile (turned off, changed, or made another kind of rule), it did not run.

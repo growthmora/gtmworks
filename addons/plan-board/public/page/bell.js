@@ -198,7 +198,7 @@ const sayings = {
 const said = saying => t(sayings[saying][phone ? 'phone' : 'desktop']);
 async function showDesktop(saying) {
   let state = 'unavailable';
-  if (pushable) state = Notification.permission === 'denied' ? 'blocked' : (await subscription().catch(() => null)) && Notification.permission === 'granted' && await mine ? 'on' : 'off';
+  if (pushable) state = Notification.permission === 'denied' ? 'blocked' : (await subscription().catch(() => null)) && Notification.permission === 'granted' && await ownSubscription ? 'on' : 'off';
   desktop.dataset.state = state;
   desktop.hidden = state === 'unavailable' || state === 'blocked';
   desktop.textContent = said(state === 'on' ? 'off' : 'on');
@@ -219,7 +219,7 @@ function activated(registration) {
  * Whether this browser's subscription is the signed-in person's (#2078): one another person of the Company turned on here
  * is not, until this person turns it on themselves. The bell shows desktop notifications as on only when it is.
  */
-let mine = Promise.resolve(false);
+let ownSubscription = Promise.resolve(false);
 /**
  * This browser subscribed with the install's push key, and the Add-on told of it, in the person's language: as theirs
  * from now on, or, with `refresh` (a page load), only renewed when it is theirs already. Whether it is theirs.
@@ -240,14 +240,14 @@ async function turnDesktop() {
     if (desktop.dataset.state === 'on') {
       // The browser stops first, so a reply that is lost cannot leave it subscribed and told again on the next page.
       const made = await subscription();
-      if (made) { const { endpoint } = made; await made.unsubscribe(); mine = Promise.resolve(false); await api('DELETE', 'push', { endpoint }); }
+      if (made) { const { endpoint } = made; await made.unsubscribe(); ownSubscription = Promise.resolve(false); await api('DELETE', 'push', { endpoint }); }
       await showDesktop(said('turnedOff'));
       return;
     }
     // The browser asks the person first; nothing is subscribed unless they allow it.
     const allowed = await Notification.requestPermission();
     if (allowed !== 'granted') { await showDesktop(allowed === 'denied' ? t('desktopBlocked') : ''); return; }
-    mine = Promise.resolve(await subscribe());
+    ownSubscription = Promise.resolve(await subscribe());
     await showDesktop(said('isOn'));
   } catch { await showDesktop(said('failed')).catch(() => {}); }
   finally { desktop.disabled = false; }
@@ -269,5 +269,5 @@ if (bell) {
   connect();
   // A browser that already shows the person's notifications tells the Add-on again, so it keeps it (and their language);
   // one that shows another person's stays theirs, and is off here until this person turns it on (#2078).
-  if (pushable && Notification.permission === 'granted') mine = subscription().then(made => Boolean(made) && subscribe(true)).catch(() => false);
+  if (pushable && Notification.permission === 'granted') ownSubscription = subscription().then(made => Boolean(made) && subscribe(true)).catch(() => false);
 }

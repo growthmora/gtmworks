@@ -18,7 +18,7 @@ import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from '
 import { cardEmail, cardExport, idFromWords } from './routes/card-actions.mjs';
 import { readMessage } from './mail-in.mjs';
 import { pushKeys } from './push.mjs';
-import { id, pageOf } from './routes/requests.mjs';
+import { boardAsked, id, pageOf } from './routes/requests.mjs';
 
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
@@ -232,7 +232,7 @@ export function planBoardServer({key,store}) {
    if(!uploadPath.test(path)) return json(response,400,{error:'noFileHere'});
    if(!writes(by.role)) return json(response,403,{error:'readOnly'});
    try {
-    await store.mayUpload(by,path,{onBoard:new URL(request.url??'/','http://plan-board').searchParams.get('board')});
+    await store.mayUpload(by,path,{onBoard:boardAsked(request)});
     return response.writeHead(204,{'Cache-Control':'no-store'}).end();
    } catch(error) { if(error instanceof Refused) return json(response,error.status,{error:error.reason}); throw error; }
   }

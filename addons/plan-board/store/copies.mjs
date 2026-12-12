@@ -39,8 +39,12 @@ export async function copyStored(db,company,source,file) {
  await db.query(`insert into public.plan_board_file_writes(company_id,file,source)
   select $1,$3,coalesce((select w.source from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2 for share),$2::uuid)`,[company,source,file]);
 }
-/** The ids of the description images a card's description names, each by its image's own address. @param {string} description */
-const namedFiles=description=>[...new Set([...description.matchAll(/\]\(files\/([0-9a-f-]{36})\)/gi)].map(([,id])=>id.toLowerCase()))];
+/**
+ * The ids of the description images a card's description names, each by its image's own address `](files/<id>)` (#1674):
+ * what is copied with it and kept when a draft's images are discarded. The same id in a link elsewhere names nothing.
+ * @param {string} description
+ */
+export const namedFiles=description=>[...new Set([...description.matchAll(/\]\(files\/([0-9a-f-]{36})\)/gi)].map(([,id])=>id.toLowerCase()))];
 /**
  * A copied card's files (#1373): each of its source's that its description names copied as its own, its image copied in
  * the storage (#1719), and its description naming the copies, so it keeps its images whatever becomes of its source. A

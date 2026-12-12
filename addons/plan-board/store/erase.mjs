@@ -1,7 +1,5 @@
 import { companyLock } from './frame.mjs';
-import { withdrawActs } from './acts.mjs';
-import { withdrawMentions } from './comments.mjs';
-import { listDropped } from './copies.mjs';
+import { dropBoard } from './board-menu.mjs';
 
 /**
  * A person's own rows (#2086), keyed on them and theirs alone: what they chose, saved, follow and were told, and the
@@ -142,11 +140,11 @@ export const eraseStore=({pool})=>{
    * deletes find nothing a second time, so a request stopped half-way is done again whole. @returns {Promise<number>} requests done
    */
   async erasePeople() {
-   const {rows}=await pool.query("select id,person_id as person from public.addon_person_erasures where addon='plan-board' and erased_at is null order by id");
+   const {rows}=await pool.query("select id,person_id as person,companies from public.addon_person_erasures where addon='plan-board' and erased_at is null order by id");
    let done=0;
-   for(const {id,person} of rows) {
-    const companies=(await pool.query('select company_id as company from plan_board.companies order by company_id')).rows;
-    for(const {company} of companies) await erasedIn(company,person);
+   // Each Company they were ever a Member or Guest of, as recorded when they deleted their account.
+   for(const {id,person,companies} of rows) {
+    for(const company of companies) await erasedIn(company,person);
     await pool.query('update public.addon_person_erasures set erased_at=now() where id=$1 and erased_at is null',[id]);
     done++;
    }
@@ -162,18 +160,9 @@ export const eraseStore=({pool})=>{
    await client.query(`select pg_advisory_xact_lock(${companyLock})`,[company]);
    await client.query("select set_config('plan_board.company',$1::text,true)",[company]);
    for(const table of ownTables) await client.query(`delete from plan_board.${table} where company_id=$1 and person_id=$2`,[company,person]);
-   // Their Drawer, as a board deleted for good goes (store/board-menu.mjs deleteBoard): its attachments' files, its
-   // background and its Agents' comments' files listed, its cards' description images by their rows' own trigger.
+   // Their Drawer, as a board deleted for good goes, its files with it (board-menu.mjs dropBoard).
    const [drawer]=(await client.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[company,person])).rows;
-   if(drawer) {
-    const files=(await client.query(`select file from plan_board.attachments where board_id=$1 and file is not null
-     union select background_file from plan_board.boards where id=$1 and background_file is not null
-     union select file from plan_board.comment_files where board_id=$1`,[drawer.id])).rows;
-    await withdrawMentions(client,'board_id',drawer.id);
-    await withdrawActs(client,'board_id',drawer.id);
-    await client.query('delete from plan_board.boards where id=$1',[drawer.id]);
-    await listDropped(client,company,files.map(one=>one.file));
-   }
+   if(drawer) await dropBoard({query:async(text,values)=>(await client.query(text,values)).rows},company,drawer.id);
    await client.query('commit');
   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
   finally { client.release(); }

@@ -3,7 +3,7 @@ import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
 import { lockedCard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { takeFile } from './copies.mjs';
+import { namedFiles, takeFile } from './copies.mjs';
 import { aboutCard } from './rows.mjs';
 
 // The images of a Plan card's description (#1373, #1701), read by whoever reads the board. Each is kept in the install's
@@ -62,19 +62,25 @@ export const descriptionFilesStore=({inCompany})=>({
    } catch(error) { if(error instanceof Refused&&error.status===404) return null; throw error; }
   },
   /**
-   * The images the person put on a Plan card that its saved description does not name, discarded when they leave its
-   * editor without saving (#1674): an upload that was cancelled, refused or whose answer was lost leaves no file only a
-   * deleted card would take. Each goes with its row (listed for gtmworks's worker to delete from storage by its trigger,
-   * 0026_description_files.sql). Another person's images, and any the description names, stay.
-   * Whoever may change the card asks it. @param {Asker} by @param {string} cardId @returns {Promise<{discarded:string[]}>}
+   * The images a draft of a Plan card's description put on it that its saved description does not name, discarded once
+   * the person is done with the draft (#1674): left without saving, or saved with an image taken out of the text. An
+   * upload that was cancelled, refused or whose answer was lost so leaves no file only a deleted card would take. Each
+   * goes with its row (listed for gtmworks's worker to delete from storage by its trigger, 0026_description_files.sql).
+   * Only the draft's own (`files`, as the page got them back), the person's own, and none a saved description names: an
+   * image a description once named stays, for its undo to name again. Whoever may change the card asks it.
+   * No activity entry, so no change on the board's socket: `entries` 0 tells the page none is on its way.
+   * @param {Asker} by @param {string} cardId @param {{files?:unknown}} body @returns {Promise<{discarded:string[],entries:0}>}
    */
-  discardFiles:(by,cardId)=>inCompany(by,async db=>{
+  discardFiles:(by,cardId,{files})=>inCompany(by,async db=>{
+   if(!Array.isArray(files)||files.length>100||!files.every(file=>typeof file==='string'&&uuid.test(file))) throw new Refused(400,'filesInvalid');
    const card=await lockedCard(db,by,cardId,{archived:'any'});
-   const named=new Set([...String(card.description??'').matchAll(/files\/([0-9a-f-]{36})/gi)].map(([,id])=>id.toLowerCase()));
-   const mine=await db.query('select id from plan_board.files where card_id=$1 and added_by=$2 order by added_at,id for update',[card.id,by.person]);
-   const gone=mine.filter(file=>!named.has(file.id));
-   if(!gone.length) return {discarded:[]};
-   await db.query('delete from plan_board.files where id=any($1::uuid[])',[gone.map(file=>file.id)]);
-   return {discarded:gone.map(file=>file.id)};
+   const named=new Set(namedFiles(String(card.description??'')));
+   const asked=files.map(file=>file.toLowerCase()).filter(file=>!named.has(file));
+   if(!asked.length) return {discarded:[],entries:0};
+   // Never named by any of the card's saved descriptions: an image its activity once saved stays for an undo.
+   const gone=await db.query(`delete from plan_board.files f where f.card_id=$1 and f.added_by=$2 and f.id=any($3::uuid[])
+    and not exists(select 1 from plan_board.activity a where a.card_id=f.card_id and a.kind='card.described' and strpos(a.after->>'description',f.id::text)>0)
+    returning f.id`,[card.id,by.person,asked]);
+   return {discarded:gone.map(file=>file.id).sort(),entries:0};
   }),
 });

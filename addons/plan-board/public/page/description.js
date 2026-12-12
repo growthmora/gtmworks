@@ -18,10 +18,10 @@ const sent = new Map();
 // The board each card's draft was started on (#1674): its save and its images name it, so nothing is written on a board
 // the card has moved to since, where other people may read it.
 const startedOn = new Map();
-// The images on their way to each card, as their writes, and the cards a draft put an image on (#1674): an image the
-// person leaves without saving is discarded once every one of them has come back.
+// The images on their way to each card, as their writes, and the images each card's draft put on it, by their ids (#1674):
+// those the person leaves without saving are discarded once every one on its way has come back.
 const sending = new Map();
-const withImages = new Set();
+const draftImages = new Map();
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -139,10 +139,12 @@ function stopDescribing(save) {
  * meanwhile; the Add-on keeps every image its saved description names.
  */
 function discardImages(id) {
-  if (!withImages.has(id)) return;
+  if (!draftImages.has(id) && !sending.has(id)) return;
   void Promise.allSettled([...sending.get(id) ?? []]).then(() => {
-    if (drafts.has(id) || !withImages.delete(id)) return;
-    void write('POST', `cards/${id}/files/discard`);
+    const files = draftImages.get(id);
+    if (drafts.has(id) || !files?.size) return;
+    draftImages.delete(id);
+    void write('POST', `cards/${id}/files/discard`, { files: [...files] });
   });
 }
 
@@ -310,7 +312,6 @@ function editorFor(card) {
       const { selectionStart: from, selectionEnd: to } = area;
       put(from, to, waiting);
       uploading.set(id, (uploading.get(id) ?? 0) + 1);
-      withImages.add(id);
       save.disabled = true;
       // Sent as an attachment is (#1719): kept in the install's storage by the gate, its name in the upload header, on the
       // board the draft was started on (#1674).
@@ -322,6 +323,7 @@ function editorFor(card) {
       going.then(made => {
         uploading.set(id, uploading.get(id) - 1);
         const now = made ? `![${name}](${made.address})` : '';
+        if (made) draftImages.set(id, (draftImages.get(id) ?? new Set()).add(made.id));
         // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
         // saved or let go meanwhile is left as it is.
         if (held.describing?.card === id) held.describing.settle(waiting, now);

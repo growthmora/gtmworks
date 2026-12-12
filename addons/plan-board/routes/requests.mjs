@@ -60,6 +60,8 @@ export function photoOfRequest(request) {
  * The open page a write came from, as it names itself (`x-plan-board-page`, a word it chose at random when it opened):
  * the page knows its own changes by it when they come back on its socket. @param {import('node:http').IncomingMessage} request
  */
+/** The board a request names in its `?board=`, the board the page asked from; undefined when it names none. */
+export const boardAsked=request=>new URL(request.url??'/','http://plan-board').searchParams.get('board')??undefined;
 export const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
 /** A page's name as it gives it, or nothing. @param {unknown} page */
 export const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;

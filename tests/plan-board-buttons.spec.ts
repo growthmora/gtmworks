@@ -363,12 +363,16 @@ test('a press runs the button as it stood when pressed, and only while its press
   expect((await press()).body).toMatchObject({outcome:'done'});
   expect((await call(admin.request,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
 
-  // Made a Company Viewer, or removed from the Company, as the press waited: its run asks their Role again, and refuses.
+  // Made a Company Viewer as the press waited: its run asks their Role again, and refuses.
   const before=await runs();
   expect(await pressedWhile(done,`update public.members set role='viewer' where company_id='${rs}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
   query(`update public.members set role='${role}' where company_id='${rs}' and person_id='${people.manager}'`);
-  expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${rs}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
-  query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}'`);
+  // Removed from the Company and taken off the board as it waited: with no Role, they count as a Guest, who presses only on
+  // the boards they are on (as ruleRunner counts a maker gone), and this one they are not on is the missing page.
+  expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${rs}' and person_id='${people.manager}';
+   delete from plan_board.members where board_id='${board}' and person_id='${people.manager}'`,press)).toEqual({status:404,body:{error:'notFound'}});
+  query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}';
+   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rs}','${board}','${people.manager}','member','${people.reviewer}')`);
   expect([(await call(admin.request,'GET',`cards/${card}`)).body.complete,await runs()]).toEqual([false,before]);
   // Their Role as it was: the press runs.
   expect((await press()).body).toMatchObject({outcome:'done'});

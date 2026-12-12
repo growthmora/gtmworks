@@ -1,7 +1,7 @@
 import { guest, uuid } from '../contract.mjs';
 import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, boardOf, mayAdd, mayComment, memberReads, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
+import { accessOf, boardOf, mayAdd, mayComment, memberReads, opensArchive, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
@@ -157,8 +157,9 @@ export const boardsStore=({inCompany,watchers})=>({
    // board with that board as the person may see it (#1378).
    const cards=await linked(db,by,await mirrored(db,by,await db.query(`select ${cardColumns},greatest(c.created_at,(select max(a.at) from plan_board.activity a where a.card_id=c.id)) as touched
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id])));
-   // Its archived cards of open lists, the last archived first (#1379): opened from Archived items, sent back or deleted.
-   const archivedCards=(await linked(db,by,await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+   // Its archived cards of open lists, the last archived first (#1379): opened from Archived items, sent back or deleted;
+   // none to a visitor of a public board, who opens no archive, nor its cards' files (#1674).
+   const archivedCards=!opensArchive(by)?[]:(await linked(db,by,await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id])))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
    // Its features, each on or off, and its Custom Fields in their order (#1386).
    const features=await featuresOf(db,board.id);

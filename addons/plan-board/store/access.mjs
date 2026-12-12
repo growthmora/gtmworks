@@ -150,11 +150,12 @@ export const readBoard=async(db,by,id,{lock=false}={})=>{
 /**
  * The board, locked, when the person's role on it is at least `least`: refused with 403 when they read it but may not
  * make the change, the missing page when they do not read it. A closed board takes no change but its reopening and its
- * deletion (`closed`): 409 boardClosed.
- * @param {Connection} db @param {Asker} by @param {string} id @param {'member'|'admin'} least @param {{closed?:boolean}} [options]
+ * deletion (`closed`): 409 boardClosed. With `lock` false, only asked, the board not locked (an upload asked of before
+ * the gate reads it, #1674).
+ * @param {Connection} db @param {Asker} by @param {string} id @param {'member'|'admin'} least @param {{closed?:boolean,lock?:boolean}} [options]
  */
-export const boardFor=async(db,by,id,least,{closed=false}={})=>{
- const access=await readBoard(db,by,id,{lock:true});
+export const boardFor=async(db,by,id,least,{closed=false,lock=true}={})=>{
+ const access=await readBoard(db,by,id,{lock});
  if(access.role!=='admin'&&(least==='admin'||access.role!=='member')) throw new Refused(403,least==='admin'?'adminOnly':'readOnly');
  if(access.closed&&!closed) throw new Refused(409,'boardClosed');
  return access;
@@ -201,6 +202,11 @@ export const lockedBoard=async(db,by,id,{lists=false,cards=false}={})=>{
  * @param {Connection} db @param {Asker} by @param {string} id @param {unknown} [onBoard] the board the page asked from
  * @param {{cards?:'added'|'changed'}} [options]
  */
+/**
+ * Whether a page that names the board it asked from (`onBoard`) asked from another board than `board`, the one the row
+ * is on now: nothing is changed there unseen (#1674). A page that names none asks from anywhere. @param {unknown} onBoard @param {string} board
+ */
+export const askedElsewhere=(onBoard,board)=>onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==board);
 export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
@@ -210,9 +216,14 @@ export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  // Moved to another board before the lock was taken: the lock held is not its board's, and the page reads it again.
  if(list.board!==found.board) throw new Refused(409,'changed');
  // Asked from the board the page shows, when it names one: a list moved away from it since is not acted on there unseen.
- if(onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==list.board)) throw new Refused(409,'changed');
+ if(askedElsewhere(onBoard,list.board)) throw new Refused(409,'changed');
  return list;
 };
+/**
+ * Whether the person opens a board's archive (#1379, #1674): someone signed in who reads the board; a visitor of a public
+ * board reads its open cards alone. @param {Asker} by
+ */
+export const opensArchive=by=>Boolean(by.person)&&by.role!==visitor;
 /**
  * Whether the person reads a Plan card's file (#1674): as they open the card. An open card's, whoever reads its board (a
  * visitor a public board's); an archived card's, or one of an archived list, only someone signed in who reads its board,
@@ -224,7 +235,7 @@ export async function readCardFile(db,by,card) {
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.company_id=$2`,[card,by.company]);
  if(!found) throw notFound();
  await readBoard(db,by,found.board);
- if(found.archived&&(!by.person||by.role===visitor)) throw notFound();
+ if(found.archived&&!opensArchive(by)) throw notFound();
 }
 /**
  * An open Plan card of a board of the Company (in an open list), its board locked for the change and the card read
@@ -243,7 +254,7 @@ export async function readCardFile(db,by,card) {
 export const lockedCard=async(db,by,id,{may='change',archived=false,board,cards=false,onBoard}={})=>{
  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
- if(onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==found.board)) throw new Refused(409,'cardMoved');
+ if(askedElsewhere(onBoard,found.board)) throw new Refused(409,'cardMoved');
  if(board!==undefined&&found.board!==board) throw new Refused(409,'changed');
  if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board,{cards}); }
  else {

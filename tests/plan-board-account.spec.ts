@@ -398,6 +398,11 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   const drawer=await plan('GET','me/drawer');
   expect((await call(person.request,'POST',`lists/${drawer.list}/cards`,{name:'Mine alone'})).status).toBe(201);
   const about={board,list,card,elsewhere};
+  // Their own rows in Aleem too, a Company of theirs with no board: erased there as well.
+  const aleem='10000000-0000-0000-0000-000000000003';
+  query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
+   insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;`);
+  expect(scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
   query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
    `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
   const managers=ownCounts(manager);
@@ -423,6 +428,7 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   // Manager's stay, and so do the card and the comment they wrote on the shared board.
   await expect.poll(()=>scalar(`select erased_at is not null from public.addon_person_erasures where person_id='${multi}' and addon='plan-board'`),{timeout:20000}).toBe('t');
   expect(ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
+  expect(scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
   expect(ownCounts(manager)).toEqual(managers);
   expect(scalar(`select count(*) from plan_board.boards where drawer_of='${multi}'`)).toBe('0');
   expect(scalar(`select count(*) from plan_board.cards where name='Mine alone'`)).toBe('0');
