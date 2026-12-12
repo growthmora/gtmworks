@@ -1288,7 +1288,7 @@ test('going back to a release without the Plan board removes its container and w
  assert.doesNotMatch(m.file('docker-compose.install.yml'),/plan-board/);
 });
 
-test('the updater removes the Plan board container an install runs after its files went back by hand to a release without it (#1672)', t => {
+test('the updater removes the Plan board container an install runs after its files went back by hand to a release without it (#1672)', async t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  const extra={ADDON_CONTAINER:'id-plan-board'};
@@ -1298,9 +1298,10 @@ test('the updater removes the Plan board container an install runs after its fil
  // The older release's two files put back by hand, and `sh install.sh update` run: that installer knows no Add-on.
  for(const file of ['install.sh','docker-compose.install.yml']) copyFileSync(join(m.env.FIXTURE,'v1.1.0',file),join(m.dir,file));
  // While a person's update holds the update lock, the files may be mid-swap: the updater leaves the container to the next run.
- const held=spawnSync('flock',[join(m.home,'.local/state/gtmworks/update.lock'),'/bin/sh',join(m.home,'.local/bin/gtmworks'),'updater'],{env:{...m.env,...extra},encoding:'utf8'});
- assert.equal(held.status,0,held.stderr);
+ const update=await holdLock(t,join(m.home,'.local/state/gtmworks/update.lock'));
+ ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(removed(m),[]);
+ await update.release();
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(removed(m),['rm -f id-plan-board']);
  m.clear();
