@@ -2,5 +2,5 @@
  "issue": 2597,
  "date": "2026-12-12",
  "en": { "title": "The Planner shows the weeks ahead, and Inbox cards drag to a list or a day", "body": "The Plan board's Planner now shows the next three weeks day by day beside its one-day views, with a link to connect your calendar in Connect apps and a setting to hide weekends; an Inbox card dragged onto a board list moves there, and onto a Planner day takes that due date; and Switch boards lists your recent boards and your Company's boards." },
- "ar": { "title": "الأجندة بتوري الأسابيع الجاية، وكروت الدرج بتتسحب لقايمة أو ليوم", "body": "أجندة بورد الخطة بقت بتوري التلات أسابيع الجايين يوم بيوم جنب عرض اليوم الواحد، ومعاها لينك تربط بيه الكالندر بتاعك من «ربط التطبيقات» وإعداد يخفي الويك إند؛ والكارت اللي تسحبه من الدرج لقايمة في البورد بيتنقل لها، ولو سحبته ليوم في الأجندة بياخد ميعاده؛ و«غيّر البورد» بقت بتوري البوردات اللي فتحتها قريب وبوردات شركتك." }
+ "ar": { "title": "الأجندة بتوري الأسابيع الجاية، وكارت الدرج بيتسحب لقايمة أو ليوم", "body": "أجندة بورد الخطة بقت بتوري التلات أسابيع الجايين يوم بيوم جنب عرض اليوم الواحد، ومعاها لينك تربط بيه الكالندر بتاعك من «ربط التطبيقات» وإعداد يخفي الويك إند؛ والكارت اللي تسحبه من الدرج لقايمة في البورد بيتنقل لها، ولو سحبته ليوم في الأجندة بياخد ميعاده؛ و«غيّر البورد» بقت بتوري البوردات اللي فتحتها قريب وبوردات شركتك." }
 }
