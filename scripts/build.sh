@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# `npm run build`. Next 15's `next build` linted the app's own folders before building and Next 16's does not, so the
+# gate stays here: a release image and a local build lint what Next 15 linted (app, components, lib and the middleware),
+# then build. The CI image build sets NEXT_SKIP_CHECKS=true, as the fast job already linted this change (#403, #2886).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib middleware.ts; fi
+exec npx --no-install next build

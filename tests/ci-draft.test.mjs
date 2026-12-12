@@ -417,15 +417,17 @@ test('the profile-size measurement starts in the whole suite after the merge and
   assert.equal(started({ event: 'push', files: documentFiles }).includes('install-measure'), false, 'a documents-only push');
 });
 
-// The fast job already type-checked, so the image build does not; a release or local build keeps it. Next 16's build
-// never lints, so there is no lint to skip.
-test('the image build skips the type check the fast job ran, and only it (#403)', () => {
+// The fast job already linted and type-checked, so the image build does neither; a release or local build keeps both.
+// Next 16's `next build` no longer lints, so `npm run build` lints first unless the build skips its checks (#2886).
+test('the image build skips the lint and type check the fast job ran, and only it (#403)', () => {
   const build = ci.jobs.image.steps.find(usesBuildPush);
   assert.equal(build.with['build-args'], 'NEXT_SKIP_CHECKS=true');
   for (const value of [undefined, 'false', '']) {
     assert.deepEqual([configFor(value).eslint, configFor(value).typescript], [undefined, undefined], String(value));
   }
   assert.equal(configFor('true').eslint, undefined);
+  assert.equal(JSON.parse(readFileSync('package.json', 'utf8')).scripts.build, 'bash scripts/build.sh');
+  assert.ok(readFileSync('scripts/build.sh', 'utf8').includes('if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib middleware.ts; fi\nexec npx --no-install next build\n'));
   assert.deepEqual(configFor('true').typescript, { ignoreBuildErrors: true });
   // The build stage declares the argument before it builds, so the value reaches `next build`, and its default keeps
   // the checks wherever the argument is not passed.

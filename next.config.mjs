@@ -3,7 +3,8 @@ import { foreignFormRoom, foreignLogLimit } from './lib/foreign-log.mjs';
 import { boardArchiveFormRoom, boardArchiveLimit } from './lib/board-archive-limit.mjs';
 
 // The CI image build sets NEXT_SKIP_CHECKS=true: the fast job already ran the type check, and `next build` runs it by
-// default (#403); Next 16's build no longer lints. A release image and a local build leave it unset, so both keep the check.
+// default (#403). Next 16's build no longer lints, so `npm run build` lints first (scripts/build.sh). A release image and
+// a local build leave it unset, so both keep the lint and the type check.
 const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
 
 /** @type {import('next').NextConfig} */
