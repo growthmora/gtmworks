@@ -29,6 +29,8 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
  // dropped: the read every change ends with draws it instead (#2474). Drawn, it would put back the tick a person had just
  // taken off.
  const changesBegun=useRef(0);
+ // Each Agent's description as the last read drew it.
+ const drawn=useRef<Record<string,string>>({});
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  // The settings and the roster are read each time the dialog opens and after each change. A read is not awaited before
  // the dialog draws: it says it is reading meanwhile.
@@ -40,9 +42,11 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
     if(!live||changesBegun.current!==changesAtRead) return;
     if(!body||!body.settings||!Array.isArray(body.agents)) { setFailed(t('orchestrationLoadFailed')); return; }
     setFailed(''); setData(body);
-    // An Agent's field is filled the first time it is drawn; a reload after a setting keeps what a person is writing in
-    // another Agent's field.
-    setDrafts(now=>{ const next={...now}; for(const agent of body.agents) if(!(agent.id in next)) next[agent.id]=agent.description; return next; });
+    // An Agent's field takes the description read while the person has not written in it: the first time it is drawn,
+    // and when the Engine's description changed under it, as a describe whose answer was lost does (#2474). A field the
+    // person is writing in keeps what they wrote.
+    const before=drawn.current; drawn.current=Object.fromEntries(body.agents.map(agent=>[agent.id,agent.description]));
+    setDrafts(now=>{ const next={...now}; for(const agent of body.agents) if(!(agent.id in next)||next[agent.id]===before[agent.id]) next[agent.id]=agent.description; return next; });
    });
   return ()=>{ live=false; };
  },[company,version,t]);

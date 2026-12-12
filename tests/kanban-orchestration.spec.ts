@@ -119,6 +119,17 @@ test('each change is saved as it is made, and the description is written by hand
  await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
+ // A describe the Engine made whose answer was lost on the way (#2474): the screen says it failed and reads again, and
+ // the field the person had not written in takes the Engine's new description, so Save does not offer the old one.
+ await page.route(url=>url.pathname==='/api/board/orchestration/description',async route=>{
+  if(route.request().method()!=='POST') return route.fallback();
+  await route.fetch(); await route.fulfill({status:502,body:'Bad gateway'});
+ },{times:1});
+ await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t generate a description: Try again'})).toBeVisible();
+ await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);
+ await expect(agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true})).toBeDisabled();
+ await page.unrouteAll({behavior:'wait'});
  // The Engine's own describer: its description replaces that one (the button asks to overwrite), marked automatic.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
  await expect(agentRow(page,'Ads').getByText('Automatic — review')).toBeVisible();
