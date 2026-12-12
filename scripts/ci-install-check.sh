@@ -2870,7 +2870,9 @@ cp install.sh docker-compose.install.yml "$RUNNER_TEMP/" || fail 'keep the files
 awk '/^  plan-board:$/ {skip=1; next} skip && /^(  )?[^ ]/ {skip=0} !skip' "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml \
   || fail 'the files of a release without the Plan board'
 if grep -qx '  plan-board:' docker-compose.install.yml; then fail 'the release without the Plan board has no service for it'; fi
-plan_board_runs || fail 'the files alone stop nothing'
+# Read by its labels: compose knows no service the file lacks.
+[[ -n $(docker ps -q --filter status=running --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
+  || fail 'the files alone stop nothing'
 gtmworks updater > "$RUNNER_TEMP/no-addon-updater.log" 2>&1 || { cat "$RUNNER_TEMP/no-addon-updater.log"; fail 'one run of the updater on files without the Plan board'; }
 cat "$RUNNER_TEMP/no-addon-updater.log"
 [[ -z $(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
