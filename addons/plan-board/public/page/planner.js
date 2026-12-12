@@ -211,8 +211,9 @@ async function planDay() {
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
-    // Laid all the same; drawn only while its day is the one shown and nothing was read since.
-    if (mine !== asks) return;
+    // Laid all the same; drawn only while its day is the one shown and nothing was read since. A read since may have
+    // come before these blocks were laid, so the stretch shown now is read again.
+    if (mine !== asks) { await readPlanner(); return; }
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
@@ -268,13 +269,16 @@ async function readSettings() {
   settings = read;
   drawBanner();
   redrawAhead();
+  if (moreMode === 'settings') drawMore();
 }
-/** One of the Planner's settings kept for the person; drawn at once, and put back when the save is refused. */
 /** The settings' saves, one after another in the order they were made, and how many were asked for: only the last one's answer is kept. */
 let settingsSaves = Promise.resolve(), settingsAsks = 0;
+/**
+ * One of the Planner's settings kept for the person; drawn at once. When the last save is refused, what is kept is read
+ * again: an earlier save may have been refused as well, so no value drawn before it can be trusted.
+ */
 async function saveSetting(change) {
   const mine = ++settingsAsks;
-  const before = settings;
   settings = { ...settings, ...change };
   drawBanner();
   redrawAhead();
@@ -283,7 +287,8 @@ async function saveSetting(change) {
   let saved = null, failed = null;
   try { saved = await save; } catch (error) { failed = error; }
   if (mine !== settingsAsks) return;
-  if (failed) { settings = before; say(failedWith(failed)); } else settings = saved;
+  if (failed) { say(failedWith(failed)); await readSettings(); return; }
+  settings = saved;
   drawBanner();
   redrawAhead();
   if (moreMode === 'settings') drawMore();

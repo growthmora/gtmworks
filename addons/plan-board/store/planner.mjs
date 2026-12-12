@@ -18,15 +18,20 @@ import { dateOf, iso, nameOf } from './rows.mjs';
 
 /** The longest stretch the Planner reads at once: its three weeks of days ahead (#2597), and a day more for a change of the clocks. */
 const longestStretch=22*24*60*60*1000;
+/** The longest stretch Plan my day lays blocks in: still a week and a day, as before the days ahead (#2597); only reading grew. */
+export const longestPlan=8*24*60*60*1000;
 /** How long a focus block Plan my day lays is: half an hour. */
 const planned=30*60*1000;
 /** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
 const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 
-/** A stretch of time the page asks for: from and to, ISO instants, `to` after `from` and at most three weeks and a day on. @param {Record<string,unknown>} asked */
-export function stretchOf(asked) {
+/**
+ * A stretch of time the page asks for: from and to, ISO instants, `to` after `from` and at most `longest` on (three weeks
+ * and a day for a read). @param {Record<string,unknown>} asked @param {number} [longest]
+ */
+export function stretchOf(asked,longest=longestStretch) {
  const from=dateOf(asked.from??'','stretchInvalid'), to=dateOf(asked.to??'','stretchInvalid');
- if(!from||!to||to<=from||to.getTime()-from.getTime()>longestStretch) throw new Refused(400,'stretchInvalid');
+ if(!from||!to||to<=from||to.getTime()-from.getTime()>longest) throw new Refused(400,'stretchInvalid');
  return {from,to};
 }
 
@@ -143,7 +148,7 @@ export const plannerStore=({inCompany})=>({
    */
   planDay:(by,body)=>inCompany(by,async db=>{
    person(by);
-   const day=stretchOf(body);
+   const day=stretchOf(body,longestPlan);
    const start=dateOf(body.start??'','startInvalid');
    if(!start||start<day.from||start>=day.to) throw new Refused(400,'startInvalid');
    await blocksLock(db,by);

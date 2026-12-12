@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutOf } from '../addons/plan-board/store/split.mjs';
-import { stretchOf } from '../addons/plan-board/store/planner.mjs';
+import { longestPlan, stretchOf } from '../addons/plan-board/store/planner.mjs';
 import { hasDrawer } from '../addons/plan-board/contract.mjs';
 
 // #1394: what the split screen keeps of a layout, the stretch of time a Planner is read over, and who has a Drawer.
@@ -22,6 +22,11 @@ test('the Planner is read over a stretch of time of at most three weeks and a da
   {from:'2027-03-01T00:00:00Z',to:'2027-03-23T00:00:01Z'},{from:'2027-03-01',to:'2027-03-02'},{from:'2027-03-01T00:00',to:'2027-03-02T00:00'}]) {
   assert.throws(()=>stretchOf(refused),{status:400,reason:'stretchInvalid'},JSON.stringify(refused));
  }
+});
+
+test('Plan my day lays blocks over at most a week and a day: the longer read of the days ahead does not widen it (#2597)',()=>{
+ assert.ok(stretchOf({from:'2027-03-01T00:00:00Z',to:'2027-03-09T00:00:00Z'},longestPlan));
+ assert.throws(()=>stretchOf({from:'2027-03-01T00:00:00Z',to:'2027-03-09T00:00:01Z'},longestPlan),{status:400,reason:'stretchInvalid'});
 });
 
 test('a Member of the Company who may write has a Drawer; a Viewer, a Guest and a visitor have none (#1394)',()=>{
