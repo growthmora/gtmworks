@@ -45,7 +45,7 @@ Each of these made the Agent weaker than Hermes for a risk nobody had met. Omar 
 ## Open, decided when asked for
 
 - A coding tool that needs its own model sign-in inside the sandbox (Claude Code, Codex). Today an Agent writes code with its own terminal, files and code tools.
-- Reaching an Agent from Discord, Telegram or WhatsApp, not only the web.
+- Reaching an Agent from Discord, Telegram or WhatsApp, not only the web. Telegram was asked for on 2026-12-12: RS Academy's Agents get it first as configuration, and gtmworks builds it later (`ROADMAP.md` area 3, decisions 0185 and 0186). WhatsApp comes only through Meta's official Cloud API, later.
 - Working with outside agents and apps the Engine's catalogue does not list (for example Open Design).
 
 ## Consequences

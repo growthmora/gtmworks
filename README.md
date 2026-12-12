@@ -609,10 +609,12 @@ Next: the first real Company goes live on gtmworks, then keys for sandbox tools,
 - ⚪ Publishing to Meta, Instagram and TikTok
 - ⚪ Presenter videos made from a Card
 - ⚪ Ad campaigns, Results and a monthly Diagnosis
+- ⚪ A ready-made marketing team of six Agents, run first by RS Academy
 - ⚪ Monthly plan, Brand check, Segments, Key dates, Offerings
 - ✅ Several model accounts with failover
 - ⚪ Stronger Agent memory
 - ⚪ Talk to an Agent live by voice
+- ⚪ Talk to your Company's Agents on Telegram
 - ✅ Business lines inside a Company
 - ⚪ Repo manager Agent (deferred)
 - ⚪ Running the coding process from inside gtmworks (last)
