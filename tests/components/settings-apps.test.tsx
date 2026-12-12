@@ -16,10 +16,11 @@ vi.mock('@/app/toast', () => ({ toast }));
 afterEach(() => { replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals(); });
 afterEach(() => { expect(refresh, 'Apps never call router.refresh() (#3063)').not.toHaveBeenCalled(); });
 // #3063: Settings at their address draw again by a replace to the address they show (here, the test page's own), never
-// with router.refresh(); a move to another address is replaced twice, the second reading it afresh.
+// with router.refresh(); a move to another address is one replace, read afresh there only once the address shows it,
+// which the test page's address never does.
 const here = () => `${location.pathname}${location.search}${location.hash}`;
 const redrawn = () => replace.mock.calls.filter(([href]) => href === here()).length;
-const moved = (href: string) => [href, href];
+const moved = (href: string) => [href];
 
 const text: Record<string, string> = en;
 // Lead keeps the Company's profile, Writer has its own, Helper has not moved and shares Lead's.
@@ -1069,7 +1070,7 @@ for (const [key, custom, running] of [['client-docs', true, 'Removing…'], ['kl
   await document.getElementById('app-off-go')!.click();
   await expect.poll(() => document.getElementById('app-off-go')?.textContent).toBe(running);
   answer(new Response(JSON.stringify({ status: 'off' }), { status: 200 }));
-  await expect.poll(() => replace.mock.calls.length).toBe(2);
+  await expect.poll(() => replace.mock.calls.length).toBe(1);
 });
 
 // #2608: an Add for several Agents asks every one of them, whatever the one before answered, and ends with each Agent's

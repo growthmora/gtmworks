@@ -85,8 +85,12 @@ async function drawnWithoutReload(page:Page,act:()=>Promise<void>) {
  try {
   await act();
   await expect.poll(()=>redraws.length,'the page reads itself again').toBeGreaterThan(0);
-  await Promise.all(redraws);
-  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done))));
+  // A read that starts after the last one answered (the fresh read once the address shows the move) is waited for too.
+  await expect.poll(async()=>{
+   const asked=redraws.length; await Promise.all(redraws);
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(done)))));
+   return redraws.length===asked;
+  },'every read the page asked for is drawn').toBe(true);
  } finally { page.off('request',watch); }
  expect(reloads,'the page is never loaded again').toEqual([]);
 }
