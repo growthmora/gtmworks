@@ -57,6 +57,7 @@ running full run holds such an edit.
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
+| `Disorderly Engine` (`disorder.yml`) | the Conversation and Settings › Apps specs with the fake Engine delaying and reordering its answers and frames from a seed (#2756) | when the mode or its run changes | never | never | five seeds of the night's own day; a failure opens or comments on its issue | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) and no flaky issue it closes leaves its shape unknown (#2757) | yes | yes | | |
 | `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Full suite after merge` (`full-suite.yml`, #2800) | the whole suite after the merge, CI called with `full`; each failure opens or comments on a `priority:p0`, `ready-for-agent` ticket (`scripts/full-suite-tickets.mjs`); blocks nothing | never | never | yes, every push | 01:17 UTC | and by hand |
@@ -355,6 +356,21 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   spec. A test that already failed is not read and keeps only its own error, even when a duplicate was read before it
   failed (#2576), and a page that is gone or does not answer in 3 s is not a duplicate. A
   duplicate is fixed in the page, never allowed in a test.
+- The nightly `Disorderly Engine` workflow (`disorder.yml`, #2756, spec #2749) runs the Conversation and Settings › Apps
+  specs (`node scripts/disorder.mjs files`) once per seed, five seeds a night made from the day (`20261211-1` …), each
+  seed a job running `./ci.sh disorder <seed>` with no retry. `FAKE_ENGINE_DISORDER=<seed>` puts the fake Engine in its
+  disorderly mode (`tests/fake-hermes-disorder.mjs`): each HTTP answer and each frame of its chat socket may come up to
+  250 ms late, so the answers of two calls and the frames of two sessions reach the page in either order, while the events
+  of one session keep theirs, as the real Engine's do. A delay is drawn from the seed, what is delayed and how many of it
+  came before in that spec file, so `FAKE_ENGINE_DISORDER=<seed> npx playwright test <spec> --retries=0` replays a failure
+  (the page keeps its own speed, so a race that also hangs on it may need a second run).
+  On `main` each failing test opens one issue (`bug`, `needs-triage`) naming the spec, the seeds and that command, or
+  comments on the open one; a run by hand takes its own seeds. It blocks nothing. A change to the mode or its run runs it on
+  its own pull request.
+- The browser suite waits on no fixed time or count of steps (`tests/fixed-waits.test.mjs`, #2753): a rule of the server
+  timed by `Date.now()` is passed by moving the lane's web server clock on (`moveServerClockOn`, `tests/server-time.ts`;
+  `GTMWORKS_TEST_CLOCK`, which `playwright.config.ts` alone sets, `lib/test-hooks.mjs`), and "a worker pass later" waits
+  for each loop's `worker pass: <name>` line in the lane's log (`workerPasses`; `GTMWORKS_WORKER_PASSES`).
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and

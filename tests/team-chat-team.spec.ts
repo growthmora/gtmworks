@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
+import { framesDrawn } from './page-quiet';
 
 // #1028 (spec #1017, ADR 0037): the team chat for a whole team. Who reads and writes in it follows the Role and whether
 // the Member is shown the Agent; two people's messages sent at the same moment are answered one after the other, each
@@ -143,9 +145,17 @@ test('the entry is marked when another Member wrote since the reader last opened
  // Pointing at the entry prefetches the chat; that is no open, and the mark stays.
  const openedOf=()=>String(rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)[0]?.opened_at);
  const before=openedOf();
+ // The router may hold the chat from the open above and fetch nothing: whatever the pointing asks for has ended once two
+ // frames have drawn and every request for the chat that began has finished.
+ const chatRequests={started:0,ended:0};
+ const isChat=(request:{url:()=>string})=>new URL(request.url()).pathname===`/c/rs-learning/team/${lead}`;
+ page.on('request',request=>{ if(isChat(request)) chatRequests.started++; });
+ const ended=(request:{url:()=>string})=>{ if(isChat(request)) chatRequests.ended++; };
+ page.on('requestfinished',ended); page.on('requestfailed',ended);
  await entry(page,'Mona').hover();
  await entry(page,'Mona').focus();
- await page.waitForTimeout(3000);
+ await framesDrawn(page);
+ await expect.poll(()=>chatRequests.started-chatRequests.ended,{message:'the pointing\'s requests ended'}).toBe(0);
  expect(openedOf()).toBe(before);
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1);
  // Opening it takes the mark away, and it stays away after Omar leaves.
@@ -154,8 +164,12 @@ test('the entry is marked when another Member wrote since the reader last opened
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
  await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
- // Two of the sidebar's polls and a fresh read of the Engine's list later, the mark has not come back.
- await page.waitForTimeout(20000);
+ // Two of the sidebar's polls and a fresh read of the Engine's list later, the mark has not come back: the server's
+ // clock moves past the list's freshness, and the next poll starts the read the one after it draws.
+ await moveServerClockOn(16000);
+ const polled=()=>page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sidebar');
+ await polled();
+ await polled();
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
  await page.reload();
  await expect(entry(page,'Mona')).toBeVisible();

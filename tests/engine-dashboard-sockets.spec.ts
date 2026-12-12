@@ -77,7 +77,7 @@ async function signedIn(browser:import('@playwright/test').Browser,email:string)
 }
 // Every socket closed within the line from `changed`, and a new one refused with the missing page's status.
 async function closedWithin(context:BrowserContext,sockets:Live[],changed:number) {
- await Promise.race([Promise.all(sockets.map(live=>live.closed)),new Promise(resolve=>setTimeout(resolve,line+2000))]);
+ await expect.poll(()=>sockets.filter(live=>live.closedAt===null).map(live=>live.path),{timeout:line+2000}).toEqual([]);
  for(const live of sockets) {
   expect(live.closedAt,`${live.path} closed`).not.toBeNull();
   expect(live.closedAt!-changed,`${live.path} closed within the line`).toBeLessThan(line);

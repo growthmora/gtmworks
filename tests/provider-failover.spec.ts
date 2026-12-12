@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { workerPasses } from './server-time';
 
 // #621 (spec #611), on the app: RS Learning holds three ChatGPT subscriptions on its Engine, and Lead runs on ChatGPT. The
 // first has no quota left and the Owner switched the second off in Settings. A message to Lead is one request: the Engine
@@ -129,7 +130,7 @@ test('the next request runs on the account that answered and logs nothing; one w
  // A worker pass later, the log still holds the one move. (This lane's fake Engine serves every Company, so it is not
  // where one Company's moves are kept from another's: each Company has an Engine of its own, ADR 0018, and
  // supabase/tests/provider_switches.sql proves a Member reads their own Company's moves only.)
- await page.waitForTimeout(12000);
+ await workerPasses();
  expect(moves()).toHaveLength(1);
  await page.goto('/c/rs-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Out of quota','ChatGPT 2 Subscription · Switched off','ChatGPT 3 Subscription · Out of quota','Connect a provider']);

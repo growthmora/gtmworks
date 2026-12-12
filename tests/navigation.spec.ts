@@ -1,4 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { chooseLanguageInSettings } from './choose-language';
 import { clickPath, idle, measureClick, measuredCard, median, type Timing } from './navigation-measure';
 import { laneHermes } from './lane-hermes';
@@ -67,6 +67,26 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   await idle(page);
 });
 
+// The time from the page's next click to its answer, drawn: the progress bar at its height and the link marked. The page
+// keeps it as `answerMs`, sampled on each frame it draws.
+async function timeNextAnswer(page: Page) {
+  await page.evaluate(() => {
+    const state = window as typeof window & { answerMs?: number };
+    document.addEventListener('click', () => {
+      const start = performance.now();
+      const sample = () => {
+        const bar = document.querySelector('.navigation-progress');
+        const link = document.querySelector('.nav a[href$="/numbers"]')!;
+        const style = getComputedStyle(link);
+        if (bar?.getBoundingClientRect().height === 3 && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+          state.answerMs = performance.now() - start;
+        } else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }, { once: true, capture: true });
+  });
+}
+
 // The approved sidebar (#8) lists Chats, Kanban board, Numbers and Activity log, so Numbers is the entry whose page
 // this holds back: links prefetch only on intent (#771), so the press (and the hover before it) asks for the page, the
 // request is held, and the click has no prepared cache to open and must answer for itself.
@@ -87,21 +107,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
       await page.goto('/c/rs-learning/work/kanban');
       await expect(page.locator('.board')).toBeVisible();
       await page.evaluate(async () => { await document.fonts.ready; });
-      await page.evaluate(() => {
-        const state = window as typeof window & { answerMs?: number };
-        document.addEventListener('click', () => {
-          const start = performance.now();
-          const sample = () => {
-            const bar = document.querySelector('.navigation-progress');
-            const link = document.querySelector('.nav a[href$="/numbers"]')!;
-            const style = getComputedStyle(link);
-            if (bar?.getBoundingClientRect().height === 3 && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
-              state.answerMs = performance.now() - start;
-            } else requestAnimationFrame(sample);
-          };
-          requestAnimationFrame(sample);
-        }, { once: true, capture: true });
-      });
+      await timeNextAnswer(page);
       await openNavigation(page);
       await page.locator('.nav a[href$="/numbers"]').click();
       await requestArrived; // The page's request is held, so the click cannot use a prepared cache.

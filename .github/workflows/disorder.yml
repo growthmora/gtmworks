@@ -1,0 +1,182 @@
+# The disorderly fake Engine, nightly (#2756, spec #2749): the Conversation and Settings › Apps specs, each seed a run of
+# its own, with the fake Engine delaying its answers and its chat socket's frames from that seed and swapping the frames of
+# different reads, as a real Engine on a slow network can (tests/fake-hermes-disorder.mjs). A race in the page fails here
+# as a plain failure with a seed, before it reaches the merge queue as a flake. Each night runs new seeds (the day and a
+# number, scripts/disorder.mjs seeds); a run by hand can name its own. On main each failing test opens one issue, or
+# comments on the open one, naming the spec, the seed and the command that replays it. It blocks nothing: no ruleset
+# requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
+name: Disorderly Engine
+
+on:
+  schedule:
+    # Nightly, 03:41 UTC: after the full suite's night run (01:17) and the time zones' (02:35).
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: Seeds to run, separated by spaces (letters, digits and dashes); empty runs the night's five
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - .github/workflows/disorder.yml
+      - scripts/disorder.mjs
+      - tests/fake-hermes-disorder.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: disorder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seeds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.seeds.outputs.seeds }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The seeds reach the script as an argument list, never inside a command: an input is checked before it is used.
+      - name: the seeds
+        id: seeds
+        env:
+          ASKED: ${{ inputs.seeds }}
+        run: |
+          if [[ -n ${ASKED:-} ]]; then
+            read -ra seeds <<< "$ASKED"
+            for seed in "${seeds[@]}"; do [[ $seed =~ ^[A-Za-z0-9-]+$ ]] || { echo "::error::a seed is letters, digits and dashes: $seed"; exit 1; }; done
+          else
+            mapfile -t seeds < <(node scripts/disorder.mjs seeds "$(date -u +%Y%m%d)")
+          fi
+          echo "seeds=$(printf '%s\n' "${seeds[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: [seeds]
+    name: seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(needs.seeds.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: the specs under the seed
+        env:
+          SEED: ${{ matrix.seed }}
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: ./ci.sh disorder "$SEED"
+      - name: upload the seed's report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: disorder-${{ matrix.seed }}
+          path: playwright-report/disorder-${{ matrix.seed }}/report.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-disorder-${{ matrix.seed }}
+          path: playwright-report/html*/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-disorder-${{ matrix.seed }}
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Each failing test is one issue, or a comment on the open one with the same title. Only main's runs file issues: a run by
+  # hand on another branch, or a pull request's, is that branch's own diagnosis.
+  issues:
+    needs: [run]
+    if: ${{ !cancelled() && needs.run.result == 'failure' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: download every seed's report
+        uses: actions/download-artifact@v4
+        with:
+          pattern: disorder-*
+          path: ${{ runner.temp }}/disorder
+      - name: open or comment on an issue for each failing test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/disorder.mjs tickets "$RUNNER_TEMP/disorder" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/tickets.jsonl"
+          if [[ ! -s $RUNNER_TEMP/tickets.jsonl ]]; then echo 'No failing test to file.'; exit 0; fi
+          # Every open issue, page by page, so one on a later page is still found and not opened twice, whoever opened it; the
+          # title says which is this run's.
+          : > "$RUNNER_TEMP/open.jsonl"
+          for page in $(seq 1 50); do
+            gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100&page=$page" --jq '.[] | select(.pull_request == null) | {number, title, body}' > "$RUNNER_TEMP/page.jsonl"
+            [[ -s $RUNNER_TEMP/page.jsonl ]] || break
+            cat "$RUNNER_TEMP/page.jsonl" >> "$RUNNER_TEMP/open.jsonl"
+          done
+          failed=0
+          while IFS= read -r line; do
+            title=$(jq -r .title <<< "$line")
+            issue=$(node scripts/disorder.mjs --issue "$RUNNER_TEMP/open.jsonl" "$title")
+            if [[ -n $issue ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || { echo "::warning::could not comment on #$issue for $title"; failed=1; }
+            else
+              gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$(jq -r .body <<< "$line")" -f 'labels[]=bug' -f 'labels[]=needs-triage' --jq .html_url || { echo "::warning::could not open an issue for $title"; failed=1; }
+            fi
+          done < "$RUNNER_TEMP/tickets.jsonl"
+          # A failure that could not be filed turns this job red, so it is seen on the run.
+          exit "$failed"

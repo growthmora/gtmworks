@@ -43,19 +43,20 @@ test.afterEach(()=>{ fake.settings.managedDelay=null; holding?.release(); });
 test.afterAll(async()=>{ await fake?.close(); });
 
 // The page's own request: when its first byte left the server, in ms from the request's start, and when the last load
-// began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest of three loads
-// is the page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on
-// the Engine pass (#971).
+// began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest load is the
+// page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on the Engine
+// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute.
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
- for(let load=0;load<3&&quickest>=500;load++) {
+ await expect.poll(async()=>{
   await settled(page);
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
   const timing=response!.request().timing();
   quickest=Math.min(quickest,timing.responseStart-timing.requestStart);
- }
+  return quickest;
+ },{message:`${address}: a first byte within half a second`,timeout:30000,intervals:[0]}).toBeLessThan(500);
  return {ms:quickest,began};
 }
 // The page a load leaves has started and ended no request for half a second (#1565): a page that has just drawn starts
@@ -72,8 +73,10 @@ async function settled(page:Page) {
  const seen=lastActivity.get(page)!;
  await expect.poll(()=>Date.now()-seen.at,{timeout:15000,intervals:[50]}).toBeGreaterThanOrEqual(500);
 }
-// Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine; a
-// read after the release answers at once. `count` is how many reads the hold has taken.
+// Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine, as a
+// slow Engine answers at last: a page that waits for it still misses the budget, and the reads of the loads before the
+// measured one do not pile up on the server. The limit is a deadline the runtime keeps (`AbortSignal.timeout`), not a
+// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken.
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
@@ -81,7 +84,8 @@ function holdReads() {
  fake.settings.managedDelay=method=>{
   if(method!=='GET') return null;
   held.count++;
-  return Promise.race([gate,new Promise(resolve=>setTimeout(resolve,drawnWithin))]);
+  const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
+  return Promise.race([gate,answeredAtLast]);
  };
  return held;
 }

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
 
 // #881: the sidebar and All conversations list a person's Conversations from their rows joined with one list read per
 // Agent from the Engine, newest first, each by its session's title or, untitled, its first words. The list is kept as
@@ -198,8 +199,8 @@ test('with the Engine stopped, the sidebar keeps its last list',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Still here',{timeout:20000});
  await stopFake();
- // Past the read's freshness the list is asked for again, and the Engine does not answer.
- await page.waitForTimeout(16000);
+ // Past the read's freshness on the server's clock the list is asked for again, and the Engine does not answer.
+ await moveServerClockOn(16000);
  await page.goto('/c/rs-learning/conversations');
  await expect(page.locator('#sb-recent')).toContainText('Still here',{timeout:20000});
  await expect(page.locator('.cv-list')).toContainText('Still here');

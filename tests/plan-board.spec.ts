@@ -7,6 +7,7 @@ import { createServerClient } from '@supabase/ssr';
 import WebSocket from 'ws';
 import { dbContainerOf, planBoardHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { tabUntil } from './keyboard';
 
 // #1366 (spec #1365, ADR 0045): the Plan board Add-on, a program of its own (addons/plan-board), opens inside gtmworks's
 // frame behind its gate. A Member of the Company sees its page in gtmworks's frame, signed in as they already are; the
@@ -86,7 +87,7 @@ for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phon
    // From gtmworks's frame, Tab reaches the page and its links.
    await page.locator('header.topbar').click({position:{x:2,y:2}});
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
-   for(let presses=0;presses<60&&await page.evaluate(()=>document.activeElement?.tagName)!=='IFRAME';presses++) await page.keyboard.press('Tab');
+   await tabUntil(page,async()=>await page.evaluate(()=>document.activeElement?.tagName)==='IFRAME','the Plan board\'s frame');
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
    // The page's first stop is its top bar's apps link (#2351); the search box follows it, where a key is typed, not a
    // shortcut; the next stop is past it.

@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
+import { workerPasses } from './server-time';
 
 // #622 (spec #611), on the app: RS Learning holds two ChatGPT subscriptions and a Claude one on its Engine, and Lead runs
 // on ChatGPT. Both ChatGPT accounts have run out. With the Fallback model at None, the default, a message to Lead asks
@@ -244,8 +245,8 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
 
 test('one Agent changed straight in the Engine stays changed, the section says it differs, and an apply writes over it', async({page},testInfo)=>{
  fake.settings.profiles.get(criticProfile)!.config.fallback_providers=[opus];
- // No loop writes it back: after a while it still holds what the Engine was given.
- await page.waitForTimeout(12000);
+ // No loop writes it back: two passes of the worker later it still holds what the Engine was given.
+ await workerPasses();
  expect(chainAt(criticProfile)).toEqual([opus]);
  expect(chainAt(co)).toEqual([sonnet]);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
@@ -272,8 +273,8 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
  await limitedUntilReset(page);
  expect(callsOf(session)).toEqual(['anthropic:c1aude']);
  expect(fallbacksOf(session)).toEqual(['anthropic/claude-sonnet-4-6']);
- // A while later the request is still one Turn, with one line and no reply.
- await page.waitForTimeout(5000);
+ // Two passes of the worker later the request is still one Turn, with one line and no reply.
+ await workerPasses();
  expect(fake.settings.chat.prompts.filter(prompt=>prompt==='Plan the webinar')).toHaveLength(1);
  expect(callsOf(session)).toHaveLength(1);
  await page.reload();

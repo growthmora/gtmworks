@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { workerPasses } from './server-time';
 
 // #1031 (spec #1017, ADR 0037 item 6): Agents message each other from their team chats with the Engine's own
 // message_agent, and the team sees both sides. The fake Engine plays the exchange the probe of #969 measured
@@ -72,8 +73,8 @@ test('an Agent messages another from its team chat: both chats show both sides, 
  await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(1);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('I will plan the week with that',{timeout:20000});
  await noWrapper(page);
- // Two more passes of the worker (every 5 seconds) start no second Run for the same reply.
- await page.waitForTimeout(12000);
+ // Two more passes of the worker's reply loop start no second Run for the same reply.
+ await workerPasses(['Agent replies']);
  expect(wakes(mona).length).toBe(1);
  await page.reload();
  await expect(page.locator('.msg[data-kind=fromAgent] .bubble')).toHaveText('42 leads came in.');

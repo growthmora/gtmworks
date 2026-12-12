@@ -1,7 +1,8 @@
 // A test may not wait a fixed time, nor a fixed count of steps (#1222, spec #1215; #2752, spec #2749): the fixed waits a test
 // file writes, read with TypeScript's own parser so a comment or a string never counts. tests/fixed-waits.test.mjs holds
-// every browser test and component test to them, past a list of today's waits that may only shrink. What a test waits for
-// instead is a region's own signal, `aria-busy="false"` (tests/settled.ts), or a locator, `expect.poll` or a response.
+// every browser test and component test to none, with no exception since #2753. What a test waits for instead is a
+// region's own signal, `aria-busy="false"` (tests/settled.ts), a locator, `expect.poll`, a response, the page's own clock,
+// or the lane's server clock and its worker's passes (tests/server-time.ts).
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
@@ -118,19 +119,4 @@ export function treeWaits() {
     }
   }
   return waits;
-}
-
-/**
- * The waits written past the list (`added`: one each beyond its count, or one the list does not name) and the entries
- * the files no longer write as many times as listed (`gone`), each as `file: call`.
- * @param {Map<string, string[]>} found @param {[string, string, number][]} listed
- */
-export function waitsBeyond(found, listed) {
-  const key = (/** @type {string} */ file, /** @type {string} */ wait) => `${file}: ${wait}`;
-  const count = new Map();
-  for (const [file, waits] of found) for (const wait of waits) count.set(key(file, wait), (count.get(key(file, wait)) ?? 0) + 1);
-  const allowed = new Map(listed.map(([file, wait, times]) => [key(file, wait), times]));
-  const added = [...count].filter(([entry, times]) => times > (allowed.get(entry) ?? 0)).map(([entry]) => entry).sort();
-  const gone = [...allowed].filter(([entry, times]) => (count.get(entry) ?? 0) < times).map(([entry]) => entry).sort();
-  return { added, gone };
 }

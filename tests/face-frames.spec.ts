@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
+import { settled } from './settled';
 
 // #697 (spec #694): the faces' cost, measured as the spec says, with the machine to itself (project `alone`): sixteen
 // Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, for ten seconds, the
@@ -60,8 +61,11 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  await page.mouse.move(lead.x+lead.width/2,lead.y+lead.height+40);
  const session=await page.context().newCDPSession(page);
  await session.send('Emulation.setCPUThrottlingRate',{rate:4});
- // The page settles first: what it does once, as it opens, is not the faces' cost.
- await page.waitForTimeout(5000);
+ // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's read is drawn, nothing is
+ // in flight, and the page has had an idle moment: its opening work is done.
+ await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
+ await page.waitForLoadState('networkidle');
+ await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over the ten seconds.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
  // otherwise pay for what opening the page left behind, so the faces would be charged for it (#710's chat-open run).
