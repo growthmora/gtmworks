@@ -120,6 +120,34 @@ test('a limit the poll told while the live read was open is offered once that re
  await expect.poll(() => note('rate-limit')?.textContent).toContain('Retry when it resets');
 });
 
+// CodeRabbit on #3034: the Turn the open read followed ends well, and its end does not clear the newer limit the poll told
+// meanwhile, which the poll does not tell again while it holds.
+test('a limit the poll told while a Turn ran is offered once that Turn ends well', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = Date.now() + 78 * hours;
+ const id = `${record.conversation.id}-${opens + 1}`;
+ let push: (line: object) => void = () => {};
+ let close = () => {};
+ const stream = new ReadableStream<Uint8Array>({ start: controller => { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); close = () => controller.close(); } });
+ let lives = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: '2026-12-11T10:00:00Z', title: 'Plan', limited: reset }] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return lives++ === 0 ? Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } })) : Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}>{page('en', { open: true })}</SidebarLive>);
+ push({ run: 't-done', steps: [] });
+ await vi.advanceTimersByTimeAsync(10000);
+ expect(note('rate-limit'), 'the poll does not replace an open read').toBeNull();
+ push({ end: 'ended', run: 't-done' });
+ close();
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('Retry when it resets');
+});
+
 test('an idle tab offers Retry for a limit another tab\'s Turn reached, and takes the offer back once the limit goes', async () => {
  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
  vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));

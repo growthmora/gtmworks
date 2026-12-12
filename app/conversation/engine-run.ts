@@ -112,7 +112,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [noConnection,setNoConnection]=useState(false);
  const reading=useRef<AbortController|null>(null);
  // A limit the poll told while a live read runs waits for that read's end (#2669 review): the poll never replaces an open
- // Turn's state, and a read that then ends with no Turn open offers the limit the poll last told.
+ // Turn's state, and the read's end, a Turn's or none, then offers the limit the poll last told, after its own outcome.
  const pendingLimit=useRef<{at:number|null,was:number|null}|null>(null);
  const applyLimit=useCallback((at:number|null,was:number|null)=>{
   if(at!==null) { const resetsAt=new Date(at).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===resetsAt?now:{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt,armable:true}); }
@@ -268,8 +268,6 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // not keep the Agent thinking (#1101).
     const settleEnd=():string|null=>{
      reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setAsking(null); setSteers([]);
-     const pending=pendingLimit.current; pendingLimit.current=null;
-     if(pending) applyLimit(pending.at,pending.was);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
@@ -283,6 +281,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      // A lost one's message says it was not sent (#1940).
      if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+     // A limit the poll told while this read was open is newer than the Turn's end, and the poll does not tell it again
+     // while it holds: it is drawn after the end, over a failure of the Turn's own, as Retry is what the person can do now.
+     const pending=pendingLimit.current; pendingLimit.current=null;
+     if(pending) applyLimit(pending.at,pending.was);
      return bare;
     };
     // The transcript read, asked again a few times in the background when it may answer later.

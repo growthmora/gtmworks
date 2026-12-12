@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
+import { chatOf } from '../lib/open-turns.mjs';
 import { kanbanWake } from './fake-hermes.mjs';
 import { connection, until, fake, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -32,4 +33,18 @@ test('a send forwarded behind the gateway\'s own Turn is queued, and the live re
  const views=lines.filter(line=>'run' in line&&!('end' in line));
  assert.ok(views.length>0&&views.every(line=>line.run===sent.turn&&typeof line.began==='number'),JSON.stringify(lines));
  assert.equal(lines.at(-1).run,sent.turn);
+});
+
+// CodeRabbit on #3034: a dev server's reload keeps the Conversations the holder held (lib/open-turns.mjs), made before
+// `forwarded` was part of one; such a Conversation's forwarded send still begins and ends its Turn.
+test('a Conversation held from before forwarded sends were marked still takes one, and its Turn begins and ends',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ delete chatOf(conversation).forwarded;
+ fake.settings.chat.wake(session,kanbanWake({id:'t_2',title:'Plan the April ads',assignee:'ads'},'crashed'));
+ const sent=await sendTurn({conversation,text:'Is the file updated yet?'});
+ assert.equal(sent.state,'queued');
+ fake.settings.chat.wakeEnd(session,'The task is being tried again.');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===sent.turn),'the forwarded Turn to end');
+ assert.ok(turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===sent.turn));
 });
