@@ -55,6 +55,9 @@ Object.assign(held, { opened: null, popover: null, editing: null, search: '', wi
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
 Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null, titleTyping: null });
+// Each opening of a card counts anew (#2670): a card closed and opened again is a new opening, so something waiting on
+// the first (a card button's close, buttons.js) leaves the second alone.
+Object.assign(held, { opening: 0 });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -79,7 +82,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
-  if (another) startHistory(id);
+  if (another) { startHistory(id); held.opening++; }
   // Opened anew, the card is the latest of the person's recent cards (#2451), which the search box offers: only a note,
   // so a failure to write it changes nothing on the page.
   if (another && !visitor) api('POST', `cards/${id}/viewed`).catch(() => {});
@@ -87,6 +90,19 @@ export function openCard(id, { push = true, replace = false } = {}) {
   if (push) address(`c/${id}`, replace);
   drawCard();
   cardWindow.querySelector('.card-window').focus();
+}
+/**
+ * Whether the person has begun changing the open card and not finished (#2670): its title typed and not yet saved, a
+ * comment written and not sent, its description's editor, a popover's form, or a checklist's item or name being written.
+ * Something that would close the card on its own (a card button's close, buttons.js) leaves it open instead, so nothing
+ * typed is dropped.
+ */
+export function editingCard() {
+  if (!held.opened) return false;
+  if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
+  const title = cardWindow.querySelector('#card-title');
+  if (title && 'drawn' in title.dataset && title.value !== title.dataset.drawn) return true;
+  return [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
 }
 export function closeCard(push = true) {
   if (!held.opened) return;

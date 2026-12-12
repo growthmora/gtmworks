@@ -1,4 +1,5 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { heardKinds } from '../addons/plan-board/rules.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -127,11 +128,23 @@ test('through the gate, each new trigger fires once on its event, each new actio
   await step('PATCH',`lists/${fresh}`,{archived:true});
 
   for(const [event,rule] of Object.entries(rules)) await expect.poll(async()=>(await runsOf(rule)).length,{message:event,timeout:60000}).toBeGreaterThanOrEqual(1);
-  // Once: the Add-on reads a board's activity in order, so when a comment made after every event above has been heard, each
-  // of them has had its turn, and no event was heard twice, nor by a rule it is not for.
+  // Once: the Add-on reads a board's activity in order, keeping a place in it for each rule (store/rule-runs.mjs, `seen`),
+  // which it moves past each entry of the kinds the rule hears once that entry has had its turn. When every rule's place,
+  // the quiet ones' too, is past the last entry it hears up to a comment made after every event above (#2670), each event
+  // has had its turn with every rule, so none can be heard again: no event was heard twice, nor by a rule it is not for.
+  // A signal with its own bound, not a fixed wait, and it covers every rule, not only the one that hears the comment.
   const marker=(await call(api,'POST',`lists/${ideas}/cards`,{name:'Marker'})).body.id as string;
   await step('POST',`cards/${marker}/comments`,{body:'The last one'});
-  await expect.poll(async()=>(await runsOf(rules.commentPosted)).filter(run=>run.card===marker).length,{timeout:60000}).toBe(1);
+  const bound=Number(laneRows(`select max(id) as id from plan_board.activity where board_id='${board}' and card_id='${marker}'`)[0].id);
+  const behind=()=>laneRows(`select id,trigger from plan_board.rules where board_id='${board}'`).filter(rule=>{
+   const kinds=heardKinds(rule.trigger as Parameters<typeof heardKinds>[0]).map(kind=>`'${kind}'`).join(',');
+   if(!kinds) return false;
+   const [{last,seen}]=laneRows(`select coalesce((select max(a.id) from plan_board.activity a where a.board_id='${board}' and a.kind in (${kinds}) and a.id<=${bound}),0) as last,
+    (select seen from plan_board.rules where id='${rule.id}') as seen`);
+   return Number(seen)<Number(last);
+  }).map(rule=>rule.id);
+  await expect.poll(behind,{message:'every rule has read the board past the marker',timeout:60000}).toEqual([]);
+  expect((await runsOf(rules.commentPosted)).filter(run=>run.card===marker).length).toBe(1);
   for(const [event,rule] of Object.entries(rules)) {
    const runs=(await runsOf(rule)).filter(run=>run.card!==marker);
    expect(runs.map(run=>[run.outcome,run.why]),event).toEqual([['done',null]]);
@@ -304,6 +317,41 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    await inner.getByRole('button',{name:'Done and close'}).click();
    await expect(open).toHaveCount(0);
    expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
+
+   // #2670: the press's answer held until the person has closed the card and opened it again: that opening is not the
+   // press's to close. Then held while they type the card's title: the card stays open with what they typed, to save.
+   let release=()=>{};
+   const held=new Promise<void>(heard=>{
+    void admin.page.route('**/api/rules/*/press',async route=>{ await new Promise<void>(go=>{ release=go; heard(); }); await route.continue(); });
+   });
+   expect((await call(api,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
+   await inner.locator(`.card[data-card="${card}"]`).click();
+   await open.getByRole('button',{name:'Done and close'}).click();
+   await held;
+   await open.getByRole('button',{name:t.closeCard}).click();
+   await expect(open).toHaveCount(0);
+   await inner.locator(`.card[data-card="${card}"]`).click();
+   await expect(open).toBeVisible();
+   release();
+   await expect(open.locator('.button-said')).toHaveText(t.buttonRan);
+   await expect(open).toBeVisible();
+   expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
+   expect((await call(api,'PATCH',`cards/${card}`,{complete:false})).status).toBe(200);
+   const typing=new Promise<void>(heard=>{
+    void admin.page.unroute('**/api/rules/*/press').then(()=>admin.page.route('**/api/rules/*/press',async route=>{ await new Promise<void>(go=>{ release=go; heard(); }); await route.continue(); }));
+   });
+   // The open card by its id: its name, and so the dialog's, changes as the title is typed.
+   const opened=inner.locator(`[data-open-card="${card}"]`);
+   await opened.getByRole('button',{name:'Done and close'}).click();
+   await typing;
+   await opened.locator('#card-title').fill('Launch post, renamed');
+   release();
+   await expect(opened.locator('.button-said')).toHaveText(t.buttonRan);
+   await expect(opened.locator('#card-title')).toHaveValue('Launch post, renamed');
+   await opened.locator('#card-title').press('Enter');
+   await expect(inner.getByRole('dialog',{name:'Launch post, renamed'})).toBeVisible();
+   await expect.poll(()=>laneRows(`select name,complete from plan_board.cards where id='${card}'`)).toEqual([{name:'Launch post, renamed',complete:true}]);
+   await admin.page.unroute('**/api/rules/*/press');
   } finally {
    query(`update public.people set language='en' where id='${people.reviewer}'`);
    await admin.context.close();
