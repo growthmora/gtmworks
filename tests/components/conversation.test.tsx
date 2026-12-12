@@ -432,6 +432,26 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
 });
 
+// #2737: the line reads the Agent's Apps as its profile holds them now: an App taken from it since (Undo on the made
+// Agent's card) offers no sign-in, which would give it again, and says a new connection is the person's own.
+for (const [language, taken] of [['en', 'Analyst no longer has Notion. Giving it again is a new connection, made by you, not the one the main Agent gave.'],
+ ['ar', 'Analyst مبقاش معاه Notion. لو اديته تاني ده توصيل جديد باسمك، مش اللي اداهوله الوكيل الرئيسي.']] as const) test(`in ${language} an App taken from the Agent since the reply offers no sign-in there`, async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', async (url: string) => {
+  asked.push(url);
+  if (url.startsWith('/api/company-apps?') && url.includes('&agent=a-analyst')) return Response.json({ tools: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', state: 'checking', use: '' }] });
+  return url.includes('&intent=read') ? found([]) : url.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
+  steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
+ await render(transcript(initial, language));
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
+ const row = document.querySelector('.turns [data-kind="sign-in"]')!;
+ expect(row.querySelector('span')?.textContent).toBe(taken);
+ expect(row.textContent).not.toContain(language === 'en' ? 'Sign in' : 'ادخل');
+ expect(asked.filter(url => url.includes('action=') || url === '/api/company-apps')).toEqual([]);
+});
+
 // #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.
 for (const [language, search, details] of [['en', 'Searching tools · schedule', 'Reading tool details'], ['ar', 'بيدوّر على أدوات · schedule', 'بيقرا تفاصيل الأدوات']] as const) test(`in ${language} a finished tool search reads in words`, async () => {
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Done.', created_at: at,

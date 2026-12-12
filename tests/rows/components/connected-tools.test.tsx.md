@@ -4,6 +4,8 @@ promise: Drawn with no rows given, the section shows its heading alone and reads
 promise, and a failed read shows the apps' line.
 promise: A hand-off to the apps sheet takes the App's state from the sheet and runs no test again for the sheet's other results (#1592).
 promise: Each row's state line sits under its description in the text column, and only a button is at the row's end: at 280 and 340 px, in English and Arabic, a waiting app's description keeps whole words on at most 3 lines with its state line below it (#2482).
+promise: (#2697) An App added on the Connect apps sheet while an Agent's details are open shows in its Connected tools without a reload.
 runtime: 1 s
 also guarded by: connected-tools.spec.ts (the rows on the server and the fake Engine)
 decision: new
+decision, extended (#2908)

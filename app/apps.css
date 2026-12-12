@@ -5,8 +5,14 @@
    it takes the reference's state text in the waiting colour. */
 .gw :is(.sov-apps, .apps-sheet) .apps-head { display: grid; gap: var(--s3); border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .sov-apps .apps-head { padding: 0 0 var(--s4); }
-.gw :is(.sov-apps, .apps-sheet) .sheet__top { display: flex; align-items: center; gap: var(--s3); }
-.gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: 0; }
+.gw :is(.sov-apps, .apps-sheet) .apps-head { container-type: inline-size; }
+.gw :is(.sov-apps, .apps-sheet) .sheet__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+/* A title never shrinks below a few words' width (#2699): what sits beside it (the tally's badges) moves under it. */
+.gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: min(9em, 100%); overflow-wrap: break-word; }
+.gw :is(.sov-apps, .apps-sheet) .apps-tallies { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+@container (max-width: 34rem) {
+  .gw :is(.sov-apps, .apps-sheet) .sheet__top > .apps-tallies { order: 1; flex-basis: 100%; }
+}
 .gw :is(.sov-apps, .apps-sheet) .sheet__meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw :is(.sov-apps, .apps-sheet) .badge:is(.apps-count, .apps-tally) { align-self: center; --od-icon-size: 12px; color: var(--gw-text-2); }
 .gw :is(.sov-apps, .apps-sheet) .badge--warn { background: var(--gw-wait-bg); color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
@@ -125,3 +131,14 @@
 .gw :is(.sov-apps, .apps-sheet) .apps-reach__skill { display: grid; gap: 2px; padding: var(--s2) var(--s3); border: 1px solid var(--gw-border-1); border-radius: var(--gw-r-sm); background: var(--gw-bg-pane); text-align: start; }
 .gw :is(.sov-apps, .apps-sheet) .apps-reach__name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw :is(.sov-apps, .apps-sheet) .apps-reach__line { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
+/* #2696: a field the press refused carries the danger colour, as the new Task form's does; the result of a press (the
+   error, the tools a Test lists, each Agent's outcome of an Add) is moved into view and focused, never left below the
+   Agents' list. #2607: a server the Owner added names its address on its page, each Agent's when they differ. */
+.gw :is(.sov-apps, .apps-sheet) .own-form :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--gw-danger-text); box-shadow: 0 0 0 1px var(--gw-danger-text); }
+.gw :is(.sov-apps, .apps-sheet) :is(#own-err, #own-results, #own-tools-sec) { scroll-margin-block: var(--s6); }
+.gw :is(.sov-apps, .apps-sheet) :is(#own-err, #own-results, #own-tools-sec):focus { outline: none; }
+.gw :is(.sov-apps, .apps-sheet) .own-results { display: grid; gap: 6px; margin: 0; padding: var(--s3); list-style: none; font-size: var(--gw-fs-sm); line-height: 1.5; }
+.gw :is(.sov-apps, .apps-sheet) .own-results .is-off { color: var(--gw-danger-text); }
+.gw :is(.sov-apps, .apps-sheet) .own-results .is-wait { color: var(--gw-wait-text); }
+.gw :is(.sov-apps, .apps-sheet) .app-address { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov-apps, .apps-sheet) .app-address code { overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -43,10 +43,26 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
 // Connected tools (app/app-sign-in.ts), so the App is connected without leaving the Conversation. /api/company-apps
 // checks the Owner again and logs the connect. Drawn from the step the Engine reported for the call; gtmworks keeps
 // nothing for it, so a reply read again offers it again, and a second sign-in of a connected App only renews it.
+// The line reads the Agent's Apps as its profile holds them now (#2737): an App taken from it since (the Owner's Undo on
+// the made Agent's card, a removal in Settings) is no longer offered a sign-in here, which would give it again; the line
+// says so, and that giving it again is a new connection of the person's own, made on the App's page.
 export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepSignIn,rise:string}) {
  const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
- const [state,setState]=useState<'waiting'|'connecting'|'connected'>('waiting'); const [error,setError]=useState('');
+ const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
  const name=appByKey(signIn.app)?.name??signIn.app;
+ useEffect(()=>{
+  let live=true;
+  void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(signIn.agent.id)}`,{cache:'no-store'})
+   .then(response=>response.ok?response.json():null).catch(()=>null).then(body=>{
+    if(!live||!Array.isArray(body?.tools)) return;
+    const tool=(body.tools as {key:string,state:string}[]).find(one=>one.key===signIn.app);
+    if(!tool||tool.state==='missing'||tool.state==='turnedOff') setState(now=>now==='waiting'?'taken':now);
+   });
+  return ()=>{ live=false; };
+ },[company,signIn.agent.id,signIn.app]);
+ if(state==='taken') return <li className={`note note--icon${rise}`} data-kind="sign-in" data-state="taken"><ShellIcon name="plug" className="note__icon"/>
+  <span>{cb('chatAppTaken',name,signIn.agent.name)}</span>
+  {openSheet&&<button type="button" className="link-btn note__link" onClick={event=>openSheet(event.currentTarget,signIn.app,signIn.agent.id)}>{c('chatAppTakenOpen',name)}</button>}</li>;
  const signInNow=async()=>{
   if(state!=='waiting') return;
   setError(''); setState('connecting');

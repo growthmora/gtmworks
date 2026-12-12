@@ -449,7 +449,8 @@ test('the own-tool card tests a server and adds it with no sign-in', async () =>
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, action: 'add', name: 'My CRM', url: 'https://crm.example/mcp', kind: 'none' });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
+  // #2696: the new App's own page opens, not the list's bottom.
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=my-crm']);
   expect(toast.mock.calls).toEqual([['My CRM added']]);
 });
 
@@ -479,7 +480,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], keys: [] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ action: 'add', kind: 'command', command: 'od' });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=design-tool']);
   expect(toast.mock.calls).toEqual([['Design tool added']]);
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
@@ -531,7 +532,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=odoo']);
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
@@ -788,7 +789,8 @@ test('the own-tool card keeps its form when the engine cannot reach the server i
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.element(screen.getByText(text.connectAttention)).toBeVisible();
+  // #2608: the Agent's own line says it was added and did not answer.
+  await expect.element(screen.getByText('Lead: added, but the tool did not answer the engine')).toBeVisible();
   expect(toast).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
   await expect.element(screen.getByRole('heading', { name: 'Your own tool (MCP)' })).toBeVisible();
@@ -813,9 +815,8 @@ test('the own-tool card shows the Engine’s own reason under the line when the 
   await expect.poll(() => listed.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(listed.element().textContent).toContain(text.toolsFailed);
   await screen.getByRole('button', { name: 'Add' }).click();
-  const alert = screen.getByRole('alert');
-  await expect.poll(() => alert.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
-  expect(alert.element().textContent).toContain(text.connectAttention);
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.querySelector('[dir="auto"]')?.textContent).toBe(reason);
+  expect(document.getElementById(`own-result-${lead}`)?.textContent).toContain('Lead: added, but the tool did not answer the engine');
 });
 
 // #947: a Test over several Agents keeps the tools a connected one listed, and shows each one that did not answer with
@@ -910,7 +911,7 @@ test('the own-tool OAuth queue retries a failed Agent first and finishes after e
   await screen.getByRole('button', { name: 'Add for Lead' }).click();
   await expect.element(screen.getByRole('button', { name: 'Add for Writer' })).toBeVisible();
   await screen.getByRole('button', { name: 'Add for Writer' }).click();
-  await expect.poll(() => replace.mock.calls.map(([href]) => href), { timeout: 8000 }).toEqual(['/c/rs-learning/settings?section=apps']);
+  await expect.poll(() => replace.mock.calls.map(([href]) => href), { timeout: 8000 }).toEqual(['/c/rs-learning/settings?section=apps&app=my-oauth']);
   expect(adds).toEqual([lead, lead, writer]);
 });
 
@@ -1009,4 +1010,146 @@ test('an App\'s history lines are its own, and a failed read again leaves them o
  answer.klaviyo = 503;
  await screen.rerender(page('klaviyo', item('klaviyo').agents.map(one => ({ ...one, state: 'off' as const })).map((one, at) => at === 0 ? { ...one, state: 'attention' as const } : one)));
  await expect.poll(() => document.querySelector('#app-added')).toBeNull();
+});
+
+// #2701: only the button pressed says it runs: a Test never reads "Adding…" on Add.
+test('while a Test runs only Test says so, and Add keeps its own word', async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal('fetch', (url: string) => {
+    if (url === '/api/company-servers') return new Promise<Response>(resolve => { answer = resolve; });
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Testing…' })).toBeVisible();
+  expect(document.getElementById('own-add')?.textContent).toBe('Add');
+  answer(new Response(JSON.stringify({ key: 'my-crm', state: 'connected', tools: ['a'] }), { status: 200 }));
+  await expect.element(screen.getByRole('button', { name: 'Test' })).toBeVisible();
+});
+
+// #2701: a Remove or Disconnect that runs says so on its button, not "Remove" for its whole wait.
+for (const [key, custom, running] of [['client-docs', true, 'Removing…'], ['klaviyo', false, 'Disconnecting…']] as const) test(`${custom ? 'Remove' : 'Disconnect'} reads ${running} while it runs`, async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.body) return new Promise<Response>(resolve => { answer = resolve; });
+    if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const shown: AppItem = custom ? { key, name: key, mark: 'CD', category: 'more', source: 'custom', auth: 'none', state: 'connected', use: '', can: '', words: key, agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://docs.example/mcp' }] } : item(key);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={shown} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: new RegExp(`^${custom ? 'Remove' : 'Disconnect'} `) }).click();
+  await document.getElementById('app-off-go')!.click();
+  await expect.poll(() => document.getElementById('app-off-go')?.textContent).toBe(running);
+  answer(new Response(JSON.stringify({ status: 'off' }), { status: 200 }));
+  await expect.poll(() => replace.mock.calls.length).toBe(1);
+});
+
+// #2608: an Add for several Agents asks every one of them, whatever the one before answered, and ends with each Agent's
+// own line: added, added but not answering, or not added; the App's page is offered.
+test('an Add for several Agents goes on past a failing one and says what happened for each', async () => {
+  const sent: string[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body)); sent.push(body.agent);
+      return Promise.resolve(body.agent === lead ? new Response(JSON.stringify({ error: 'appsFailed' }), { status: 503 }) : new Response(JSON.stringify({ key: 'my-crm', state: 'unchecked' }), { status: 200 }));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.element(screen.getByText('Writer: added; the engine hasn’t tested it yet')).toBeVisible();
+
+  expect(sent).toEqual([lead, writer]);
+  expect(document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: not added');
+  // #2696: the outcome is focused, so it is where the person looks.
+  await expect.poll(() => document.activeElement?.id).toBe('own-results');
+  expect(screen.getByRole('alert').elements()).toHaveLength(0);
+  await screen.getByRole('button', { name: 'Open my-crm' }).click();
+  expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=my-crm']);
+});
+
+// #2607: a name another App holds is refused before anything is written, and that App's page is offered.
+test('an Add under a name in use is refused and opens that App\'s page', async () => {
+  vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
+    ? Promise.resolve(new Response(JSON.stringify({ error: 'appsNameTaken', key: 'client-docs' }), { status: 409 }))
+    : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('Client Docs');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://learn.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById('own-err')?.textContent).toBe(`${text['error.appsNameTaken']} Open client-docs`);
+  await expect.poll(() => document.activeElement?.id).toBe('own-err');
+  await screen.getByRole('button', { name: 'Open client-docs' }).click();
+  expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/settings?section=apps&app=client-docs']);
+});
+
+// #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with
+// words that say what a name may hold, and nothing is sent.
+for (const [language, words, calls, none] of [['en', en, 'The engine calls it docs.', en['error.appsNameInvalid']], ['ar', ar, 'المحرك هيسمّيه docs.', ar['error.appsNameInvalid']]] as const) test(`in ${language} the form shows the key a name becomes and refuses a name with none`, async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { if (url === '/api/company-servers') sent.push(init?.body); return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={language === 'ar'} item={item('own')} text={words as Record<string, string>} failed={false}/>);
+  const name = screen.getByRole('textbox', { name: language === 'en' ? /^Name/ : new RegExp(`^${(words as Record<string, string>).name}`) });
+  await name.fill('مستندات العميل docs');
+  await expect.poll(() => document.getElementById('own-key-hint')?.textContent).toBe(calls);
+  await name.fill('مستندات العميل');
+  await expect.poll(() => document.getElementById('own-key-hint')?.textContent).toBe(none);
+  document.getElementById('own-url')!.focus();
+  await userEvent.keyboard('https://docs.example/mcp');
+  document.getElementById('own-test')!.click();
+  await expect.poll(() => document.getElementById('own-err')?.textContent).toBe(none);
+  expect(document.activeElement?.id).toBe('own-name');
+  expect(document.getElementById('own-name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(sent).toEqual([]);
+});
+
+// #2696: a field the press refused is focused, so the form moves to it, and a Test's tools are moved into view.
+test('a refused field is focused and the tools a Test lists are focused', async () => {
+  vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
+    ? Promise.resolve(new Response(JSON.stringify({ key: 'my-crm', state: 'connected', tools: ['a', 'b'] }), { status: 200 }))
+    : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.activeElement?.id).toBe('own-name');
+  await screen.getByRole('textbox', { name: /^Name/ }).fill('My CRM');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.activeElement?.id).toBe('own-url');
+  expect(document.getElementById('own-url')?.getAttribute('aria-invalid')).toBe('true');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.poll(() => document.activeElement?.id).toBe('own-tools-sec');
+});
+
+// #2851: a Token App's page replaces the token for every Agent that has it on, each in turn, and says which took it.
+test('a Token App\'s new token is sent to every Agent that has it on', async () => {
+  const sent = answers([200, { status: 'connected' }], [200, { status: 'connected' }]);
+  const token: AppItem = { key: 'client-kb', name: 'client-kb', mark: 'CK', category: 'more', source: 'custom', auth: 'header', state: 'connected', use: '', can: '', words: 'client-kb',
+    agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://kb.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://kb.example/mcp' }] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={token} text={text} failed={false}/>);
+  await expect.element(screen.getByText('https://kb.example/mcp')).toBeVisible();
+  await screen.getByRole('button', { name: 'Replace for every agent' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text.tokenReplaceNone);
+  expect(sent).toEqual([]);
+  document.getElementById('app-token')!.focus();
+  await userEvent.keyboard('new-token-wed');
+  await screen.getByRole('button', { name: 'Replace for every agent' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['New token for Lead, Writer: used from each agent’s next run']]);
+  expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'client-kb', action: 'rotate', token: 'new-token-wed' }, { company: 'c-1', agent: writer, app: 'client-kb', action: 'rotate', token: 'new-token-wed' }]);
+});
+
+// #2607: an App one name stands for on two Agents with two servers shows each address and who holds it.
+test('an App whose Agents hold two servers under its name shows each address', async () => {
+  answers();
+  const split: AppItem = { key: 'rep3-docs', name: 'rep3-docs', mark: 'RD', category: 'more', source: 'custom', auth: 'none', state: 'connected', use: '', can: '', words: 'rep3-docs',
+    agents: [{ ...agent(lead, 'Lead', true, 'connected'), url: 'https://learn.example/mcp' }, { ...agent(writer, 'Writer', true, 'connected'), url: 'https://wiki.example/mcp' }] };
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={split} text={text} failed={false}/>);
+  await expect.element(screen.getByText(text.addressSplit)).toBeVisible();
+  expect([...document.querySelectorAll('#app-address li')].map(row => row.textContent)).toEqual(['https://learn.example/mcp · Lead', 'https://wiki.example/mcp · Writer']);
 });
