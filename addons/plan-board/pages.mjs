@@ -143,16 +143,15 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
+ // The page's modules, in the order they run: its own, the split screen's, the board's app, and on a person's page the
+ // bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none of those.
+ const modules=[...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']];
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
-  +preloadsOf([...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']])
-  +`<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
-  +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
-  // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
-  // The search box beside it (#1390).
-  +`${at.role===visitor?'':`<script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script><script type="module" src="${assetsPath}/page/menus.js"></script>`}</head>`
+  +preloadsOf(modules)
+  +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(module=>`<script type="module" src="${assetsPath}${module}"></script>`).join('')}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`

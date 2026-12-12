@@ -97,22 +97,24 @@ async function readOlder(untilLinked = false) {
   const turn = historyTurn, mine = ++olderTurn;
   readingOlder = true;
   let failed = false;
+  // The card is busy until the page is read and drawn (#2890).
   const done = hold('card');
   try {
-    const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
-    // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
-    if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
-      cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
-      cardHistory.cursor = read.cursor;
-      if (read.comments.length) loadedOlder = true;
-    }
-  } catch { failed = true; }
-  finally { if (mine === olderTurn) readingOlder = false; }
-  // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
-  if (mine !== olderTurn || held.opened !== id) { done(); return; }
-  if (failed) { say(t('loadFailed')); drawHistory(); done(); return; }
-  drawHistory();
-  done();
+    try {
+      const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
+      // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
+      if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
+        cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
+        cardHistory.cursor = read.cursor;
+        if (read.comments.length) loadedOlder = true;
+      }
+    } catch { failed = true; }
+    finally { if (mine === olderTurn) readingOlder = false; }
+    // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
+    if (mine !== olderTurn || held.opened !== id) return;
+    if (failed) { say(t('loadFailed')); drawHistory(); return; }
+    drawHistory();
+  } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
     if (cardHistory.cursor) readOlder(true); else say(t('linkedCommentGone'));
   }

@@ -65,3 +65,20 @@ test('each page module that reads a region says it through settled.js (#2890)', 
     assert.match(source, /from '\.\/settled\.js'/, `${name}.js names its region through settled.js`);
   }
 });
+
+test('an element drawn busy and drawn over while the region reads is told when it settles, so a wait on it ends (#2890)', async () => {
+  let current = element();
+  region('test-redrawn', () => current);
+  const done = hold('test-redrawn');
+  // Drawn anew while busy: the new element says so as it is drawn, and is noted once it is in place.
+  const first = current;
+  current = element();
+  current.setAttribute('aria-busy', busyOf('test-redrawn'));
+  await Promise.resolve();
+  const second = current;
+  current = element();
+  current.setAttribute('aria-busy', busyOf('test-redrawn'));
+  await Promise.resolve();
+  done();
+  assert.deepEqual([first.busy(), second.busy(), current.busy()], ['false', 'false', 'false']);
+});

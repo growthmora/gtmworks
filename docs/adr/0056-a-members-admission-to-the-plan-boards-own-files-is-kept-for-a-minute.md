@@ -23,8 +23,9 @@ no Company's data; a visitor's lookup for them was already kept for a minute (#1
 1. **The page asks for fewer files.** Its stylesheets are served as one, the files joined in the order they were linked
    (`addons/plan-board/assets.mjs`, `sheetsOf`), and its head names every module its scripts import in a
    `<link rel="modulepreload">`, so the browser asks for them all at once instead of in waves.
-2. **A granted admission to the page's own files is kept for 60 seconds.** Only a request for a path under
-   `assets/<16 hex>/` of the page's files' shape, by GET or HEAD, with a session. It is kept in the web server's memory
+2. **A granted admission is kept for 60 seconds, for the page's own files alone.** A GET or HEAD with a session that is
+   admitted in full (the page itself, or one of its files) is kept, so the hundred files a cold page asks for at once
+   find it; it answers only a path under `assets/<16 hex>/` of the page's files' shape. It is kept in the web server's memory
    (`lib/plan-board-gate.mjs`, `planBoardKeptFile`), by a hash of the session's access token (never the token) and the
    Company's address, so one admission is never shared between sessions or Companies, and at most 2,000 are kept. A
    refusal is never kept.

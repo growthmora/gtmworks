@@ -3,12 +3,14 @@ promise: A person's own Plan board pages (#1395, spec #1365): Home, their cards,
 promise: At the Add-on's HTTP interface through gtmworks's gate: a board opened, or a card's address, is the newest of the person's four recently viewed boards, a tile on a library photo carrying the photo's credit, and one they can no longer read (taken off a private board, or closed) leaves it; their cards are every open card they are a member of on a board they read, sorted by due date or by board and filtered by keyword, board, status, dates and activity, a bad filter refused; their activity is what they did on the boards they read, newest first and in pages before an entry, an Admin-only entry only where they are Admin; someone with no person at the gate has none of these pages, and a Member has theirs.
 promise: In the browser, in English and in Arabic right to left: in gtmworks's dark theme with the browser light, a Member finds their recently viewed and starred boards on Home with their backgrounds, filters and sorts their cards, turns on colour-blind friendly mode from Settings › Accessibility and sees it on a board, and reads their activity with where each entry was.
 promise: Through the gate: Home's feed holds the cards due next the person reads, theirs first, never a card of a board they do not read; a template's category is its Admins' from the list, the gallery filters by it, and a person's dismissal of Most popular templates is their own; the workspace export is an Administrator's alone, every board they read as CSV and JSON, listed with who and when; Create Workspace is the install owner's alone; Company views filter by due date and completed cards. In the browser, in English light and Arabic right to left dark, an Administrator reads the feed, files and filters a template, puts Most popular templates away and back, exports the workspace and reads Create Workspace (#2458).
+promise: The person's cards, their activity and Company views are checked once each has said it settled (`tests/settled.ts`, #2890).
 runtime: 45 s
 also guarded by: plan-board-addon.test.mjs (the page scripts' words)
 also guarded by, plan-board-board.spec.ts (the Company's boards on Home)
 decision: new (#1395)
 decision, extended (#2583)
 decision, extended (#2458)
+decision, extended (#2890)
 
 ## Cases
 | `plan-board-home.spec.ts` "through the gate, Home's recently viewed boards, a person's cards and their activity show only what they may see (#1395)" | stays | Who reads which board, a card's members and the activity are the Add-on's schema on the real database, read through the gate's person and Role. |

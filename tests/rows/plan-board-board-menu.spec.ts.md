@@ -21,11 +21,13 @@ promise, sets who may comment; a Member reads the settings and changes none; wat
 promise, reopens it from the banner, closes it and deletes it after its confirmation, back on the boards.
 promise: A Company Member joins a board whose Company editing is on with one press, and as a Member of a board that lets its Members add members invites someone, offered Member and Observer alone.
 promise: A new board's settings name who may vote and whether votes are hidden until one votes (#2449).
+promise: The board's Activity is checked once its list has said it settled (`tests/settled.ts`, #2890).
 runtime: 60 s
 also guarded by: plan-board-roles.spec.ts (board roles)
 also guarded by, plan-board-addon.test.mjs (who may comment and add members for every role)
 decision: new (#1381)
 decision, extended (#2449)
+decision, extended (#2890)
 
 ## Cases
 | `plan-board-board-menu.spec.ts` "through the gate, each board setting changes what every role may do, and a refused change leaves no activity" | stays | Each role comes from the gate's read of the real database on each request, and the settings are read in the same transaction that locks the board. |

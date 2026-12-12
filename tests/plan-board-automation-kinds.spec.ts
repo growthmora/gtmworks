@@ -319,7 +319,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    expect(laneRows(`select complete from plan_board.cards where id='${card}'`)).toEqual([{complete:true}]);
 
    // #2670: the press's answer held until the person has closed the card and opened it again: that opening is not the
-   // press's to close. Then held while they type the card's title: the card stays open with what they typed, to save.
+   // press's to close. Then held while they type the card's title: the card stays open with what they typed, and closes
+   // once they have saved it.
    let release=()=>{};
    const held=new Promise<void>(heard=>{
     void admin.page.route('**/api/rules/*/press',async route=>{ await new Promise<void>(go=>{ release=go; heard(); }); await route.continue(); });
@@ -348,8 +349,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    release();
    await expect(opened.locator('.button-said')).toHaveText(t.buttonRan);
    await expect(opened.locator('#card-title')).toHaveValue('Launch post, renamed');
+   await expect(opened).toBeVisible();
    await opened.locator('#card-title').press('Enter');
-   await expect(inner.getByRole('dialog',{name:'Launch post, renamed'})).toBeVisible();
+   await expect(opened).toHaveCount(0);
+   await expect(inner.locator(`.card[data-card="${card}"] .card-name`)).toHaveText('Launch post, renamed');
    await expect.poll(()=>laneRows(`select name,complete from plan_board.cards where id='${card}'`)).toEqual([{name:'Launch post, renamed',complete:true}]);
    await admin.page.unroute('**/api/rules/*/press');
   } finally {

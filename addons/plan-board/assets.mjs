@@ -34,7 +34,8 @@ try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())
  * is unchanged.
  */
 export const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
-const sheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
+const boardLook=['tokens.css',...styleParts.map(area=>`styles/${area}.css`)];
+const sheets=[...boardLook,...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
 /**
  * The stylesheets a page links, as one file each (#2801): a page opened cold asked the gate for 45 of them, each admitting
  * the person again, before its modules. Each is the files it holds joined in the order they were linked, so the cascade
@@ -42,15 +43,15 @@ const sheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...read
  * visitor as one of the page's files (contract.mjs visitorPath). A board's page (`sheets`, with the split screen's and the
  * bell's look as its page needs them) and a card's embed view (`sheets-embed`, its front alone).
  */
-const sheetsFiles=Object.fromEntries([false,true].flatMap(split=>[false,true].map(bell=>[`sheets${split?'-split':''}${bell?'-bell':''}.css`,
+const sheetsFiles=Object.fromEntries([false,true].flatMap(split=>[false,true].map(bell=>[sheetsOf({split,bell}),
  [...sheets.filter(name=>split||name!=='split.css'),...bell?['bell.css']:[]]])));
-sheetsFiles['sheets-embed.css']=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),'fronts.css','card-embed.css'];
+sheetsFiles[sheetsOf({embed:true})]=[...boardLook,'fronts.css','card-embed.css'];
 for(const [name,held] of Object.entries(sheetsFiles)) {
  if(files[`/${name}`]) throw new Error(`public/${name} would be hidden by the page's own stylesheet of that name.`);
  files[`/${name}`]={type:types.css,body:Buffer.concat(held.flatMap(file=>[Buffer.from(`/* ${file} */\n`),files[`/${file}`].body,Buffer.from('\n')]))};
 }
 /** The one stylesheet a page links, by what it shows. @param {{split?:boolean,bell?:boolean,embed?:boolean}} page */
-export const sheetsOf=({split=false,bell=false,embed=false})=>embed?'sheets-embed.css':`sheets${split?'-split':''}${bell?'-bell':''}.css`;
+export function sheetsOf({split=false,bell=false,embed=false}) { return embed?'sheets-embed.css':`sheets${split?'-split':''}${bell?'-bell':''}.css`; }
 /** The files a page's stylesheet holds, in their order (sheetsOf). @param {string} name */
 export const sheetsIn=name=>sheetsFiles[name]??[];
 

@@ -138,3 +138,25 @@ test('a Member\'s admission to the page\'s own files is kept for a minute by the
  assert.equal((await memberAsk('/assets/0123456789abcdef/app.js',{now})).status,200);
  assert.equal(member.asked,again);
 });
+
+test('a Member\'s page admitted in full warms the minute for the files it asks for at once, and a write warms nothing (#2801)',async()=>{
+ forgetKeptFiles();
+ member.removed=false;
+ const now=()=>2_000_000;
+ const file='/assets/0123456789abcdef/page/board.js';
+ // A write is never kept: the file after it asks in full.
+ await memberAsk(`/api/boards/70000000-0000-4000-8000-000000000001/lists`,{now,method:'POST'});
+ let before=member.asked;
+ await memberAsk(file,{now});
+ assert.ok(member.asked>before,'a write warms nothing');
+ forgetKeptFiles();
+ // The page opened: its files, asked for at once as the browser reads its head, are answered from the kept admission.
+ assert.equal((await memberAsk(`/b/${board}`,{now})).status,200);
+ before=member.asked;
+ const files=await Promise.all(['/assets/0123456789abcdef/sheets-bell.css',file,'/assets/0123456789abcdef/app.js'].map(path=>memberAsk(path,{now})));
+ assert.deepEqual(files.map(answer=>answer.status),[200,200,200]);
+ assert.equal(member.asked,before,'no file asks the database again');
+ // The page itself is never answered from it: it asks every time.
+ await memberAsk(`/b/${board}`,{now});
+ assert.ok(member.asked>before);
+});

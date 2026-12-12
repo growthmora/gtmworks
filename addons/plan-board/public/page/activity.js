@@ -18,7 +18,7 @@ export async function readActivity(more = false) {
     held.activity = more ? [...(held.activity ?? []), ...read] : read;
     held.activityMore = read.length === 50;
   } catch { if (turn === held.activityTurn) held.menuSaid = t('loadFailed'); }
-  done();
+  finally { done(); }
   if (held.menuPanel === 'activity') drawBoardMenu();
 }
 export function drawActivity(body) {
