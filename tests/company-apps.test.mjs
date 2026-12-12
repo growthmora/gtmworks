@@ -65,9 +65,10 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
     return {data:true,error:null};
    }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
-   if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
+   // As the database writes it: an empty key list is no keys (nullif, #2908).
+   if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
-   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
+   if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
    return {data:null,error:{message:'unexpected'}};
   },
   from:table=>{

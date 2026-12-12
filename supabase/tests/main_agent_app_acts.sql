@@ -47,7 +47,9 @@ select is((select row(actor_id,action,details->>'given',details->>'made',details
  'marked as made by the main Agent, named, at the request of the person who asked for the Agent');
 select ok(not exists(select 1 from public.company_log where details->>'act' in ('0123456789abcdef0123456789abc135','1123456789abcdef0123456789abc135') and details ? 'made'),
  'a give asked for by name is not marked made');
-select ok(not has_function_privilege('authenticated','public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision,boolean)','execute')
+select ok(not has_function_privilege('authenticated','public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision)','execute')
+ and not has_function_privilege('anon','public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision)','execute')
+ and not has_function_privilege('authenticated','public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision,boolean)','execute')
  and not has_function_privilege('anon','public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,double precision,boolean)','execute'),
  'no signed-in or signed-out caller writes one');
 select * from finish();

@@ -6,9 +6,10 @@
 -- made it is marked `made`, so the line says so and names who asked for that Agent (#2593); a give the person asked for by
 -- name stays as it was. Rows already written keep their words: a row without `was` reads as before.
 --
--- This step adds two nullable columns and replaces three functions with ones that take the new values as optional
--- arguments, so the previous release's calls, named and without them, still resolve and write what they wrote. A call
--- that names no keys passes the empty list by default; a call that names them as null is refused as before.
+-- This step adds two nullable columns and a wider form of three functions beside the forms already there, which stay as
+-- they are: the previous release's calls still reach them and write what they wrote. Each wider form has an argument no
+-- older form has (`was`, `made`) and no defaults, so a call naming its arguments reaches exactly one form. An empty key
+-- list is written as none; a null one is refused, as before.
 
 alter table public.company_audit
  add column app_was text,
@@ -46,10 +47,8 @@ end;
 $$;
 
 -- One App turned on for one Agent. `was` is what the profile held: absent, off, or on (a new token or field given for an
--- Agent that has it). The three- and four-argument forms are replaced by this one, whose new arguments are optional.
-drop function public.record_app_connected(uuid,text,uuid);
-drop function public.record_app_connected(uuid,text,uuid,text[]);
-create function public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[] default '{}', was text default null)
+-- Agent that has it).
+create function public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text)
  returns void language plpgsql security definer set search_path='' as $$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
@@ -63,10 +62,9 @@ end $$;
 revoke all on function public.record_app_connected(uuid,text,uuid,text[],text) from public, anon;
 grant execute on function public.record_app_connected(uuid,text,uuid,text[],text) to authenticated;
 
--- One App turned off (`now` off) or removed (`now` absent) for one Agent; `was` is what the profile held, when it was read.
-drop function public.record_app_disconnected(uuid,text,uuid);
-drop function public.record_app_disconnected(uuid,text,uuid,text[]);
-create function public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[] default '{}', was text default null, now text default null)
+-- One App turned off (`now` off) or removed (`now` absent) for one Agent; `was` is what the profile held, when it was read
+-- (null when it could not be read).
+create function public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text)
  returns void language plpgsql security definer set search_path='' as $$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
@@ -82,9 +80,8 @@ grant execute on function public.record_app_disconnected(uuid,text,uuid,text[],t
 
 -- #2593: an App the main Agent gave a new Agent as it made it (the plugin's act names it `made`) says so: the line names the
 -- main Agent, as it is called now, beside the person who asked for the Agent, the row's actor as before.
-drop function public.record_main_agent_app(uuid,text,uuid,uuid,text,boolean,float8);
 create function public.record_main_agent_app(c uuid, act text, actor uuid, agent uuid, app_key text, waiting boolean,
-  acted_at float8 default null, made boolean default false) returns boolean
+  acted_at float8, made boolean) returns boolean
  language plpgsql security definer set search_path='' as $$
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
