@@ -8,10 +8,11 @@ import { expect, type Page, type Request } from '@playwright/test';
 /** Two frames drawn: what the page does in the same task as a change is drawn by then. */
 export const framesDrawn = (page: Page) => page.evaluate(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))));
 
-/** Counts the page's requests from now: `quiet()` waits until every one that began has ended, then for two frames. */
-export function pageRequests(page: Page) {
+/** Counts the page's requests from now, those `which` takes when given (leave out one the page holds open, as a Screen's
+ * picture): `quiet()` waits until every one that began has ended, then for two frames. */
+export function pageRequests(page: Page, which: (url: URL) => boolean = () => true) {
   const open = new Set<Request>();
-  page.on('request', request => { open.add(request); });
+  page.on('request', request => { if (which(new URL(request.url()))) open.add(request); });
   const ended = (request: Request) => { open.delete(request); };
   page.on('requestfinished', ended);
   page.on('requestfailed', ended);

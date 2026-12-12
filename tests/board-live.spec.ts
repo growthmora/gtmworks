@@ -6,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { lane } from './lane.mjs';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
+import { pageRequests } from './page-quiet';
 
 // Spec #831 (#840): an open board follows its Company's Engine live. A Card an Agent or another Member moves on the fake
 // Engine moves on the open board within a second, and a comment shows on it, with no reload; the board's changes come
@@ -106,10 +107,14 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
  // Every timer of the page from here on is the test's, so the slow read comes when the test moves the clock.
  // The words of the page's socket since the reload: the one opened before it said its own.
  const reloaded=seen.boards().length;
+ // The page reads the whole board again when its stream says it is open (#2439): that read must have landed before the
+ // card moves, or it brings the move in itself.
+ const boardReads=pageRequests(page,url=>url.pathname==='/api/board');
  await page.clock.install(); await page.reload();
  const sinceReload=()=>seen.boards().slice(reloaded).flatMap(one=>one.frames);
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(sinceReload(),message=>message.stream==='open')).toBe(true);
+ await boardReads.quiet('the board\'s reads');
  const beforeCut=sinceReload().length;
  fake.settings.kanbanStreamDown=true;
  try {

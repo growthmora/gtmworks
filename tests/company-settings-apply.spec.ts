@@ -6,7 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
-import { workerPasses } from './server-time';
+import { frequentLoops, workerPasses } from './server-time';
 
 // #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. RS
 // Learning was updated from a release that stored each Agent's choice: the database still says the Critic chose Claude
@@ -92,8 +92,9 @@ async function apply(page:Page,{choice,button,over}:{choice:string,button:string
 
 test('after the update every Agent\'s page shows the model its profile holds, and nothing was written', async({page},testInfo)=>{
  const from=fake.settings.managementRequests.length;
- // The worker keeps running its passes meanwhile; none of them writes a stored choice back.
- await workerPasses();
+ // The worker keeps running its passes meanwhile; none of them writes a stored choice back. What it reads was set before
+ // the file began, so each pass that ends from here ran over it whole: one of each is enough.
+ await workerPasses(frequentLoops,1);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${gpt}.`,{timeout:30000});
  for(const agent of [lead,critic]) {
