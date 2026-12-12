@@ -5,6 +5,7 @@ import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnW
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
+import { freshFor, listRead, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -40,7 +41,6 @@ export type PersonConversation={id:string,agent:string,agentName:string,title:st
 // activity. Null when the pages read did not hold it.
 type Kept={chat:SessionListed|null,at:number,began:number,tried:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
-const freshFor=15000;
 // A list waits for a first read of an Agent this long, and for a read that may hold a Conversation just started (one
 // its last read does not hold) this long, then draws what it has: the read goes on and the next list has it.
 const firstWait=1500, newWait=500;
@@ -50,9 +50,9 @@ const firstWait=1500, newWait=500;
 const listPages=10, listPage=100;
 // shortcut: a read confirms at most 50 unseen sessions on their own; the rest are drawn from their rows until a later read.
 const confirmAtMost=50;
-// A session the Engine's list does not hold is a Conversation not started yet while its row is this young, and gone
-// after (its Agent deleted on the Engine): the slow drift check then forgets its row (lib/conversation-drift.mjs).
-const youngFor=10*60*1000;
+// A session the Engine's list does not hold is a Conversation not started yet while its row is younger than `youngFor`
+// (lib/session-list-reads.ts), and gone after (its Agent deleted on the Engine): the slow drift check then forgets its row
+// (lib/conversation-drift.mjs).
 
 const keyOf=(company:string,profile:string)=>`${company}:${profile}`;
 type Profile=NonNullable<Awaited<ReturnType<typeof companyEngine>>> extends {on:(profile:string)=>infer P}?NonNullable<P>:never;
@@ -92,16 +92,17 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  const key=keyOf(company,profile);
  let kept=memory.get(key);
  if(!kept) { kept={chat:null,at:0,began:0,tried:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
- const unheld=wanted.filter(id=>!kept.wanted.has(id));
- for(const id of unheld) kept.wanted.set(id,now);
  const good=kept.at>0;
- const stale=now-kept.at>=freshFor||unheld.length>0;
- if(stale&&on&&!kept.reading&&(unheld.length>0||now-kept.tried>=freshFor)) {
+ // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
+ // first words (lib/session-list-reads.ts, #2731).
+ const {read,wait}=listRead(kept,wanted,now);
+ for(const id of wanted) if(!kept.wanted.has(id)) kept.wanted.set(id,now);
+ if(read&&on) {
   kept.tried=now;
   const reading=readList(kept,on).catch(()=>{}).finally(()=>{ kept.reading=null; });
   kept.reading=reading;
  }
- if(kept.reading&&(!good||unheld.length)) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
+ if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
  return kept.at>0?kept:null;
 }
 
