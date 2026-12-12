@@ -1444,8 +1444,9 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      # The job reads this commit's check runs (#2407).
+      # The job reads this commit's check runs (#2407), and which of its workflow runs ended cancelled (#2648).
       checks: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the

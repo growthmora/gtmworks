@@ -37,13 +37,14 @@ const newest = checks => {
  * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open`
  * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
  * the code run may not have registered a job yet (`waitFor` waits on it).
+ * `cancelledRuns` are the ids of the head's workflow runs that ended cancelled, whatever their jobs show.
  * The result is chosen from the runs that tested the code on that head (#2866). An edit run tested none — it runs
  * `edit-code-result` and its `fast` skips — so it is never read, finished or cancelled (#2881). A code run whose `check`
  * has not registered after its judged jobs is `open`, its green so far not yet its result (#2648). A code run whose newest result for a
  * job is cancelled, with no failure beside it, is left out while another code run exists; a snapshot holding such runs
  * alone is `cancelled`, waited for like `none`, and names the cancel at the bound: no code run has decided the head.
  */
-export function judge(checks, runId) {
+export function judge(checks, runId, cancelledRuns = []) {
   const byRun = new Map();
   for (const check of checks) {
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
@@ -63,11 +64,17 @@ export function judge(checks, runId) {
     .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
     .filter(run => run.jobs.size);
   const results = jobs => [...jobs.values()];
-  const isCancelled = ({ jobs }) => results(jobs).some(check => check.conclusion === 'cancelled')
+  // A run cancelled between two jobs leaves every job it registered green and the rest skipped, and its `check` still
+  // registers (`always()`), so the workflow run's own conclusion names that cancel (#2648).
+  const cancelledRun = new Set(cancelledRuns.map(String));
+  const isCancelled = ({ id, jobs }) => (cancelledRun.has(id) || results(jobs).some(check => check.conclusion === 'cancelled'))
     && !results(jobs).some(check => check.status === 'completed' && !['success', 'cancelled'].includes(check.conclusion));
   const code = runs.filter(run => !isCancelled(run));
   const latest = newest(code.flatMap(run => results(run.jobs)));
-  const cancelled = code.length ? [] : results(newest(runs.flatMap(run => results(run.jobs)))).filter(check => check.conclusion === 'cancelled');
+  // With no code run left, the cancel is named: each newest cancelled job, or the run itself when it was cancelled between jobs.
+  const cancelledJobs = code.length ? [] : results(newest(runs.flatMap(run => results(run.jobs)))).filter(check => check.conclusion === 'cancelled');
+  const cancelled = cancelledJobs.length || code.length ? cancelledJobs
+    : runs.filter(run => cancelledRun.has(run.id)).map(run => ({ name: `run ${run.id}`, run: run.id }));
   const open = results(latest).filter(check => check.status !== 'completed');
   const red = results(latest).filter(check => check.status === 'completed' && check.conclusion !== 'success');
   // The code runs that still owe jobs: what they registered so far may all be green, but it is not their result yet.
@@ -80,7 +87,8 @@ export function judge(checks, runId) {
 export function report(verdict, waitSeconds = 0) {
   if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys()].sort().join(', ')}.`]];
   if (!verdict.latest.size && verdict.cancelled?.length) {
-    return verdict.cancelled.map(check => ['error', `The commit's newest ${check.name} result is cancelled, rerun the code: no other run tested the head, so an edit alone has nothing to rest on.`]);
+    const rest = 'rerun the code: no other run tested the head, so an edit alone has nothing to rest on.';
+    return verdict.cancelled.map(check => ['error', check.run ? `The commit's code run ${check.run} was cancelled, ${rest}` : `The commit's newest ${check.name} result is cancelled, ${rest}`]);
   }
   if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
@@ -100,15 +108,17 @@ export function report(verdict, waitSeconds = 0) {
  * The commit's verdict, holding while a suite is still running or has no judged result yet (#2567): the check runs are
  * read again every `everySeconds`, for at most `waitSeconds`, and a wait that runs out judges the result still running,
  * or the missing one, as red. A read that answers green at the bound passes on it; the bound stops waiting on a suite
- * that is still running or not yet there, never a verdict that arrived. `now`
+ * that is still running or not yet there, never a verdict that arrived. The head's cancelled workflow runs are read
+ * after its check runs, so a cancel is never missed for a run whose jobs were read. `now`
  * and `sleep` are given so a test drives the clock instead of waiting.
  */
-export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
+export async function waitFor(fetchChecks, { runId, fetchCancelledRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
   // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
   const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
   const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
   const deadline = now() + wait * 1000;
-  let verdict = judge(fetchChecks(), runId);
+  const read = () => judge(fetchChecks(), runId, fetchCancelledRuns());
+  let verdict = read();
   let shown = null;
   while (verdict.state === 'open' || verdict.state === 'none' || verdict.state === 'cancelled') {
     const running = verdict.open.map(check => check.name).sort().join(', ');
@@ -123,24 +133,26 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
     await pause(Math.max(0, Math.min(every * 1000, deadline - now())));
-    verdict = judge(fetchChecks(), runId);
+    verdict = read();
   }
   return verdict;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const readChecks = () => {
-    // A read is cut at two minutes, so a stalled call cannot hold the job to its own ceiling without a verdict.
-    const run = spawnSync('gh', ['api', `repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '--paginate', '--jq', '.check_runs[] | {id, name, status, conclusion, details_url}'], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+  // A read is cut at two minutes, so a stalled call cannot hold the job to its own ceiling without a verdict.
+  const read = (path, jq, what) => {
+    const run = spawnSync('gh', ['api', path, '--paginate', '--jq', jq], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
     if (run.status !== 0) {
-      console.error(`Reading the commit's check runs failed: ${(run.stderr || run.error?.message || '').trim()}`);
+      console.error(`Reading the commit's ${what} failed: ${(run.stderr || run.error?.message || '').trim()}`);
       process.exit(1);
     }
     return run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
   };
+  const readChecks = () => read(`repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}', 'check runs');
+  const readCancelledRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | select(.conclusion == "cancelled") | .id', 'workflow runs');
   const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
   const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
-  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, waitSeconds });
+  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, fetchCancelledRuns: readCancelledRuns, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
   process.exitCode = verdict.state === 'green' ? 0 : 1;
 }

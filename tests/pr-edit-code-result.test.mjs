@@ -40,7 +40,8 @@ const command = checks => {
   const dir = mkdtempSync(join(tmpdir(), 'pr-edit-code-result-'));
   const fixture = join(dir, 'checks.jsonl');
   writeFileSync(fixture, checks.map(check => JSON.stringify(check)).join('\n'));
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\ncat "$CHECKS"\n', { mode: 0o755 });
+  // The workflow runs read answers no cancelled run; the check runs read answers the snapshot.
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\ncase "$2" in *actions/runs*) exit 0 ;; esac\ncat "$CHECKS"\n', { mode: 0o755 });
   const result = spawnSync(process.execPath, [script], {
     encoding: 'utf8',
     env: { PATH: `${dir}:${process.env.PATH}`, CHECKS: fixture, REPO: 'o/r', HEAD_SHA: 'abc', RUN_ID: '99', EDIT_WAIT_SECONDS: '0' },
@@ -207,6 +208,25 @@ test('a re-run job newer than the run\'s verdict waits for the verdict to regist
   assert.equal(decide([...rerun, job(121, 'check', 'in_progress', null)]).state, 'green', 'a check registered after every job it needs');
 });
 
+// #2648: a run cancelled after `image` passed and before integration started leaves fast and image green, integration
+// skipped by `!cancelled()`, and its `check` registered all the same (`always()`). Only the workflow run's own conclusion
+// names the cancel, so the head's cancelled runs are read beside the check runs and such a run is no green.
+test('a run cancelled between two jobs, its registered jobs all green, is cancelled and not green', async () => {
+  const cancelledBetween = [runJob(60, 600, 'changes', 'completed', 'success'), runJob(60, 601, 'fast', 'completed', 'success'),
+    runJob(60, 602, 'image', 'completed', 'success'), runJob(60, 603, 'integration', 'completed', 'skipped'), runJob(60, 604, 'check', 'completed', 'failure')];
+  assert.equal(judge(cancelledBetween, '99').state, 'green', 'the check runs alone cannot tell');
+  assert.equal(judge(cancelledBetween, '99', [60]).state, 'cancelled');
+  assert.equal(judge(cancelledBetween, '99', ['60']).state, 'cancelled', 'a run id read as text');
+  // Beside another finished code run, it is left out like any cancelled run.
+  assert.equal(judge([...green, ...cancelledBetween], '99', [60]).state, 'green');
+  // A real failure in the cancelled run still reads red.
+  assert.equal(judge([...cancelledBetween, runJob(60, 605, 'database', 'completed', 'failure')], '99', [60]).state, 'red');
+  const { fetch } = snapshots(cancelledBetween);
+  const verdict = await waitFor(fetch, { runId: '99', fetchCancelledRuns: () => [60], waitSeconds: 30, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.ok(errors(verdict, 30).every(line => line.includes('rerun the code')), 'the bound names the cancel');
+});
+
 // #2881: an edit run is told apart without its `edit-code-result` conclusion. `fast` runs in every code run whose `changes`
 // passed, and skips only on an edit or a cancel, so a run whose `changes` passed and whose `fast` skipped tested no code;
 // an edit run a later edit cancelled leaves its `edit-code-result` skipped or never registered, and is no code result either.
@@ -292,6 +312,8 @@ test('the edit runs in its own job that reads this commit\'s check runs, and the
   assert.equal(step.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(step.env.RUN_ID, '${{ github.run_id }}');
   assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/);
+  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=/, 'the head\'s cancelled workflow runs are read too');
+  assert.equal(edit.permissions.actions, 'read');
   const wait = Number(step.env.EDIT_WAIT_SECONDS);
   assert.ok(Number.isInteger(wait) && wait > 0, 'the wait is bounded');
   assert.ok(wait < edit['timeout-minutes'] * 60, 'the wait fits inside the edit job\'s limit');

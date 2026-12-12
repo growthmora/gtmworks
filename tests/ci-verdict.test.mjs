@@ -598,7 +598,7 @@ test('a run a newer run for the pull request superseded is told apart from any o
 
 // #2881: two pull requests opened from one branch share its runs list, and the concurrency group is the pull request's
 // (refs/pull/<n>/merge), so the other one's newer run cancelled nothing here. Only a run GitHub lists this pull request on
-// supersedes it; a fork's run lists none, so its cancel is judged, and the head repository check stays.
+// supersedes it; a fork's run lists none and is told by its head repository and branch, as before.
 test('a newer run of another pull request on the same branch supersedes nothing', async () => {
   const { superseded } = await import('../scripts/ci-verdict.mjs');
   const other = { id: 100, head_sha: 'aaaaaaa1', head_repo: 'o/r', prs: [8] };
@@ -606,7 +606,7 @@ test('a newer run of another pull request on the same branch supersedes nothing'
   assert.equal(superseded({ runId: '90', headSha: 'aaaaaaa1', headRepo: 'o/r', prNumber: '7', edit: true, runs: [other] }), '', 'nor an edit of it');
   assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [other, { ...other, id: 95, prs: [7] }] }), /run 95 on head aaaaaaa/);
   assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, prs: [8, 7] }] }), /run 100/, 'a run listing both pull requests');
-  assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, prs: [] }] }), '', 'a run that lists no pull request');
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'fork/r', prNumber: '7', runs: [{ ...other, head_repo: 'fork/r', prs: [] }] }), /run 100/, 'a fork\'s run, which lists no pull request');
   assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, head_repo: 'fork/r', prs: [7] }] }), '', 'the head repository still answers');
 });
 

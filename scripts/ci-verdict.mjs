@@ -41,13 +41,13 @@ import { pathToFileURL } from 'node:url';
  * Which newer run superseded this one, as a line naming it, or '' when none did. A newer run of this pull request on
  * another head means a push moved the head. A run is this pull request's when GitHub lists the pull request on it
  * (`prs`, #2881): another pull request opened from the same branch has runs of its own, and its newer run supersedes
- * nothing here. GitHub lists no pull request on a fork's run, so a fork's cancelled run is judged, as before #2867; the
- * head repository is still checked. On the same head only an edit's run is
+ * nothing here. GitHub lists no pull request on a fork's run, which is then told by its head repository and branch alone,
+ * as before. On the same head only an edit's run is
  * superseded: edits have a concurrency group of their own, so a newer edit never cancels a push run, and a push run
  * cancelled by hand or past its ceiling stays red after one.
  */
 export function superseded({ runId, headSha, headRepo, prNumber, edit = false, runs }) {
-  const ours = run => !prNumber || (run.prs ?? []).map(Number).includes(Number(prNumber));
+  const ours = run => !prNumber || !run.prs?.length || run.prs.map(Number).includes(Number(prNumber));
   const newer = runs.filter(run => Number(run.id) > Number(runId) && (!headRepo || !run.head_repo || run.head_repo === headRepo) && ours(run))
     .filter(run => run.head_sha !== headSha || edit)
     .sort((a, b) => b.id - a.id)[0];
