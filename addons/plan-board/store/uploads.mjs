@@ -1,4 +1,4 @@
-import { uuid } from '../contract.mjs';
+import { guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { askedElsewhere, boardFor, idOf, notFound, personAsking } from './access.mjs';
 
@@ -41,6 +41,8 @@ export const uploadsStore=({inCompany})=>({
     if(!found.open) throw notFound();
    } else if(board) await mayChangeBoard(db,by,idOf(board[1]));
    else if(list) {
+    // A card made from an image is an AI act, which a Guest asks none of (acts.mjs asksAgent).
+    if(by.role===guest||by.role==='viewer') throw new Refused(403,'noAgent');
     const [found]=await db.query('select board_id as board,archived_at is null as open from plan_board.lists where id=$1 and company_id=$2',[idOf(list[1]),by.company]);
     if(!found) throw notFound();
     await mayChangeBoard(db,by,found.board);

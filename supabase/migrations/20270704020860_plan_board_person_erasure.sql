@@ -30,6 +30,8 @@ declare me uuid := auth.uid();
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  update public.members set removed_at = now() where person_id = me and removed_at is null;
+ -- Their Guest standing ends too (#2086): erased, they are nobody's to notify or email; the rows stay, naming the Companies.
+ update public.company_guests set removed_at = now() where person_id = me and removed_at is null;
  -- After the removal, so a last Administrator is told so first; either refusal rolls the whole transaction back.
  if exists(select 1 from public.install_owner where person_id = me) then raise exception 'install owner cannot be removed' using errcode = 'P0001'; end if;
  update public.people set username = null, bio = null where id = me;

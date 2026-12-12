@@ -401,7 +401,8 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   // Their own rows in Aleem too, a Company of theirs with no board: erased there as well.
   const aleem='10000000-0000-0000-0000-000000000003';
   query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
-   insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;`);
+   insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;
+   insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ('${rsLearning}','${multi}',gen_random_uuid(),'image/png');`);
   expect(scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
   query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
    `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
@@ -429,6 +430,8 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   await expect.poll(()=>scalar(`select erased_at is not null from public.addon_person_erasures where person_id='${multi}' and addon='plan-board'`),{timeout:20000}).toBe('t');
   expect(ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
   expect(scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
+  // A sticker they uploaded and placed on no card goes too, its file listed for the worker.
+  expect(scalar(`select count(*) from plan_board.sticker_uploads where person_id='${multi}'`)).toBe('0');
   expect(ownCounts(manager)).toEqual(managers);
   expect(scalar(`select count(*) from plan_board.boards where drawer_of='${multi}'`)).toBe('0');
   expect(scalar(`select count(*) from plan_board.cards where name='Mine alone'`)).toBe('0');

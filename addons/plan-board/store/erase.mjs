@@ -1,5 +1,6 @@
 import { companyLock } from './frame.mjs';
 import { dropBoard } from './board-menu.mjs';
+import { listDropped } from './copies.mjs';
 
 /**
  * A person's own rows (#2086), keyed on them and theirs alone: what they chose, saved, follow and were told, and the
@@ -163,6 +164,10 @@ export const eraseStore=({pool})=>{
    // Their Drawer, as a board deleted for good goes, its files with it (board-menu.mjs dropBoard).
    const [drawer]=(await client.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[company,person])).rows;
    if(drawer) await dropBoard({query:async(text,values)=>(await client.query(text,values)).rows},company,drawer.id);
+   // Their sticker uploads no card holds go, their files listed; one placed on a card stays, as what they put there does.
+   const unplaced=(await client.query(`delete from plan_board.sticker_uploads u where u.company_id=$1 and u.person_id=$2
+    and not exists(select 1 from plan_board.card_stickers s where s.upload=u.id) returning u.file`,[company,person])).rows;
+   await listDropped(client,company,unplaced.map(one=>one.file));
    await client.query('commit');
   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
   finally { client.release(); }

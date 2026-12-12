@@ -144,7 +144,14 @@ function discardImages(id) {
     const files = draftImages.get(id);
     if (drafts.has(id) || !files?.size) return;
     draftImages.delete(id);
-    void write('POST', `cards/${id}/files/discard`, { files: [...files] });
+    // At most 100 a request, as the Add-on takes them; a batch that fails is kept for the next draft done with.
+    const all = [...files];
+    for (let at = 0; at < all.length; at += 100) {
+      const batch = all.slice(at, at + 100);
+      void write('POST', `cards/${id}/files/discard`, { files: batch }).then(done => {
+        if (!done) for (const file of batch) draftImages.set(id, (draftImages.get(id) ?? new Set()).add(file));
+      });
+    }
   });
 }
 
