@@ -372,8 +372,9 @@ place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml;
 # database, so a release that has it starts it again on the same boards (install.sh addons_again).
 drop_gone_addons() {
   for addon in plan-board; do
-    # Only a whole compose file is judged: one that names the app, never one read while it is being written.
-    grep -q '^  web:$' docker-compose.install.yml || return 0
+    # Only a whole compose file is judged, never one read while a person's copy writes it: one that names the app and
+    # ends with its volumes, which follow every service (#2998's review).
+    { grep -q '^  web:$' docker-compose.install.yml && grep -q '^volumes:$' docker-compose.install.yml; } || return 0
     ! grep -q "^  $addon:\$" docker-compose.install.yml || continue
     gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$addon") \
       || { say "Could not list the $addon Add-on's container, which this release does not run: remove it with docker rm -f." >&2; continue; }
@@ -1180,8 +1181,9 @@ op_updater() {
   # An Add-on an Administrator asked for is installed before anything else, gtmworks's own update included.
   addon_requests
   # An install whose two files were put back by hand to a release without an Add-on, its installer then run (#1672), still
-  # runs that Add-on's container: removed here. Not while a person's update holds the update lock, mid-swap of the files.
-  ( flock -n 9 || exit 0; drop_gone_addons ) 9>> "$update_lock"
+  # runs that Add-on's container: removed here. Not while a person's update holds the update lock, mid-swap of the files,
+  # and only from the folder that owns the install Docker runs, as an install, update or restore checks first.
+  ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0; drop_gone_addons ) 9>> "$update_lock"
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
