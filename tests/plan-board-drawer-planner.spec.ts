@@ -875,6 +875,18 @@ test('the Planner\'s days ahead, its banner and settings, an Inbox card dragged 
    await expect(page.locator('#status')).toHaveText(t.saveFailed);
    expect((await drawerOf(request)).cards.find(one=>one.id===refused)?.due).toBeNull();
    await expect(page.locator(`.drawer-card[data-card="${refused}"]`)).toBeVisible();
+   // Escape while carrying puts the card down where it was: nothing is saved.
+   const ideas=page.locator(`#canvas .list[data-list="${list}"]`);
+   const start=(await page.locator(`.drawer-card[data-card="${toList}"] .drawer-card-name`).boundingBox())!, over=(await ideas.boundingBox())!;
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await page.mouse.down();
+   await page.mouse.move(over.x+over.width/2,over.y+over.height-12,{steps:10});
+   await expect(ideas).toHaveClass(/inbox-drop-target/);
+   await page.keyboard.press('Escape');
+   await expect(ideas).not.toHaveClass(/inbox-drop-target/);
+   await page.mouse.up();
+   await expect(page.locator(`.drawer-card[data-card="${toList}"]`)).toBeVisible();
+   await expect(ideas.locator('.card')).toHaveCount(2);
    // Onto a board list: the card is on that list, at the end, and leaves the Inbox.
    await drag(toList,page.locator(`#canvas .list[data-list="${list}"]`),true);
    await expect(page.locator(`#canvas .list[data-list="${list}"] .card`)).toHaveCount(3);

@@ -165,7 +165,10 @@ function carry(event, item, card) {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
+    window.removeEventListener('keydown', escape, true);
   };
+  // Escape puts the card down where it was picked up, as a cancelled drag does.
+  const escape = pressed => { if (pressed.key === 'Escape' && ghost) { pressed.preventDefault(); pressed.stopPropagation(); end({ pointerId: event.pointerId, type: 'pointercancel' }); } };
   const end = ended => {
     if (ended.pointerId !== event.pointerId) return;
     stop();
@@ -186,6 +189,7 @@ function carry(event, item, card) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
+  window.addEventListener('keydown', escape, true);
 }
 
 /** A card let go over a list of the board beside the Drawer: moved there, between the cards drawn above and below where it was let go. */

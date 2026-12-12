@@ -254,20 +254,22 @@ function closeMenus() {
 let banner = null, moreButton = null, moreBox = null;
 /** The ⋯ popover's panel ('menu', 'connect', 'settings'), or null while it is closed; and the control that opened it. */
 let moreMode = null, moreOpener = null;
+/** The days ahead drawn again when they are shown: the weekends setting changes them. */
+const redrawAhead = () => { if (held && view === 'days') draw(); };
 /** The person's Planner settings read, and the banner drawn as they say. */
 async function readSettings() {
   try { settings = await api('GET', 'me/planner/settings'); } catch { settings = { weekends: true, bannerDismissed: true }; }
   drawBanner();
-  if (held && view === 'days') draw();
+  redrawAhead();
 }
 /** One of the Planner's settings kept for the person; drawn at once, and put back when the save is refused. */
 async function saveSetting(change) {
   const before = settings;
   settings = { ...settings, ...change };
   drawBanner();
-  if (held && view === 'days') draw();
+  redrawAhead();
   try { settings = await api('PUT', 'me/planner/settings', change); }
-  catch (error) { settings = before; drawBanner(); if (held && view === 'days') draw(); say(failedWith(error)); }
+  catch (error) { settings = before; drawBanner(); redrawAhead(); say(failedWith(error)); }
   if (moreMode === 'settings') drawMore();
 }
 /** Trello's banner over the days: Connect your calendar account, and the way to put it away for good. */
