@@ -80,6 +80,23 @@ function skillsRead(agents: { id: string, name: string, skills: { name: string, 
 }
 const googleSkill = [{ name: 'google-workspace', description: workspace, shared: false }];
 
+// #2706: an Administrator's "Add your own tool" sits beside the search, so the form is one press away however long the
+// list; a Member who is not one has none. Its card stays at the list's end.
+test('an Administrator has "Add your own tool" beside the search, opening the own-tool form', async () => {
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a4" place={settings} owner items={items} text={text}/>);
+  const button = screen.getByRole('link', { name: 'Add your own tool' });
+  await expect.element(button).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=own');
+  expect(button.element().closest('.apps-head')).not.toBeNull();
+  expect(button.element().parentElement?.querySelector('#apps-q')).not.toBeNull();
+  await expect.element(screen.getByRole('link', { name: /Your own tool \(MCP\)/ })).toBeInTheDocument();
+});
+
+test('a Member who is not an Administrator has no "Add your own tool" beside the search', async () => {
+  const member = await render(<AppsList company="10000000-0000-0000-0000-0000000000a4" place={settings} owner={false} items={items} text={text}/>);
+  await expect.element(member.getByRole('searchbox', { name: 'Search apps' })).toBeVisible();
+  expect(member.getByRole('link', { name: 'Add your own tool' }).elements()).toHaveLength(0);
+});
+
 test('an empty search lists the Skills that reach it with their Agents, and offers Your own tool (MCP)', async () => {
   const asked = skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }, { id: writer, name: 'Writer', skills: googleSkill }, { id: helper, name: 'Helper', skills: [] }]);
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a1" place={settings} owner items={items} text={text}/>);
@@ -94,7 +111,9 @@ test('an empty search lists the Skills that reach it with their Agents, and offe
   await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${writer}#set-h-skills`);
   expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
   await expect.element(screen.getByText('If it has an MCP server, it can be added as “Your own tool (MCP)”.', { exact: false })).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=own');
+  // The empty answer's own way on, beside the header's (#2706): both open the same form.
+  await expect.element(screen.getByRole('link', { name: 'Add your own tool' }).nth(1)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add your own tool' }).elements().map(link => [link.id, link.getAttribute('href')])).toEqual([['apps-own', '/c/rs-learning/settings?section=apps&app=own'], ['apps-reach-own', '/c/rs-learning/settings?section=apps&app=own']]);
   expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
   expect(asked.every(url => url.startsWith('/api/settings-parts?') && url.includes('part=appSkills'))).toBe(true);
 });
@@ -104,7 +123,7 @@ test('a search no App and no Skill answers says nothing reaches it today, and st
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a2" place={settings} owner items={items} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
   await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'Add your own tool' }).nth(1)).toHaveAttribute('id', 'apps-reach-own');
   expect(screen.getByText('google-workspace').elements()).toHaveLength(0);
 });
 
