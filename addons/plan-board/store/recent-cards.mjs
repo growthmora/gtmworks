@@ -63,8 +63,8 @@ export async function recentAttachable(db,by,{card}={}) {
     where v.company_id=$1 and v.person_id=$2 and c.id is distinct from $3::uuid and c.archived_at is null and c.mirror_of is null and l.archived_at is null and b.closed_at is null and ${reads('c.board_id')}
     order by v.viewed_at desc limit $4)
    union all
-   (select 'board',b.id::text,b.name,null,null,v.viewed_at from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
-    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('b.id')} order by v.viewed_at desc limit $4)
+   (select 'board',o.id::text,o.name,null,null,v.viewed_at from plan_board.board_views v join plan_board.boards o on o.id=v.board_id
+    where v.company_id=$1 and v.person_id=$2 and o.closed_at is null and o.drawer_of is null and ${reads('o.id')} order by v.viewed_at desc limit $4)
    union all
    (select 'link',null,x.name,x.url,null,x.at from (select distinct on (a.url) a.url,a.name,a.created_at as at from plan_board.attachments a
      where a.company_id=$1 and a.created_by=$2 and a.url is not null and ${reads('a.board_id')} order by a.url,a.created_at desc) x order by x.at desc limit $4)

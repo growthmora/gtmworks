@@ -71,8 +71,9 @@ export const workspaceStore=({inCompany})=>({
    */
   workspaceBoards:by=>inCompany(by,async db=>{
    const me=administrator(by);
-   return db.query(`select b.id,b.name from plan_board.boards b where b.company_id=$1 and b.drawer_of is null and ${reads('b.id')}
-    order by b.closed_at is not null,b.name,b.id`,[by.company,me]);
+   // readsBoardOf names its own boards `b`, so the board asked about is `o`.
+   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.drawer_of is null and ${reads('o.id')}
+    order by o.closed_at is not null,o.name,o.id`,[by.company,me]);
   },{snapshot:true}),
   /**
    * A workspace export made (#2458): who made it, in which format and how many boards it held, kept for the list of
