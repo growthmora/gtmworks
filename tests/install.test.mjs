@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync } from 'node:fs';
+import { realpathSync, readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -2607,11 +2607,14 @@ case "$cmd" in
     [ -n "$id" ] && [ -e "$FIXTURE/images/$id" ] || exit 1
     case "$tpl" in
      *'.Id'*) printf '%s\\n' "$id";;
-     *'RepoTags'*) awk -v id="$id" '$2 == id { print $1 }' "$FIXTURE/refs";;
+     *'RepoTags'*) [ -z "\${REFS_UNREADABLE:-}" ] || exit 1; awk -v id="$id" '$2 == id { print $1 }' "$FIXTURE/refs";;
      *'.Size'*) echo 1048576;;
     esac;;
   esac;;
- ps) cut -d' ' -f1 "$FIXTURE/container-images";;
+ ps)
+  # The install's own containers name the folder they were made from (OWNER, empty for none).
+  case "$*" in *working_dir*) [ -z "\${OWNER:-}" ] || printf '%s\\n' "$OWNER"; exit 0;; esac
+  cut -d' ' -f1 "$FIXTURE/container-images";;
  inspect)
   if [ "$1" = --format ]; then [ -z "\${CONTAINER_UNREADABLE:-}" ] || exit 1; c=$3; else c=$1; fi
   id=$(awk -v c="$c" '$1 == c { print $2 }' "$FIXTURE/container-images"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
@@ -2661,7 +2664,7 @@ ${body}
  assert.equal(cleaned.stdout.trim(),'Removed 2 gtmworks downloads a newer one replaced, freeing about 2 MiB.');
  const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
  assert.deepEqual(removed,[`image rm ${images.stale1}`,`image rm ${images.stale2}`].sort(),'only the two stale downloads go, by their IDs and never by force');
- assert.doesNotMatch(readFileSync(commands,'utf8'),/prune|rm -f|--force|--filter/,'no global prune, filter or force');
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/prune|rm -f|--force|^image .*--filter/m,'no global prune, image filter or force');
  for(const kept of ['installed','previous','pending','stopped','shared','untracked','hermes','sandbox','updatePending','retagged']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
  assert.deepEqual(pulled(),['installed','previous','pending','stopped','shared','updatePending','retagged'].map(name=>images[name]).sort(),'the list keeps what stays and drops what is gone');
  assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true,'a download a stopped container holds is looked at again on the next run');
@@ -2684,7 +2687,9 @@ ${body}
   ['the install not whole',{},()=>rmSync(join(directory,'.install-release'))],
   ['another release recorded',{},()=>writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'d'.repeat(64)}\n`)],
   // A run that wrote .install-release and then failed: no run finished whole on this release.
-  ['no run finished whole',{},()=>writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'d'.repeat(64)}\ninstalled ${images.installed}\n`)]]) {
+  ['no run finished whole',{},()=>writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'d'.repeat(64)}\ninstalled ${images.installed}\n`)],
+  // Another folder's containers make up the install Docker runs: this folder's record is no longer the install's.
+  ['another folder owns the install',{OWNER:'/somewhere/else/gtmworks'},()=>{}]]) {
   rmSync(join(directory,'.gtmworks-pulled'),{force:true});
   reset(); before();
   const list=readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),images0=held();
@@ -2695,6 +2700,15 @@ ${body}
   assert.equal(readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),list,label);
   assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true,label);
  }
+ // Docker cannot say what names a download: it stays, and the updater looks again on its next run. The install's own
+ // containers naming this folder are the install's own.
+ rmSync(join(directory,'.gtmworks-pulled'),{force:true});
+ reset();
+ const unreadable=run('prune_pulled_images',{REFS_UNREADABLE:'1',OWNER:realpathSync(directory)});
+ assert.equal(unreadable.status,0,unreadable.stderr);
+ assert.equal(unreadable.stdout,'');
+ assert.equal(existsSync(join(fixture,'images',images.stale1)),true);
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true);
  // The record of what runs: a first install names its image; an update names the new one and keeps the one before by its
  // ID, read while its reference still named it; a run of the same image keeps the release before as it was.
  rmSync(join(directory,'.install-images'),{force:true});

@@ -305,6 +305,16 @@ prune_pulled_images() {
   { [ "$(cat .install-release 2> /dev/null || true)" = "$release_image" ] \
     && [ "$(sed -n 's/^release //p' .install-images 2> /dev/null || true)" = "$release_image" ]; } \
     || { echo 'The downloads a newer one replaced were not removed: this install does not run this release whole yet.' >&2; return 1; }
+  # Only the folder whose containers make up the install Docker runs may remove its downloads: a folder another install
+  # took over keeps a record that is no longer the install's, whoever runs it.
+  pp_owners=$(docker ps -a --filter label=com.docker.compose.project=gtmworks-install \
+    --format '{{.Label "com.docker.compose.project.working_dir"}}') \
+    || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
+  pp_here=$(pwd -L) pp_physical=$(pwd -P)
+  for pp_owner in $pp_owners; do
+    [ "$pp_owner" = "$pp_here" ] || [ "$pp_owner" = "$pp_physical" ] \
+      || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_owner." >&2; return 1; }
+  done
   ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled.lock
 }
 prune_pulled_held() {
@@ -344,6 +354,7 @@ prune_pulled_held() {
   for pp_id in $pp_listed; do
     printf '%s\n' "$pp_held" | grep -qxF "$pp_id" || continue
     case "$pp_used" in *" $pp_id "*) case "$pp_keep" in *" $pp_id "*) ;; *) pp_again=yes;; esac;; esac
+    # A download whose references Docker could not read stays, and is looked at again.
     if pulled_image_removable "$pp_id"; then
       pp_size=$(docker image inspect --format '{{.Size}}' "$pp_id" 2> /dev/null || echo 0)
       docker image rm "$pp_id" > /dev/null 2>&1 || true
@@ -354,6 +365,7 @@ prune_pulled_held() {
         continue
       fi
       pp_again=yes
+    elif [ $? -eq 2 ]; then pp_again=yes
     fi
     pp_left="$pp_left$pp_id
 "
@@ -366,10 +378,11 @@ prune_pulled_held() {
   echo "Removed $pp_removed gtmworks $pp_noun a newer one replaced, freeing about $((pp_freed / 1048576)) MiB."
 }
 # Whether a downloaded image may go (prune_pulled_held's $pp_keep, $pp_used and $pp_app): none of the kept ones, named by no other
-# repository, and by no tag of the app's but the moving ones: an image someone tagged again is theirs to keep.
+# repository, and by no tag of the app's but the moving ones: an image someone tagged again is theirs to keep. 2 when
+# Docker could not say what names it.
 pulled_image_removable() {
   case "$pp_keep$pp_used" in *" $1 "*) return 1;; esac
-  pr_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 1
+  pr_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 2
   for pr_ref in $pr_refs; do
     case "$pr_ref" in "$pp_app@sha256:"*|"$pp_app:main"|"$pp_app:stable") ;; *) return 1;; esac
   done

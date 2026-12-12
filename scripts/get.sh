@@ -338,7 +338,9 @@ pull_moving() {
   pm_id=$(docker image inspect --format '{{.Id}}' "$pm_ref" 2> /dev/null) || return 0
   printf '%s\n' "$pm_id" | grep -Eqx 'sha256:[a-f0-9]{64}' && [ "$pm_listed" = yes ] && [ -d "$dir" ] || return 0
   ! printf '%s\n' "$pm_before" | grep -qxF "$pm_id" || return 0
-  ( umask 077; flock -w 30 5 && printf '%s\n' "$pm_id" >> "$dir/.gtmworks-pulled" && : > "$dir/.gtmworks-pulled-new" ) 5>> "$dir/.gtmworks-pulled.lock" || true
+  # The mark first, then the ID, under the list's lock: no ID is ever written without the mark that has it looked at, and
+  # a clean-up holding the lock is waited for, never skipped, so no download goes unrecorded.
+  ( umask 077; flock 5 && : > "$dir/.gtmworks-pulled-new" && printf '%s\n' "$pm_id" >> "$dir/.gtmworks-pulled" ) 5>> "$dir/.gtmworks-pulled.lock" || true
 }
 # The digest a tag names now, read from the registry without downloading the image (#3064), or nothing when it cannot be
 # read (no buildx on the machine, or a registry that does not answer it): Docker records the same digest for a pull.
