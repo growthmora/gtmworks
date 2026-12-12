@@ -8,3 +8,4 @@ runtime: 0.2 s
 also guarded by: scripts/check-install-update-first-start.mjs (the same on the pinned Engine, in the install proof's update area; it does not check Agent display names)
 also guarded by, tests/plugin-agent-rename.test.mjs (the conditional name write on its own route, which keeps a name a person gave)
 decision: new
+decision, extended (#2959)

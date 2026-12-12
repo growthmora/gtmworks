@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace as provideCompanySharedSpace, completeSharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
-import { taskDraftsSkill } from '../lib/task-drafts-skill.mjs';
+import { taskDraftsSkill, taskDraftsSkillUpdated } from '../lib/task-drafts-skill.mjs';
+import { indexLimit } from '../lib/business-lines-skill.mjs';
 import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill } from '../lib/engine/skills.mjs';
@@ -100,17 +101,17 @@ test('the shared space is made with every locked Skill, each empty and locked th
 test('the drafts rule says the draft is its Task\'s description, read again before more work, kept in no file, and linked in a conversation', () => {
  const [front,body]=taskDraftsSkill.split(/\n---\n/);
  assert.match(front,/^---\nname: task-drafts\ndescription: (.+)$/m);
- assert.ok([.../^description: (.+)$/m.exec(front)[1]].length<=60,'the description fits the Engine\'s Skills index');
+ assert.ok([.../^description: (.+)$/m.exec(front)[1]].length<=indexLimit,'the description fits the Engine\'s Skills index');
  assert.match(body,/has one copy: the description of its Task on the board, where people edit it/);
  assert.match(body,/Write the draft in its Task's description: give it as the body when you make the Task with kanban_create\./);
  assert.match(body,/Before you work on a draft again, read its Task again with kanban_show and start from the description as it is now: a person may have changed it/);
  assert.match(body,/Keep no second copy of the draft: no file in your work folder holds the same text\. When the Task's delivery is a file, make that file from the description once the work is done/);
  assert.match(body,/In a conversation, name the Task, by its title and id, instead of pasting the draft a second time/);
  // Hermes's own Kanban protocol says where a worker's files go and how a deliverable is handed in; the rule points to it.
- assert.match(body,/hand it in as the Kanban task protocol says for deliverables/);
+ assert.match(body,/when you complete the Kanban task, hand it in as its protocol says for deliverables/);
  assert.doesNotMatch(body,/HERMES_KANBAN_WORKSPACE|hermes kanban/,'nothing of the protocol is restated or contradicted');
- assert.deepEqual(lockedSkills.find(skill=>skill.name==='task-drafts'),{name:'task-drafts',content:taskDraftsSkill,update:lockedSkills.at(-1).update});
- assert.equal(lockedSkills.at(-1).update('---\nname: task-drafts\ndescription: older\n---\nOlder.\n'),taskDraftsSkill,'gtmworks writes it whole');
+ assert.deepEqual(lockedSkills.find(skill=>skill.name==='task-drafts'),{name:'task-drafts',content:taskDraftsSkill,update:taskDraftsSkillUpdated});
+ assert.equal(taskDraftsSkillUpdated('---\nname: task-drafts\ndescription: older\n---\nOlder.\n'),taskDraftsSkill,'gtmworks writes it whole');
 });
 
 test('a space made before a Skill joined the list is given it once, and a profile made before it is locked on it once', async () => {

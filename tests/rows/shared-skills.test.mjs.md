@@ -10,3 +10,4 @@ also guarded by: supabase/tests/shared_skills.sql (the readiness in the database
 also guarded by, install job (the made Agent's shared Skills on the pinned Engine)
 decision: keep
 decision, changed by #1057
+decision, extended (#2959)

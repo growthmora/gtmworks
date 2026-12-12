@@ -905,7 +905,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines','task-drafts'],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:[...sharedSkillNames],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,

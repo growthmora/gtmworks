@@ -261,7 +261,7 @@ test('an existing Company gets the drafts rule once, at the first start after th
    for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
   }
   const done=await cleanUpProfiles(database([agent],[main]));
-  assert.deepEqual([done.given,done.locked,done.pending],[1,2,0]);
+  assert.deepEqual([done.given,done.locked,done.pending],[1,2,0],'the space given one Skill, two profiles locked on it, none pending');
   assert.equal(fake.settings.skills.get(space).get('task-drafts'),taskDraftsSkill,'the space holds the rule');
   assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`),'locked on the space');
   for(const name of [main,agent]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} holds it locked`);
