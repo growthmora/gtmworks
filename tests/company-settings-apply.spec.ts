@@ -91,6 +91,9 @@ async function apply(page:Page,{choice,button,over}:{choice:string,button:string
 }
 
 test('after the update every Agent\'s page shows the model its profile holds, and nothing was written', async({page},testInfo)=>{
+ // A worker pass of each loop (about ten seconds) and six full page loads, each read until the network is idle: on a
+ // loaded lane that comes close to the default minute.
+ test.setTimeout(120000);
  const from=fake.settings.managementRequests.length;
  // The worker keeps running its passes meanwhile; none of them writes a stored choice back. What it reads was set before
  // the file began, so each pass that ends from here ran over it whole: one of each is enough.
