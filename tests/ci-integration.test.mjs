@@ -22,7 +22,7 @@ test('the browser suite runs as ten shards, and a red shard leaves the others ru
   const { integration } = workflow().jobs;
   assert.deepEqual(integration.strategy['fail-fast'], false);
   // #2494: no leg is a pull request's own; the queue, main and a manual `full=true` run every shard.
-  // A manual run with `repeat` (#2566) runs one shard per entry; any other run gets all ten (tests/ci-repeat.test.mjs).
+  // A manual run with `repeat` (#2566) runs the shards its planner splits by time; any other run gets all ten (tests/ci-repeat.test.mjs).
   assert.equal(integration.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}");
 });
 

@@ -5,21 +5,37 @@
 //
 // `repeat` is a space-separated list of entries, each a spec file and, after a colon, a Playwright `--grep` pattern that
 // narrows it to some of its tests. A grep may hold spaces: a word that does not start with a spec file belongs to the
-// grep of the entry before it. Each entry runs on a shard of its own, `repeat_each` times with no retry, so a failed
-// repeat is Playwright's own count (docs/testing.md, "Recording an unstable test").
+// grep of the entry before it. Each entry runs `repeat_each` times with no retry, so a failed repeat is Playwright's own count
+// (docs/testing.md, "Recording an unstable test"), on as many shards as fit those repeats in the job's hour (#2865): an
+// entry's repeats are split by count across shards by the file's measured time, and every shard runs one entry.
 //
 //   node scripts/ci-repeat.mjs plan
 //       reads REPEAT and REPEAT_EACH (the run's inputs, empty on any other run); fails on a list it cannot place; writes
 //       `repeat=true|false` and `repeat-shards=<json>` (the shards the browser suite runs) to GITHUB_OUTPUT
 //   node scripts/ci-repeat.mjs args <repeat> <shard> <repeat_each>
-//       prints the Playwright arguments of that shard's entry, one per line (ci.sh integration)
+//       prints the Playwright arguments of that shard's entry and its share of the repeats, one per line (ci.sh
+//       integration); it plans again from the same input and times, so it names the same shards `plan` counted
 import { appendFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { shardTimes } from './browser-shards.mjs';
 
 /** The shards of the browser suite (the `integration` job's matrix, tests/ci-repeat.test.mjs reads both). */
 export const SHARDS = 10;
 /** The repeats of each entry when the run names none. */
 export const DEFAULT_EACH = 20;
+/** The minutes of tests a repeat shard is planned to: the job stops at 60, a shard spends about 4 before its first test
+ * (the `integration` job's comment), and one file's minutes vary by half between runs (engine-conversation.spec.ts 859 to
+ * 1340 s), so 35 planned minutes stay under 60 at half again plus the start (#2865). */
+export const BUDGET_SECONDS = 35 * 60;
+/** The browser test lanes of a shard (the `integration` step's GTMWORKS_TEST_LANES): each repeat of a file is a run of its
+ * own that Playwright gives to the first free lane. */
+export const LANES = 4;
+/** One pass of a spec tests/browser-shard-times.json has not measured, counted as a slow one so it is split rather than
+ * cut at the hour: conversation-socket.spec.ts, unmeasured, ran about 750 s a pass on run 48853759133 (a quarter of its
+ * tests, 50 repeats, took 40 minutes on four lanes), past every measured file (the slowest, 340 s). */
+export const UNMEASURED_SECONDS = 900;
+/** GitHub's limit on the jobs of one matrix. */
+export const MAX_SHARDS = 256;
 
 /** Specs that match no test on a browser shard (playwright.config.ts leaves them to the jobs of their own: `chat-open` and
  * `budgets`, which measure with a machine to themselves; the empty-install journeys are not on a shard either). */
@@ -29,8 +45,8 @@ const SPEC = /^(?<file>[^\s:]+\.spec\.ts)(?::(?<grep>.*))?$/;
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The entries of a `repeat` input, `[{ file, grep }]` (`grep` is '' for a whole file). Throws a sentence that says what to
- * change: more entries than shards (naming the limit), a word before any spec file, an empty grep, or a proxy spec, which
- * runs through the proxy config and not on a shard. */
+ * change: a word before any spec file, an empty grep, or a proxy spec, which runs through the proxy config and not on a
+ * shard. */
 export function parseRepeat(text) {
   const entries = [];
   for (const word of String(text ?? '').split(/\s+/).filter(Boolean)) {
@@ -44,7 +60,6 @@ export function parseRepeat(text) {
     }
   }
   if (entries.length === 0) return [];
-  if (entries.length > SHARDS) throw new Error(`repeat: ${entries.length} entries, but each entry runs on a shard of its own and the browser suite has ${SHARDS}; name at most ${SHARDS}`);
   return entries.map(({ file, grep, colon }) => {
     if (colon && !grep) throw new Error(`repeat: ${file}: has an empty grep; leave the colon out to repeat the whole file`);
     if (file.startsWith('tests/proxy/')) throw new Error(`repeat: ${file} is a proxy spec, which runs on the proxy stack and not on a shard`);
@@ -61,6 +76,22 @@ export function parseEach(text) {
   return Number(value);
 }
 
+/** The shards of a repeat run, in order, `[{ entry, each }]`: each entry's repeats split as evenly as they go over the
+ * fewest shards whose planned minutes fit BUDGET_SECONDS. A shard of `each` repeats runs ceil(each / LANES) passes in a
+ * row on its busiest lane; a pass is the file's measured seconds (by name, as tests/browser-shard-times.json keys them),
+ * the whole file's even when a grep narrows it, so a narrowed entry is planned long, never short. A pass longer than the
+ * budget runs one repeat a shard, the smallest piece a split by count makes. Throws past GitHub's matrix limit. */
+export function planShards(entries, each, times = shardTimes()) {
+  const shards = entries.flatMap(entry => {
+    const pass = times[entry.file.replace(/^.*\//, '')] ?? UNMEASURED_SECONDS;
+    const most = Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES);
+    const count = Math.ceil(each / most);
+    return Array.from({ length: count }, (_, index) => ({ entry, each: Math.floor(each / count) + (index < each % count ? 1 : 0) }));
+  });
+  if (shards.length > MAX_SHARDS) throw new Error(`repeat: ${shards.length} shards to fit each one's repeats in the job's hour, past GitHub's ${MAX_SHARDS}; name fewer entries or a smaller repeat_each`);
+  return shards;
+}
+
 /** The Playwright arguments of one entry: its file as a path filter (a regex, so escaped), its grep, and the repeats with no
  * retry and a trace kept for a failed repeat. */
 export function playwrightArgs({ file, grep }, each) {
@@ -70,18 +101,18 @@ export function playwrightArgs({ file, grep }, each) {
 function main([command, ...rest], env = process.env) {
   if (command === 'plan') {
     const entries = parseRepeat(env.REPEAT);
-    parseEach(env.REPEAT_EACH);
+    const each = parseEach(env.REPEAT_EACH);
     const missing = entries.filter(({ file }) => !existsSync(file));
     if (missing.length) throw new Error(`repeat: no such spec file: ${missing.map(({ file }) => file).join(', ')}`);
-    const shards = Array.from({ length: entries.length || SHARDS }, (_, index) => index + 1);
+    const shards = Array.from({ length: planShards(entries, each).length || SHARDS }, (_, index) => index + 1);
     const lines = `repeat=${entries.length > 0}\nrepeat-shards=${JSON.stringify(shards)}\n`;
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, lines);
     else process.stdout.write(lines);
   } else if (command === 'args') {
     const [text, shard, each] = rest;
-    const entry = parseRepeat(text)[Number(shard) - 1];
-    if (!entry) throw new Error(`repeat: shard ${shard} has no entry`);
-    process.stdout.write(`${playwrightArgs(entry, parseEach(each)).join('\n')}\n`);
+    const planned = planShards(parseRepeat(text), parseEach(each))[Number(shard) - 1];
+    if (!planned) throw new Error(`repeat: shard ${shard} has no entry`);
+    process.stdout.write(`${playwrightArgs(planned.entry, planned.each).join('\n')}\n`);
   } else {
     throw new Error('usage: node scripts/ci-repeat.mjs plan | args <repeat> <shard> <repeat_each>');
   }

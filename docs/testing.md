@@ -298,7 +298,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `-f full=true` (#2494) asks for the whole suite at once, as `Full suite after merge` runs it: every shard, the chat's open time, the cloud walk
   and every install area, on the branch's own head. Its `check` shows on the pull request like a pull request run's, so a
   session reads one verdict before it queues. The profile-size measurement and the image it loads run on every manual run,
-  except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its entries name.
+  except on a run with `-f repeat=…` (#2566), which runs the fast job, the image and only the shards its planner counts (#2865).
 - `check` is the one required check (like Hermes `all-checks-pass`): a suite `changes` did not ask for passes only when
   it was skipped; one it asked for must succeed; a failed or cancelled stage is red; it lists each step of the fast job
   and every step must succeed (`scripts/ci-verdict.mjs`). The install proof is one stage (#406): its matrix is red when
@@ -625,10 +625,11 @@ gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f re
 ```
 
 Each entry of `repeat` is a spec file and, after a colon, a Playwright `--grep` pattern that narrows it to some of its tests
-(a grep may hold spaces; a word that is no spec file belongs to the grep before it). Each entry runs on a shard of its own, so
-a list names no more entries than the browser suite has shards, and the run fails at its first job, naming the limit, when it
-does. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
-`settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry `repeat_each` times (20 when the input is left out) with `--retries=0` and
+(a grep may hold spaces; a word that is no spec file belongs to the grep before it). The planner splits by time (#2865): each
+entry's repeats go over as many shards as keep each shard under 35 minutes of tests, by the file's time in
+`tests/browser-shard-times.json` on four lanes (a file it has not measured counts as 900 s a pass), so a 50-run proof of ten
+specs needs one dispatch and no split by hand. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
+`settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry its share of `repeat_each` (20 when the input is left out) with `--retries=0` and
 `--trace retain-on-failure`, in the same image, with the same four lanes, as the merge queue's shards; Playwright's own report
 names how many repeats failed, and the report and the traces of the failed ones are uploaded with the run. The fast job and the
 image run beside them; the database, the chat's open time, the cloud walk, the install proof and the budgets do not. A run with
