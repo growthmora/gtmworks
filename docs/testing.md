@@ -462,7 +462,11 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   `ready-for-agent` issue per browser test that failed every attempt, and one per failing job whose failure names no
   test (an install area, the cloud walk, a shard that never reached its tests). Past ten failing tests in one run, each
   failing job gets one ticket listing them instead. A ticket still open for the same title (`Full suite after merge
-  fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A test that passed only on its retry
+  fails: …`, every open `priority:p0` issue read) gets a comment with the new run. A run whose commit is older than the
+  fix that closed the title's ticket (the newest closed as completed; the fix is the commit its close names, or the
+  commit that referenced it in the minute before, as a merge-queue close does) failed for the fault already fixed: it
+  comments on that closed ticket, which stays closed, and opens no new one (#3033: a run on a commit before #3015 ended
+  after #3015 closed #3007, and opened #3033 for the same test). A test that passed only on its retry
   goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue. Only main's runs file
   anything: a push, the nightly run, and a run by hand on `main`; a run by hand on another branch is that branch's own
   diagnosis and files nothing.
