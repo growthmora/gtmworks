@@ -69,7 +69,9 @@ ${lockBlock}[ ! -f .install-restore ] || printf 'held\\n' >> "$RESTORE_LOG"
 printf '%s %s\\n' "\${release_image##*:}" "$*" >> "$INSTALLER_LOG"
 case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
-  mkdir -p "$2"; : > "$2/gtmworks-test.tgz"; echo 'Stopping...'; echo "Backup: $2/gtmworks-test.tgz"; exit 0;;
+  # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
+  [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
+  mkdir -p "$2"; : > "$2/gtmworks-test.tgz"; echo 'Copying...'; echo "Backup: $2/gtmworks-test.tgz"; exit 0;;
  restore) exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
  addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
@@ -126,7 +128,8 @@ case "$*" in
   else
    printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
   fi; exit 0;;
- pull\\ *) [ -z "\${PULL_FAILS:-}" ] || exit 1; echo "Digest: \${2##*@}"; exit 0;;
+ # AT_PULL is what happens while an update downloads its release, before it backs up (#3079).
+ pull\\ *) [ -z "\${PULL_FAILS:-}" ] || exit 1; [ -z "\${AT_PULL:-}" ] || sh -c "$AT_PULL"; echo "Digest: \${2##*@}"; exit 0;;
  # The digest a moving tag names, read without a download (#3064); PROBE_FAILS is a machine without buildx.
  'buildx imagetools inspect '*) [ -z "\${PROBE_FAILS:-}" ] || exit 1; printf 'Name:      %s\\nMediaType: application/vnd.oci.image.index.v1+json\\nDigest:    sha256:%s\\n' "$4" "\${PROBE_HEX:-$MAIN_HEX}"; exit 0;;
  # The images Docker holds (HELD, one ID a line) and the ID a pull of a moving tag brought (PULLED_ID).
@@ -194,7 +197,9 @@ case "$*" in
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
  # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES names the ones working, BUSY_FAIL an
  # answer the check could not get at all.
- *'exec -T web node scripts/engines-busy.mjs'*) cat > /dev/null; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"; exit 0;;
+ # BUSY_LATER names a file that, once it exists, holds the Engines working from then on (#3079).
+ *'exec -T web node scripts/engines-busy.mjs'*) cat > /dev/null; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"
+  [ -z "\${BUSY_LATER:-}" ] || [ ! -f "$BUSY_LATER" ] || cat "$BUSY_LATER"; exit 0;;
  *'exec -T web node'*) echo 'http://gateway:8080/api/health 200';;
  *'exec -i -u hermes gtmworks-engine-'*'hermes auth add anthropic'*) echo 'Open this address in a browser: https://claude.example/oauth';;
 esac
@@ -1775,7 +1780,7 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra}));
- assert.deepEqual(m.updates(),['read ','read ','checked ']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read '],'asked once more before the backup, which met the lock');
  assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'the automatic update stays due');
  assert.equal(m.row(),'button=t auto=t state=idle used=');
  unchanged('automatic');
@@ -1873,7 +1878,7 @@ test('with the button off a request is ignored; with automatic updates on, a qui
  m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup','update']);
  // The tag is read from the registry, never from GitHub's API, which answers 60 times an hour, and only its digest: the
  // check downloads no image (#3064).
@@ -1985,7 +1990,7 @@ test('a person\'s action within the hour keeps a due automatic update waiting, a
  m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a quiet hour/);
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
  assert.match(m.gtmworks(['status']).stdout,/^Update now button: on\. Automatic updates: on\.$/m);
@@ -2019,7 +2024,7 @@ test('an Engine with an Agent working keeps the automatic update waiting, with n
  writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  // No more going ahead over a busy Engine after 60 minutes.
  assert.doesNotMatch(getText,/goes ahead over a busy Engine/);
 });
@@ -2070,7 +2075,7 @@ test('an update due for 24 hours with no quiet hour runs at 04:00, once no Agent
  // The hour, every Engine idle (the one that worked an hour within the quiet hour), no one in the last 5 minutes: it
  // runs, and the log says why.
  run('button=t auto=t state=idle used=900',{GTMWORKS_UPDATE_FALLBACK_HOUR:unpadded});
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The automatic update runs at ${hour}:00: it waited 25 hours 0 minutes without a quiet hour, and no Agent is working\\.$`,'m'));
 });
 
@@ -2083,7 +2088,7 @@ test('a failed update, automatic or Update now, holds the automatic update for a
  m.clear(); m.clearUpdates();
  const failed=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}});
  assert.equal(failed.status,1);
- assert.deepEqual(m.updates(),['read ','read ','checked ','failed v1.2.3']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','failed v1.2.3']);
  assert.match(m.file('.gtmworks-auto-failed'),/^[0-9]+\n$/);
  // The next run, still quiet: nothing is asked, and no backup is taken.
  m.clear(); m.clearUpdates();
@@ -2094,7 +2099,7 @@ test('a failed update, automatic or Update now, holds the automatic update for a
  writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  // A failed Update now holds the automatic update for the hour too, counted from when it failed.
  const asked=machine(t);
  ok(asked.line(['--version','v1.2.3']));
@@ -2120,13 +2125,13 @@ test('an automatic update stopped at the install lock stays due, and the next fr
  const install=await holdLock(t,join(m.dir,'.install.lock'));
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{INSTALL_LOCK_WAIT:'1'}}));
- assert.deepEqual(m.updates(),['read ','read ','checked ']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read '],'asked once more before the backup, which met the lock');
  assert.equal(Number(m.file('.gtmworks-auto-due').trim()),start,'the time it has been due is kept');
  assert.deepEqual(m.installer(),[],'the installer stopped at its lock');
  await install.release();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
 });
 
@@ -2138,7 +2143,7 @@ test('an Engine that does not answer does not hold an automatic update, and Upda
  m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{BUSY_FAIL:'1'}}));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
  assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a quiet hour/);
  // A person's Update now is their own moment: neither a working Agent nor a person's use a minute ago is asked about.
  const asked=machine(t);
@@ -2149,6 +2154,69 @@ test('an Engine that does not answer does not hold an automatic update, and Upda
  assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
  assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
  assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a quiet hour/);
+});
+
+// #3079: an automatic update is decided while the install is quiet, then downloads and backs up before it switches,
+// which takes minutes. A Member who comes back or an Agent that begins working meanwhile holds the switch: the release
+// that runs keeps serving as it was, the update stays due with the time it has waited, and no failure pauses it.
+test('an automatic update holds its switch when someone comes back or an Agent begins working after it was decided', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const due=Math.floor(Date.now()/1000)-300;
+ const quiet=()=>{ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${due}\n`); m.clear(); m.clearUpdates(); };
+ const comeBack=`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`;
+ // A Member comes back while the backup copies: the backup is kept, nothing is switched.
+ quiet();
+ const back=m.gtmworks(['updater'],{extra:{AT_BACKUP:comeBack}});
+ ok(back);
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup'],'it backed up, and did not switch');
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read '],'asked before and after the backup; no updated, no failed');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.match(back.stdout,new RegExp(`^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\\. Nothing was switched: gtmworks v1\\.2\\.3 keeps serving as it was\\. The backup it took is kept: ${m.dir.replaceAll('/','\\/')}\\/backups\\/gtmworks-test\\.tgz$`,'m'));
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ assert.equal(m.file('.gtmworks-auto-due'),`${due}\n`,'it stays due, with the time it has waited');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a held update is not a failed one');
+ assert.match(m.gtmworks(['status']).stdout,/^Update now button: on\. Automatic updates: on, waiting for a quiet hour \(last use 0 minutes ago\)\.$/m);
+ // The next run waits for a quiet hour again, as for any person's use.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.installer(),[]);
+ // A Member who comes back while the release downloads holds it before the backup: nothing is copied or held.
+ quiet();
+ const early=m.gtmworks(['updater'],{extra:{AT_PULL:comeBack}});
+ ok(early);
+ assert.deepEqual(m.installer(),[],'no backup, no switch');
+ assert.match(early.stdout,/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\. Nothing was switched: gtmworks v1\.2\.3 keeps serving as it was\.$/m);
+ // An Agent that begins working while the backup copies holds it too, and the quiet hour counts again from then.
+ quiet();
+ const busyLater=join(m.root,'busy-later');
+ const working=m.gtmworks(['updater'],{extra:{BUSY_LATER:busyLater,AT_BACKUP:`echo 'Engine gtmworks-engine-first: 1 Agent working' > '${busyLater}'`}});
+ ok(working);
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup']);
+ assert.match(working.stdout,/^The automatic update waits: an Agent began working after it was decided \(Engine gtmworks-engine-first: 1 Agent working\)\. Nothing was switched: gtmworks v1\.2\.3 keeps serving as it was\. The backup it took is kept: /m);
+ assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'the Engines count as busy from now');
+ rmSync(busyLater);
+ // Still quiet through the backup: it switches.
+ quiet();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup','update']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+ // Update now is the install owner's own moment (ADR 0020): someone coming back during its backup does not hold it.
+ const asked=machine(t);
+ ok(asked.line(['--version','v1.2.3']));
+ asked.setRow('button=t auto=t state=requested used=7200');
+ asked.clear(); asked.clearUpdates();
+ ok(asked.gtmworks(['updater'],{extra:{AT_BACKUP:comeBack,BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
+ assert.deepEqual(asked.installer().map(line=>line.split(' ')[1]),['backup','update']);
+ assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
+ assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
+ // Nor does a person's own gtmworks update.
+ const own=machine(t);
+ ok(own.line(['--version','v1.2.3']));
+ own.setRow('button=t auto=t state=idle used=0');
+ own.clear();
+ ok(own.gtmworks(['update'],{extra:{BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
+ assert.deepEqual(own.installer().map(line=>line.split(' ')[1]),['backup','update']);
 });
 
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {
@@ -2203,7 +2271,7 @@ test('a failed update shows the version still running: put back by the update, o
  writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ','checked ','updated v1.10.0']);
+ assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
 });
 
 test('gtmworks update-button and auto-update write the switch, gtmworks status shows them, and an old database refuses', t => {

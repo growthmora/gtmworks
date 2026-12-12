@@ -1399,7 +1399,56 @@ done < engines.txt
 # Every Engine holds tool environments and their cache full of links (#1803, ADR 0048): the backup passes its check
 # without them, and its restore below puts each Engine's own files back and no link.
 for folder in .engines/*/; do seed_engine_links "$(engine_value "$folder" NAME)" || fail "seed links in the Engine of $folder"; done
-sh scripts/install.sh backup || fail 'backup of every Engine'
+# A Member coming back during the backup (#3079, ADR 0057): the first Company's Owner has a Conversation with a reply,
+# and while a backup slowed in its copy and its compression runs, the Owner keeps asking the install's public address
+# (localhost:3000 on its machine, as a browser does, from the app's own image on the host network) for the app's health,
+# the Conversation's page and its messages, which the app reads from the Company's Engine
+# (scripts/check-install-backup-serving.mjs). The gateway answers none of them with its own error page, and the longest
+# time between two answers is shorter than the slowed copy alone, so a backup that stopped the install fails here. The
+# backup's hold, the time until everything it held was ready again and that disruption are written to the job's summary.
+# Meanwhile the database and the first Company's work folder are written to without a pause, numbered one after
+# another: what the restore below brings back of each must be every number from the first to one, none missing and
+# none half written, which a copy of a moving install would break.
+engine_node "$(first_engine_key)" - < scripts/check-install-conversation.mjs > serving-conversation.log 2>&1 \
+  || { cat serving-conversation.log; fail 'a Conversation with a reply before the backup'; }
+docker rm -f gtmworks-backup-serving > /dev/null 2>&1 || true
+docker run --rm -i --name gtmworks-backup-serving --network host --entrypoint node -w /app \
+  --env-file <(compose exec -T web printenv | grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|GTMWORKS_SELF_HOSTED)=') \
+  -e NEXT_PUBLIC_SUPABASE_URL=http://localhost:3000 -e SERVING_ORIGIN=http://localhost:3000 \
+  -e BACKUP_SERVING="$(tail -n 1 serving-conversation.log)" "$(web_image_tag)" --input-type=module - \
+  < scripts/check-install-backup-serving.mjs > backup-serving.log 2>&1 &
+watcher=$!
+for attempt in $(seq 1 60); do
+  docker exec gtmworks-backup-serving test -e /tmp/backup-serving.watching 2> /dev/null && break
+  [[ $attempt == 60 ]] && { cat backup-serving.log; fail 'the Owner signs in to watch the Conversation through the backup'; }
+  sleep 1
+done
+boundary_profile=$(sed -n 1p engines.txt | cut -d' ' -f2)
+boundary_sandbox=gtmworks-sandbox-$(sed -n 1p engines.txt | cut -d' ' -f3 | sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p')
+db -c 'create schema ci_boundary; create table ci_boundary.writes(n integer primary key);' > /dev/null || fail 'a table to write to through the backup'
+# A write the hold meets (no exec reaches a paused database) is tried again with the same number once it runs.
+( n=0; while [[ ! -e boundary.stop ]]; do db -c "insert into ci_boundary.writes values ($((n+1))) on conflict do nothing" > /dev/null 2>&1 && n=$((n+1)); sleep 0.2; done; (( n > 0 )) ) &
+db_writer=$!
+docker exec -d "$boundary_sandbox" sh -c 'mkdir -p "/work/$1/boundary" && n=0 && while [ ! -e /tmp/boundary.stop ]; do n=$((n+1)); printf "%s\n" "$n" > "/work/$1/boundary/.$n" && mv "/work/$1/boundary/.$n" "/work/$1/boundary/$n.txt"; sleep 0.2; done' sh "$boundary_profile" \
+  || fail 'write to the work folder through the backup'
+slow_prepare=20
+backup_began=$(date +%s)
+GTMWORKS_BACKUP_SLOW_PREPARE=$slow_prepare GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup 2>&1 | tee backup-serving-backup.log \
+  || fail 'backup of every Engine'
+backup_seconds=$(( $(date +%s) - backup_began ))
+touch boundary.stop
+docker exec "$boundary_sandbox" touch /tmp/boundary.stop
+wait "$db_writer" || fail 'the database took every write through the backup'
+docker exec gtmworks-backup-serving touch /tmp/backup-serving.stop
+wait "$watcher" || { cat backup-serving.log; fail 'a Member reads the Conversation through the backup and the gateway never answers with its own error'; }
+cat backup-serving.log
+held=$(sed -n 's/^The backup held the install for \([0-9]*\) seconds, and everything it held was ready again \([0-9]*\) seconds after it began\..*/\1 \2/p' backup-serving-backup.log)
+[[ -n $held ]] || fail 'the backup says how long it held the install and when everything it held was ready again'
+longest=$(tail -n 1 backup-serving.log | node -e 'const seen=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(Math.max(...Object.values(seen).map(found=>found.longestMs)))')
+(( longest < slow_prepare * 1000 )) || fail "the longest wait for an answer during the backup (${longest} ms) is shorter than its slowed copy alone"
+summary="Backup while serving (#3079): the whole backup took ${backup_seconds} s; it held the install for ${held% *} s and everything it held was ready again ${held#* } s after the hold began; the longest wait for an answer from the public address, the Conversation's page or its messages was ${longest} ms, and the gateway answered none with its own error."
+echo "$summary"
+[[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$summary" >> "$GITHUB_STEP_SUMMARY"
 every_engine=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ -f $every_engine ]] || fail 'the every-Engine backup archive'
 # Listed once into a file: under pipefail, grep -q leaving a long listing early makes tar's SIGPIPE fail the check.
@@ -1509,6 +1558,13 @@ while read -r company profile address; do
     if docker exec "gtmworks-sandbox-$other_slug" test -e "/work/$ran.txt"; then fail "the command of $company's Agent ran in no other Company's sandbox"; fi
   done < engines.txt
 done < engines.txt
+# What was written through the backup comes back as one moment of it (#3079): every number from the first to the last
+# the backup held, none missing, in the database and in the work folder, each file whole.
+[[ $(db -c 'select count(*) = max(n) and min(n) = 1 from ci_boundary.writes') == t ]] || fail 'the restore brings back every database write up to one moment, none missing'
+docker exec "$boundary_sandbox" sh -ec 'cd "/work/$1/boundary"; last=$(ls | sed -n "s/^\([0-9]*\)\.txt$/\1/p" | sort -n | tail -n 1); [ "${last:-0}" -ge 1 ]
+  n=1; while [ "$n" -le "$last" ]; do [ "$(cat "$n.txt")" = "$n" ]; n=$((n+1)); done' sh "$boundary_profile" \
+  || fail 'the restore brings back every work-folder write up to one moment, each whole'
+echo "Writes through the backup brought back: $(db -c 'select max(n) from ci_boundary.writes') to the database, $(docker exec "$boundary_sandbox" sh -c 'ls "/work/$1/boundary" | grep -c "\.txt$"' sh "$boundary_profile") to the work folder."
 # An archive naming an Engine without its data cannot be fully restored: it is refused before anything stops or changes.
 # The archive keeps its engines.list, so the check that catches it is the manifest one (#378, C4).
 incomplete="$RUNNER_TEMP/incomplete-engines"

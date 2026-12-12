@@ -694,6 +694,45 @@ install_lock_held() {
   say "Another install step held the install lock, so nothing was updated: gtmworks ${previous:-(the previous release)} keeps serving. Run gtmworks update again once it finishes." >&2
   exit 75
 }
+# An automatic update is decided while the install is quiet (#2889), then pulls, backs up and only then switches versions,
+# which can take minutes. A Member who came back or an Agent that began working meanwhile holds it (#3079): it is asked
+# again right before the backup and right before the switch, the only two steps that hold or stop what serves. The
+# updater names the moment it decided in GTMWORKS_AUTOMATIC_UPDATE; a person's own gtmworks update and Update now name
+# none and never wait (ADR 0020). Busy is what each Engine's own GET /health/detailed says, as the quiet hour reads it;
+# a person's use is the app's own record of it, moved past the moment of the decision. Returns 0 while still quiet.
+automatic_quiet() {
+  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  busy=$(engines_busy)
+  if [ -n "$busy" ]; then
+    # The quiet hour counts again from now: the updater's own record of the last time it saw an Agent working.
+    date +%s > .gtmworks-busy-at
+    waiting="an Agent began working after it was decided ($busy)"
+    return 1
+  fi
+  last_use || { waiting='the database did not answer when it was asked who used gtmworks'; return 1; }
+  if [ -n "$used" ] && [ "$used" -le $(( $(date +%s) - GTMWORKS_AUTOMATIC_UPDATE )) ]; then
+    waiting="someone used gtmworks $(minutes "$used") ago, after it was decided"
+    return 1
+  fi
+  return 0
+}
+# Held: nothing was switched, the release that runs keeps serving as it was, and the updater keeps the update due. Its
+# exit status is waits_status, which only an automatic update returns and the updater reads as a wait, not a failure
+# (75 is the installer's: another install held the lock). A backup already taken is kept, and named.
+waits_status=76
+automatic_waits() {
+  say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${1:+ The backup it took is kept: $1}"
+  exit "$waits_status"
+}
+# The time someone last used gtmworks, in seconds, as the app wrote it into $used (empty when nobody has yet); fails when
+# the database does not answer.
+last_use() {
+  row=$(updates read 2> /dev/null) || return 1
+  IFS='|' read -r _ _ _ used <<ROW
+$row
+ROW
+  case "$used" in *[!0-9]*) used=;; esac
+}
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {
   say "Updating gtmworks ${previous:-(unrecorded)} to $target: $release_ref"
@@ -701,12 +740,14 @@ update_to() {
   applied=$(database_migrations) || fail "Could not read the database's migrations: is gtmworks running? See gtmworks status. Nothing was changed."
   refuse_older "$target" "$applied" "$stage/docker-compose.install.yml"
   archive=
+  automatic_quiet || automatic_waits
   if [ "$backup" = yes ]; then
-    say 'Backing up before the update...'
-    take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated.'; install_lock_held; }
+    say 'Backing up before the update: gtmworks keeps serving while it copies...'
+    take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated: the release you run keeps serving. See the lines above for why.'; install_lock_held; }
     archive=$archive_made
     say "Backup: $archive"
   fi
+  automatic_quiet || automatic_waits "$archive"
   cp docker-compose.install.yml "$stage/previous-compose.yml"
   cp install.sh "$stage/previous-install.sh"
   # A main build is named by its digest to go back to it, so its two files are kept: main moves on.
@@ -1169,11 +1210,7 @@ auto_due() {
   [ "$out" -eq 0 ] || return 1
   # The pull can take minutes: a person who acted or an Agent that started meanwhile is seen before the update begins.
   look_quiet
-  row=$(updates read 2> /dev/null) || return 1
-  IFS='|' read -r _ _ _ used <<ROW
-$row
-ROW
-  case "$used" in *[!0-9]*) used=;; esac
+  last_use || return 1
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
   busy_at=$(number_in "$busy_file")
@@ -1262,7 +1299,17 @@ ROW
   [ -z "$fallback" ] || printf 'The automatic update runs at %s:00: it waited %s without a quiet hour, and no Agent is working.\n' "$fallback_hour" "$(minutes $((now - since)))" >> "$log"
   say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
   status=0
-  sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # An automatic update names the moment it was decided, so it holds when someone comes back before it switches (#3079).
+  # It was decided when auto_due began to read the install (its `now`), before the registry and the row were read again.
+  decided=
+  [ "$why" != auto ] || decided=$now
+  GTMWORKS_AUTOMATIC_UPDATE=$decided sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
+  # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
+  if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
+    say "$(grep '^The automatic update waits: ' "$log" | tail -n 1)"
+    return 0
+  fi
   # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596). An automatic
   # one stays due, with the time it has waited.
   if [ "$status" -eq 75 ]; then

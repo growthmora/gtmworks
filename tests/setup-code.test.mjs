@@ -104,6 +104,8 @@ const dockerShim=`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 all="$*"
 case "$*" in
+ # The worker's first pass without an error, which the install waits for (#3079).
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *install-env.mjs*)

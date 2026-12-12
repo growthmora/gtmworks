@@ -1,0 +1,6 @@
+{
+ "issue": 3079,
+ "date": "2026-12-12",
+ "en": { "title": "gtmworks stays open while an update backs it up", "body": "Your team keeps opening and reading their Conversations while the backup before an update runs, and an automatic update waits if someone comes back or an agent starts working." },
+ "ar": { "title": "gtmworks بيفضل شغّال وهو بياخد نسخة احتياطية قبل التحديث", "body": "فريقك يقدر يفتح محادثاته ويقراها والنسخة الاحتياطية اللي قبل التحديث شغّالة، والتحديث التلقائي بيستنى لو حد رجع أو وكيل بدأ يشتغل." }
+}
