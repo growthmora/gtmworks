@@ -147,7 +147,9 @@ const offered=async()=>{
  const revealed=servedEnvs().map(key=>({key,path:`/api/env/reveal?profile=${profile}&key=${key}`}));
  const revealing=await batch(revealed.map(one=>one.path));
  assert.equal(revealing.status,200,'the batch route answers a reveal of the two variables');
- for(const [at,one] of (await revealing.json()).answers.entries()) {
+ const firstAnswers=(await revealing.json()).answers;
+ assert.equal(firstAnswers.length,revealed.length,'the batch answers every reveal it was asked');
+ for(const [at,one] of firstAnswers.entries()) {
   const alone=await manage('/api/env/reveal',{method:'POST',body:JSON.stringify({key:revealed[at].key,profile})});
   assert.equal(one.status,alone.status,`${revealed[at].key}: the same status as the Engine's own reveal`);
   assert.deepEqual(one.body,await alone.json(),`${revealed[at].key}: the same body`);
@@ -156,8 +158,9 @@ const offered=async()=>{
  // The Engine's reveal route admits five reveals per 30 seconds for the whole process (#2478): a batch reads the variables
  // from the profile's .env, so batches past five reveals in a row are each answered whole, none refused 429.
  for(let round=0;round<4;round++) {
-  const again=await (await batch(revealed.map(one=>one.path))).json();
-  assert.deepEqual(again.answers.map(one=>one.status).filter(status=>status===429),[],`round ${round+1}: no reveal of the batch is refused as too many`);
+  const again=await batch(revealed.map(one=>one.path));
+  assert.equal(again.status,200,`round ${round+1}: the batch route answers`);
+  assert.deepEqual((await again.json()).answers,firstAnswers,`round ${round+1}: every reveal answered as the first time, none refused as too many`);
  }
  assert.ok(answers.filter(one=>one.path.startsWith('/api/config?profile=')&&!one.path.includes('include_defaults')).every(one=>one.status===200),'the Engine answered the settings of every profile');
  assert.equal((await batch(['/api/env?profile=default','/api/plugins/gtmworks/owner-sessions'])).status,422,'a path outside the list is refused for the whole call');

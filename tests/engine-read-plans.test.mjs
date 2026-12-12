@@ -137,6 +137,20 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
    assert.equal(own.state,'found');
    assert.deepEqual(await target.on(row.profile).apps.read({test:false,catalogOf:main}),own,`${row.name}: the same apps and states as its own catalogue gives`);
   }
+  // A settings body that is no JSON is a failed read, never every App off; the profile's own catalogue read kept the
+  // Engine's states so before.
+  const garbled=people[0].profile;
+  fake.settings.configGarbleAt.set(garbled,1);
+  assert.equal((await target.on(garbled).apps.read({test:false,catalogOf:main})).state,'failed','unreadable settings: a failed read');
+  // An `enabled` naming a variable (`${SWITCH}`) is expanded by the Engine before its catalogue reads it, from values
+  // this read never sees: that profile's catalogue is read as its own.
+  const referring=people[servers.length].profile;
+  fake.settings.profiles.get(referring).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp',enabled:'${SWITCH}'}};
+  fake.settings.managed.length=0;
+  const asOwn=await target.on(referring).apps.read({test:false,catalogOf:main});
+  assert.ok(fake.settings.managed.some(one=>one.path===`/api/mcp/catalog?profile=${referring}`),'its own catalogue is read');
+  assert.deepEqual(asOwn,await target.on(referring).apps.read({test:false}),'and its apps are as that catalogue says them');
+  delete fake.settings.profiles.get(referring).config.mcp_servers;
   const db=database();
   fake.settings.managed.length=0; fake.settings.batches.length=0;
   await inReadScope(()=>parts.apps(db));
