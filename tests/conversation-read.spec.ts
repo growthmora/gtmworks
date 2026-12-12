@@ -302,6 +302,90 @@ test('a tab that comes back after more than a page replaces the window, never le
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 150',{exact:true})).toHaveCount(0);
 });
 
+// #3078: the newest page is the session's own read, and the Engine's whole profile list (#1058's presence read) is asked
+// only when that read finds nothing, to tell an Agent whose profile is gone from a session that is. Before, every first
+// page waited on that list, a walk of every profile on the Engine, and on a busy Engine its 5 s deadline was the wait.
+const isProfileList=(method:string,path:string)=>method==='GET'&&/^\/api\/profiles(\?|$)/.test(path);
+const readOf=(page:Page,conversation:string)=>page.request.get(`/api/conversations?company=${company}&conversation=${conversation}&intent=read&offset=0&limit=50`);
+
+test('a read that finds the session draws it without asking the Engine its profile list',async({page})=>{
+ test.setTimeout(60000);
+ const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.goto('about:blank');
+ // The list no longer names the Agent's profile while the session still answers: a read that consulted the list would say
+ // the Agent is missing. Two reads go at once, as a page open's do.
+ const kept=fake.settings.profiles.get(profile)!;
+ fake.settings.profiles.delete(profile);
+ try {
+  const [one,two]=await Promise.all([readOf(page,conversation),readOf(page,conversation)]);
+  for(const answer of [one,two]) {
+   expect(answer.status()).toBe(200);
+   const body=await answer.json();
+   expect(body.state).toBe('found');
+   expect(body.messages.map((message:{body:string})=>message.body)).toEqual(['Plan the launch','Here is the plan.']);
+  }
+ } finally { fake.settings.profiles.set(profile,kept); }
+ // A session the Engine does not hold still asks the list, so an Agent whose profile is gone is still told apart (#1058).
+ const gone=talk([]);
+ fake.settings.sessions.delete(gone.session);
+ const before=fake.settings.managed.length;
+ const missing=await readOf(page,gone.conversation);
+ expect(missing.status()).toBe(200);
+ expect((await missing.json()).state).toBe('missing');
+ expect(fake.settings.managed.slice(before).some(asked=>isProfileList(asked.method??'',asked.path??''))).toBe(true);
+});
+
+test('with the profile list held, two overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation,session}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ // The Engine's profile list never answers while this runs, as a busy Engine's: the Agent's details beside the chat wait
+ // on it, the messages do not.
+ let releaseList=()=>{};
+ const listHeld=new Promise<void>(resolve=>{ releaseList=resolve; });
+ fake.settings.managedDelay=(method,path)=>isProfileList(method,path)?listHeld:null;
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  // The page's open asks its first page twice at once. The first read is answered by the Engine at once, before a newer
+  // message arrives, and its answer is held in the browser's network until a read asked after that message has landed:
+  // the two land out of order.
+  let reads=0; let pushed=false; let olderFetched=false; let olderHeld=true; let newerLanded=()=>{};
+  const landed=new Promise<void>(resolve=>{ newerLanded=resolve; });
+  await page.route(/\/api\/conversations\?.*intent=read.*offset=0/,async route=>{
+   reads+=1; const first=reads===1; const newer=pushed;
+   const response=await route.fetch();
+   if(first) { olderFetched=true; await landed; await route.fulfill({response}); olderHeld=false; return; }
+   await route.fulfill({response});
+   if(newer) newerLanded();
+  });
+  await open(page,conversation);
+  // The Engine has answered the first read before the newer message arrives, so its answer is the older page.
+  await expect.poll(()=>olderFetched).toBe(true);
+  fake.settings.sessions.get(session)!.messages.push(user(3,'Add the newer step'),replied(4,'Added it.'));
+  pushed=true;
+  // The tab comes back: another read, asked while the first is still on its way.
+  await moveClockOn(page,1100);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  const list=page.getByRole('list',{name:'Messages'});
+  await expect(list.getByText('Added it.',{exact:true})).toBeVisible();
+  // The first read's older answer lands now and replaces nothing: each message is drawn once, the newest kept.
+  await expect.poll(()=>olderHeld).toBe(false);
+  await expect(list.getByText('Added it.',{exact:true})).toHaveCount(1);
+  for(const words of ['Plan the launch','Here is the plan.','Add the newer step']) await expect(list.getByText(words,{exact:true})).toHaveCount(1);
+  // A read that fails keeps what was drawn and says so; the next good read draws the same messages, none lost or twice.
+  fake.settings.messagesFail=offset=>offset===0;
+  await moveClockOn(page,1100);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('[data-refresh]')).toContainText('Couldn’t refresh. Showing what was last read.');
+  await expect(list.getByText('Added it.',{exact:true})).toHaveCount(1);
+  fake.settings.messagesFail=()=>false;
+  await moveClockOn(page,1100);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('[data-refresh]')).toHaveCount(0);
+  for(const words of ['Plan the launch','Here is the plan.','Add the newer step','Added it.']) await expect(list.getByText(words,{exact:true})).toHaveCount(1);
+ } finally { fake.settings.managedDelay=null; fake.settings.messagesFail=()=>false; releaseList(); }
+});
+
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
