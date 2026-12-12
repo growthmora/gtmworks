@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { counted, localeFor } from '@/lib/i18n.mjs';
-import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/activity-log.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { named } from '@/lib/bidi';
 
@@ -24,15 +24,16 @@ export function StoppedByNote({name}:{name:string}) {
  return <p className="note note--icon" data-outcome="stopped-by"><ShellIcon name="stop" className="note__icon"/><span>{named(t,'teamChatStoppedBy',name)}</span></p>;
 }
 
-// When a limit resets or its retry is sent (#2520), in the reader's own zone: the time alone when it is today, else the
-// day with it, so a reset three days away is never read as tonight. `at` is the moment "today" is read on: a line that
-// stays on screen past midnight passes its own ticking clock.
+// When a limit resets or its retry is sent (#2520), in the reader's own zone: the time alone when it is less than a day
+// away, where a clock time names one moment, the next that reads so, also past the reader's midnight (#2854); else the
+// day with it, so a reset three days away is never read as tonight. `at` is the moment the distance is read from: a line
+// that stays on screen passes its own ticking clock. A reset already past reads the same way, a day back.
+const aDay=24*60*60*1000;
 function useMoment(when:Date,at?:number) {
  const {language}=useI18n(); const zone=useZone();
- const [mounted]=useState(()=>new Date().toISOString());
- const now=at===undefined?mounted:new Date(at).toISOString();
+ const [mounted]=useState(()=>Date.now());
  const day=dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
- return {today:dayOf(now,zone)===dayOf(when.toISOString(),zone),day,time:clockOf(when,language,zone,'2-digit'),zone};
+ return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,language,zone,'2-digit'),zone};
 }
 
 // A retry at a rate limit's reset (#1493; Hermes Desktop's "Retrying at HH:mm — in 12m 03s" with Cancel): when it is sent,
@@ -46,23 +47,23 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
  const when=new Date(at); const moment=useMoment(when,now);
- // A retry on another day says the allowance ran out and names the day (#2520): a count of minutes in the thousands says nothing.
+ // A retry a day or more away says the allowance ran out and names the day (#2520): a count of minutes in the thousands says nothing.
  const stamp=(text:string)=><time dateTime={when.toISOString()} data-utc={moment.zone}>{text}</time>;
- return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{moment.today
+ return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{moment.near
   ?cb('conversationRetryAt',agent,stamp(moment.time),<span data-left={left}>{wait}</span>)
   :cb('conversationRetryAtLater',agent,stamp(moment.day),stamp(moment.time))}
   {cancel&&<> <button type="button" className="link-btn" onClick={cancel}>{c('conversationRetryCancel')}</button></>}</span></p>;
 }
 // A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again. A
-// reset on another day says the allowance ran out and names the day (#2520); one a day or more away is retried only when
+// reset a day or more away says the allowance ran out and names the day (#2520); one a day or more away is retried only when
 // the person presses Retry at the reset (`arm`), never on its own.
 export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
  const {c,cb}=useConversationText();
  const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date());
  const known=!!when&&!Number.isNaN(when.getTime());
  const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;
- return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.today?'conversationRateLimitedOut':'conversationRateLimited',agent)}
-  {known&&<> {moment.today?cb('conversationRateLimitResets',stamp(moment.time)):cb('conversationRateLimitResetsOn',stamp(moment.day),stamp(moment.time))}</>}
+ return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.near?'conversationRateLimitedOut':'conversationRateLimited',agent)}
+  {known&&<> {moment.near?cb('conversationRateLimitResets',stamp(moment.time)):cb('conversationRateLimitResetsOn',stamp(moment.day),stamp(moment.time))}</>}
   {arm&&<> <button type="button" className="link-btn" onClick={arm}>{c('conversationRetryArm')}</button></>}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</p>;
 }
