@@ -5,7 +5,7 @@ import { render } from 'vitest-browser-react';
 import { AppsSheetProvider } from '@/app/apps-sheet';
 import AppsSection from '@/app/settings-apps';
 import { useAppsReader } from '@/app/apps-sheet-open';
-import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps } from '@/app/company-apps-read';
+import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps, useAppsChanges } from '@/app/company-apps-read';
 import type { AppItem } from '@/app/settings-apps-client';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { apps } from '@/lib/app-catalogue.mjs';
@@ -164,7 +164,8 @@ test('a change made in another tab, or a tab come back to after a while, reads t
  });
  const company = `c-tabs-${++companies}`;
  const reader = { company, person: '', language: 'en' };
- function Show() { const held = useCompanyApps(reader); return <p data-state>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ function Show() { const held = useCompanyApps(reader); const changed = useAppsChanges(); return <p data-state data-changes={changed}>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ const changes = () => Number(document.querySelector('[data-state]')?.getAttribute('data-changes'));
  await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
  await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('linear');
  // Another tab removes it and says so.
@@ -178,9 +179,19 @@ test('a change made in another tab, or a tab come back to after a while, reads t
  window.dispatchEvent(new Event('focus'));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(asked.lists).toBe(heard);
+ const before = changes();
  const now = Date.now();
  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 20_000);
  window.dispatchEvent(new Event('focus'));
  await expect.poll(() => document.querySelector('[data-state]')?.textContent, { timeout: 4000 }).toBe('linear');
+ // A part that reads one Agent's Apps itself (the Conversation's sign-in line) hears of what the read found changed, and
+ // of nothing when it found the same.
+ await expect.poll(changes, { timeout: 4000 }).toBe(before + 1);
+ const lists = asked.lists;
+ clock.mockReturnValue(now + 40_000);
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => asked.lists, { timeout: 4000 }).toBe(lists + 1);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(changes()).toBe(before + 1);
  clock.mockRestore(); other.close();
 });

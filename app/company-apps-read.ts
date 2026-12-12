@@ -209,6 +209,9 @@ export function appsChanged(reader:Reader) {
  return readApps(reader);
 }
 
+// Which Agents have which App on, as one string: what another tab's or browser's change can alter. Every Agent is listed
+// on every card, reading off when it does not have the App; a test's answer (checking, connected) changes nothing here.
+const holders=(apps:AppItem[]|null|undefined)=>JSON.stringify((apps??[]).map(app=>[app.key,app.agents.filter(agent=>agent.state!==null&&agent.state!=='off').map(agent=>agent.id).sort()]).sort());
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 // The apps as last read, without asking for a read: for a part of the page whose sheet or menu reads them itself.
 // Whether the apps are still being read for this reader: not read yet, a read on its way, or an app's test still waited for. A
@@ -227,7 +230,14 @@ export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
  // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
  useEffect(()=>{
   appsChannel();
-  const back=()=>{ if(document.visibilityState!=='visible') return; const last=held.get(key); if(last&&Date.now()-last.at>backAfter) void readApps({company,person,language}); };
+  // What the read found changed (an App, or an Agent that has it) is told like a change heard from another tab, so a part
+  // that reads one Agent's Apps itself (the Conversation's sign-in line, #2737) reads again too.
+  const back=()=>{
+   if(document.visibilityState!=='visible') return;
+   const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
+   const before=holders(last.apps);
+   void readApps({company,person,language}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+  };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
  },[key,company,person,language]);

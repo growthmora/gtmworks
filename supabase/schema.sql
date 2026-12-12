@@ -9768,8 +9768,10 @@ begin
    'company',agent,'app_connected',
    jsonb_build_object('app',app_key,'agent_name',(select name from public.hermes_agents where id=agent),'given',true,'act',act)
     ||case when waiting then jsonb_build_object('waiting',true) else '{}'::jsonb end
+    -- A main Agent stored with a name that looks like a secret is not named; the line says "the main Agent" (#2297).
     ||case when made then jsonb_build_object('made',true)||jsonb_strip_nulls(jsonb_build_object('main_name',
-      (select a.name from public.hermes_agents a where a.company_id=c and a.is_default order by a.created_at limit 1))) else '{}'::jsonb end,
+      (select case when public.secret_like(a.name) then null else a.name end
+        from public.hermes_agents a where a.company_id=c and a.is_default order by a.created_at limit 1))) else '{}'::jsonb end,
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;
 end $_$;

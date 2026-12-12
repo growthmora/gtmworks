@@ -560,6 +560,10 @@ test('a key given as a file stays a file when the server is turned on for anothe
   const card=(await withDriver(DRIVER,driver,()=>readCompanyApps(omar.db,{company}))).find(app=>app.key==='ga4');
   assert.deepEqual(card?.files,['GOOGLE_APPLICATION_CREDENTIALS']);
   assert.deepEqual(card?.agents.filter(agent=>agent.own).map(agent=>agent.files),[['GOOGLE_APPLICATION_CREDENTIALS'],['GOOGLE_APPLICATION_CREDENTIALS']]);
+  // #2908 review: the same names with the file given as a value are another server, never one the Agent already has.
+  const asValue=keys.map(({name,value})=>({name,value}));
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'GA4',kind:'command',command:'uvx',args:['analytics-mcp'],keys:asValue})),{status:409,body:{error:'appsNameTaken',key:'ga4'}});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'GA4',kind:'command',command:'uvx',args:['analytics-mcp'],keys})),{status:200,body:{key:'ga4',state:'had'}});
  } finally { await fake.close(); }
 });
 
