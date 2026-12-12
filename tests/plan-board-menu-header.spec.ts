@@ -147,6 +147,21 @@ test('through the gate: reports reach the Administrators alone, List Limits and 
   for(const body of [{votingFrom:'everyone'},{votesHidden:'yes'}]) expect((await call(admin.request,'PATCH',`boards/${board}`,body)).status,JSON.stringify(body)).toBe(400);
   expect((await call(admin.request,'PATCH',`boards/${board}`,{votesHidden:true})).status).toBe(200);
   expect((await call(admin.request,'GET',`boards/${board}`)).body.settings).toMatchObject({votingFrom:'company',votesHidden:true});
+  // #2825: with Hide votes on, a person who has not voted reads no voters of the card from a board read or a card's answer,
+  // not only none on screen; once they vote they read every voter, and taking the vote back hides them again. Off, every
+  // reader reads them all.
+  const votersOf=async(who:typeof member)=>((await call(who.request,'GET',`boards/${board}`)).body.lists as Array<{cards:Array<{id:string,voters:string[]}>}>)
+   .flatMap(one=>one.cards).find(one=>one.id===card)?.voters;
+  expect(await votersOf(member)).toEqual([]);
+  expect(await votersOf(owner)).toEqual([people.omar]);
+  expect((await call(member.request,'PUT',`cards/${card}/vote`)).body.voters).toEqual([people.omar,people.manager]);
+  expect(await votersOf(member)).toEqual([people.omar,people.manager]);
+  expect(await votersOf(admin)).toEqual([]);
+  expect((await call(member.request,'DELETE',`cards/${card}/vote`)).body.voters).toEqual([]);
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{votesHidden:false})).status).toBe(200);
+  expect(await votersOf(member)).toEqual([people.omar]);
+  expect(await votersOf(admin)).toEqual([people.omar]);
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{votesHidden:true})).status).toBe(200);
 
   // #2451: Recent cards: the cards the person opened, newest first, only while they still read them.
   const second=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Newsletter'})).body.id as string;

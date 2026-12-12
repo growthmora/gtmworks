@@ -36,8 +36,8 @@ export const splitStore=({inCompany})=>({
   changeLayout:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    const layout=layoutOf(body);
-   await db.query(`insert into plan_board.person_settings(company_id,person_id,layout) values ($1,$2,$3::jsonb)
-    on conflict (company_id,person_id) do update set layout=excluded.layout,set_at=now()`,[by.company,by.person,JSON.stringify(layout)]);
+   await db.query(`insert into plan_board.person_settings(company_id,person_id,layout,layout_at) values ($1,$2,$3::jsonb,now())
+    on conflict (company_id,person_id) do update set layout=excluded.layout,layout_at=now(),set_at=now()`,[by.company,by.person,JSON.stringify(layout)]);
    return layout;
   }),
 });

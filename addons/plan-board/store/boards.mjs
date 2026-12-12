@@ -130,10 +130,16 @@ export const boardsStore=({inCompany,watchers})=>({
    const agent=typeof body.aiAgent==='string'&&uuid.test(body.aiAgent)?body.aiAgent.toLowerCase():null;
    if(body.aiAgent!==undefined&&body.aiAgent!==null&&!agent) throw new Refused(400,'aiAgentInvalid');
    if(agent&&!(await db.query('select 1 from plan_board.agent_picks where person_id=$1 and agent_id=$2',[by.person,agent])).length) throw new Refused(400,'aiAgentInvalid');
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts,ai_acts,ai_agent) values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true),coalesce($5::boolean,true),$7::uuid)
+   // Each choice sent is dated with it (#2893), so an erasure takes the choices made before its request and keeps the rest.
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts,ai_acts,ai_agent,colour_blind_at,shortcuts_at,ai_acts_at,ai_agent_at)
+    values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true),coalesce($5::boolean,true),$7::uuid,
+     case when $3::boolean is null then null else now() end,case when $4::boolean is null then null else now() end,
+     case when $5::boolean is null then null else now() end,case when $6::boolean then now() end)
     on conflict (company_id,person_id) do update set colour_blind=coalesce($3::boolean,person_settings.colour_blind),
     shortcuts=coalesce($4::boolean,person_settings.shortcuts),ai_acts=coalesce($5::boolean,person_settings.ai_acts),
-    ai_agent=case when $6::boolean then $7::uuid else person_settings.ai_agent end,set_at=now()
+    ai_agent=case when $6::boolean then $7::uuid else person_settings.ai_agent end,
+    colour_blind_at=coalesce(excluded.colour_blind_at,person_settings.colour_blind_at),shortcuts_at=coalesce(excluded.shortcuts_at,person_settings.shortcuts_at),
+    ai_acts_at=coalesce(excluded.ai_acts_at,person_settings.ai_acts_at),ai_agent_at=coalesce(excluded.ai_agent_at,person_settings.ai_agent_at),set_at=now()
     returning colour_blind as "colourBlind",shortcuts,ai_acts as "aiActs",ai_agent as "aiAgent"`,
     [by.company,by.person,body.colourBlind??null,body.shortcuts??null,body.aiActs??null,body.aiAgent!==undefined,agent]);
    return row;

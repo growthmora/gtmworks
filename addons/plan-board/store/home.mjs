@@ -1,6 +1,6 @@
 import { adminsAlone, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { askerReads, notFound } from './access.mjs';
 import { entryColumns, entryNames } from './activity.mjs';
 import { backgroundOf } from './backgrounds.mjs';
 import { iso } from './rows.mjs';
@@ -30,11 +30,6 @@ const activeFilters=Object.freeze(['day','week','month','year']);
 const cardSorts=Object.freeze(['due','board']);
 /** The longest keyword My cards is filtered by. */
 const longestKeyword=200;
-/**
- * Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). `board` is
- * never a column of an alias `b`: readsBoardOf reads the boards as `b` itself. @param {string} board
- */
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** Who has pages of their own: anyone signed in with a standing in the Company. @param {Asker} by */
 const person=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** The SQL of each due filter, on the card `c`, from now. */
@@ -73,7 +68,7 @@ export const homeStore=({inCompany})=>({
   viewed:(by,board)=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor||!uuid.test(board)) return;
    await db.query(`insert into plan_board.board_views(company_id,board_id,person_id) select $1,b.id,$2 from plan_board.boards b
-    where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${reads('$3::uuid')}
+    where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${askerReads('$3::uuid')}
     on conflict (board_id,person_id) do update set viewed_at=greatest(plan_board.board_views.viewed_at,excluded.viewed_at)`,[by.company,by.person,board.toLowerCase()]);
   }),
 
@@ -86,7 +81,7 @@ export const homeStore=({inCompany})=>({
    if(!by.person||by.role===visitor) return [];
    const rows=await db.query(`select b.id,b.name,b.template,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
     from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
-    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('v.board_id')}
+    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${askerReads('v.board_id')}
     order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,limit]);
    return rows.map(({colour,file,photo,...row})=>({...row,viewedAt:iso(row.viewedAt),background:backgroundOf({colour,file,photo})}));
   },{snapshot:true}),
@@ -102,7 +97,7 @@ export const homeStore=({inCompany})=>({
    const values=[by.company,person(by)];
    const mine=`from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
-    and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${reads('c.board_id')}`;
+    and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
    const boards=await db.query(`select distinct b.id,b.name,b.drawer_of is not null as drawer ${mine} order by b.name,b.id`,values);
    const where=[filters.q?`and c.name ilike $${values.push(anywhere(filters.q))}`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
@@ -122,7 +117,7 @@ export const homeStore=({inCompany})=>({
    */
   myActivity:(by,{before}={})=>inCompany(by,async db=>db.query(`select ${entryColumns},json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,${entryNames}
     from plan_board.activity a join plan_board.boards b on b.id=a.board_id
-    where a.company_id=$1 and a.person_id=$2 and ($3::bigint is null or a.id<$3) and ${reads('a.board_id')}
+    where a.company_id=$1 and a.person_id=$2 and ($3::bigint is null or a.id<$3) and ${askerReads('a.board_id')}
     and (a.kind<>all($5::text[]) or exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and (p.role='owner'
      or (p.role<>'viewer' and exists(select 1 from plan_board.members m where m.board_id=a.board_id and m.person_id=$2 and m.role='admin')))))
     order by a.id desc limit $4`,

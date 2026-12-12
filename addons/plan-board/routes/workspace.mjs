@@ -12,17 +12,29 @@ import { bodyOf } from './requests.mjs';
 /** @typedef {import('./requests.mjs').Route} Route */
 
 /**
- * Every board of the Company the Administrator reads, each as its export holds it; a board gone or closed to them
- * between the list and its read is left out. @param {any} store @param {any} by @param {(board:string)=>Promise<any>} read
+ * How many boards an export reads at once (#2861): a large workspace waits for the slowest of a few reads at a time, not
+ * the sum of every board's, and leaves the store's other connections (frame.mjs, five) to the people using the boards.
  */
-async function eachBoard(store,by,read) {
+export const boardsAtOnce=3;
+/**
+ * Every board of the Company the Administrator reads, each as its export holds it, in the order the store lists them; a
+ * board gone or closed to them between the list and its read is left out. The boards are read a few at a time
+ * (`boardsAtOnce`). @param {any} store @param {any} by @param {(board:string)=>Promise<any>} read
+ */
+export async function eachBoard(store,by,read) {
  const boards=await store.workspaceBoards(by);
- const found=[];
- for(const board of boards) {
-  try { found.push(await read(board.id)); }
-  catch(error) { if(!(error instanceof Refused)) throw error; }
- }
- return found;
+ /** @type {any[]} */
+ const found=new Array(boards.length);
+ const gone=Symbol('gone');
+ let next=0;
+ const reader=async()=>{
+  for(let at=next++;at<boards.length;at=next++) {
+   try { found[at]=await read(boards[at].id); }
+   catch(error) { if(!(error instanceof Refused)) throw error; found[at]=gone; }
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(boardsAtOnce,boards.length)},reader));
+ return found.filter(board=>board!==gone);
 }
 /** The export's file name: the Company's, as the gate names it, or the workspace's word. @param {any} request @param {string} type */
 const fileOf=(request,type)=>{

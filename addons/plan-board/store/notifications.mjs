@@ -2,7 +2,7 @@ import { mentionsIn } from '../comments.mjs';
 import { uuid } from '../contract.mjs';
 import { browserKeys, pushAddress } from '../push.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, readsBoardOf } from './access.mjs';
+import { askerReads, idOf, readsBoardOf } from './access.mjs';
 
 // The Plan board's notifications (#1377, spec #1365 story 89, #1701): what reaches a person about what someone else did
 // on a board they read, made from the board's activity in the transaction that made the change, and a Plan card's due
@@ -374,7 +374,7 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar',made:string}>>} `made`: when the browser was given to the person, in microseconds (#1799)
    */
   browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language,(extract(epoch from s.made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions s
-   where s.company_id=$1 and s.person_id=$2 and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf('$3::uuid')})`,
+   where s.company_id=$1 and s.person_id=$2 and ${askerReads('$3::uuid')}`,
    [company,person,board]),{snapshot:true}),
   /**
    * Whether the Plan board is on for the Company, asked by the Add-on itself as its gate asks (public.plan_board_on): the
