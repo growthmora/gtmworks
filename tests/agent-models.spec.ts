@@ -86,7 +86,7 @@ async function applyDefault(page:Page,name:RegExp,over:string[]) {
 }
 // A model is shown by its own name, never the Engine's provider/model id (#2700): the Agent's row holds that name, and
 // a Reasoning level after it when the profile sets one.
-const shows=(model:string)=>new RegExp(`^${model.replaceAll('.','\\.')}( · .+)?$`);
+const shownAs=(model:string)=>new RegExp(`^${model.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}( · .+)?$`);
 const storedChoices=()=>JSON.parse(query(`select coalesce((select model_choice from public.agent_profiles where agent_id='${writer}'),'-') as writer,coalesce((select model_choice from public.company_profiles where company_id='${company}'),'-') as lead`))[0];
 
 test('the Owner applies the Company default and chooses one Agent\'s own model, each read back and logged', async({page})=>{
@@ -106,7 +106,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await page.getByRole('combobox',{name:'Model for Writer'}).selectOption({label:'openai/gpt-5.5'});
  await expect.poll(()=>fake.settings.profiles.get(writerProfile)?.model).toBe('openai/gpt-5.5');
  // The page shows the model the Agent's profile holds at once (#661), and the log row is there once its "Saving" goes.
- await expect(page.locator(`#mdl-agent-${writer}-model`)).toHaveText(shows('openai/gpt-5.5'));
+ await expect(page.locator(`#mdl-agent-${writer}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await expect(page.locator(`#mdl-agent-${writer}-saving`)).toHaveCount(0);
  await expect(page.locator('#md-default-held')).toHaveText('A different model from anthropic/claude-opus-4.6 on 1 of the two agents.');
  expect(storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
@@ -129,10 +129,10 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
  await page.goto('/c/rs-learning/settings?section=models');
  await hydrated(page.locator('[id^="mdl-sub-"]').first());
- await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shows('openai/gpt-5.5'));
+ await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
  await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
- await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shows('anthropic/claude-opus-4.6'));
+ await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('anthropic/claude-opus-4.6'));
  expect(fake.settings.profiles.get(space)?.model).toBe('openai/gpt-5.5');
 });
 
@@ -172,7 +172,7 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  await expect(see.locator('#mdl-key-anthropic-state')).toHaveText('A key is set');
  await expect(see.getByRole('button',{name:'Save key'})).toHaveCount(0);
  await expect(see.getByRole('combobox',{name:'Model for Writer'})).toHaveCount(0);
- await expect(see.locator('#mdl-agent-'+writer+'-model')).toHaveText(shows('anthropic/claude-opus-4.6'));
+ await expect(see.locator('#mdl-agent-'+writer+'-model')).toHaveText(shownAs('anthropic/claude-opus-4.6'));
  await contributor.close();
 });
 
