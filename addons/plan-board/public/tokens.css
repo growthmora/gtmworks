@@ -186,6 +186,8 @@
   --pb-card-blanket: light-dark(rgb(0 30 48 / 0.96), rgb(0 21 33 / 0.96));
   --pb-inbox-a: light-dark(#EEF4FE, #1C2B42);
   --pb-inbox-b: light-dark(#D8E6FC, #16243A);
+  --pb-planner-banner: light-dark(#E9F2FE, #1C2B42);
+  --pb-planner-banner-arc: light-dark(#669DF1, #1558BC);
   --pb-brand-bg: light-dark(#1868DB, #669DF1);
   --pb-brand-hover: light-dark(#1558BC, #8FB8F6);
   --pb-brand-fg: light-dark(#FFFFFF, #1F1F21);

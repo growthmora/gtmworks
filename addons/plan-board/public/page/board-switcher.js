@@ -12,11 +12,15 @@ export const starButton = el('button', { type: 'button', class: 'star-button', i
 export const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher',
   'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'), text: '▦',
   onclick: () => toggleSwitcher() });
-// Trello's Switch boards (#2359): its search, its starred boards and the rest, each with its background, its name and its
-// own star, and the ways to all the boards and to a new one.
+// Trello's Switch boards (#2359): its search, its starred boards, its Recent boards (the boards the person viewed lately,
+// as Home reads them) and Your Workspaces (#2598: a Workspace is a Company in gtmworks, so the person's Company and its
+// boards), each with its background, its name and its own star, and the ways to all the boards and to a new one. Every
+// board listed is one the person may see: the store reads them so (store/boards.mjs, store/home.mjs recent).
 export const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'dialog', 'aria-label': t('switchBoards'), hidden: true });
 /** The boards the switcher draws, the word typed in it, and the control that opened it. */
 let switcherBoards = [], switcherQuery = '', switcherOpener = null;
+/** The boards the person viewed lately, and their Company's name, read with the boards (#2598). */
+let switcherRecent = [], switcherCompany = '';
 // The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
 // save is answered lists it last, unstarred (#2056, #2177).
 let starSave = Promise.resolve();
@@ -44,7 +48,10 @@ async function toggleSwitcher() {
   positionSwitcher(fromBar);
   try {
     await starSave;
-    switcherBoards = await api('GET', 'boards');
+    const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
+    switcherBoards = boards;
+    switcherRecent = recent.boards.map(one => one.id);
+    switcherCompany = recent.company;
     drawSwitcher();
     positionSwitcher(fromBar);
     switcher.querySelector('.switch-search input')?.focus();
@@ -63,7 +70,11 @@ export function closeSwitcher({ focus = false } = {}) {
 function drawSwitcher() {
   const asked = switcherQuery.trim().toLocaleLowerCase();
   const found = switcherBoards.filter(one => !asked || one.name.toLocaleLowerCase().includes(asked));
-  const starred = found.filter(one => one.starred), rest = found.filter(one => !one.starred);
+  const starred = found.filter(one => one.starred);
+  // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
+  const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
+  // Your Workspaces: the Company's boards, its templates and no one's Drawer.
+  const workspace = found.filter(one => !one.drawer);
   const row = one => el('div', { class: 'switch-row' },
     el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
@@ -77,7 +88,13 @@ function drawSwitcher() {
   const body = [];
   if (!found.length) body.push(el('p', { class: 'empty', text: t('noMatches') }));
   if (starred.length) body.push(...section(t('starredBoards'), starred));
-  if (rest.length) body.push(...section(t('boardsSwitcher'), rest));
+  if (recent.length) body.push(...section(t('switchRecent'), recent));
+  if (workspace.length) {
+    const name = switcherCompany || t('workspaceWord');
+    body.push(el('div', { class: 'sec-h', text: t('yourWorkspaces') }),
+      el('div', { class: 'switch-ws' }, el('span', { class: 'switch-ws-tile', 'aria-hidden': 'true', text: [...name][0]?.toLocaleUpperCase() ?? '' }), el('span', { dir: 'auto', text: name })),
+      ...workspace.map(row));
+  }
   switcher.replaceChildren(
     el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: () => closeSwitcher({ focus: true }) }, icon('close'))),
     el('div', { class: 'switch-search' }, el('label', { class: 'visually-hidden', for: 'switch-q', text: t('switchSearch') }),

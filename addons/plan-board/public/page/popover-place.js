@@ -14,7 +14,10 @@ export function placePopover(shown, trigger, narrow = false) {
   }
   // A popover of the card's floating bar (#2551) stands 8 px above it, as the reference draws it.
   if (trigger.closest('.card-nav')) { shown.style.top = `${Math.max(4, at.top - 8 - height)}px`; return; }
-  const top = at.bottom + 8;
+  // The sticky band's Add (#2569) is measured while the band still rises into view (translateY(-8px) until `is-on`, card.css):
+  // the popover stands 8 px under where the button comes to rest, so the distance still to travel is added.
+  const band = trigger.closest('.card-sticky'), rising = band ? -new DOMMatrix(getComputedStyle(band).transform).m42 : 0;
+  const top = at.bottom + rising + 8;
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
@@ -37,7 +40,8 @@ export function popoverTrigger(box) {
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
   // Add's own button, or the sticky one the card's band keeps in view when the first has scrolled out above the window.
   const add = () => { const first = focus('add-action'); return first && first.getBoundingClientRect().bottom < 0 ? focus('add-s') ?? first : first; };
-  if (held.popoverFrom === held.popover) return add();
+  // Add's own menu too (#2569): opened from the sticky band, it stands under the band's Add, not under the one scrolled away.
+  if (held.popover === 'add' || held.popoverFrom === held.popover) return add();
   return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? add();
 }
 /** The quick editor's popovers (fronts.css) stand on the side of their window their button is on, the one that lets the button close them again. */

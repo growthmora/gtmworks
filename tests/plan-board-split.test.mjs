@@ -15,11 +15,11 @@ test('a layout keeps the panels open in their order and the Drawer\'s and the Pl
  }
 });
 
-test('the Planner is read over a stretch of time of at most a week and a day, from before to (#1394)',()=>{
+test('the Planner is read over a stretch of time of at most three weeks and a day, from before to (#1394, #2597)',()=>{
  assert.deepEqual(stretchOf({from:'2027-03-01T00:00:00+02:00',to:'2027-03-02T00:00:00+02:00'}),{from:new Date('2027-02-28T22:00:00Z'),to:new Date('2027-03-01T22:00:00Z')});
- assert.ok(stretchOf({from:'2027-03-01T00:00:00Z',to:'2027-03-09T00:00:00Z'}));
+ assert.ok(stretchOf({from:'2027-03-01T00:00:00Z',to:'2027-03-23T00:00:00Z'}));
  for(const refused of [{},{from:'2027-03-01T00:00:00Z'},{from:'2027-03-01T00:00:00Z',to:'2027-03-01T00:00:00Z'},{from:'2027-03-02T00:00:00Z',to:'2027-03-01T00:00:00Z'},
-  {from:'2027-03-01T00:00:00Z',to:'2027-03-09T00:00:01Z'},{from:'2027-03-01',to:'2027-03-02'},{from:'2027-03-01T00:00',to:'2027-03-02T00:00'}]) {
+  {from:'2027-03-01T00:00:00Z',to:'2027-03-23T00:00:01Z'},{from:'2027-03-01',to:'2027-03-02'},{from:'2027-03-01T00:00',to:'2027-03-02T00:00'}]) {
   assert.throws(()=>stretchOf(refused),{status:400,reason:'stretchInvalid'},JSON.stringify(refused));
  }
 });

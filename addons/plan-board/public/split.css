@@ -181,6 +181,41 @@ body.split-on .split-bar { inset-block-end: 8px; }
 .planner-view-menu button:hover { background: var(--pb-hover); }
 .planner-view-menu button[aria-checked="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
 
+/* The Planner's ⋯ menu, its Connect a calendar and Settings panels, and its calendar banner (#2598); the days ahead (#2597). */
+.planner-more-button { width: 32px; padding: 0; }
+.planner-more { position: absolute; z-index: 2; inset-block-start: 60px; inset-inline-end: 12px; width: 304px; padding: 0 12px 12px;
+  border-radius: var(--pb-r-8); background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.planner-more.from-banner { inset-inline: auto; inset-inline-start: 50%; transform: translateX(-50%); }
+[dir="rtl"] .planner-more.from-banner { transform: translateX(50%); }
+.planner-more[hidden] { display: none; }
+.planner-more-head { height: 48px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; margin-inline: -4px; }
+.planner-more-head h3 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.planner-more-head .pane-icon:last-child { grid-column: 3; }
+.planner-more-body { display: grid; gap: 0; }
+.planner-more-item { width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--pb-r-4); display: flex; align-items: center; gap: 8px;
+  background: none; color: var(--pb-list-fg); text-align: start; text-decoration: none; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
+.planner-more-item:hover { background: var(--pb-hover); }
+.planner-more-note { margin: 8px 0 0; font: 400 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.planner-setting { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.planner-setting input { width: 16px; height: 16px; accent-color: var(--pb-brand-bg); }
+.planner-banner { position: relative; flex: none; margin: 0 12px 12px; padding: 24px; border-radius: var(--pb-r-12); overflow: hidden; text-align: center;
+  background: var(--pb-planner-banner); color: var(--pb-list-fg); }
+.planner-banner[hidden] { display: none; }
+.planner-arcs { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: var(--pb-planner-banner-arc); stroke-width: 5; opacity: .55; }
+.planner-banner h3 { position: relative; margin: 0 0 16px; padding-inline: 24px; font: var(--pb-fw-600) var(--pb-fs-20)/var(--pb-lh-24) var(--pb-font); }
+.planner-banner p { position: relative; margin: 0 0 16px; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.planner-connect { position: relative; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; gap: 6px;
+  background: var(--pb-brand-bg); color: var(--pb-brand-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
+.planner-connect:hover { background: var(--pb-brand-hover); }
+.planner-dismiss { position: absolute; z-index: 1; inset-block-start: 8px; inset-inline-end: 8px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-4);
+  display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--pb-list-fg-subtle); cursor: pointer; }
+.planner-dismiss:hover { background: var(--pb-hover); }
+.planner-ahead .planner-day + .planner-day { border-top: 1px solid var(--pb-divider); }
+/* An Inbox card carried over a list or a Planner day rings the place it lands (drawer.js). */
+.inbox-drop-target { outline: 2px solid var(--pb-focus-ring); outline-offset: 2px; border-radius: var(--pb-r-8); }
+.drawer-card.is-drag-src { opacity: .4; }
+.drawer-ghost { position: fixed; top: 0; left: 0; margin: 0; z-index: 50; pointer-events: none; list-style: none; box-shadow: var(--pb-shadow-overlay); }
+
 /* On a phone's width one panel is shown at a time, the whole width, and the split has no frame of its own. */
 @media (max-width: 640px) {
   .split-panel { flex-basis: 100%; min-width: 0; position: static; }

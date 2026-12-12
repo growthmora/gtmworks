@@ -304,6 +304,19 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    near(palette.width,270,'the palette is 270 wide'); near(palette.height,76,'the palette is 76 high');
    near(tile.width,50,'a colour tile is 50 wide'); near(tile.height,32,'a colour tile is 32 high');
    await closePopover();
+   // A long card scrolled until its first Add is above the window (#2569): Add's popover stands 8 px under the sticky band's
+   // Add once the band has come to rest, not under where the band was while it still rose into view.
+   await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:120},(_,n)=>`Line ${n+1}`).join('\n\n')});
+   await reopen();
+   await page.locator('.card-main').evaluate(main=>{ main.scrollTop=main.scrollHeight; });
+   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
+   await page.locator('.card-sticky [data-focus="add-s"]').click();
+   await expect(page.locator('.card-add-menu')).toBeVisible();
+   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
+   await expect.poll(()=>page.locator('.card-sticky').evaluate(band=>getComputedStyle(band).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+   await stands('.card-add-menu','.card-sticky [data-focus="add-s"]','Add from the sticky band');
+   await closePopover();
+   await call(request,'PATCH',`cards/${card.id}`,{description:''});
   }
  } finally {
   query(`update public.people set language='en' where id='${reviewer}'`);

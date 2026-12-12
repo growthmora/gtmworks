@@ -16,14 +16,14 @@ import { dateOf, iso, nameOf } from './rows.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
-/** The longest stretch the Planner reads at once: a week, and a day more for a change of the clocks. */
-const longestStretch=8*24*60*60*1000;
+/** The longest stretch the Planner reads at once: its three weeks of days ahead (#2597), and a day more for a change of the clocks. */
+const longestStretch=22*24*60*60*1000;
 /** How long a focus block Plan my day lays is: half an hour. */
 const planned=30*60*1000;
 /** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
 const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 
-/** A stretch of time the page asks for: from and to, ISO instants, `to` after `from` and at most a week on. @param {Record<string,unknown>} asked */
+/** A stretch of time the page asks for: from and to, ISO instants, `to` after `from` and at most three weeks and a day on. @param {Record<string,unknown>} asked */
 export function stretchOf(asked) {
  const from=dateOf(asked.from??'','stretchInvalid'), to=dateOf(asked.to??'','stretchInvalid');
  if(!from||!to||to<=from||to.getTime()-from.getTime()>longestStretch) throw new Refused(400,'stretchInvalid');
@@ -62,10 +62,34 @@ const blockOf=row=>({id:row.id,title:row.title,start:iso(row.start),end:iso(row.
 /** One person's focus blocks are laid one at a time, so two Plan my days at once lay no block twice. @param {Connection} db @param {Asker} by */
 const blocksLock=(db,by)=>db.query("select pg_advisory_xact_lock(hashtext('plan_board.focus'),hashtext($1))",[by.person]);
 
+/** The Planner's settings (#2598) as the page reads them, from their columns. @param {any} [row] */
+const settingsOf=row=>({weekends:row?.weekends!==false,bannerDismissed:row?.dismissed===true});
+
 /** @param {StoreFrame} frame */
 export const plannerStore=({inCompany})=>({
   /** The person's Planner over a stretch of time. @param {Asker} by @param {Record<string,unknown>} asked `from` and `to` */
   planner:(by,asked)=>inCompany(by,db=>plannerOf(db,by,stretchOf(asked)),{snapshot:true}),
+
+  /** The person's own Planner settings (#2598): whether its days ahead show the weekends, and whether they put the calendar banner away. @param {Asker} by */
+  plannerSettings:by=>inCompany(by,async db=>{
+   const [row]=await db.query('select planner_weekends as weekends,planner_banner_dismissed as dismissed from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,person(by)]);
+   return settingsOf(row);
+  },{snapshot:true}),
+  /**
+   * One or both of the Planner's settings changed (#2598), kept with the person's other choices: `weekends` and
+   * `bannerDismissed`, each a boolean. Theirs alone, so a Viewer and a Guest keep theirs too. @param {Asker} by @param {Record<string,unknown>} body
+   */
+  changePlannerSettings:(by,body)=>inCompany(by,async db=>{
+   const me=person(by);
+   const asked=Object.keys(body??{});
+   if(!asked.length||asked.some(key=>!['weekends','bannerDismissed'].includes(key)||typeof body[key]!=='boolean')) throw new Refused(400,'plannerSettingsInvalid');
+   const weekends=typeof body.weekends==='boolean'?body.weekends:null, dismissed=typeof body.bannerDismissed==='boolean'?body.bannerDismissed:null;
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,planner_weekends,planner_banner_dismissed) values ($1,$2,coalesce($3,true),coalesce($4,false))
+    on conflict (company_id,person_id) do update set planner_weekends=coalesce($3,plan_board.person_settings.planner_weekends),
+     planner_banner_dismissed=coalesce($4,plan_board.person_settings.planner_banner_dismissed),set_at=now()
+    returning planner_weekends as weekends,planner_banner_dismissed as dismissed`,[by.company,me,weekends,dismissed]);
+   return settingsOf(row);
+  }),
 
   /**
    * A focus block of the person's own time, from `start` to `end` (at most a day), for one Plan card (`card`), one checklist

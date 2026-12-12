@@ -17,5 +17,6 @@
   "drawerNoLists": "This board has no list yet.",
   "inboxPrivate": "Your Drawer is only visible to you",
   "inboxHasDue": "Has a due date",
-  "inboxNoDue": "No due date"
+  "inboxNoDue": "No due date",
+  "drawerDueSet": "{0} is due {1}."
 }

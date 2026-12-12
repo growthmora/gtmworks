@@ -1,7 +1,9 @@
-import { api, between, colourOf, colourWords, el, failedWith, say, t } from './shared.js';
+import { api, between, colourOf, colourWords, el, failedWith, locale, say, t } from './shared.js';
 import { datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { nameOf, sourcesRing, startMore } from './inbox.js';
+import { held as page } from './state.js';
+import { readPlanner } from './planner.js';
 
 // The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
 // that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
@@ -9,7 +11,9 @@ import { nameOf, sourcesRing, startMore } from './inbox.js';
 // by whether they have a due date, from the filter popover; and a card is moved to a board and a list the person may
 // change, at the top or the bottom of the list. A card's name opens it at its own address, as any Plan card opens. Its
 // owner alone sees it (store/drawer.mjs). Its "More" menu (email to the Drawer, archived cards, a web page) and the empty
-// Drawer's sources are inbox.js's (#2596); dragging a card to a board is #2446's, not drawn.
+// Drawer's sources are inbox.js's (#2596). A card is also dragged (#2597): onto a list of the board beside the panel, which
+// moves it there as the move form does, or onto a day of the Planner, which gives it that due date; a move the store
+// refuses leaves it where it was. The move form stays the way to move it with the keyboard or a screen reader.
 
 /** The Drawer as last read: its list, its cards and its labels. */
 let held = null;
@@ -108,14 +112,110 @@ function drawCard(card) {
     items.length ? badge(t('checklistBadge', String(done), String(items.length)), 'listCheck', `${done}/${items.length}`) : null,
   ].filter(Boolean);
   const name = nameOf(card);
-  const item = el('li', { class: 'drawer-card', 'data-card': card.id },
+  const item = el('li', { class: 'drawer-card', 'data-card': card.id, onpointerdown: event => carry(event, item, card) },
     labels.length ? el('ul', { class: 'drawer-labels' }, labels.map(labelBar)) : null,
-    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', text: name }),
+    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', draggable: 'false', text: name }),
     badges.length ? el('span', { class: 'drawer-badges' }, badges) : null,
     el('button', { type: 'button', class: 'drawer-card-move', 'aria-label': t('drawerMoveNamed', name), 'aria-expanded': String(moving === card.id), title: t('drawerMove'),
       onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); else moveClosed(); } }, icon('move')));
   if (moving === card.id) item.append(moveForm(card));
   return item;
+}
+
+/**
+ * A card carried from the Drawer (#2597), as Trello's Inbox card is: pressed and moved 5 px it is picked up, a copy of it
+ * follows the pointer, and the list of the board or the Planner's day under the pointer is ringed. Let go over a list, it
+ * is moved there among the list's cards where it was let go; over a day, it is given that date, at its own time of day or
+ * at noon. Let go anywhere else, or refused by the store, it stays in the Drawer.
+ */
+function carry(event, item, card) {
+  if (event.button !== 0 || moving || event.target.closest('button, select, input, textarea, form')) return;
+  const startX = event.clientX, startY = event.clientY;
+  let ghost = null, target = null, offsetX = 0, offsetY = 0;
+  const mark = next => {
+    if (target === next) return;
+    target?.classList.remove('inbox-drop-target');
+    target = next;
+    target?.classList.add('inbox-drop-target');
+  };
+  const under = (x, y) => {
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest('#board-panel:not([hidden]) #canvas .list[data-list]') ?? hit?.closest('#planner-panel:not([hidden]) .planner-day[data-day]') ?? null;
+  };
+  const move = moved => {
+    if (moved.pointerId !== event.pointerId) return;
+    if (!ghost) {
+      if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+      if (!item.isConnected) { stop(); return; }
+      const box = item.getBoundingClientRect();
+      offsetX = startX - box.left; offsetY = startY - box.top;
+      ghost = item.cloneNode(true);
+      ghost.classList.add('drawer-ghost');
+      ghost.removeAttribute('data-card');
+      ghost.style.width = `${box.width}px`;
+      document.body.append(ghost);
+      item.classList.add('is-drag-src');
+      document.body.classList.add('dragging');
+    }
+    moved.preventDefault();
+    ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
+    mark(under(moved.clientX, moved.clientY));
+  };
+  const stop = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+  };
+  const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
+    stop();
+    if (!ghost) return;
+    ghost.remove();
+    item.classList.remove('is-drag-src');
+    document.body.classList.remove('dragging');
+    const dropped = target;
+    mark(null);
+    // The click that ends a drag on the card's name does not also open it; one that never comes is not waited for.
+    const swallow = click => { click.preventDefault(); click.stopPropagation(); };
+    addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);
+    if (ended.type === 'pointercancel' || !dropped) return;
+    if (dropped.dataset.list) dropOnList(card, dropped, ended.clientY);
+    else dropOnDay(card, dropped.dataset.day);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+}
+
+/** A card let go over a list of the board beside the Drawer: moved there, between the cards drawn above and below where it was let go. */
+async function dropOnList(card, listElement, y) {
+  const board = document.getElementById('board')?.dataset.board;
+  const list = page.board?.lists.find(one => one.id === listElement.dataset.list);
+  if (!board || !list) return;
+  const fronts = [...listElement.querySelectorAll('[data-cards] .card[data-card]')];
+  const next = fronts.find(front => { const box = front.getBoundingClientRect(); return y < box.top + box.height / 2; });
+  const index = next ? list.cards.findIndex(one => one.id === next.dataset.card) : -1;
+  const after = index === -1 ? undefined : list.cards[index];
+  const before = index === -1 ? list.cards[list.cards.length - 1] : list.cards[index - 1];
+  try {
+    await api('PATCH', `cards/${card.id}`, { board, list: list.id, position: between(before?.position, after?.position) });
+    say(t('drawerMoved', nameOf(card), page.board.name ?? ''));
+  } catch (error) { say(failedWith(error)); }
+  await readDrawer();
+}
+
+/** A card let go over a day of the Planner: given that due date, at the time of day it was due or at noon. */
+async function dropOnDay(card, date) {
+  const [year, month, dayOf] = date.split('-').map(Number);
+  const due = card.due ? new Date(card.due) : null;
+  const at = new Date(year, month - 1, dayOf, due ? due.getHours() : 12, due ? due.getMinutes() : 0);
+  try {
+    await api('PATCH', `cards/${card.id}`, { dates: { start: card.start ?? null, due: at.toISOString(), repeat: card.repeat ?? null, reminder: card.reminder ?? null,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    say(t('drawerDueSet', nameOf(card), new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)));
+  } catch (error) { say(failedWith(error)); }
+  await Promise.all([readDrawer(), readPlanner()]);
 }
 
 /** The form that moves a card to a board, a list and the top or bottom of it. */

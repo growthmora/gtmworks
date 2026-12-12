@@ -26,6 +26,10 @@
 .switcher .sec-h { padding: 8px 12px 4px; font: 700 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
 .switch-row { display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: var(--pb-switch-row-h); }
 .switch-row:hover { background: var(--pb-hover); }
+/* Your Workspaces (#2598): the Company's tile with its first letter, and its name, over its boards. */
+.switch-ws { display: flex; align-items: center; gap: 8px; padding: 4px 12px; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg); }
+.switch-ws-tile { width: 24px; height: 24px; flex: none; border-radius: var(--pb-r-4); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pb-acc-purple-3); color: var(--pb-acc-on-bold); font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
 .switch-board { flex: 1 1 0; min-width: 0; min-height: var(--pb-switch-row-h); display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
 .switch-thumb { flex: none; width: var(--pb-switch-thumb-w); height: var(--pb-switch-thumb-h); border-radius: var(--pb-r-4); background: var(--pb-board-bg); }
 .switch-thumb[data-ground]:not([data-ground="image"]) { background: var(--ground); }

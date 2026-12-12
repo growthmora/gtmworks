@@ -29,5 +29,22 @@
   "plannerInList": "{0}: {1}",
   "plannerPickDay": "روح ليوم",
   "plannerPickDaySaid": "اختار اليوم اللي يظهر.",
-  "plannerTomorrow": "بكرة"
+  "plannerTomorrow": "بكرة",
+  "plannerDays": "التلات أسابيع الجايين",
+  "plannerPreviousWeek": "الأسبوع اللي قبله",
+  "plannerNextWeek": "الأسبوع اللي بعده",
+  "plannerNothingToday": "مفيش حاجة متخططة النهارده",
+  "plannerNothing": "مفيش حاجة متخططة",
+  "plannerMore": "أوامر تانية للأجندة",
+  "plannerConnect": "اربط حساب",
+  "plannerConnectTitle": "اربط حساب الكالندر بتاعك",
+  "plannerConnectSaid": "شوف كل مواعيدك. اسحب وحط وخلّص. جدول المهام بتاعتك على الكالندر وخلّي وقت للحاجات اللي تفرق بجد.",
+  "plannerBannerDismiss": "اقفل",
+  "plannerConnectPick": "اربط كالندر",
+  "plannerGoogle": "Google Calendar",
+  "plannerOutlook": "Microsoft Outlook",
+  "plannerConnectApp": "اربط {0} من «ربط التطبيقات»",
+  "plannerConnectNote": "الكالندرات بتتربط من «ربط التطبيقات» في gtmworks، وهتفتح مكان البورد.",
+  "plannerSettings": "إعدادات الأجندة",
+  "plannerShowWeekends": "اعرض الويك إند"
 }

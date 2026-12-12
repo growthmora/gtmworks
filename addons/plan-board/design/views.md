@@ -8,6 +8,11 @@ colors:
   pb-inbox-a-dark: '#1C2B42'
   pb-inbox-b: '#D8E6FC'
   pb-inbox-b-dark: '#16243A'
+  # The Planner's calendar banner (#2598): its wash and its arcs (shared/views.css's --vw-banner-bg and --vw-banner-arc).
+  pb-planner-banner: '#E9F2FE'
+  pb-planner-banner-dark: '#1C2B42'
+  pb-planner-banner-arc: '#669DF1'
+  pb-planner-banner-arc-dark: '#1558BC'
   # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
   pb-acc-green-1: '#BAF3DB'
   pb-acc-green-1-dark: '#164B35'
@@ -171,3 +176,5 @@ components:
 The Plan board's views and labels (#2358, #2359): the view switcher and the five views, the Inbox, Planner and Switch boards panels, and the ten label hues, as `pb-view-*`, `pb-inbox-*`, `pb-planner-*`, `pb-switch-*` and `pb-acc-*` tokens and their components. A ticket on a view or on labels edits this file, `scripts/plan-board-tokens.mjs` and the view's stylesheet. The rules and where a new token goes are in `../DESIGN.md`.
 
 The Inbox's "More" menu and its sources (#2596, `public/inbox.css`) add no token: the popover is the filter popover's (`.inbox-filter`, 248 px wide there, 274 px here, on `pb-surface` with `pb-shadow-overlay`), its rows are 36 px high on `pb-hover`, and the empty Drawer's source tiles are 44 px circles on `pb-surface` with `pb-shadow-raised`, the "New" badge on `pb-brand-bg`.
+
+The Planner's days ahead, its calendar banner and its settings (#2597, #2598, `public/split.css`): the banner is Trello's 12 px rounded box on `pb-planner-banner` with its arcs in `pb-planner-banner-arc`, a 20 px heading and the brand button; the ⋯ popover and its Connect and Settings panels are the view menu's (`pb-surface`, `pb-shadow-overlay`, 32 px rows on `pb-hover`). A day ahead is the one-day List's heading, count and 54 px cards; an Inbox card dragged over a list or a day rings it with `pb-focus-ring`. Switch boards' Recent boards and Your Workspaces (#2598) take its 48 px rows; the Workspace's heading is a 24 px tile with the Company's first letter on `pb-acc-purple-3`.
