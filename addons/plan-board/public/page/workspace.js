@@ -59,9 +59,10 @@ for (const button of document.querySelectorAll('[data-format]')) {
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       say(t('exportReady', name));
-      await drawExports();
-    } catch { say(t('exportFailed')); }
+    } catch { say(t('exportFailed')); return; }
     finally { /** @type {HTMLButtonElement} */ (button).disabled = false; }
+    // The file is saved: a list that cannot be read again keeps the one shown, and the export still says it is ready.
+    await drawExports().catch(() => {});
   });
 }
 /** The past exports, the newest first, drawn again after one is made. */
@@ -123,19 +124,29 @@ if (createForm && photosOn) {
   createForm.querySelector('.bg-swatches')?.closest('.field')?.after(section);
   drawPhotos();
   document.getElementById('create-board-button')?.addEventListener('click', () => library.open());
+  // One board per Create: a press while the board and its photo are being saved makes no second one.
+  let making = false;
+  const submit = /** @type {HTMLButtonElement|null} */ (createForm.querySelector('button[type="submit"]'));
   createForm.addEventListener('submit', async event => {
     if (!chosen) return;
     event.preventDefault();
+    if (making) return;
     const data = new FormData(createForm);
     const name = String(data.get('name') ?? '').replace(/\s+/g, ' ').trim();
     if (!name) return;
     const template = String(data.get('template') ?? '');
+    making = true;
+    if (submit) submit.disabled = true;
     try {
       const made = template
         ? await api('POST', `boards/${template}/from-template`, { name, visibility: data.get('visibility'), cards: data.get('cards') === '1' })
         : await api('POST', 'boards', { name, visibility: data.get('visibility') });
       await api('PUT', `boards/${made.id}/background`, undefined, false, { 'X-Plan-Board-Photo': chosen.id }).catch(() => say(t('saveFailed')));
       location.href = new URL(`b/${made.id}`, document.baseURI).href;
-    } catch { say(t('saveFailed')); }
+    } catch {
+      say(t('saveFailed'));
+      making = false;
+      if (submit) submit.disabled = false;
+    }
   });
 }

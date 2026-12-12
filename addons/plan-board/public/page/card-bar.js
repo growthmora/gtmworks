@@ -50,7 +50,9 @@ export function drawRecentAttach(card) {
   const attach = one => {
     held.popover = null;
     held.linkDraft = { url: '', text: '' };
-    saveCard(card, '/attachments', 'POST', { url: one.kind === 'link' ? one.url : addressOf(one), name: (one.name || (one.kind === 'link' ? one.url : '')).slice(0, 256) });
+    // A card or a board goes by its address alone: its title is not copied onto this card, where readers who may not
+    // read it would see it. A link the person attached keeps the text it was given.
+    saveCard(card, '/attachments', 'POST', one.kind === 'link' ? { url: one.url, name: (one.name || one.url).slice(0, 256) } : { url: addressOf(one) });
     cardWindow.querySelector('[data-focus="attach-action"], [data-focus="attach"]')?.focus();
   };
   const sub = one => one.kind === 'card' ? t('recentCardOn', one.board.name, viewedWords(one.at)) : one.kind === 'board' ? t('recentBoardViewed', viewedWords(one.at))

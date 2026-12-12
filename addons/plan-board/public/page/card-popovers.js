@@ -27,7 +27,10 @@ export function drawPopover(card, list) {
     // Delete asked from the archived card's banner gives its focus back to that button (#2357).
     const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
     // A panel the menu opened leaves the menu closed, so focus goes back to the ⋯ that opened it.
-    (cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`) ?? (held.fromMenu ? cardWindow.querySelector('[data-focus="actions"]') : null))?.focus();
+    // The floating bar's Power-Ups and Automation (#2551) give it back to the bar's button that opened them.
+    const bar = { cardPowerUps: 'nav-pu', cardAutomation: 'nav-auto' }[was];
+    (cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`)
+      ?? (bar ? cardWindow.querySelector(`[data-focus="${bar}"]`) : null) ?? (held.fromMenu ? cardWindow.querySelector('[data-focus="actions"]') : null))?.focus();
   };
   const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
   // A popover: its head (with a back button when it is a step of another's) and its body, which scrolls when the window is short.

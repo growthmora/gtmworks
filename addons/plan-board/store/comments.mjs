@@ -96,11 +96,16 @@ const lockedComment=async(db,by,id,{anyone=false}={})=>{
  * a Guest's text names is kept as its words and mentions no one, so it starts nothing; so does an Agent's own comment
  * (`by` null), which mentions no Agent. @param {Connection} db @param {Asker|null} by @param {string} board
  * @param {unknown} value @param {{people?:string[],agents?:string[],body?:string}} [kept] whom the comment mentioned before, and its text
- * A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title (store/mention-links.mjs).
+ * A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title (store/mention-links.mjs):
+ * `writer`, the person whose comment it is, who is `by` unless the text is an Agent's a person adds as theirs (a summary).
+ * @param {Asker|null} [writer]
  */
-export const commentBody=async(db,by,board,value,kept={})=>{
+export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
  if(typeof value!=='string'||!value.trim()) throw new Refused(400,'commentMissing');
- const body=await linksChecked(db,by,value.replace(/\r\n?/g,'\n').trim(),kept.body);
+ const written=value.replace(/\r\n?/g,'\n').trim();
+ // Too long is refused before its Markdown is read for mentions, which reads text no longer than a comment kept (#2455).
+ if([...written].length>longestComment) throw new Refused(400,'commentTooLong');
+ const body=await linksChecked(db,writer,written,kept.body);
  if([...body].length>longestComment) throw new Refused(400,'commentTooLong');
  const mentions=mentionsIn(body);
  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));

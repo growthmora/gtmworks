@@ -672,8 +672,10 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await testInfo.attach(`recent-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
    await popover.getByRole('button',{name:fill(t.recentAttach,`Brief seen ${language}`)}).click();
    await expect(open.locator('.attachments .attachment')).toHaveCount(1);
-   const attached=(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,attachments:Array<{url:string|null}>}>})=>one.cards).find((one:{id:string})=>one.id===card);
+   const attached=(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,attachments:Array<{url:string|null,name:string}>}>})=>one.cards).find((one:{id:string})=>one.id===card);
    expect(attached.attachments[0].url).toMatch(new RegExp(`/c/${seen}$`));
+   // The picked card goes by its address: its title is not copied onto this card for readers who may not read it.
+   expect(attached.attachments[0].name).not.toContain('Brief seen');
 
    // Power-Ups: each built-in feature with on or off; Custom Fields is on and opens its popover; Stickers opens theirs.
    expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);

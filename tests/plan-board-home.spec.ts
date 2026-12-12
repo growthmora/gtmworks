@@ -335,6 +335,8 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
  const member=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
  try {
+  // The file's earlier tests leave dated cards open; they are archived so the feed holds this test's cards alone.
+  query(`update plan_board.cards set archived_at=now() where archived_at is null and due_at is not null and not complete`);
   const board=(await call(member.request,'POST','boards',{name:'Feed plan'})).body.id as string;
   const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
   const card=async(request:APIRequestContext,on:string,name:string,at:string|null,mine=false)=>{
