@@ -10,9 +10,9 @@ import { testClock, testClockPath, workerPassLine } from '../lib/test-hooks.mjs'
 
 /** A POST as the web server receives one, from `address`, carrying `body`. */
 function post(body, { address = '127.0.0.1', path = testClockPath, method = 'POST' } = {}) {
-  const request = Object.assign(new EventEmitter(), { url: path, method, socket: { remoteAddress: address } });
+  const request = Object.assign(new EventEmitter(), { method, socket: { remoteAddress: address } });
   const response = { status: 0, body: '', writeHead(status) { this.status = status; }, end(text) { this.body = text; } };
-  return { request, response, send: () => { request.emit('data', body); request.emit('end'); } };
+  return { path, request, response, send: () => { request.emit('data', body); request.emit('end'); } };
 }
 
 test('the clock is the machine\'s unless GTMWORKS_TEST_CLOCK is true', () => {
@@ -30,7 +30,7 @@ test('a loopback POST moves the server clock on, never back, and any other reque
     const handle = testClock({ GTMWORKS_TEST_CLOCK: 'true' });
     const before = now();
     const moved = post(JSON.stringify({ by: 16000 }));
-    assert.equal(handle(moved.request, moved.response), true);
+    assert.equal(handle(moved.path, moved.request, moved.response), true);
     moved.send();
     assert.equal(moved.response.status, 200);
     assert.ok(Date.now() - before >= 16000, 'the clock is 16 seconds on');
@@ -43,13 +43,13 @@ test('a loopback POST moves the server clock on, never back, and any other reque
       [JSON.stringify({ by: 1000 }), { method: 'GET' }, 404],
     ]) {
       const refused = post(body, options);
-      assert.equal(handle(refused.request, refused.response), true);
+      assert.equal(handle(refused.path, refused.request, refused.response), true);
       refused.send();
       assert.equal(refused.response.status, status, body);
     }
     assert.ok(Date.now() - now() < 17000, 'a refused move moved nothing');
     const other = post('', { path: '/api/health' });
-    assert.equal(handle(other.request, other.response), false, 'every other path is the app\'s');
+    assert.equal(handle(other.path, other.request, other.response), false, 'every other path is the app\'s');
   } finally { Date.now = now; }
 });
 
@@ -62,10 +62,11 @@ test('the worker says a pass ended only when GTMWORKS_WORKER_PASSES is true', ()
   } finally { console.log = log; }
   assert.deepEqual(said, ['worker pass: Agent replies']);
   assert.match(readFileSync('worker/index.mjs', 'utf8'), /passed\(name\); await pause\(every\);/, 'after every pass, failed or not');
-  assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(request, response\)\) return;/);
+  assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(new URL\(request\.url \?\? '\/', 'http:\/\/gtmworks'\)\.pathname, request, response\)\) return;/);
 });
 
 test('only the browser suite turns either on: no install, image or other file sets them', () => {
-  const files = execFileSync('git', ['grep', '-l', '-e', 'GTMWORKS_TEST_CLOCK', '-e', 'GTMWORKS_WORKER_PASSES'], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+  // The documents that say so name them too, and set nothing.
+  const files = execFileSync('git', ['grep', '-l', '-e', 'GTMWORKS_TEST_CLOCK', '-e', 'GTMWORKS_WORKER_PASSES', '--', ':!*.md'], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
   assert.deepEqual(files, ['lib/test-hooks.mjs', 'playwright.config.ts', 'tests/test-hooks.test.mjs']);
 });

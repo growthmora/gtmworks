@@ -41,7 +41,7 @@ await app.prepare();
 const handle = app.getRequestHandler();
 // Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs),
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
-const server = createServer((request, response) => { if (clock?.(request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); void handle(request, response); });
+const server = createServer((request, response) => { if (clock?.(new URL(request.url ?? '/', 'http://gtmworks').pathname, request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); void handle(request, response); });
 const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).

@@ -101,8 +101,8 @@ export function disorder(seed,{most=MOST,timer=setTimeout,now=Date.now}={}) {
   const end=response.end.bind(response);
   const wait=delay(`${request.method??'GET'} ${kindOfPath(request.url)}`);
   if(wait===0) return;
-  // @ts-ignore: the same arguments, a moment later.
-  response.end=(...args)=>{ timer(()=>end(...args),wait); return response; };
+  // The same arguments, a moment later.
+  response.end=/** @type {any} */((/** @type {any[]} */ ...args)=>{ timer(()=>end(...args),wait); return response; });
  }
  return {seed,delay,socket,answer};
 }

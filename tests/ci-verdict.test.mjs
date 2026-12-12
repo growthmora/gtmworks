@@ -197,7 +197,7 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /start_lanes\n  wait_lanes\n  LANE=0 bash scripts\/web\.sh build\n  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=\$lanes node scripts\/flaky-repeat\.mjs run "\$tests"/);
   assert.doesNotMatch(arm, /--retries=[1-9]/, 'no retry');
-  assert.ok(ci.includes('| specs | flaky-repeat | chat-open |'), 'the usage lists the stage');
+  assert.ok(ci.includes('| specs | flaky-repeat | disorder <seed> | chat-open |'), 'the usage lists the stage');
 });
 
 test('the flaky repeat: skipped passes only when `changes` answered false, and a failed or cancelled run is red (#2545)', () => {
