@@ -319,10 +319,34 @@ check_assets() {
 main_build() {
   main_image=$image
   say "Pulling the newest main build: $main_image:main"
-  docker pull "$main_image:main"
+  pull_moving "$main_image:main"
   digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$main_image:main" \
     | sed -n "s#^$main_image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
   [ -n "$digest" ] || fail "Could not read the digest of $main_image:main."
+}
+# A pull of a tag that moves (main, or stable), with docker pull's own options before the reference (#3064). Once the tag
+# moves on, Docker can keep the image with neither a tag nor a digest (the containerd image store does), so no name finds
+# it again: the exact ID the pull brought is read at once, while the tag still names it, and written to the install's
+# .gtmworks-pulled for install.sh's clean-up (prune_pulled_images), with .gtmworks-pulled-new telling the updater to run
+# it. Only an ID Docker did not hold before the pull is this install's: one it held already, or a pull whose images
+# could not be listed first, is never written, so an image the owner pulled is never taken for gtmworks's download.
+pull_moving() {
+  pm_listed=yes
+  pm_before=$(docker image ls --all --quiet --no-trunc 2> /dev/null) || pm_listed=no
+  docker pull "$@" || return
+  eval "pm_ref=\${$#}"
+  pm_id=$(docker image inspect --format '{{.Id}}' "$pm_ref" 2> /dev/null) || return 0
+  printf '%s\n' "$pm_id" | grep -Eqx 'sha256:[a-f0-9]{64}' && [ "$pm_listed" = yes ] && [ -d "$dir" ] || return 0
+  ! printf '%s\n' "$pm_before" | grep -qxF "$pm_id" || return 0
+  # The mark first, then the ID, under the list's lock: no ID is ever written without the mark that has it looked at, and
+  # a clean-up holding the lock is waited for, never skipped, so no download goes unrecorded.
+  ( umask 077; flock 5 && : > "$dir/.gtmworks-pulled-new" && printf '%s\n' "$pm_id" >> "$dir/.gtmworks-pulled" ) 5>> "$dir/.gtmworks-pulled.lock" || true
+}
+# The digest a tag names now, read from the registry without downloading the image (#3064), or nothing when it cannot be
+# read (no buildx on the machine, or a registry that does not answer it): Docker records the same digest for a pull.
+tag_digest() {
+  docker buildx imagetools inspect "$1" 2> /dev/null \
+    | sed -n 's/^Digest:[[:space:]]*\(sha256:[a-f0-9]\{64\}\)[[:space:]]*$/\1/p' | head -n 1
 }
 # Whether $1 names a main build by its digest, under any owner's image path: an install made before the move (#1218)
 # records the owner it was installed from.
@@ -1093,16 +1117,21 @@ minutes() {
 }
 # Whether the channel may hold a version newer than the one running (#2889). The updater asks every minute while the
 # install is quiet, so it reads the channel's own image tag (main, or stable, which the release workflow moves to the
-# newest stable release), never GitHub's API, which answers a machine without a token 60 times an hour. A digest an
-# automatic update already found nothing newer behind is not asked about again (1). A tag that cannot be read (2) is no
-# news, and leaves an update already due as it was. Test releases (GTMWORKS_RELEASES) have no tag to read: every run
-# asks the update itself.
+# newest stable release), never GitHub's API, which answers a machine without a token 60 times an hour. It reads only the
+# digest the tag names (#3064): an update that then waits for an Agent downloaded nothing, so a tag that moves while it
+# waits leaves no image behind. Where the registry cannot be asked that way the tag is pulled, as before #3064, and the
+# image recorded for the clean-up. A digest an automatic update already found nothing newer behind is not asked about
+# again (1). A tag that cannot be read (2) is no news, and leaves an update already due as it was. Test releases
+# (GTMWORKS_RELEASES) have no tag to read: every run asks the update itself.
 newer_out() {
   [ -z "$releases" ] || return 0
   if [ "$(recorded)" = main ]; then tag=main; else tag=stable; fi
-  docker pull -q "$image:$tag" > /dev/null 2>&1 || return 2
-  probed=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$tag" 2> /dev/null \
-    | sed -n "s#^$image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
+  probed=$(tag_digest "$image:$tag")
+  if [ -z "$probed" ]; then
+    pull_moving -q "$image:$tag" > /dev/null 2>&1 || return 2
+    probed=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$tag" 2> /dev/null \
+      | sed -n "s#^$image@\(sha256:[a-f0-9]\{64\}\)\$#\1#p" | head -n 1)
+  fi
   [ -n "$probed" ] && [ "$probed" != "$(sed -n 's/.*@//p' .install-release 2> /dev/null)" ] \
     && [ "$probed" != "$(cat "$checked_file" 2> /dev/null || true)" ]
 }
@@ -1184,6 +1213,13 @@ op_updater() {
   # runs that Add-on's container: removed here. Not while a person's update holds the update lock, mid-swap of the files,
   # and only from the folder that owns the install Docker runs, as an install, update or restore checks first.
   ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0; drop_gone_addons ) 9>> "$update_lock"
+  # A pull of a moving tag was recorded (#3064, pull_moving): the downloads a newer one replaced go, under the install
+  # lock and never during a person's update or go-back, which hold the update lock, and only from the folder that owns
+  # the install Docker runs, as drop_gone_addons above. Until it runs whole it runs again.
+  if [ -f "$dir/.gtmworks-pulled-new" ]; then
+    ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0
+      run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
+  fi
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).

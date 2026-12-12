@@ -3284,6 +3284,78 @@ sandbox_images_after_fourth=$(image_ids_of "$sandbox_3" "$sandbox_4") || fail 't
 [[ $(repository_images localhost:5000/gtmworks) == "$app_images_after_fourth" ]] || fail 'two updates in a row leave the app image it runs and the one before it, not three'
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_after_fourth" ]] || fail 'two updates in a row leave the work sandbox image it runs and the one before it, not three'
 probe 'after the update that cleans the images'
+# The downloads of a moving tag (#3064): each pull of main while an update waits brings a whole image, and once the tag
+# moves on Docker can keep it with neither a tag nor a digest (the containerd image store), so no repository name finds it.
+# gtmworks.sh's own pull of a moving tag (pull_moving) records the exact ID each pull brought; here it pulls main three
+# times from this area's registry with no switch between, a stopped container keeps using the second, and the updater has
+# the installer remove, under its lock, only the recorded downloads nothing needs.
+eval "$(sed -n '/^pull_moving() {$/,/^}$/p' "$workspace/scripts/get.sh")"
+declare -F pull_moving > /dev/null || fail 'get.sh holds the pull of a moving tag'
+moving=localhost:5000/gtmworks:main
+# The app's own source label, as its images carry it, from the owner lib/repository.json names (#1217).
+app_source=https://github.com/$(node -p "require('$workspace/lib/repository.json').owner")/gtmworks
+# A build moves the tag the way a pull does, with docker tag: a build under the tag would delete the image it moved past on
+# the containerd image store, where a pull or a tag keeps it with no reference.
+moving_build() {
+  docker build -q -t "ci-moving:$1" - > /dev/null <<DOCKERFILE || return 1
+FROM $fourth
+LABEL org.opencontainers.image.source=$app_source ci.moving-download="$1"
+DOCKERFILE
+  docker tag "ci-moving:$1" "$moving" && docker image rm "ci-moving:$1" > /dev/null
+}
+# Pushed, then dropped here and pulled back as the updater pulls main: Docker holds only what the pull brought.
+moving_pull() {
+  moving_build "$1" && docker push -q "$moving" > /dev/null && docker image rm "$(image_id "$moving")" > /dev/null \
+    && (pull_moving -q "$moving" > /dev/null) && image_id "$moving"
+}
+download_1=$(moving_pull 1) || fail 'the first pull of the moving tag'
+download_2=$(moving_pull 2) || fail 'the second pull of the moving tag'
+docker create --name gtmworks-download-in-use "$download_2" true > /dev/null || fail 'a stopped container on the second download'
+# A download as the containerd image store keeps one after its tag moved, whichever store this runner has: one never pushed
+# (so it has no digest), under the moving tag and written down as the pull writes it, before the tag moves on. Beside it,
+# an image of the same build no pull of this install brought, and one another repository names with the app's own source
+# label: neither was recorded, so neither is this install's.
+docker_image_refs() { docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1"; }
+moving_build lost || fail 'a download that will lose its tag and digest'
+lost=$(image_id "$moving")
+printf '%s\n' "$lost" >> .gtmworks-pulled
+moving_build untracked || fail 'an untracked image of the same build'
+untracked=$(image_id "$moving")
+docker build -q -t ci-unrelated/gtmworks:latest - > /dev/null <<DOCKERFILE || fail 'an unrelated image with the app source label'
+FROM $fourth
+LABEL org.opencontainers.image.source=$app_source ci.unrelated=yes
+DOCKERFILE
+unrelated=$(image_id ci-unrelated/gtmworks:latest)
+download_3=$(moving_pull 3) || fail 'the third pull of the moving tag'
+[[ -z $(docker_image_refs "$lost") && -z $(docker_image_refs "$untracked") ]] || fail 'a download the tag moved past keeps neither a tag nor a digest'
+[[ $(sort -u .gtmworks-pulled) == "$(printf '%s\n' "$download_1" "$download_2" "$lost" "$download_3" | sort -u)" ]] \
+  || { cat .gtmworks-pulled; fail 'each pull of the moving tag records the exact image it brought, and nothing else'; }
+[[ -f .gtmworks-pulled-new ]] || fail 'a recorded pull asks the updater for the clean-up'
+held_before=$(docker image ls --all --quiet --no-trunc | sort -u)
+gtmworks updater || { cat .gtmworks-updater.log .gtmworks-images.log; fail 'the updater after pulls of the moving tag'; }
+grep -Eqx 'Removed 2 gtmworks downloads a newer one replaced, freeing about [0-9]+ MiB\.' .gtmworks-images.log \
+  || { cat .gtmworks-images.log; fail 'the updater removes the two downloads nothing needs and says so'; }
+[[ -f .gtmworks-pulled-new ]] || fail 'a download a stopped container holds is looked at again on the next run'
+held_after=$(docker image ls --all --quiet --no-trunc | sort -u)
+[[ $(comm -23 <(printf '%s\n' "$held_before") <(printf '%s\n' "$held_after")) == "$(printf '%s\n' "$download_1" "$lost" | sort)" ]] \
+  || fail 'only the first download and the one with no tag or digest go'
+# The image the install runs and the release before it, for a go-back with no pull, are what the record names.
+[[ $(cat .install-images) == "release $fourth"$'\n'"installed $(image_id "$fourth")"$'\n'"previous $(image_id "$later")" ]] || { cat .install-images; fail 'the install records the image it runs and the one before it'; }
+image_ids_of "$fourth" "$later" > /dev/null || fail 'the running and the previous release images stay'
+# Again with nothing new: nothing goes and nothing is said.
+sh install.sh images > "$RUNNER_TEMP/images-again.log" 2>&1 || { cat "$RUNNER_TEMP/images-again.log"; fail 'the clean-up run again'; }
+[[ ! -s "$RUNNER_TEMP/images-again.log" ]] || { cat "$RUNNER_TEMP/images-again.log"; fail 'the clean-up run again removes nothing'; }
+[[ $(docker image ls --all --quiet --no-trunc | sort -u) == "$held_after" ]] || fail 'the clean-up run again leaves every image'
+# Once the stopped container is gone its download goes; the tag's own download stays while main names it.
+docker rm gtmworks-download-in-use > /dev/null || fail 'remove the stopped container'
+sh install.sh images > "$RUNNER_TEMP/images-freed.log" 2>&1 || { cat "$RUNNER_TEMP/images-freed.log"; fail 'the clean-up after the container went'; }
+grep -Eqx 'Removed 1 gtmworks download a newer one replaced, freeing about [0-9]+ MiB\.' "$RUNNER_TEMP/images-freed.log" || fail 'the download the container used goes once it is gone'
+[[ -z $(image_id "$download_2") && -n $(image_id "$download_3") && -n $(image_id "$untracked") && -n $(image_id "$unrelated") ]] \
+  || fail 'the pending download, the untracked image and the unrelated one stay'
+[[ $(cat .gtmworks-pulled) == "$download_3" ]] || fail 'the list keeps only the download still held'
+[[ ! -f .gtmworks-pulled-new ]] || fail 'with nothing left that may go, the updater is not asked again'
+docker image rm "$download_3" "$untracked" ci-unrelated/gtmworks:latest > /dev/null || fail 'remove the images this check made'
+rm -f .gtmworks-pulled .gtmworks-pulled.lock
 }
 
 # staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing

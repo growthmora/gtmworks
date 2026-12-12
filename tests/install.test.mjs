@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync } from 'node:fs';
+import { realpathSync, readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -2568,4 +2568,170 @@ prune_old_images
  assert.equal(restored.status,0,restored.stderr);
  assert.equal(restored.stdout,'',"a restore's final update removes nothing");
  assert.equal(readFileSync(commands,'utf8'),'',"a restore's final update runs no Docker command for the images");
+});
+
+// #3064: an app image this install downloaded through a moving tag (main, stable) can keep neither a tag nor a digest
+// once the tag moves (the containerd image store), so the repository clean-up above never finds it again. The installer
+// removes such downloads by the exact IDs gtmworks.sh recorded at the pull, and keeps every image a recovery needs.
+test('the installer removes the downloads a newer one replaced by the IDs it recorded, keeping the running, previous, pending and used images, and anything shared or untracked (#3064)', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-pulled-images-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const installer=readFileSync('scripts/install.sh','utf8');
+ const start=installer.indexOf('image_id_of() {');
+ const last=installer.indexOf('pulled_image_removable() {');
+ const end=installer.indexOf('\n}\n',last);
+ assert.ok(start>=0&&last>start&&end>last,'install.sh holds the downloads clean-up');
+ const fixture=join(directory,'fixture'),bin=join(directory,'bin'),commands=join(directory,'commands');
+ mkdirSync(join(fixture,'images'),{recursive:true}); mkdirSync(bin);
+ // Docker as the containerd image store leaves it: an image whose tag moved has no reference left. `image rm` without
+ // force refuses an image a container uses; DOCKER_DOWN is a daemon that does not answer, CONTAINER_UNREADABLE a container
+ // whose image it cannot say.
+ writeFileSync(join(bin,'docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+[ -z "\${DOCKER_DOWN:-}" ] || exit 1
+cmd=$1; shift
+case "$cmd" in
+ image)
+  sub=$1; shift
+  case "$sub" in
+   ls) ls "$FIXTURE/images";;
+   rm)
+    [ "$1" != -f ] && [ "$1" != --force ] || exit 9
+    [ -e "$FIXTURE/images/$1" ] || exit 1
+    ! awk -v id="$1" '$2 == id { found=1 } END { exit !found }' "$FIXTURE/container-images" || { echo 'conflict: image is being used by a stopped container' >&2; exit 1; }
+    rm -f "$FIXTURE/images/$1"
+    awk -v id="$1" '$2 != id' "$FIXTURE/refs" > "$FIXTURE/refs.tmp" && mv "$FIXTURE/refs.tmp" "$FIXTURE/refs";;
+   inspect)
+    if [ "$1" = --format ]; then tpl=$2; ref=$3; else tpl=; ref=$1; fi
+    if [ -e "$FIXTURE/images/$ref" ]; then id=$ref; else id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$FIXTURE/refs"); fi
+    [ -n "$id" ] && [ -e "$FIXTURE/images/$id" ] || exit 1
+    case "$tpl" in
+     *'.Id'*) printf '%s\\n' "$id";;
+     *'RepoTags'*) [ -z "\${REFS_UNREADABLE:-}" ] || exit 1; awk -v id="$id" '$2 == id { print $1 }' "$FIXTURE/refs";;
+     *'.Size'*) echo 1048576;;
+    esac;;
+  esac;;
+ ps)
+  # The install's own containers name the folder they were made from (OWNER, empty for none).
+  case "$*" in *working_dir*) [ -z "\${OWNER:-}" ] || printf '%s\\n' "$OWNER"; exit 0;; esac
+  cut -d' ' -f1 "$FIXTURE/container-images";;
+ inspect)
+  if [ "$1" = --format ]; then [ -z "\${CONTAINER_UNREADABLE:-}" ] || exit 1; c=$3; else c=$1; fi
+  id=$(awk -v c="$c" '$1 == c { print $2 }' "$FIXTURE/container-images"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
+esac
+`,{mode:0o755});
+ const app=`ghcr.io/${repository}`;
+ const id=c=>`sha256:${c.repeat(64)}`;
+ const images={ installed:id('1'), previous:id('2'), pending:id('3'), stale1:id('4'), stale2:id('5'), stopped:id('6'),
+  shared:id('7'), untracked:id('8'), hermes:id('9'), sandbox:id('a'), gone:id('b'), updatePending:id('c'), retagged:id('e') };
+ const reset=()=>{
+  rmSync(join(fixture,'images'),{recursive:true,force:true}); mkdirSync(join(fixture,'images'));
+  for(const [name,image] of Object.entries(images)) if(name!=='gone') writeFileSync(join(fixture,'images',image),'');
+  // Only the moving tag's own image, the sandbox, Hermes and the shared image keep a reference: the installed and previous
+  // downloads, the pending ones the tag moved past, and an untracked build with the app's source label have none.
+  writeFileSync(join(fixture,'refs'),[`${app}:main ${images.pending}`, `${app}-sandbox@sha256:${'a'.repeat(64)} ${images.sandbox}`,
+   `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
+   `mirror.example/customer/gtmworks:latest ${images.shared}`,
+   // A download someone tagged again in the app's own repository: theirs to keep.
+   `${app}:keep ${images.retagged}`].join('\n')+'\n');
+  // The app and the worker run the installed image; an Agent's stopped container still uses one stale download.
+  writeFileSync(join(fixture,'container-images'),`web ${images.installed}\nworker ${images.installed}\nstopped ${images.stopped}\n`);
+  writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'1'.repeat(64)}\ninstalled ${images.installed}\nprevious ${images.previous}\n`);
+  writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'1'.repeat(64)}\n`);
+  writeFileSync(join(directory,'.work-sandbox-image'),`${app}-sandbox:main@sha256:${'a'.repeat(64)}\n`);
+  writeFileSync(join(directory,'.gtmworks-pending'),`main@sha256:${'c'.repeat(64)}\n`);
+  writeFileSync(join(fixture,'refs'),readFileSync(join(fixture,'refs'),'utf8')+`${app}@sha256:${'c'.repeat(64)} ${images.updatePending}\n`);
+  for(const name of ['installed','previous','pending','stale1','stale2','stopped','shared','gone','updatePending','retagged']) writeFileSync(join(directory,'.gtmworks-pulled'),
+   (existsSync(join(directory,'.gtmworks-pulled'))?readFileSync(join(directory,'.gtmworks-pulled'),'utf8'):'')+`${images[name]}\n`);
+  writeFileSync(join(directory,'.gtmworks-pulled-new'),'');
+ };
+ const run=(body,env={})=>{
+  writeFileSync(commands,'');
+  const script=`set -eu
+${installer.slice(start,end+3)}
+release_image=${app}:main@sha256:${'1'.repeat(64)}
+previous_release_image=
+${body}
+`;
+  return spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${bin}:${process.env.PATH}`,COMMANDS:commands,FIXTURE:fixture,...env}});
+ };
+ const held=()=>readdirSync(join(fixture,'images')).sort();
+ const pulled=()=>readFileSync(join(directory,'.gtmworks-pulled'),'utf8').split('\n').filter(Boolean).sort();
+ rmSync(join(directory,'.gtmworks-pulled'),{force:true});
+ reset();
+ const cleaned=run('prune_pulled_images');
+ assert.equal(cleaned.status,0,cleaned.stderr);
+ assert.equal(cleaned.stdout.trim(),'Removed 2 gtmworks downloads a newer one replaced, freeing about 2 MiB.');
+ const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
+ assert.deepEqual(removed,[`image rm ${images.stale1}`,`image rm ${images.stale2}`].sort(),'only the two stale downloads go, by their IDs and never by force');
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/prune|rm -f|--force|^image .*--filter/m,'no global prune, image filter or force');
+ for(const kept of ['installed','previous','pending','stopped','shared','untracked','hermes','sandbox','updatePending','retagged']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
+ assert.deepEqual(pulled(),['installed','previous','pending','stopped','shared','updatePending','retagged'].map(name=>images[name]).sort(),'the list keeps what stays and drops what is gone');
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true,'a download a stopped container holds is looked at again on the next run');
+ // Run again with nothing new: nothing is removed, nothing is said.
+ const again=run('prune_pulled_images');
+ assert.equal(again.status,0,again.stderr);
+ assert.equal(again.stdout,'');
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/^image rm /m);
+ // Once the stopped container is gone, its image goes on the next clean-up; the previous release's stays for a go-back.
+ writeFileSync(join(fixture,'container-images'),`web ${images.installed}\nworker ${images.installed}\n`);
+ assert.equal(run('prune_pulled_images').stdout.trim(),'Removed 1 gtmworks download a newer one replaced, freeing about 1 MiB.');
+ assert.equal(existsSync(join(fixture,'images',images.stopped)),false);
+ assert.equal(existsSync(join(fixture,'images',images.previous)),true);
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),false,'with nothing left that may go, the updater is not asked again');
+ // Whenever what a recovery needs cannot be known, nothing goes and the list and the updater's mark stay for the next run:
+ // Docker not answering, a container whose image it cannot say, an install that has not recorded the image it runs.
+ for(const [label,env,before] of [['Docker does not answer',{DOCKER_DOWN:'1'},()=>{}],['a container cannot be read',{CONTAINER_UNREADABLE:'1'},()=>{}],
+  ['nothing recorded',{},()=>rmSync(join(directory,'.install-images'))],
+  // An update that failed or was stopped: .install-release does not name the release whole.
+  ['the install not whole',{},()=>rmSync(join(directory,'.install-release'))],
+  ['another release recorded',{},()=>writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'d'.repeat(64)}\n`)],
+  // A run that wrote .install-release and then failed: no run finished whole on this release.
+  ['no run finished whole',{},()=>writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'d'.repeat(64)}\ninstalled ${images.installed}\n`)],
+  // Another folder's containers make up the install Docker runs: this folder's record is no longer the install's.
+  ['another folder owns the install',{OWNER:'/somewhere/else/gtmworks'},()=>{}]]) {
+  rmSync(join(directory,'.gtmworks-pulled'),{force:true});
+  reset(); before();
+  const list=readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),images0=held();
+  const refused=run('prune_pulled_images',env);
+  assert.notEqual(refused.status,0,label);
+  assert.match(refused.stderr,/^The downloads a newer one replaced were not removed: /,label);
+  assert.deepEqual(held(),images0,label);
+  assert.equal(readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),list,label);
+  assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true,label);
+ }
+ // Docker cannot say what names a download: it stays, and the updater looks again on its next run. The install's own
+ // containers naming this folder are the install's own.
+ rmSync(join(directory,'.gtmworks-pulled'),{force:true});
+ reset();
+ const unreadable=run('prune_pulled_images',{REFS_UNREADABLE:'1',OWNER:realpathSync(directory)});
+ assert.equal(unreadable.status,0,unreadable.stderr);
+ assert.equal(unreadable.stdout,'');
+ assert.equal(existsSync(join(fixture,'images',images.stale1)),true);
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true);
+ // The record of what runs: a first install names its image; an update names the new one and keeps the one before by its
+ // ID, read while its reference still named it; a run of the same image keeps the release before as it was.
+ rmSync(join(directory,'.install-images'),{force:true});
+ writeFileSync(join(fixture,'refs'),`${app}@sha256:${'1'.repeat(64)} ${images.installed}\n${app}@sha256:${'d'.repeat(64)} ${id('d')}\n`);
+ writeFileSync(join(fixture,'images',id('d')),'');
+ writeFileSync(join(fixture,'images',images.installed),'');
+ const release=hex=>`${app}:main@sha256:${hex.repeat(64)}`;
+ assert.equal(run('record_install_images').status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('1')}\ninstalled ${images.installed}\n`);
+ assert.equal(run(`release_image=${release('d')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('d')}\ninstalled ${id('d')}\nprevious ${images.installed}\n`);
+ assert.equal(run(`release_image=${release('d')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('d')}\ninstalled ${id('d')}\nprevious ${images.installed}\n`);
+ // The release an update replaced is the one it read before it began, not the record's: a run that failed after it put
+ // another release in service left the record behind.
+ writeFileSync(join(fixture,'refs'),readFileSync(join(fixture,'refs'),'utf8')+`${app}@sha256:${'5'.repeat(64)} ${id('5')}\n`);
+ writeFileSync(join(fixture,'images',id('5')),'');
+ assert.equal(run(`release_image=${release('1')}\nprevious_release_image=${release('5')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('1')}\ninstalled ${images.installed}\nprevious ${id('5')}\n`);
+ // Docker cannot say which image runs: the record goes rather than name another build, so the clean-up refuses.
+ assert.equal(run(`release_image=${release('f')}\nrecord_install_images`).status,0);
+ assert.equal(existsSync(join(directory,'.install-images')),false);
+ // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
+ assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
+ assert.match(installer,/elif \[ "\$operation" = images \]; then\n(  #.*\n)+  prune_pulled_images\n  return/);
 });
