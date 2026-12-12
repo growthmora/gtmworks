@@ -46,6 +46,7 @@ test('a failing test is one finding of area:tests naming the spec, each seed it 
   assert.equal(replay('7', 'tests/a.spec.ts'), 'FAKE_ENGINE_DISORDER=7 npx playwright test tests/a.spec.ts --retries=0');
   assert.deepEqual(disorderFindings({ runs: [{ seed: '1', report: report(false) }], sha: 'abc', runUrl: 'u' }), []);
   assert.ok(disorderTitle('x'.repeat(400)).length <= 256);
+  assert.ok(disorderTitle(`${'a'.repeat(229)}😀b`).isWellFormed(), 'a cut never splits an emoji');
 });
 
 test('each failing test is filed in the area\'s one triage issue, and a test filed before is a comment there, not a second line', () => {

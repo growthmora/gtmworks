@@ -41,6 +41,11 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
         .map(([number, issue]) => ({ number: Number(number), title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${number}` }));
       return page(open, Number(list[2]));
     }
+    const read = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
+    if (read) {
+      const issue = issues[read[1]];
+      return JSON.stringify({ number: Number(read[1]), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${read[1]}` });
+    }
     const data = input === undefined ? undefined : JSON.parse(input);
     if (line === 'api --method POST repos/o/r/issues --input -') {
       const number = next++;

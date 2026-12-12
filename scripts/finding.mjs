@@ -19,9 +19,11 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // issue it opens carries; triage sets the category of an issue opened without one.
 // Only `gh api` is called, with REST paths: a cloud session's `gh issue` and every GraphQL call fail. A body goes on
 // stdin (`--input -`), so no length of it meets the limit of one argument.
-// shortcut: two findings of one area filed in the same few seconds can each read the body before the other writes it, and
+// The issue is read again just before it is written, and left for a new one if triage moved it on meanwhile; the comment
+// goes first and the line second, so a filing cut between the two leaves the details and a retry adds only the line.
+// shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay); two first findings of an area at once can open two issues, and later findings go
-// to the lower number. Upgrade when one is seen.
+// to the lower number. Sessions share no lock to serialize them on. Upgrade when one is seen.
 //
 // Usage: node scripts/finding.mjs areas
 //          prints each `area:` label, what it covers and its open triage issue, if it has one
@@ -42,12 +44,12 @@ const FROM = ' — from ';
 const CHARTER = '## Hermes charter';
 
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
-const titleKey = title => oneLine(title).toLowerCase();
+const titleKey = title => oneLine(title).toLowerCase().toWellFormed();
 
 const charter = charterWith('Triage writes here, when it moves this issue to `ready-for-agent`, which of the four answers the work is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal").');
 
 /** A line's identity, hidden at its end: its title's key, encoded, so no title or source can be read as another's. */
-const idOf = title => `<!-- finding: ${encodeURIComponent(titleKey(title))} -->`;
+const idOf = title => `<!-- finding: ${encodeURIComponent(titleKey(title).toWellFormed())} -->`; // a lone surrogate would throw
 const ID = /<!-- finding: (\S+) -->\s*$/;
 const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source} ${idOf(title)}`;
 
@@ -138,9 +140,18 @@ export function areas({ repository, gh }) {
 /** The `area:` label the finding names (`area:tests`, or `tests` alone), or an error that lists them all. */
 function areaOf(given, labels) {
   const name = oneLine(given).toLowerCase();
-  const label = labels.find(({ name: known }) => known === name || known === `${AREA}${name}`);
+  // Matched without case on both sides; the label keeps GitHub's spelling.
+  const label = labels.find(({ name: known }) => [name, `${AREA}${name}`].includes(known.toLowerCase()));
   if (label) return label.name;
   throw new Error([`${JSON.stringify(given)} is no area: an area is one of the repository's \`area:\` labels (a new one is made at triage):`, ...labels.map(({ name, description }) => `  ${name}  ${description}`)].join('\n'));
+}
+
+/** The issue as it is now, if it is still the area's issue waiting for triage; otherwise nothing. */
+function current({ repository, number, area, gh }) {
+  const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
+  const labels = labelNames(issue);
+  const waitingNow = issue.state === 'open' && labels.includes(TRIAGE) && labels.includes(area) && !labels.some(label => MOVED_ON.includes(label));
+  return waitingNow ? { number, body: issue.body, url: issue.html_url } : undefined;
 }
 
 const post = (gh, method, path, data) => JSON.parse(gh(['api', '--method', method, path, '--input', '-'], JSON.stringify(data)) || '{}');
@@ -153,15 +164,17 @@ export function fileFinding({ repository, finding, gh }) {
   if (finding.category !== undefined && !CATEGORIES.includes(finding.category)) throw new Error(`a category is one of ${CATEGORIES.join(', ')}, not ${finding.category}`);
   const clean = { title, source, body: finding.body ?? '' };
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
-  const issue = triageIssue({ repository, area, gh });
+  const listedIssue = triageIssue({ repository, area, gh });
+  // Read again just before writing: triage may have moved it on, or edited its body, since the list was read.
+  const issue = listedIssue && current({ repository, number: listedIssue.number, area, gh });
   if (!issue) {
     const opened = post(gh, 'POST', `repos/${repository}/issues`, { title: `Findings to triage: ${area}`, body: issueBody(area, clean), labels: [TRIAGE, area, ...(finding.category ? [finding.category] : [])] });
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
     return { action: 'opened', number: opened.number, url: opened.html_url };
   }
   const again = listed(issue.body, title);
-  if (!again) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body: withLine(issue.body, lineOf(clean)) });
   post(gh, 'POST', `repos/${repository}/issues/${issue.number}/comments`, { body: commentOf(clean, again) });
+  if (!again) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body: withLine(issue.body, lineOf(clean)) });
   return { action: again ? 'commented' : 'added', number: issue.number, url: issue.url };
 }
 

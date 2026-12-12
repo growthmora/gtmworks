@@ -45,7 +45,8 @@ export const AREA = 'area:tests';
 /** A finding's title, the same on every run, so a test met again is found listed: a long one is cut the same way each time. */
 export function disorderTitle(name) {
   const title = `Disorderly Engine fails: ${name}`;
-  return title.length > 256 ? `${title.slice(0, 255)}…` : title;
+  const points = Array.from(title); // cut between characters, never inside an emoji's surrogate pair
+  return points.length > 256 ? `${points.slice(0, 255).join('')}…` : title;
 }
 
 const quote = text => `\`${text.replaceAll('`', "'")}\``;

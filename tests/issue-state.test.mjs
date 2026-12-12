@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { STATES, needsState, run } from '../scripts/issue-state.mjs';
 
@@ -57,11 +60,23 @@ test('an issue opened with a state, or with flaky, is read and left as it is', t
   }
 });
 
-test('a failed read or write is a warning, and the job does not fail on it', t => {
+test('a failed read or write is a warning, and the command fails the job so the stateless issue is seen', t => {
   const log = t.mock.method(console, 'log', () => {});
   const gh = () => { throw Object.assign(new Error('boom'), { stderr: 'HTTP 502' }); };
   assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'failed');
   assert.match(log.mock.calls.at(-1).arguments[0], /^::warning::could not read #27: HTTP 502/);
+  const dir = mkdtempSync(join(tmpdir(), 'issue-state-'));
+  try {
+    writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "HTTP 502" >&2\nexit 1\n');
+    chmodSync(join(dir, 'gh'), 0o755);
+    writeFileSync(join(dir, 'event.json'), JSON.stringify({ action: 'opened', issue: { number: 27 } }));
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: join(dir, 'event.json') };
+    const failed = spawnSync('node', ['scripts/issue-state.mjs'], { encoding: 'utf8', env });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /::warning::could not read #27/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the workflow runs on issues opened, with issues: write, and runs the script on the event\'s issue', () => {

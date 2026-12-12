@@ -120,6 +120,47 @@ for (const [moved, change] of [
   });
 }
 
+test('an issue triage moves on between the list and the write is not written: the finding opens a new issue', () => {
+  const { gh: working, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
+  // Triage moves it on and fills the charter right after the finder read the list.
+  const gh = (args, input) => {
+    const out = working(args, input);
+    if (args.join(' ').includes('issues?state=open')) { issues[first.number].labels = ['ready-for-agent', 'area:apps']; issues[first.number].body += '\nHome filled by triage'; }
+    return out;
+  };
+  const next = fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh });
+  assert.equal(next.action, 'opened');
+  assert.notEqual(next.number, first.number);
+  assert.deepEqual(issues[first.number].labels, ['ready-for-agent', 'area:apps']);
+  assert.match(issues[first.number].body, /Home filled by triage$/, 'its body is as triage left it');
+  assert.equal(lines(issues[first.number].body).length, 1, 'no line added');
+  assert.equal(issues[first.number].comments.length, 1, 'no comment added');
+});
+
+test('a line goes on the body as it is just before the write, keeping an edit triage made since the list was read', () => {
+  const { gh: working, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
+  const gh = (args, input) => {
+    const out = working(args, input);
+    if (args.join(' ').includes('issues?state=open')) issues[first.number].body = issues[first.number].body.replace('## Acceptance', 'A note from triage.\n\n## Acceptance');
+    return out;
+  };
+  fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh });
+  assert.match(issues[first.number].body, /A note from triage\./);
+  assert.equal(lines(issues[first.number].body).length, 2);
+});
+
+test('the details comment is posted before the line, so a filing cut between them is completed by its retry', () => {
+  const { gh: working, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
+  const gh = (args, input) => { if (args.includes('PATCH')) throw new Error('cut'); return working(args, input); };
+  assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh }), /cut/);
+  assert.equal(issues[first.number].comments.length, 2, 'the details arrived');
+  assert.equal(fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh: working }).action, 'added', 'the retry adds the line');
+  assert.equal(lines(issues[first.number].body).length, 2);
+});
+
 test('an issue on a later page of the open list is still found', () => {
   const crowd = Object.fromEntries(Array.from({ length: 150 }, (_, n) => [n + 1, { title: `old ${n}`, body: '', labels: ['needs-triage', 'area:apps', 'needs-info'], state: 'open', comments: [] }]));
   const { gh, issues } = fakeGithub(crowd);
@@ -176,6 +217,13 @@ test('a title that is the start of a listed one, up to its " — from ", is a fi
 test('a line a person wrote without an identity still counts as listed by its title', () => {
   const { gh } = fakeGithub({ 42: { title: 'x', body: '## Acceptance\n\n- [ ] The key field loses its focus on save — from a call\n\n## Hermes charter\n', labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] } });
   assert.equal(fileFinding({ repository: 'o/r', finding: finding(), gh }).action, 'commented');
+});
+
+test('a title with an emoji cut in half is still filed, and a label spelt with capitals is matched and kept as GitHub spells it', () => {
+  const { gh, issues } = fakeGithub({}, { labels: [{ name: 'area:API', description: 'The API' }, { name: 'needs-triage', description: '' }] });
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ area: 'area:api', title: `a${'😀'.slice(0, 1)}b` }), gh });
+  assert.deepEqual(issues[filed.number].labels, ['needs-triage', 'area:API']);
+  assert.equal(fileFinding({ repository: 'o/r', finding: finding({ area: 'API', title: `a${'😀'.slice(0, 1)}b` }), gh }).action, 'commented');
 });
 
 test('a body longer than GitHub keeps is cut in its comment, with a line that says so', () => {

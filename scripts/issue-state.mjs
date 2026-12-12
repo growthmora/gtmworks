@@ -2,8 +2,10 @@
 // with none of the five states gets `needs-triage`, so triage sees it. A `flaky` issue is left alone: its life is the
 // recorder's (scripts/flaky-record.mjs, #2902). Run by `.github/workflows/issue-state.yml` on `issues: opened`, with `gh`
 // and a GITHUB_TOKEN of `issues: write`. The labels are read from the issue as it is now, not from the event, so a state a
-// person added in the seconds after opening it is seen. A failed read or write is a warning: the issue stays as it was and
-// is seen at the next triage. No title is read: an issue's area is its `area:` label, set at triage.
+// person added in the seconds after opening it is seen. A failed read or write is a warning and turns the job red: the
+// trigger is `opened` alone, so nothing else would give the issue its state, and a red run is seen.
+// shortcut: a state a person adds between the read and the write is kept, and the issue carries `needs-triage` beside it
+// until triage removes it; the finder (scripts/finding.mjs) already treats such an issue as moved on. Upgrade when seen. No title is read: an issue's area is its `area:` label, set at triage.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -45,5 +47,5 @@ export function run({ issue, repository, gh }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const gh = args => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  run({ issue: payload.issue.number, repository: process.env.GITHUB_REPOSITORY, gh });
+  if (run({ issue: payload.issue.number, repository: process.env.GITHUB_REPOSITORY, gh }) === 'failed') process.exit(1);
 }
