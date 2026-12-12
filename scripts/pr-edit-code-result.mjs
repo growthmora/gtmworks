@@ -18,42 +18,46 @@ import { pathToFileURL } from 'node:url';
 const judged = name => /^(changes|fast|database|smoke|boot|image|chat-open|cloud-verify|specs|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure');
 
-// The run a check run belongs to, read from its link; a check without one is a run of its own.
-const runOf = check => check.details_url?.match(/\/runs\/(\d+)\//)?.[1] ?? `check-${check.id}`;
+// The run a check run belongs to, read from its link (`/runs/<id>/job/<id>`; a re-run attempt keeps the run's id).
+const runOf = check => check.details_url?.match(/\/runs\/(\d+)\//)?.[1] ?? 'unlinked';
+
+// The newest result of every job name: a check run's id grows with every run or attempt of the job, so the newest
+// result answers, not the list's order.
+const newest = checks => {
+  const latest = new Map();
+  for (const check of checks) if (!latest.has(check.name) || check.id > latest.get(check.name).id) latest.set(check.name, check);
+  return latest;
+};
 
 /**
  * The check runs' answer for one snapshot of the commit: the newest result of every judged job, this run's own and a
  * skipped one left out. `green` when each is completed and successful, `red` when one ended any other way, and `open`
  * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
  * the code run may not have registered a job yet (`waitFor` waits on it).
- * The result is chosen from the runs that tested the code on that head (#2866): a run whose newest result for a job is
- * cancelled — a code run a newer push cancelled, or an edit run a later edit cancelled — is left out while any other
- * run has a judged result. A snapshot holding cancelled runs alone is `cancelled`, waited for like `none`, and names
- * the cancel at the bound: no code run has decided the head.
+ * The result is chosen from the runs that tested the code on that head (#2866). An edit run tested none — it runs
+ * `edit-code-result` and its suites skip — so it is never read, finished or cancelled. A code run whose newest result for a
+ * job is cancelled, with no failure beside it, is left out while another code run exists; a snapshot holding such runs
+ * alone is `cancelled`, waited for like `none`, and names the cancel at the bound: no code run has decided the head.
  */
 export function judge(checks, runId) {
-  const runs = new Map();
+  const byRun = new Map();
   for (const check of checks) {
-    if (!judged(check.name) || check.conclusion === 'skipped') continue;
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
-    const run = runs.get(runOf(check)) ?? new Map();
-    runs.set(runOf(check), run);
-    // A check run's id grows with every run or attempt of the job, so the newest result answers, not the list's order.
-    if (!run.has(check.name) || check.id > run.get(check.name).id) run.set(check.name, check);
+    byRun.set(runOf(check), [...(byRun.get(runOf(check)) ?? []), check]);
   }
-  const isCancelled = run => [...run.values()].some(check => check.conclusion === 'cancelled');
-  const code = [...runs.values()].filter(run => !isCancelled(run));
-  const newest = list => {
-    const latest = new Map();
-    for (const check of list.flatMap(run => [...run.values()])) {
-      if (!latest.has(check.name) || check.id > latest.get(check.name).id) latest.set(check.name, check);
-    }
-    return latest;
-  };
-  const latest = newest(code);
-  const cancelled = code.length ? [] : [...newest([...runs.values()]).values()].filter(check => check.conclusion === 'cancelled');
-  const open = [...latest.values()].filter(check => check.status !== 'completed');
-  const red = [...latest.values()].filter(check => check.status === 'completed' && check.conclusion !== 'success');
+  // An edit's run is told by its own `edit-code-result` job, which only an edit runs; a code run skips it.
+  const isEdit = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped');
+  const runs = [...byRun.values()].filter(run => !isEdit(run))
+    .map(run => newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')))
+    .filter(run => run.size);
+  const results = run => [...run.values()];
+  const isCancelled = run => results(run).some(check => check.conclusion === 'cancelled')
+    && !results(run).some(check => check.status === 'completed' && !['success', 'cancelled'].includes(check.conclusion));
+  const code = runs.filter(run => !isCancelled(run));
+  const latest = newest(code.flatMap(results));
+  const cancelled = code.length ? [] : results(newest(runs.flatMap(results))).filter(check => check.conclusion === 'cancelled');
+  const open = results(latest).filter(check => check.status !== 'completed');
+  const red = results(latest).filter(check => check.status === 'completed' && check.conclusion !== 'success');
   const state = red.length ? 'red' : open.length ? 'open' : latest.size ? 'green' : cancelled.length ? 'cancelled' : 'none';
   return { state, latest, open, red, cancelled };
 }

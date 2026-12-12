@@ -582,10 +582,18 @@ test('the browser and install suites never run by default on a manual run: their
 test('a run a newer run for the pull request superseded is told apart from any other cancel', async () => {
   const { superseded } = await import('../scripts/ci-verdict.mjs');
   const runs = [{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'bbbbbbb1' }];
-  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', runs }), /run 100 .*head aaaaaaa/);
-  assert.match(superseded({ runId: '90', headSha: 'aaaaaaa1', runs: [{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'aaaaaaa1' }] }), /run 100 .*same head/);
+  // A newer push moved the head: this run no longer judges the pull request.
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', runs }), /run 100 on head aaaaaaa/);
+  // On the same head only an edit's run is superseded by a newer one: edits have a concurrency group of their own, so a
+  // newer edit never cancels a push run, and a push run cancelled by hand or past its ceiling stays red after an edit.
+  const sameHead = [{ id: 100, head_sha: 'aaaaaaa1' }, { id: 90, head_sha: 'aaaaaaa1' }];
+  assert.match(superseded({ runId: '90', headSha: 'aaaaaaa1', edit: true, runs: sameHead }), /run 100 on the same head/);
+  assert.equal(superseded({ runId: '90', headSha: 'aaaaaaa1', edit: false, runs: sameHead }), '');
   assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', runs }), '', 'the newest run is superseded by nothing');
   assert.equal(superseded({ runId: '100', headSha: 'aaaaaaa1', runs: [] }), '');
+  // A same-named branch on another repository is not this pull request.
+  assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', runs: [{ id: 100, head_sha: 'aaaaaaa1', head_repo: 'fork/r' }] }), '');
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', runs: [{ id: 100, head_sha: 'aaaaaaa1', head_repo: 'o/r' }] }), /run 100/);
 });
 
 test('a superseded cancelled run passes naming the newer run, and a cancel on the current head is still red', () => {
@@ -632,6 +640,9 @@ test('check asks whether a newer run superseded it before any step can fail, and
   assert.equal(first.env.RUN_ID, '${{ github.run_id }}');
   assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(first.env.HEAD_REF, '${{ github.head_ref }}');
+  assert.equal(first.env.HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}');
+  // An edit's run is in a group of its own, as ci.yml's concurrency says.
+  assert.equal(first.env.EDIT_RUN, "${{ github.event.action == 'edited' && github.event.changes.base == null }}");
   assert.equal(check.permissions.actions, 'read');
   // Every step that can fail the job after it is skipped on a superseded run, and the verdict is told why.
   // The merge queue's summary fails nothing, and a queue run is never cancelled for a newer one.

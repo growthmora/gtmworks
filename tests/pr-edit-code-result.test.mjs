@@ -150,6 +150,18 @@ test('a cancelled run counts only when no other code run exists for the head, an
   assert.deepEqual(errors(verdict, 30), ["The commit's newest fast result is cancelled, rerun the code: no other run tested the head, so an edit alone has nothing to rest on."]);
 });
 
+// An edit run tested no code: its `changes` passes and its suites skip, so it is no code result whether it finished or
+// was cancelled, and a code run with a real failure stays red though another of its jobs was cancelled (#2866).
+test('an edit run is never the code result, and a failure beside a cancelled job in the same run still reads red', () => {
+  const editRun = run => [runJob(run, run * 10, 'changes', 'completed', 'success'), runJob(run, run * 10 + 1, 'fast', 'completed', 'skipped'), runJob(run, run * 10 + 2, 'edit-code-result', 'completed', 'failure')];
+  const cancelledPush = [runJob(60, 600, 'changes', 'completed', 'success'), runJob(60, 601, 'fast', 'completed', 'cancelled')];
+  assert.equal(decide([...cancelledPush, ...editRun(70)]).state, 'cancelled', 'a finished edit run hides no cancel');
+  assert.equal(decide([...cancelledPush, runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 701, 'edit-code-result', 'completed', 'cancelled')]).state, 'cancelled', 'nor one a later edit cancelled');
+  const failed = decide([runJob(60, 600, 'fast', 'completed', 'failure'), runJob(60, 601, 'database', 'completed', 'cancelled'), runJob(80, 800, 'fast', 'completed', 'success')]);
+  assert.equal(failed.state, 'red');
+  assert.ok(errors(failed).some(line => line.includes('newest fast result is failure') || line.includes('newest database result is cancelled')));
+});
+
 test('a failed suite fails at once, even while another is still running', async () => {
   const { fetch, calls } = snapshots([job(2, 'fast', 'completed', 'failure'), job(3, 'database', 'in_progress', null)]);
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, ...clock() });
