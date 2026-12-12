@@ -10,6 +10,8 @@ import {listProfiles} from '../../../lib/engine/agents.mjs';
 import {forgetListeners} from '../../../lib/engine/transport.mjs';
 
 const OPENS=Number(process.env.PROBE_OPENS||24);
+// #3078's line is judged over at least 20 opens: fewer is refused before anything is made.
+if(!Number.isSafeInteger(OPENS)||OPENS<20) { console.error(`PROBE_OPENS must be a whole number of at least 20, not ${process.env.PROBE_OPENS}`); process.exit(2); }
 const PROFILES=Number(process.env.PROBE_PROFILES||40);
 const TURNS=Number(process.env.PROBE_TURNS||14);
 const BUSY=Number(process.env.PROBE_BUSY||4);
@@ -36,13 +38,15 @@ async function seedTurn(profile,session,index) {
 }
 
 // --- the team at work: Runs in sessions of their own the whole time a mode is timed --------------------------------
+// A Run that failed is counted apart and printed: a mode timed while most of the team's Runs failed is no measurement of
+// a team at work, and fails the check (a loaded Engine may time one out while the rest go on).
 function busyTeam(profiles) {
- let on=true; let done=0;
+ let on=true; let done=0; let failed=0;
  const workers=Array.from({length:BUSY},async(_,n)=>{
   const profile=profiles[n%profiles.length]; const session=`busy-${randomUUID()}`;
-  for(let index=0;on;index++) { await turn(profile,session,index).catch(()=>{}); done++; }
+  for(let index=0;on;index++) { try { await turn(profile,session,index); done++; } catch { failed++; } }
  });
- return async()=>{ on=false; await Promise.all(workers); return done; };
+ return async()=>{ on=false; await Promise.all(workers); return {done,failed}; };
 }
 
 // --- what is timed --------------------------------------------------------------------------------------------------
@@ -93,7 +97,7 @@ async function timeMode(mode,sessions,profiles) {
   visible:stats(opens.flatMap(one=>one.visible===null?[]:[one.visible])),read:stats(reads.map(read=>read.at)),
   list:stats(reads.flatMap(read=>read.steps.list===null?[]:[read.steps.list])),listFailed:reads.filter(read=>read.steps.listFailed).length,
   page:stats(reads.map(read=>read.steps.page)),
-  firstByte:stats(opens.flatMap(one=>one.firstByte===null?[]:[one.firstByte])),runs};
+  firstByte:stats(opens.flatMap(one=>one.firstByte===null?[]:[one.firstByte])),runs:runs.done,runsFailed:runs.failed};
 }
 
 main(async()=>{
@@ -116,10 +120,11 @@ main(async()=>{
  try { for(const mode of ['before','after']) results.push(await timeMode(mode,sessions,others)); } finally { stopLoad(); }
  const label={before:'before #3078: profile list, then the page',after:'#3078: the page alone'};
  const time=one=>one.n?`${one.median} / ${one.p95} ms`:'not asked';
- console.log('\n| Order | Opens | Reads | Reads not landed | Visible median / p95 | Each read median / p95 | Profile list in the read median / p95 (failed or timed out) | Session page median / p95 | Engine first byte median / p95 | Background Runs |');
+ console.log('\n| Order | Opens | Reads | Reads not landed | Visible median / p95 | Each read median / p95 | Profile list in the read median / p95 (failed or timed out) | Session page median / p95 | Engine first byte median / p95 | Background Runs (failed) |');
  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
- for(const r of results) console.log(`| ${label[r.mode]} | ${r.opens} | ${r.reads} | ${r.failed}${r.states.length?` (${r.states.join(', ')})`:''} | ${time(r.visible)} | ${time(r.read)} | ${time(r.list)}${r.list.n?` (${r.listFailed})`:''} | ${time(r.page)} | ${time(r.firstByte)} | ${r.runs} |`);
+ for(const r of results) console.log(`| ${label[r.mode]} | ${r.opens} | ${r.reads} | ${r.failed}${r.states.length?` (${r.states.join(', ')})`:''} | ${time(r.visible)} | ${time(r.read)} | ${time(r.list)}${r.list.n?` (${r.listFailed})`:''} | ${time(r.page)} | ${time(r.firstByte)} | ${r.runs} (${r.runsFailed}) |`);
  // The line #3078 sets with a responsive Engine: every read lands, and visible within a second at p95.
+ for(const r of results) if(!r.runs||r.runsFailed>r.runs) fail(`the team's Runs go on while ${label[r.mode]} is timed`,`${r.runs} Runs done, ${r.runsFailed} failed`);
  const now=results.find(r=>r.mode==='after');
  if(now.failed) fail('every read lands',`${now.failed} did not`);
  if(now.visible.p95>=1000) fail('the newest messages are visible within 1 s at p95',`${now.visible.p95} ms`);

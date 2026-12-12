@@ -2,7 +2,8 @@ file: `conversation-read.spec.ts`
 promise: A Conversation opens on its last messages, read from its Agent's Engine session (#875): a 2 000-message session opens on its last 50 and each scroll back reads the 50 before until the first, each page asked for compacted, with no image inlined (#880)
 promise; the page's frame, Agent and composer are drawn without the Engine while the messages are their own request; a compacted session shows the person's older words as theirs and the Engine's summary marked as the Engine's; a reply's steps are the tool calls its own turn holds and not matched by time, with its interim narration and gtmworks tool blocks and MEDIA tags left out of its words; Copy takes a reply as written and "Copy full response" every part of its Turn in order, words before a reply that is a file alone included (#1477)
 promise; a tab that comes back keeps the pages scrolled back through; with the Engine stopped after one good read the last read stays and the page says it could not refresh.
-promise; a read that finds the session draws it without asking the Engine its whole profile list, which is asked only when the read finds nothing (#3078); with that list held, a page open's overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them until the next draws them once.
+promise; a read that finds the session draws it without asking the Engine its whole profile list, which is asked only when the read finds nothing (#3078)
+promise; with that list held, a page open's overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them until the next draws them once (#3078).
 runtime: 60 s
 also guarded by: hermes-session-messages.test.mjs (the paged read on the wire fake)
 also guarded by, supabase/tests/conversation_read.sql (the row's policies)

@@ -5,7 +5,7 @@ Engine holds: each one's config, meta, gateway and multiplexer, v0.23.0 `hermes_
 only then the session's page, to tell an Agent whose profile is gone (#1058). The list's failure was ignored, so it
 changed nothing a read drew, but its wait was every read's. Asked only when the session read finds nothing (the Engine
 answers a session of a profile it lost as not found, `web_server_cron.py` `_cron_profile_home`), the newest messages
-were visible in 76 ms at p95 where they took 2,027 ms, with no read dropped or timed out.
+were visible in 92 ms at p95 where they took 2,473 ms, with no read dropped or timed out.
 
 Measured on 2026-12-12 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, through the Engine's own HTTP routes only.
@@ -34,15 +34,19 @@ the newest messages are not visible within 1 s at p95. It is a check on an isola
 
 ## What it answered
 
-The profile list alone, before any Run, with the Engine quiet: median 94 ms, slowest 1,208 ms of 10.
+The profile list alone, before any Run, with the Engine quiet: median 87 ms, slowest 1,072 ms of 10.
 
-| Order | Opens | Reads | Reads not landed | Visible median / p95 | Each read median / p95 | Profile list in the read median / p95 (failed or timed out) | Session page median / p95 | Engine first byte median / p95 | Background Runs |
+| Order | Opens | Reads | Reads not landed | Visible median / p95 | Each read median / p95 | Profile list in the read median / p95 (failed or timed out) | Session page median / p95 | Engine first byte median / p95 | Background Runs (failed) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before #3078: profile list, then the page | 24 | 48 | 0 | 235 / 2027 ms | 236 / 2038 ms | 199 / 2000 ms (0) | 36 / 58 ms | 232 / 2026 ms | 12 |
-| #3078: the page alone | 24 | 48 | 0 | 51 / 76 ms | 60 / 103 ms | not asked | 60 / 103 ms | 50 / 69 ms | 9 |
+| before #3078: profile list, then the page | 24 | 48 | 0 | 342 / 2473 ms | 343 / 2481 ms | 312 / 2435 ms (0) | 40 / 61 ms | 340 / 2473 ms | 12 (1) |
+| #3078: the page alone | 24 | 48 | 0 | 48 / 92 ms | 63 / 100 ms | not asked | 63 / 100 ms | 48 / 92 ms | 12 (0) |
 
-- The wait was the profile list: 2,000 of the 2,027 ms at p95. The session's page itself, its Turn-boundary reads
-  included, took 58 ms at p95 in the same opens.
+An earlier run with the same settings answered the same: 2,027 ms at p95 before, 76 ms after, the list 2,000 ms of it.
+One background Run of the first order timed out on the loaded Engine; the check counts a mode only while most of the
+team's Runs go on.
+
+- The wait was the profile list: 2,435 of the 2,473 ms at p95. The session's page itself, its Turn-boundary reads
+  included, took 61 ms at p95 in the same opens.
 - The list grows with the Engine's profiles and its load: at 41 profiles on an unloaded host (an earlier run of this
   probe) both orders were visible within 122 ms at p95; at 300 profiles with the cores loaded, a seed Run's start on the
   Engine did not answer within 30 s. A list that passes the transport's 5 s deadline holds the read for that deadline

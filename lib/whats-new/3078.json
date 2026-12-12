@@ -1,6 +1,6 @@
 {
  "issue": 3078,
  "date": "2026-12-12",
- "en": { "title": "A chat shows its latest messages without the wait", "body": "Opening a chat while your team is at work no longer waits for the agent engine to list every agent before the latest messages appear, a wait that could reach several seconds on a busy server." },
- "ar": { "title": "الشات بيوريك آخر الرسايل من غير استنى", "body": "فتح الشات وفريقك شغال مابقاش يستنى محرك الوكلاء يعدّ كل الوكلا قبل ما آخر الرسايل تظهر، وده كان استنى ممكن يوصل لكذا ثانية على سيرفر مشغول." }
+ "en": { "title": "A Conversation shows its latest messages without the wait", "body": "Opening a Conversation while your team is at work no longer waits for the agent engine to list every agent before the latest messages appear, a wait that could reach several seconds on a busy server." },
+ "ar": { "title": "المحادثة بتوريك آخر الرسايل من غير استنى", "body": "فتح المحادثة وفريقك شغال مابقاش يستنى محرك الوكلاء يعدّ كل الوكلا قبل ما آخر الرسايل تظهر، وده كان استنى ممكن يوصل لكذا ثانية على سيرفر مشغول." }
 }

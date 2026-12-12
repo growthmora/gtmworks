@@ -468,11 +468,12 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
   // kept is never opened again, and nothing here fails the page.
-  // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
-  // It is kept beside the page's answer, never before it (#3078): it reads the session's newest pages again, up to five
-  // of them, and the page draws nothing of what it keeps. The server is a long-lived process, so the note ends on its own.
-  if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
-   void noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  // Only a connections tool's answer in the newest Turn holds one, and the page with the reads back to its Turn's start
+  // (`prefix`) holds that Turn whole: a page without such an answer keeps nothing and asks the Engine nothing more, so the
+  // newest messages are not held by it (#3078). One with it is kept before the page answers, so the link it draws always
+  // finds its sign-in.
+  if(offset===0&&[...read.prefix,...read.messages].some(message=>message.tool_name===connectionsTool))
+   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
