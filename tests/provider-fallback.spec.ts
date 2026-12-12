@@ -23,6 +23,8 @@ import { workerPasses } from './server-time';
 // Conversation's Engine session. A Turn that asked every account it could and found none with usage ends on the Engine's
 // rate limit, and the chat says it is sent again at the reset (#1493); one that finds every account already run out ends
 // at once on the usage-limit line, and the chat says Lead is out of access, naming the accounts (#642, #731).
+// The page names a model by its own name ("claude-sonnet-4-6"), never the Engine's provider/model id (#2700); what the
+// Engine and Activity hold stays the id (#3003).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -187,11 +189,11 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
 test('an Administrator applies Claude Sonnet to every Agent after a confirmation, each Agent\'s page shows it and nothing is stored', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  const dialog=await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6',['Lead','Critic']);
- await expect(dialog.getByRole('heading')).toHaveText('Apply anthropic/claude-sonnet-4-6 to every agent?');
+ await expect(dialog.getByRole('heading')).toHaveText('Apply claude-sonnet-4-6 to every agent?');
  await testInfo.attach('fallback-confirm',{body:await dialog.screenshot(),contentType:'image/png'});
  await dialog.getByRole('button',{name:'Apply to every agent'}).click();
  await expect(page.getByText('Fallback model applied to every agent.')).toBeVisible();
- await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.');
+ await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.');
  // Every profile holds it, nothing keeps it, and each Agent written is one Activity row.
  expect(chainAt(co)).toEqual([sonnet]);
  expect(chainAt(criticProfile)).toEqual([sonnet]);
@@ -199,10 +201,10 @@ test('an Administrator applies Claude Sonnet to every Agent after a confirmation
  expect(await applied()).toEqual([{agent:'Lead',old:null,new:'anthropic/claude-sonnet-4-6'},{agent:'Critic',old:null,new:'anthropic/claude-sonnet-4-6'}]);
  // A reload reads it again from the profiles, and each Agent's page shows it.
  await page.reload();
- await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.',{timeout:30000});
+ await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.',{timeout:30000});
  await expect(page.getByRole('radiogroup',{name:'Fallback model'}).locator('#mdl-fb-anthropic-claude-sonnet-4-6')).toHaveAttribute('aria-checked','true');
  await testInfo.attach('fallback-sonnet',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
- for(const agent of [lead,critic]) await expect(await agentFallback(page,agent)).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
+ for(const agent of [lead,critic]) await expect(await agentFallback(page,agent)).toHaveText('claude-sonnet-4-6',{timeout:30000});
  await testInfo.attach('agent-fallback',{body:await page.locator('#set-h-thinks').screenshot(),contentType:'image/png'});
 });
 
@@ -235,7 +237,7 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  writer=writerProfile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
  expect(chainAt(writerProfile)).toEqual([sonnet]);
  await expect.poll(async()=>(await laneRowsAsync(`select 1 from public.hermes_agents where id='${writer}'`)).length,{timeout:30000}).toBe(1);
- await expect(await agentFallback(page,writer)).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
+ await expect(await agentFallback(page,writer)).toHaveText('claude-sonnet-4-6',{timeout:30000});
  const written=await send(page,writer,'Draft the email');
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Draft the email'})).toHaveCount(1,{timeout:30000});
  onFallback(written);
@@ -250,15 +252,15 @@ test('one Agent changed straight in the Engine stays changed, the section says i
  expect(chainAt(criticProfile)).toEqual([opus]);
  expect(chainAt(co)).toEqual([sonnet]);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(held(page)).toHaveText('A different fallback model from anthropic/claude-sonnet-4-6 on 1 of 3 agents.',{timeout:30000});
- await expect(await agentFallback(page,critic)).toHaveText('anthropic/claude-opus-4-6',{timeout:30000});
+ await expect(held(page)).toHaveText('A different fallback model from claude-sonnet-4-6 on 1 of 3 agents.',{timeout:30000});
+ await expect(await agentFallback(page,critic)).toHaveText('claude-opus-4-6',{timeout:30000});
  await page.goto('/c/rs-learning/settings?section=models');
  await expect(held(page)).toBeVisible({timeout:30000});
  await testInfo.attach('fallback-one-differs',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
  const before=(await applied()).length;
  const dialog=await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6',['Critic']);
  await dialog.getByRole('button',{name:'Apply to every agent'}).click();
- await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.');
+ await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.');
  expect(chainAt(criticProfile)).toEqual([sonnet]);
  // Only the Agent written is logged: the others already held it.
  expect((await applied()).slice(before)).toEqual([{agent:'Critic',old:'anthropic/claude-opus-4-6',new:'anthropic/claude-sonnet-4-6'}]);
@@ -286,11 +288,11 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
 test('a Manager reads the Fallback model with no control, and cannot apply one', async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-fallback');
- await expect(held(page)).toHaveText('Every agent holds anthropic/claude-sonnet-4-6.',{timeout:30000});
+ await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.',{timeout:30000});
  await expect(section.getByRole('radio')).toHaveCount(0);
  await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  await expect(section).toContainText('Only an Administrator changes a model.');
- await expect(await agentFallback(page,lead)).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
+ await expect(await agentFallback(page,lead)).toHaveText('claude-sonnet-4-6',{timeout:30000});
  const logged=(await applied()).length;
  const refused=await page.evaluate(async company=>(await fetch('/api/fallback-model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,value:null})})).status,company);
  expect(refused).toBe(403);
