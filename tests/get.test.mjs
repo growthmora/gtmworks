@@ -1282,7 +1282,7 @@ test('going back to a release without the Plan board removes its container and w
  // Removed once the old release's files are in place, before its installer runs on the install made anew.
  assert.deepEqual(removed(m),['rm -f id-plan-board']);
  assert.ok(docker.indexOf('rm -f id-plan-board')>docker.findIndex(line=>/^volume rm /.test(line)));
- assert.match(back.stdout,/^The release this install now holds has no plan-board Add-on: its container is removed, and its data and boards are kept for a release that has it\.$/m);
+ assert.match(back.stdout,/^This release has no plan-board Add-on: its container is removed; its schema, its data and its row are kept for a release that has it\.$/m);
  assert.deepEqual(m.addons(),[],'nothing is written on the Add-on\'s row');
  assert.match(m.file('docker-compose.install.yml'),/^  web:/m);
  assert.doesNotMatch(m.file('docker-compose.install.yml'),/plan-board/);
@@ -1295,6 +1295,10 @@ test('the updater removes the Plan board container an install runs after its fil
  m.clear();
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(removed(m),[],'a release with the Add-on keeps it');
+ // A compose file read while it is being written (here: cut short) names no service at all: nothing is judged from it.
+ writeFileSync(join(m.dir,'docker-compose.install.yml'),'services:\n  db:\n');
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(removed(m),[],'a compose file cut short removes nothing');
  // The older release's two files put back by hand, and `sh install.sh update` run: that installer knows no Add-on.
  for(const file of ['install.sh','docker-compose.install.yml']) copyFileSync(join(m.env.FIXTURE,'v1.1.0',file),join(m.dir,file));
  // While a person's update holds the update lock, the files may be mid-swap: the updater leaves the container to the next run.

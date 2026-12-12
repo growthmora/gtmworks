@@ -2856,10 +2856,10 @@ probe 'after going back'
 gtmworks status || fail 'healthy after going back'
 owners=$(owned_by_others "$dir")
 [[ -z $owners ]] || { echo "$owners"; fail 'every file belongs to the user after going back'; }
-# #1672: going back by hand to a release without the Plan board service (v0.0.0's files with that service taken out, put
-# in place and its installer run) leaves no Plan board container, and keeps the Add-on's schema, its boards and its row;
-# moving forward again (v0.0.0's own files back) starts it on the same boards. The gtmworks command's own go-back and its
-# updater, for a release whose installer knows no Add-on, are tests/get.test.mjs's.
+# #1672: going back by hand to a release without the Plan board service (v0.0.0's files with that service taken out)
+# leaves no Plan board container, and keeps the Add-on's schema, its boards and its row; moving forward again (v0.0.0's
+# own files back) starts it on the same boards. First as a release whose installer knows no Add-on leaves it (before
+# #1546): the files alone in place, and one run of the updater removes it; then by that release's own installer.
 plan_board_runs || fail 'going back starts the Plan board Add-on the archive had'
 admin_db -c "insert into plan_board.boards(company_id,name,made_by) values('00000000-0000-4000-8000-000000000238','Kept board',gen_random_uuid());" > /dev/null \
   || fail 'a board of the Plan board Add-on before going back to a release without it'
@@ -2870,8 +2870,20 @@ cp install.sh docker-compose.install.yml "$RUNNER_TEMP/" || fail 'keep the files
 awk '/^  plan-board:$/ {skip=1; next} skip && /^(  )?[^ ]/ {skip=0} !skip' "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml \
   || fail 'the files of a release without the Plan board'
 if grep -q 'plan-board:' docker-compose.install.yml; then fail 'the release without the Plan board has no service for it'; fi
+plan_board_runs || fail 'the files alone stop nothing'
+gtmworks updater > "$RUNNER_TEMP/no-addon-updater.log" 2>&1 || { cat "$RUNNER_TEMP/no-addon-updater.log"; fail 'one run of the updater on files without the Plan board'; }
+cat "$RUNNER_TEMP/no-addon-updater.log"
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
+  || fail 'the updater removes the Plan board container a release without it leaves'
+[[ $(addon_kept) == "$kept" ]] || fail 'the updater keeps the Plan board row, its schema and its boards'
+cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of v0.0.0 back after the updater'
+{ sh install.sh update || fail 'moving forward after the updater removed the Plan board'; } 2>&1 | tee "$RUNNER_TEMP/addon-back.log"
+plan_board_runs || fail 'moving forward after the updater starts the Plan board Add-on again'
+[[ $(addon_kept) == "$kept" ]] || fail 'moving forward after the updater starts it on the same boards'
+awk '/^  plan-board:$/ {skip=1; next} skip && /^(  )?[^ ]/ {skip=0} !skip' "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml \
+  || fail 'the files of a release without the Plan board again'
 { sh install.sh update || fail 'the update to a release without the Plan board'; } 2>&1 | tee "$RUNNER_TEMP/no-addon.log"
-grep -Fx 'This release has no plan-board Add-on: its container is removed, and its data and boards are kept for a release that has it.' "$RUNNER_TEMP/no-addon.log" \
+grep -Fx 'This release has no plan-board Add-on: its container is removed; its schema, its data and its row are kept for a release that has it.' "$RUNNER_TEMP/no-addon.log" \
   || fail 'the installer says it removed the Plan board container'
 [[ -z $(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
   || fail 'no Plan board container is left after going back to a release without it'

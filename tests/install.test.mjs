@@ -1445,7 +1445,7 @@ esac
  assert.match(commands,/^rm -f id-plan-board$/m);
  assert.doesNotMatch(commands,/(build|pull|up -d --no-deps --wait --wait-timeout 300) plan-board|alter role plan_board/);
  assert.equal(existsSync(join(directory,'addon.sql')),false,'nothing is written on the Add-on\'s row');
- assert.match(result.stdout,/^This release has no plan-board Add-on: its container is removed, and its data and boards are kept for a release that has it\.$/m);
+ assert.match(result.stdout,/^This release has no plan-board Add-on: its container is removed; its schema, its data and its row are kept for a release that has it\.$/m);
  assert.doesNotMatch(result.stderr,/plan-board Add-on did not start/);
  // A backup's resume starts again only the Add-ons this release has.
  const script=readFileSync('scripts/install.sh','utf8');

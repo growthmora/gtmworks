@@ -364,13 +364,15 @@ place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml;
 # database, so a release that has it starts it again on the same boards (install.sh addons_again).
 drop_gone_addons() {
   for addon in plan-board; do
+    # Only a whole compose file is judged: one that names the app, never one read while it is being written.
+    grep -q '^  web:$' docker-compose.install.yml || return 0
     ! grep -q "^  $addon:\$" docker-compose.install.yml || continue
     gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$addon") \
-      || { say "Could not list the $addon Add-on's container: remove it with docker rm -f once gtmworks runs." >&2; continue; }
+      || { say "Could not list the $addon Add-on's container, which this release does not run: remove it with docker rm -f." >&2; continue; }
     [ -n "$gone" ] || continue
     # shellcheck disable=SC2086 # one container ID per word
     if docker rm -f $gone > /dev/null; then
-      say "The release this install now holds has no $addon Add-on: its container is removed, and its data and boards are kept for a release that has it."
+      say "This release has no $addon Add-on: its container is removed; its schema, its data and its row are kept for a release that has it."
     else
       say "Could not remove the $addon Add-on's container, which this release does not run: remove it with docker rm -f $gone" >&2
     fi
