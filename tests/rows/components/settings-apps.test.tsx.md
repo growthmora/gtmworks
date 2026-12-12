@@ -19,6 +19,7 @@ promise: A search no App answers lists the Skills that reach it with their Agent
 promise: A shared Skill links to the Skills page, an App hidden only by the open category offers no Skills, and a read that failed after a good one says the Skills cannot be read (#2515).
 promise: An App that waits for its sign-in reads Manage on its card, a server the Owner added included, never Sign in, and the card still says it waits (#2516).
 promise: An App's page shows only the history read for that App, and a read again that fails leaves the lines out (#2809).
+promise: (#2908) The own-tool form: only the pressed button says it runs, Remove and Disconnect say so while they run, an Add asks every picked Agent and lists each one's outcome, a taken name is refused with its App's page offered, the name's Engine key is shown and an Arabic-only name refused before anything is sent, a refused field or a press's result is focused, an Add every Agent answered opens the new App's page; a Token App's page replaces the token for every Agent that has it on; an App two servers share shows each address.
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
@@ -27,3 +28,4 @@ decision, extended (#2513)
 decision, extended (#2516)
 decision, extended (#2663)
 decision, extended (#2809)
+decision, extended (#2908)

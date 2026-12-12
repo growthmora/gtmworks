@@ -1,10 +1,11 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
+import { pushService, watchingShown } from './plan-board-push';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -256,41 +257,6 @@ test('the database keeps each Company to its own notifications and browsers (row
  expect(()=>asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).toThrow(/row-level security/);
 });
 
-/**
- * The reader's service worker, with the calls it makes to show a notification noted as they settle. Chrome writes a
- * notification to its database and then displays it; a read of the registration's notifications that arrives in between
- * makes Chrome treat the notification as obsolete and delete it, so no later read finds it (#1833). Chrome's own promise
- * settles with the display, so a read made after it is safe.
- */
-async function watchingShown(context:BrowserContext,scope:string) {
- const worker=context.serviceWorkers().find(one=>one.url().endsWith(`${scope}/sw.js`));
- if(!worker) throw new Error('The Plan board\'s service worker is not running.');
- await worker.evaluate(()=>{
-  const shown:{at:number,count:number,error:string|null}=((self as unknown as {shown?:{at:number,count:number,error:string|null}}).shown={at:0,count:0,error:null});
-  const real=ServiceWorkerRegistration.prototype.showNotification;
-  ServiceWorkerRegistration.prototype.showNotification=function(this:ServiceWorkerRegistration,...args:Parameters<ServiceWorkerRegistration['showNotification']>) {
-   return real.apply(this,args).then(made=>{ shown.at=Date.now(); shown.count++; return made; },(error:unknown)=>{ shown.error=String(error); throw error; });
-  };
- });
- return () => worker.evaluate(()=>(self as unknown as {shown:{at:number,count:number,error:string|null}}).shown);
-}
-
-/** The browser's push, as headless Chromium has no push service: a subscription with its own keys, as one gives it. */
-const pushService=()=>{
- const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
- const unb64=(text:string)=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0)).buffer;
- let held:unknown=null;
- PushManager.prototype.getSubscription=async function() { return held as PushSubscription|null; };
- PushManager.prototype.subscribe=async function(options?:PushSubscriptionOptionsInit) {
-  const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
-  const point=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
-  const auth=crypto.getRandomValues(new Uint8Array(16));
-  const endpoint=`https://push.invalid/send/${b64(crypto.getRandomValues(new Uint8Array(12)))}`;
-  held={endpoint,options:{applicationServerKey:unb64(String(options?.applicationServerKey))},toJSON:()=>({endpoint,keys:{p256dh:b64(point),auth:b64(auth)}}),unsubscribe:async()=>{ held=null; return true; }};
-  return held as PushSubscription;
- };
-};
-
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
  test(`a Member reads their notifications in the bell, grouped by card, marks them read, filters them and turns on desktop notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
@@ -381,7 +347,7 @@ for(const language of ['en','ar'] as const) {
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:`Plan ${language}`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:language,for:people.manager,neutral:t.pushNeutral})});
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-   await expect.poll(async()=>{ const {at,error}=await shown(); if(error) throw new Error(`The service worker could not show the notification: ${error}`); return at; },{timeout:10000}).toBeGreaterThan(0);
+   await shown.settled();
    await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000}).
     toEqual([[`Plan ${language}`,said,`card-${brief}`,language==='ar'?'rtl':'ltr']]);
    // Turned off: this browser is no longer theirs.
@@ -437,14 +403,9 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   // before Chrome has displayed the notification makes Chrome delete it, and then no read finds it.
   const watching=await watchingShown(reader.context,addon);
   const deliverAndAwaitShown=async(endpoint=row.endpoint)=>{
-   const before=(await watching()).count;
+   const before=(await watching.read()).count;
    await deliver(endpoint);
-   // The worker asks once more when the browser rejects a notification (sw.js), so a recorded error is told only when no
-   // call succeeded.
-   try { await expect.poll(async()=>(await watching()).count,{timeout:10000}).toBeGreaterThan(before); } catch(wait) {
-    const {error}=await watching();
-    throw new Error(`${(wait as Error).message}${error?` (the service worker could not show the notification: ${error})`:''}`);
-   }
+   await watching.settled(before);
   };
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{

@@ -1,0 +1,6 @@
+{
+ "issue": 2908,
+ "date": "2026-12-12",
+ "en": { "title": "Adding, testing and removing an App says what happened for each agent", "body": "Adding your own tool now asks every agent you picked and says how each one went, never replaces another tool of the same name, and opens the new App’s page; Remove takes a token tool’s token off the engine, a token can be replaced for every agent at once, and the Activity log says what each agent had before and after." },
+ "ar": { "title": "إضافة الأداة واختبارها وشيلها بتقول حصل إيه مع كل وكيل", "body": "إضافة أداتك بقت بتسأل كل وكيل اخترته وبتقول حصل إيه مع كل واحد، وعمرها ما بتستبدل أداة تانية بنفس الاسم، وبتفتح صفحة الأداة الجديدة؛ والشيل بيشيل التوكن من المحرك، وتقدر تغيّر التوكن لكل الوكلاء مرة واحدة، وسجل النشاط بيقول كان إيه مع كل وكيل وبقى إيه." }
+}

@@ -91,6 +91,8 @@
   "chatAppSignIn": "{0} مستني دخولك عشان {1}",
   "chatAppSignInDo": "ادخل",
   "chatAppSignedIn": "{0} شغّال مع {1}",
+  "chatAppTaken": "{1} مبقاش معاه {0}. لو اديته تاني ده توصيل جديد باسمك، مش اللي اداهوله الوكيل الرئيسي.",
+  "chatAppTakenOpen": "افتح {0}",
   "replyBlockTable": "جدول",
   "replyBlockCode": "كود",
   "replyBlockTerminal": "تيرمينال",

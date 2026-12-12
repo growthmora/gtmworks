@@ -127,5 +127,8 @@
   "logDashboardPageFiles": "Files",
   "logDashboardPageSystem": "System",
   "logDashboardPageSessions": "Sessions",
-  "logDashboardPageKanban": "Kanban"
+  "logDashboardPageKanban": "Kanban",
+  "logOnWithKeys": "On, with the keys {0}",
+  "logOffKeysRemoved": "Off, its keys {0} removed",
+  "logTheMainAgent": "the main Agent"
 }

@@ -185,5 +185,6 @@
   "logActKanbanStopped": "stopped a Task",
   "logActKanbanContinued": "let a stopped Task go on",
   "logActKanbanPassed": "passed a Task in review",
-  "logActKanbanSentBack": "sent a Task back"
+  "logActKanbanSentBack": "sent a Task back",
+  "logActAppGivenOnMake": "had {1} make {0}, and {1} gave it"
 }

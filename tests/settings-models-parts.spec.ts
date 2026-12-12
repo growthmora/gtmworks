@@ -5,12 +5,12 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
-import { engineDeadline } from '../lib/engine/transport.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
-// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held past its deadline: the
-// section opens at once with speech-to-text, and the Providers list and the model choices say they are being read; once
-// the Engine answers again, each part's next read lands. Choices whose Providers could not be read are never offered (#2965).
+// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held until the test lets it go:
+// the section opens at once with speech-to-text, and the Providers list and the model choices say they are being read
+// until it lands. It is held by a promise, never for a fixed time: ten seconds outlasted the read's own five (wire.mjs),
+// so it never landed, and the model choices drew only while unread Providers still offered nothing (#3016, #2965).
 // A part whose read then fails keeps its last good read and says it is read again; with none it shows its own line.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -53,9 +53,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
-  // Held twice the Engine's deadline, so it times out and never lands while held.
-  let held=false;
-  fake.settings.managedDelay=(method,path)=>{ if(!signInRead(method,path)) return null; held=true; return engineDeadline*2; };
+  let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let heldReads=0;
+  fake.settings.managedDelay=(method,path)=>{ if(!signInRead(method,path)) return null; heldReads++; return gate; };
+  try {
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
@@ -63,18 +63,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await expect(section(page,'md-h-stt')).toBeVisible({timeout:6000});
   const reading=page.locator('.sov .panel-empty',{hasText:t('settingsPartReading')});
   await expect(reading).toHaveCount(2);
+  await expect.poll(()=>heldReads,'the sign-in read is asked for and held').toBeGreaterThan(0);
   expect(Date.now()-opened,'the section did not wait for the held read').toBeLessThan(9000);
   await reading.first().scrollIntoViewIfNeeded();
   // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
-  // The Engine answers again: each part's next read lands and takes its line's place. The time allowed covers the part's
-  // pause before it asks again (app/settings-part-read.tsx).
-  // Only once the sign-in read has reached the Engine and is held: one that arrived later would not be held at all.
-  await expect.poll(()=>held).toBe(true);
-  fake.settings.managedDelay=null;
+  // The held read lands and each part takes its line's place. A loaded machine that let the first read pass its own
+  // deadline before the release sees it asked again (settings-part-read.tsx), and that read lands.
+  release();
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
   await expect(section(page,'md-h-default')).toBeVisible({timeout:20000});
+  await expect(page.locator('.sov .panel-empty',{hasText:t('settingsModelsUnread')})).toHaveCount(0);
+  } finally { release(); }
  });
 }
 
