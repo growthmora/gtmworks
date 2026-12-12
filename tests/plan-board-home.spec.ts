@@ -501,7 +501,9 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await page.goto(`${frame}/views`);
    await inner.locator('#company-views-filter').click();
    await inner.locator('#due-week').check();
-   await inner.locator('#company-completed').uncheck();
+   // The box is drawn by its label, which takes the click as a person's would.
+   await inner.locator('label.company-completed').click();
+   await expect(inner.locator('#company-completed')).not.toBeChecked();
    await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
    await testInfo.attach(`company-filters-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
   } finally { await context.close(); }

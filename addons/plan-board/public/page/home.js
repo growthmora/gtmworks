@@ -29,6 +29,8 @@ function showCreate(open, focus = true) {
   if (focus) document.getElementById('board-name')?.focus();
 }
 createButton?.addEventListener('click', () => showCreate(createPop?.hidden ?? false));
+// The library's photos arrive after it opens (#2458) and make it taller: placed again, its foot stays on the screen.
+if (createPop) new ResizeObserver(() => { if (!createPop.hidden) placeCreate(); }).observe(createPop);
 createClose?.addEventListener('click', () => showCreate(false));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && createPop && !createPop.hidden) { event.preventDefault(); showCreate(false); }
