@@ -18,6 +18,9 @@ const nextConfig = {
   },
   // The development "N" badge is never part of a screen: it would show in design captures (dev only).
   devIndicators: false,
+  // `next dev` serves its own scripts only to the address it was started on, unless told otherwise (Next 16, dev only);
+  // `cloud:up` opens the app at 127.0.0.1 (scripts/cloud-up.sh), so without it no page there hydrates (#2886).
+  allowedDevOrigins: ['127.0.0.1'],
   // `next dev` keeps every page it compiled while it runs (dev only). By default it throws away a page nobody opened for
   // a minute, and that rebuilds the client code the Company layout shares: the page a person is on reloads itself and
   // the press it was answering is lost (the cloud journey's first-run answer stayed on Home, scripts/cloud-verify.mjs).
