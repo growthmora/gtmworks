@@ -3168,10 +3168,11 @@ probe 'after the automatic update'
 # Agent's turn has ended; a person's use 10 minutes ago does not hold it.
 db -c "update public.install_updates set used_at=now() - interval '10 minutes'" > /dev/null || fail 'a use 10 minutes ago'
 db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the last automatic update two hours ago'
-# Each run names the hour it starts in as the fallback's, and none starts in an hour's last minute: the sleeps and the
-# Agent's turn between runs can cross the hour, and a run then would be outside its fallback hour (#2950).
+# Each run names the hour it starts in as the fallback's, and none starts in an hour's last three minutes: the sleeps and
+# the Agent's turn between runs can cross the hour, and a run then would be outside its fallback hour (#2950). The hour
+# stays global: the check after the last run reads the one that run had.
 fallback_updater() {
-  while [[ $(date +%M) == 59 ]]; do sleep 5; done
+  while (( 10#$(date +%M) >= 57 )); do sleep 5; done
   fallback_hour=$(date +%H)
   GTMWORKS_UPDATE_FALLBACK_WAIT=5 GTMWORKS_UPDATE_FALLBACK_HOUR="$fallback_hour" gtmworks updater
 }
