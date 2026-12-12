@@ -12319,6 +12319,22 @@ $$;
 ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) OWNER TO postgres;
 
 --
+-- Name: team_chat_answers_since(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_since.agent and a.created_at>=team_chat_answers_since.since
+   and public.can_see_agent(c, team_chat_answers_since.agent)
+  order by a.created_at;
+$$;
+
+ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) OWNER TO postgres;
+
+--
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -23076,6 +23092,13 @@ GRANT ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) TO authenti
 
 REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres
