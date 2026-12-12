@@ -320,13 +320,18 @@ try {
    if(text.startsWith('[Fast Refresh] performing full reload')) reloads.push(page.url());
    else if(text.startsWith('[Fast Refresh] rebuilding')) rebuilds.push(page.url());
   });
-  page.on('request',request=>{ if(new URL(request.url()).pathname==='/api/client-errors') reported.push(request.postData()); });
+  // Only where the report came from and its message: never the body as sent, which the endpoint redacts in its own log.
+  page.on('request',request=>{
+   if(new URL(request.url()).pathname!=='/api/client-errors') return;
+   let sent={}; try { sent=JSON.parse(request.postData()||'{}'); } catch { /* an unreadable report is still counted */ }
+   reported.push(`${String(sent.source??'unknown')}: ${String(sent.message??'no message').slice(0,200)}`);
+  });
   try { await journey(page); }
   catch(error) {
    await screenshot(page,'failed').catch(()=>{});
    if(reloads.length) error.message+=`\nThe dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`;
    if(rebuilds.length) error.message+=`\nThe dev server rebuilt while the journey walked (on ${rebuilds.join(', ')}).`;
-   if(reported.length) error.message+=`\nThe page reported client errors while the journey walked: ${reported.join('; ')}`;
+   if(reported.length) error.message+=`\nThe page reported ${reported.length} client errors while the journey walked: ${reported.join('; ')}`;
    throw error;
   }
   // Passed or not, the journey ends on the seed as local-db.sh left it: no journey Owner, Company or Card stays behind.
