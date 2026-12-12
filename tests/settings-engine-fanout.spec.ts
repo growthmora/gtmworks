@@ -78,7 +78,7 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
  // A read that ended in an error also takes "Reading…" away, fast: done is a read that succeeded (#2521). A part's answer
  // is a read when its status is 200, it is not `partial` (an Engine call inside it did not answer), and no `state` in its
  // data, the part's own or an Agent's row (Routines' "unread Agent rows"), is an unread one; the other two routes answer 200
- // without an `error`. The page's first ask (`kept=1`) reads no Engine and answers `{kept:false}`: it is no read.
+ // without an `error`. The page's first ask (`kept=1`) reads no Engine: it is no read.
  let failed:string[]=[]; let succeeded=0;
  const unread=['failed','unreachable','timedOut','refused'];
  const unreadIn=(value:unknown,depth=0):string|null=>{
@@ -93,7 +93,9 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
   try {
    const response=await request.response();
    const body=response?await response.json().catch(()=>null):null;
-   if(body?.kept===false) { pending.delete(request); return; }
+   // The page's first ask (`kept=1`) is what the web process kept, no read of the Engine: it never counts as a read done,
+   // whatever it answered, so a kept display cannot stand in for the fresh read behind it.
+   if(new URL(request.url()).searchParams.get('kept')==='1') { pending.delete(request); return; }
    const state=unreadIn(body?.data??(body?.error?null:body));
    // The Apps route answers 200 with `{apps:null}` (or `{tools:null}`) when its read failed: a list, empty or not, is the read.
    const list=body&&!('data' in body)&&('apps' in body||'tools' in body)?body.apps??body.tools:[];

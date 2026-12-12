@@ -40,8 +40,6 @@ export const failedRunText='Something else went wrong while the model was answer
 // #1056: the main Agent's profile, `co-<company id>` (lib/agent-toolsets.mjs), the one profile the bundled plugin offers its
 // tool on, as the product's plugin registers it.
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
-/** @param {any} settings @param {string} name */
-// The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // Whether a profile's server is on, as the Engine's catalogue says it (v0.23.0 hermes_cli/mcp_catalog.py is_enabled: the
 // server's block is not empty, and tools/mcp_tool_common.py mcp_server_enabled reads its `enabled`: absent, null or a word
 // it does not know is on; a bool or a number is itself; true/1/yes/on and false/0/no/off, any case, are words).
@@ -53,6 +51,8 @@ const catalogServerOn=(/** @type {unknown} */ server)=>{
  if(typeof value==='string') { const word=value.trim().toLowerCase(); if(['true','1','yes','on'].includes(word)) return true; if(['false','0','no','off'].includes(word)) return false; }
  return true;
 };
+/** @param {any} settings @param {string} name */
+// The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
 const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
 if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
@@ -2132,8 +2132,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      // A reveal is asked as the Engine's own route takes it, a POST of the profile and the variable (#2499). Each route has the
-      // plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
       // A reveal is answered from the profile's .env, as the plugin reads it with the Engine's own load_env, not through
       // the reveal route and its five per 30 seconds (profile_reads.py reveal, #2478).
       const reveal=/^\/api\/env\/reveal\?profile=([^&]+)&key=([^&]+)$/.exec(path);
@@ -2145,6 +2143,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
        const value=(named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env??{})?.[key];
        return value===undefined?{path,status:404,body:{detail:`${key} not found in .env`}}:{path,status:200,body:{key,value}};
       }
+      // Each other route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest
+      // are kept.
       const give=AbortSignal.timeout(pluginRouteSeconds*1000);
       const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:give});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
