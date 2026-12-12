@@ -602,10 +602,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await frontOf(inner,cards.First).click({button:'right',modifiers:['Shift']});
    expect(await browserMenu(inner)).toBe(true);
    await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'First')})).toHaveCount(0);
-   await frontOf(inner,cards.Third).locator('.card-title-text').evaluate(node=>{ const range=document.createRange(); range.selectNodeContents(node); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); });
-   await frontOf(inner,cards.Third).locator('.card-title-text').click({button:'right'});
+   // A card's text cannot be selected (user-select: none); a list's can, and its head then gives the browser's menu.
+   await inner.locator(`[data-list="${ideas}"]`).evaluate(node=>{ const range=document.createRange(); range.selectNodeContents(node); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); });
+   await head.click({button:'right',position:pointer});
    expect(await browserMenu(inner)).toBe(true);
-   await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'Third')})).toHaveCount(0);
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
    await inner.locator('html').evaluate(()=>getSelection()!.removeAllRanges());
    const canvasBox=(await inner.locator('#canvas').boundingBox())!;
    await page.mouse.click(language==='ar'?canvasBox.x+40:canvasBox.x+canvasBox.width-40,canvasBox.y+canvasBox.height-40,{button:'right'});

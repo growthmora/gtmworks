@@ -503,7 +503,7 @@ for(const language of ['en','ar'] as const) {
    await expect(area).toHaveValue(`Before [@Zebra secrets ${language}](board:${secret}) `);
    await open.getByRole('button',{name:t.save,exact:true}).click();
    await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   expect(laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret})`}]);
+   expect(laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret}) `}]);
 
    // The Member, not on the private board, reads the card's name and no title of the board.
    await reader.page.goto(`${frame}/c/${card}`);

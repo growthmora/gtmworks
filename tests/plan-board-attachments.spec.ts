@@ -635,10 +635,10 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
   try {
    const board=(await call(request,'POST','boards',{name:`Recent ${language}`})).body.id as string;
    const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const seen=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief seen'})).body.id as string;
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch plan'})).body.id as string;
+   const seen=(await call(request,'POST',`lists/${list}/cards`,{name:`Brief seen ${language}`})).body.id as string;
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Launch plan ${language}`})).body.id as string;
    const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Linked before'})).body.id as string;
-   await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:'Press kit'});
+   await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:`Press kit ${language}`});
    // A private board of another person, which the Member opened once and then left: never offered.
    const hidden=(await call(request,'POST','boards',{name:`Left ${language}`,visibility:'private'})).body.id as string;
    expect((await request.get(`${addon}/b/${hidden}`)).status()).toBe(200);
@@ -650,10 +650,10 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    expect((await call(request,'POST',`boards/${board}/rules`,{name:'Only in Done',trigger:{kind:'card',event:'commentPosted',list:doneList},actions:[{do:'complete',on:true}]})).status).toBe(201);
    await page.goto(`${frame}/c/${seen}`);
    const inner=inside(page);
-   await expect(inner.getByRole('dialog',{name:'Brief seen'})).toBeVisible();
+   await expect(inner.getByRole('dialog',{name:`Brief seen ${language}`})).toBeVisible();
    await page.goto(`${frame}/c/${card}`);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=inner.getByRole('dialog',{name:'Launch plan'});
+   const open=inner.getByRole('dialog',{name:`Launch plan ${language}`});
    await expect(open).toBeVisible();
 
    // Attachment › Recent: the card opened, the boards viewed and the link attached, newest first; the board left is not there.
@@ -663,14 +663,14 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await expect(popover.getByRole('heading',{name:t.recentAttachTitle})).toBeVisible();
    await expect(recent.first()).toBeVisible();
    const names=await recent.locator('.recent-name').allTextContents();
-   expect(names).toContain('Brief seen');
+   expect(names).toContain(`Brief seen ${language}`);
    expect(names).toContain(`Recent ${language}`);
-   expect(names).toContain('Press kit');
+   expect(names).toContain(`Press kit ${language}`);
    expect(names).not.toContain(`Left ${language}`);
-   expect(names).not.toContain('Launch plan');
-   expect(names.indexOf('Brief seen')).toBeLessThan(names.indexOf('Press kit'));
+   expect(names).not.toContain(`Launch plan ${language}`);
+   expect(names.indexOf(`Brief seen ${language}`)).toBeLessThan(names.indexOf(`Press kit ${language}`));
    await testInfo.attach(`recent-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await popover.getByRole('button',{name:fill(t.recentAttach,'Brief seen')}).click();
+   await popover.getByRole('button',{name:fill(t.recentAttach,`Brief seen ${language}`)}).click();
    await expect(open.locator('.attachments .attachment')).toHaveCount(1);
    const attached=(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,attachments:Array<{url:string|null}>}>})=>one.cards).find((one:{id:string})=>one.id===card);
    expect(attached.attachments[0].url).toMatch(new RegExp(`/c/${seen}$`));
@@ -702,7 +702,7 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    // A Viewer of the Company has no Power-Ups or Automation button on the card.
    const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${card}`);
    try {
-    const seenBy=inside(viewer.page).getByRole('dialog',{name:'Launch plan'});
+    const seenBy=inside(viewer.page).getByRole('dialog',{name:`Launch plan ${language}`});
     await expect(seenBy).toBeVisible();
     await expect(seenBy.locator('[data-focus="nav-pu"], [data-focus="nav-auto"]')).toHaveCount(0);
    } finally { await viewer.context.close(); }

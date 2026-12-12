@@ -427,7 +427,9 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Due soon ${language}`})).body.id as string;
    await call(request,'PATCH',`cards/${card}`,due(inHours(20)));
    await call(request,'POST',`cards/${card}/members`,{person:people.owner});
-   expect((await call(request,'PUT',`boards/${board}/template`,{template:true})).status).toBe(200);
+   // The template is a board of its own: Up next leaves a template's cards out.
+   const template=(await call(request,'POST','boards',{name:`Template ${language}`})).body.id as string;
+   expect((await call(request,'PUT',`boards/${template}/template`,{template:true})).status).toBe(200);
    const inner=page.frameLocator('iframe');
    const nav=inner.locator('.hm-side');
 
@@ -442,24 +444,25 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
 
    // The template filed under a category from its banner, then the gallery filtered by it.
    await page.keyboard.press('Escape');
+   await page.goto(`${frame}/b/${template}`);
    await expect(inner.locator('#template-category')).toBeVisible();
    await inner.locator('#template-category').selectOption('marketing');
-   await expect.poll(async()=>laneRows(`select template_category from plan_board.boards where id='${board}'`)[0].template_category).toBe('marketing');
+   await expect.poll(async()=>laneRows(`select template_category from plan_board.boards where id='${template}'`)[0].template_category).toBe('marketing');
    await page.goto(frame);
    await nav.getByRole('link',{name:t.templates,exact:true}).click();
    const chip=inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true});
    await chip.click();
    await expect(inner.getByRole('link',{name:t.templateCategoryMarketing,exact:true})).toHaveAttribute('aria-pressed','true');
-   await expect(inner.locator(`[data-template="${board}"]`)).toBeVisible();
+   await expect(inner.locator(`[data-template="${template}"]`)).toBeVisible();
    await inner.getByRole('link',{name:t.templateCategoryDesign,exact:true}).click();
-   await expect(inner.locator(`[data-template="${board}"]`)).toHaveCount(0);
+   await expect(inner.locator(`[data-template="${template}"]`)).toHaveCount(0);
    await expect(inner.getByText(t.noTemplatesInCategory)).toBeVisible();
 
    // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
    await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
    const popular=inner.locator('#templates');
    await popular.getByLabel(t.templatesLede).selectOption('marketing');
-   await expect(popular.locator(`[data-template="${board}"]`)).toBeVisible();
+   await expect(popular.locator(`[data-template="${template}"]`)).toBeVisible();
    await testInfo.attach(`popular-templates-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
    await inner.getByRole('button',{name:t.dismissTemplates}).click();
    await expect(inner.locator('#templates')).toHaveCount(0);
