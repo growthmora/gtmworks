@@ -1,4 +1,5 @@
 'use client';
+import { earlyErrorsKey, type EarlyErrors } from './early-errors';
 
 let sent = 0; const seen = new Set<string>();
 const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
@@ -16,12 +17,16 @@ export function reportClientError(source: string, error: unknown, extra: { stage
 }
 
 // The listeners are attached when this module first runs in the browser, not in an effect: effects wait for hydration,
-// which comes after the page load event, so an error thrown in the first moments of a page would be lost.
+// which comes after the page load event, so an error thrown in the first moments of a page would be lost. What was
+// thrown before even this module ran was kept by the page's inline script (lib/early-errors.ts).
 const attachedKey = '__gtmworksClientErrorListeners';
 if (typeof window !== 'undefined' && !(window as unknown as Record<string, unknown>)[attachedKey]) {
   (window as unknown as Record<string, unknown>)[attachedKey] = true;
   window.addEventListener('error', (event: ErrorEvent) => reportClientError('page', event.error ?? event.message));
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => reportClientError('promise', event.reason));
+  // What was thrown before this module ran, kept by the page's inline script (lib/early-errors.ts), is sent now.
+  const early = (window as unknown as Record<string, EarlyErrors | undefined>)[earlyErrorsKey];
+  if (early) { early.stop(); for (const [source, error] of early.kept.splice(0)) reportClientError(source, error); }
 }
 
 export function ClientErrorReporter() {

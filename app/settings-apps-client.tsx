@@ -518,6 +518,9 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const vendor=useRef<Window|null>(null); const left=useRef(following);
  const addressPage=place.kind==='address';
  const refreshApps=()=>{ void appsChanged(reader); if(addressPage) router.refresh(); };
+ // Done on its own address, the page moves to the Apps list and only then reads again: a refresh queued before the
+ // move keeps the old address on Next 16 (#2886), so the move goes first, as the Add above does.
+ const finish=()=>{ if(addressPage) router.replace(overlayHref(place.slug,'apps')); else place.back(item.key); refreshApps(); };
  useEffect(()=>{ left.current=following; });
  // Closing the page under an OAuth sign-in cancels it, as every app's page does.
  useEffect(()=>()=>{
@@ -541,7 +544,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
     // only when every picked Agent has connected.
     const rest=queue.slice(1);
     if(rest.length) { setQueue(rest); setToken(''); return; }
-    setQueue([]); refreshApps(); if(addressPage) router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
+    setQueue([]); finish();
    // A sign-in that did not finish has no Engine test answer to show: its own line, never a guessed reach (#947); a
    // failed request keeps the code its route answered, as every app's poll does.
    } else setError(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
@@ -594,7 +597,7 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
     }
    }
    setQueue([]); setToken(''); setBusy(false);
-   toast(say('ownAdded',name.trim())); refreshApps(); if(addressPage) router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
+   toast(say('ownAdded',name.trim())); finish();
   })();
  };
  const errorKey=failureKey(error);

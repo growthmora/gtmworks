@@ -49,8 +49,10 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
-// Every request the screen makes that is not a read: it keeps and writes nothing.
-const writes=(page:Page)=>{ const made:string[]=[]; page.on('request',request=>{ if(request.method()!=='GET'&&!/\/(_next|monitoring)\b/.test(request.url())) made.push(`${request.method()} ${new URL(request.url()).pathname}`); }); return made; };
+// Every request the screen makes that is not a read: it keeps and writes nothing. A page followed inside the app marks
+// the install used (lib/install-use.tsx, #2889): that mark is the app's, not the screen's, and Next 16 sends it before
+// the address the test waits for (#2886).
+const writes=(page:Page)=>{ const made:string[]=[]; page.on('request',request=>{ if(request.method()!=='GET'&&!/\/(_next|monitoring)\b|\/api\/install-use$/.test(request.url())) made.push(`${request.method()} ${new URL(request.url()).pathname}`); }); return made; };
 
 async function searchFor(page:Page,words:string) {
  await page.goto('/c/rs-learning/home');

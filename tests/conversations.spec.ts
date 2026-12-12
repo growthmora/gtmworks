@@ -122,13 +122,16 @@ test('The Owner starts a private conversation from the board and from Home, and 
   let served!:()=>void; const codeLet=new Promise<void>(resolve=>{ served=resolve; });
   let heldChunks=0;
   const late=async(route:Route)=>{ heldChunks++; await codeLet; await route.continue().catch(()=>{}); };
-  await page.route('**/_next/static/chunks/**',late);
+  // Only its scripts: Turbopack writes the page's stylesheets beside them (#2886), and a held stylesheet would hold
+  // every frame.
+  const code=/\/_next\/static\/chunks\/[^?]*\.js(\?|$)/;
+  await page.route(code,late);
   await page.reload({waitUntil:'commit'});
   await expect.poll(()=>heldChunks,{message:'the page\'s code is held'}).toBeGreaterThan(0);
   await framesDrawn(page);
   served();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
-  await page.unroute('**/_next/static/chunks/**',late);
+  await page.unroute(code,late);
   await page.locator('.nav a[href$="/work/kanban"]').click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();

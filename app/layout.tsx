@@ -9,6 +9,7 @@ import { ClientErrorReporter } from '@/lib/client-errors';
 import { InstallUse } from '@/lib/install-use';
 import { ToastHost } from './toast';
 import { earlyEnterScript } from '@/lib/early-enter';
+import { earlyErrorsScript } from '@/lib/early-errors';
 import type { Viewport } from 'next';
 const vazirmatn = Vazirmatn({subsets:['arabic'],weight:'variable',display:'swap',variable:'--font-arabic'});
 // The approved reference's face for the shell and the Agent Conversation (app/tokens.css: --gw-font).
@@ -17,4 +18,4 @@ export const metadata = { title: 'gtmworks' };
 // The manifest's theme colour, where Next reads it (#453).
 export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // The early Enter's script (lib/early-enter, #1417) is first in the body, so it is there before any Message box is drawn.
-export default async function Layout({children}:{children:React.ReactNode}) { const {language,theme}=await getI18n(); return <html lang={language} dir={language==='ar'?'rtl':'ltr'} data-theme={theme} className={`${vazirmatn.variable} ${plex.variable}`}><body><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><LanguageProvider language={language}><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}</LanguageProvider></body></html>; }
+export default async function Layout({children}:{children:React.ReactNode}) { const {language,theme}=await getI18n(); return <html lang={language} dir={language==='ar'?'rtl':'ltr'} data-theme={theme} className={`${vazirmatn.variable} ${plex.variable}`}><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><LanguageProvider language={language}><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}</LanguageProvider></body></html>; }
