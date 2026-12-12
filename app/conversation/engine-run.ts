@@ -111,6 +111,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // come back. It stays until a live read comes back, which is the first word that the page can reach the server again.
  const [noConnection,setNoConnection]=useState(false);
  const reading=useRef<AbortController|null>(null);
+ // A limit the poll told while a live read runs waits for that read's end (#2669 review): the poll never replaces an open
+ // Turn's state, and the read's end, a Turn's or none, then offers the limit the poll last told, after its own outcome.
+ const pendingLimit=useRef<{at:number|null,was:number|null}|null>(null);
+ const applyLimit=useCallback((at:number|null,was:number|null)=>{
+  if(at!==null) { const resetsAt=new Date(at).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===resetsAt?now:{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt,armable:true}); }
+  else if(was!==null) { const gone=new Date(was).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===gone?null:now); }
+ },[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
  const letGoRef=useRef(letGo); useEffect(()=>{ letGoRef.current=letGo; });
@@ -201,8 +208,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         }));
         told='outcome' in line&&line.outcome?line as Unfinished:null;
         if(endRun&&end==='ended') filing?.frame(key,{kind:'end',turn:endRun,...(told?.outcome?{outcome:told.outcome}:{}),...(told?.lost?{lost:true}:{}),...(typeof written==='number'?{row:written}:{})});
-        // The Turn's time stops at its end, while its reply is read.
-        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); }
+        // The Turn's time stops at its end, while its reply is read, and the wait the Engine told goes with it (#2669): the
+        // session's read after the end may take a while, and nothing waits any more.
+        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); setWait(''); }
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
@@ -273,6 +281,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      // A lost one's message says it was not sent (#1940).
      if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+     // A limit the poll told while this read was open is newer than the Turn's end, and the poll does not tell it again
+     // while it holds: it is drawn after the end, over a failure of the Turn's own, as Retry is what the person can do now.
+     const pending=pendingLimit.current; pendingLimit.current=null;
+     if(pending) applyLimit(pending.at,pending.was);
      return bare;
     };
     // The transcript read, asked again a few times in the background when it may answer later.
@@ -319,7 +331,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
- },[company,conversation,settle,setRetry,setSteers,filing]);
+ },[company,conversation,settle,setRetry,setSteers,filing,applyLimit]);
  // The browser's own connection (#1588): a lost one says so in place of "Thinking", and a returning one asks the read
  // again at once, whether it was between tries or still waiting on the old connection, rather than wait it out.
  useEffect(()=>{
@@ -356,6 +368,14 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    return now.filter(send=>!held(send));
   });
  },[]);
+ // The limit a day or more away that this Conversation holds for a press (#2669), as the sidebar's poll reads it while
+ // no Turn is followed here: another tab's Turn may have ended on it. A limit held now is offered as a page opened after
+ // it offers it (`limited`); the limit gone (armed, or replaced by a new message, here or elsewhere) takes back an offer
+ // of that reset. A page that follows a Turn learns its end from the live read instead.
+ const heldLimit=useCallback((at:number|null,was:number|null)=>{
+  if(reading.current) { pendingLimit.current={at,was:pendingLimit.current?pendingLimit.current.was:was}; return; }
+  applyLimit(at,was);
+ },[applyLimit]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
  // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
  // no answer is awaited, so a page that sent nothing keeps nothing.
@@ -368,5 +388,16 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent};
+ return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
+}
+// The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none
+// for null, undefined while the poll does not list this Conversation): a change is told to the live read (`heldLimit`), so
+// a tab left idle while another tab's Turn ended on a far limit offers Retry, and takes the offer back once that limit goes.
+export function useLimitElsewhere(limit:number|null|undefined,heldLimit:(at:number|null,was:number|null)=>void) {
+ const seen=useRef<number|null|undefined>(undefined);
+ useEffect(()=>{
+  const before=seen.current; seen.current=limit;
+  if(limit===undefined||limit===before) return;
+  heldLimit(limit,before??null);
+ },[limit,heldLimit]);
 }

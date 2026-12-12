@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
-import { act } from 'react';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
@@ -19,8 +18,11 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
+// The sends the page makes. The Company knowledge the drawn turns read once a message is drawn (#2784) is answered
+// apart, and is no send.
 const fetches = vi.fn();
-beforeEach(() => { push.mockClear(); fetches.mockClear(); vi.stubGlobal('fetch', fetches); });
+const settingsPart = (url: unknown) => typeof url === 'string' && url.includes('part=');
+beforeEach(() => { push.mockClear(); fetches.mockReset(); vi.stubGlobal('fetch', (url: unknown, init?: RequestInit) => settingsPart(url) ? Promise.resolve(Response.json({})) : fetches(url, init)); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
@@ -116,15 +118,17 @@ test('the Administrator of a new workspace is offered the sentence asking Lead f
  expect(fetches).not.toHaveBeenCalled();
 });
 
-test('once a message is sent, the box takes no second message or suggestion while the page moves to its Conversation', async () => {
+test('once a message is sent, the box takes no second message while the page moves to its Conversation, where the message is drawn', async () => {
  fetches.mockImplementation(async () => new Response('{}', { status: 200 }));
  const screen = await chat({ empty: { state: 'main', reader: 'owner', owners: [] } });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('Plan next week');
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => push.mock.calls.length).toBe(1);
- await screen.getByRole('button', { name: 'Who is waiting on what?', exact: false }).click();
- await expect.element(field).toHaveValue('Plan next week');
+ // The message is drawn, not left in the box (#2784), and the suggestions went with the empty chat.
+ await expect.element(field).toHaveValue('');
+ expect(screen.container.querySelector('.turn--user .bubble--user')?.textContent).toContain('Plan next week');
+ expect(suggestions(screen)).toEqual([]);
  await userEvent.click(field);
  await userEvent.keyboard('{Enter}');
  await new Promise(resolve => setTimeout(resolve, 100));
@@ -143,7 +147,7 @@ test('a suggestion keeps the text already typed and adds its sentence on the nex
  expect(fetches).not.toHaveBeenCalled();
 });
 
-test('a suggestion pressed while a message is on its way leaves the composer that is sending it, and once the send fails it follows the unsent text', async () => {
+test('a message on its way is drawn in place of the empty chat, and once the send fails its words are back and a suggestion follows them', async () => {
  let answer: (response: Response) => void = () => {};
  fetches.mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));
  const screen = await chat({ empty: { state: 'main', reader: 'owner', owners: [] } });
@@ -151,9 +155,19 @@ test('a suggestion pressed while a message is on its way leaves the composer tha
  await field.fill('Plan next week');
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => fetches.mock.calls.length).toBe(1);
- await screen.getByRole('button', { name: 'A new SEO article', exact: false }).click();
- await expect.element(field).toHaveValue('Plan next week');
+ // On its way, the message is drawn in place of the empty chat and its suggestions (#2784): the box is empty and takes
+ // nothing meanwhile.
+ await expect.element(field).toHaveValue('');
+ expect(suggestions(screen)).toEqual([]);
+ const drawn = screen.container.querySelector('.turn--user');
+ expect(drawn?.getAttribute('data-kind')).toBe('sending');
+ expect(drawn?.querySelector('.bubble--user')?.textContent).toContain('Plan next week');
+ await expect.poll(() => screen.container.querySelector('.activity')?.textContent ?? '').toContain('Thinking');
+ expect(push, 'the page has not moved: the server has not answered').not.toHaveBeenCalled();
  answer(new Response(JSON.stringify({ error: 'conversationFailed' }), { status: 500 }));
+ // Refused, the drawn message goes and its words are back in the box, with the empty chat.
+ await expect.element(field).toHaveValue('Plan next week');
+ expect(screen.container.querySelector('.turn--user')).toBeNull();
  await expect.poll(() => screen.container.querySelector('textarea')?.readOnly).toBe(false);
  await screen.getByRole('button', { name: 'A new SEO article', exact: false }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan next week\nI need an SEO article on something our customers search for, linking to the right page on our site');
@@ -382,7 +396,7 @@ test('returning to an Agent whose send failed reuses its Conversation and retry 
  expect(second.sendKey).toBe(first.sendKey);
 });
 
-test('a pick while a send is on its way is ignored, so the pending send still opens its own Conversation', async () => {
+test('no Agent can be picked while a send is on its way, so the pending send still opens its own Conversation', async () => {
  let answer: (response: Response) => void = () => {};
  fetches.mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));
  const screen = await chat({ agent: seo, empty: knownSeo, agents: seenKnown, details: detailsOf('SEO') });
@@ -392,11 +406,9 @@ test('a pick while a send is on its way is ignored, so the pending send still op
  await expect.poll(() => fetches.mock.calls.length).toBe(1);
  const body = JSON.parse(String(fetches.mock.calls[0][1].body));
  expect(body.agent).toBe('ag-3');
- const meta = screen.getByRole('button', { name: 'Meta Ads', exact: true });
- const seoChip = screen.getByRole('button', { name: 'SEO', exact: true });
- expect(meta.element().getAttribute('aria-disabled')).toBe('true');
- expect(seoChip.element().getAttribute('aria-disabled')).toBe('true');
- await act(async () => { meta.element().dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+ // The message is drawn in place of the empty chat (#2784): no Agent's chip is offered while it is on its way.
+ expect(chips(screen)).toEqual([]);
+ expect(screen.container.querySelector('.turn--user .bubble--user')?.textContent).toContain('Plan next week');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to SEO…');
  await expect.element(screen.getByRole('button', { name: 'New chat · Details: SEO' })).toBeVisible();
  answer(new Response('{}', { status: 200 }));

@@ -22,6 +22,8 @@ import { sentIntoNewChat } from '@/lib/arrivals';
 import { handSent } from '@/lib/sending';
 import { ImportFromApp } from '@/app/conversation-import';
 import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
+import { useConversationRecord } from '@/app/conversation/record';
+import { ConversationTurns } from '@/app/conversation/turns';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
@@ -96,13 +98,23 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  // The id the address names goes with the first message whether or not the read has arrived: the server checks it, and
  // refuses a project that is not the Agent's (conversationProjectMissing), so no Conversation starts outside the one asked for.
  const inProject=projectId&&current&&current.id===agent?.id?{project:projectId}:{};
+ // The first message is drawn the moment it is sent (#2784), as a message sent in an open Conversation is (#756,
+ // lib/sending.ts): the same record and the same turns, with the Agent working on it, while the server opens the Engine's
+ // session and sends it, which a busy Engine can take half a minute to answer. A refused send goes, and its words go back
+ // to the box; an accepted one stays drawn until the page has moved to its Conversation, which draws it from there.
+ const frame={conversation:{id:conversation,agent_id:current?.id??null,agent_name:current?.name??'',face:current?.id??''},messages:[],usage:null,pending:false,failed:false,working:null,canStop:false};
+ const {record,sending:draw}=useConversationRecord({company,initial:frame});
+ const drawing=record.messages.length>0;
+ // The message drawn and the Agent working under it are at the transcript's end, in view on a short screen too (#2784 review).
+ useEffect(()=>{ const box=transcript.current; if(drawing&&box) box.scrollTop=box.scrollHeight; },[drawing]);
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
    <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={project&&<ProjectHead project={project}/>}/>
    <Greeting agent={current?.id}/>
    <div className="transcript" ref={transcript}><div className="transcript__col">
     {current&&team&&<PrivateLine agent={current.name}/>}
-    {project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
+    {drawing?<ConversationTurns slug={slug} company={company} record={record} writer={writer} asked={()=>{}} live={{view:null,reply:'',working:true}}/>
+    :project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
    </div></div>
    <div className="composer-area" ref={composer}>{current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
@@ -110,14 +122,16 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles}/></Suspense>}
     {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
-    {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
+    {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} drawn placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);
+    const answered=draw(sendKey,message,files);
     let failure:string|null; let run:string|undefined;
     if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; }
     else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; }
-    if(failure) { setSending(false); return failure; }
+    if(failure) { answered(failure); setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
-    // second Enter can start another one.
+    // second Enter can start another one, and the message stays drawn here as on its way: it is handed to the
+    // Conversation, which keeps it, never this page.
     // There the message rises in, as one sent in an open Conversation does (#132), and the page goes on without fading
     // in again (#135). Its Run and its files' names come with it, so a Run that never stores the row still leaves the
     // words and the names to draw (#1101).

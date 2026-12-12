@@ -3,8 +3,10 @@ promise: The main Agent's empty chat, once the Company has more Agents, speaks t
 promise: A new Agent's empty chat says whom it works with, when it was made and at whose request, its role's line and hand-back, or the generic line, and "Try starting with this sentence" fills the composer.
 promise: A Viewer gets neither the suggestions nor the sentence, in both states; the Arabic wording and direction.
 promise: (#170)
+promise; a message on its way is drawn in place of the empty chat, its suggestions and its Agents' chips, with the Agent working on it, while the box is empty; refused, it goes and its words are back in the box (#2784).
 runtime: 1.2 s
 also guarded by: agent-details.test.mjs (whom a new Agent works with)
 also guarded by, ready-made.test.mjs (every role's sentence)
 decision: new
 decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)
+decision, extended (#2784): the first message is drawn at once, so a suggestion or a pick meets no composer holding it.

@@ -87,3 +87,24 @@ test('two groups\' worth at most, and every profile that did not answer is said,
  // The answer is full before the failed profile: its failure is still said.
  assert.deepEqual(ownMessageHits([{ state: 'found', hits }, { state: 'unreachable', hits: null }], sessions), { items: kept, failed: true });
 });
+
+// #2943: the Engine indexes a tool's output too, and a match there carries `role: 'tool'`. Hermes Desktop shows such a
+// snippet raw (its sidebar keeps `{"bytes_written": …}` as the row's preview); a person searches what was said, so the
+// box leaves the match out.
+test('a match inside a tool\'s output is read with its role and never listed, a match in what was said still is (#2943)', async () => {
+ const fake = await fakeHermes();
+ try {
+  const output = '{"bytes_written": 539, "dirs_created": true, "path": "/work/draft.md"}';
+  fake.settings.sessions.set('session-mine', { profile, started_at: started, messages: [
+   { role: 'user', content: 'Write the launch post', timestamp: started },
+   { role: 'tool', tool_name: 'write_file', content: output, timestamp: started + 1 }] });
+  fake.settings.sessions.set('session-said', { profile, started_at: started, messages: [
+   { role: 'user', content: 'Send me the draft for review', timestamp: started }] });
+  const read = await searchSessions(connection(fake), 'draft');
+  assert.equal(read.state, 'found');
+  assert.deepEqual(read.hits.map(hit => [hit.session, hit.role]).sort(), [['session-mine', 'tool'], ['session-said', 'user']]);
+  const kept = ownMessageHits([read], [mine, { id: 'said', session: 'session-said', archived: false }]);
+  assert.deepEqual(kept, { items: [{ id: 'said', snippet: 'Send me the draft for review' }], failed: false });
+  assert.doesNotMatch(JSON.stringify(kept), /bytes_written/);
+ } finally { await fake.close(); }
+});

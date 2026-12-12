@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { armableRetry, armRetry, openTurn, openTurns, scheduledRetry, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
 import { connection, until, ended, liveOf, fake, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // A provider's usage limit on the socket holder (#2520), on the Hermes wire fake: the Engine's explained wait reaches the
@@ -83,14 +84,15 @@ test('a reset three days away schedules no retry: the person\'s press arms it fo
  assert.equal(openTurn(conversation),null);
  // A page opened later reads the limit still waiting for its press, which the Turn's own end no longer tells.
  assert.equal(armableRetry(conversation),end.resetsAt);
- const armed=armRetry(conversation);
+ // A press for a reset it was not shown is another limit's: it arms nothing, and the held limit stays armable (#2669).
+ assert.equal(armRetry(conversation,end.resetsAt+1),null);
+ assert.equal(scheduledRetry(conversation),null);
+ assert.equal(armableRetry(conversation),end.resetsAt);
+ const armed=armRetry(conversation,end.resetsAt);
  assert.equal(armed.at,end.resetsAt);
  assert.deepEqual(scheduledRetry(conversation),armed);
  assert.equal(openTurn(conversation),armed.turn);
  assert.equal(armableRetry(conversation),null);
- // A press for a reset it was not shown is another limit's, and arms nothing.
- assert.equal(armRetry(conversation,end.resetsAt+1),null);
- assert.deepEqual(scheduledRetry(conversation),armed);
  // A second press arms nothing more.
  assert.equal(armRetry(conversation),null);
  // Cancel lets it go, as a near retry's is, with the limit told again.
@@ -112,4 +114,37 @@ test('a message sent after a far limit lets it go: there is no retry left to arm
  await ended(conversation,2);
  assert.equal(armableRetry(conversation),null);
  assert.equal(armRetry(conversation),null);
+});
+
+// A message being admitted may replace the held limit (#2669): another tab's press arms nothing while it is checked, nor
+// while it waits behind a submit already on its way (its stray images cleared, the submit itself), and once it is sent
+// there is no limit left to arm.
+const endOfTurn=(conversation,turn)=>until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===turn),`the end of ${turn}`);
+test('a press while a message is being checked or waits for its submit arms nothing, and the message lets the limit go (#2669)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await endOfTurn(conversation,(await sendTurn({conversation,text:`LIMIT ${3*day}\nREPLY first`})).turn);
+ const reset=armableRetry(conversation);
+ assert.ok(reset);
+ // Checked: the press in the same moment as the send arms nothing.
+ const checked=sendTurn({conversation,text:'REPLY a replacing message'});
+ assert.equal(armRetry(conversation,reset),null);
+ assert.equal(scheduledRetry(conversation),null);
+ await endOfTurn(conversation,(await checked).turn);
+ assert.equal(armableRetry(conversation),null);
+ // A second far limit, and a message held behind a submit already on its way: the check is over, the submit not yet sent.
+ await endOfTurn(conversation,(await sendTurn({conversation,text:`LIMIT ${3*day}\nREPLY again`})).turn);
+ const later=armableRetry(conversation);
+ assert.ok(later);
+ const chat=chatOf(conversation);
+ let free=()=>{}; const ahead=chat.submitting; chat.submitting=new Promise(resolve=>{ free=resolve; });
+ const held=sendTurn({conversation,text:'REPLY held behind a submit'});
+ for(let tick=0;tick<5;tick++) await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(armRetry(conversation,later),null,'no press arms the limit the waiting message may replace');
+ assert.equal(scheduledRetry(conversation),null);
+ free(); await ahead;
+ await endOfTurn(conversation,(await held).turn);
+ assert.equal(chat.checking,0,'the hold is let go once the message is admitted');
+ assert.equal(armableRetry(conversation),null);
+ assert.equal(scheduledRetry(conversation),null);
 });

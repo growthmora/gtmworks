@@ -19,15 +19,12 @@ import { rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
+import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
-// The Engine's Kanban notifier wakes the session a Card was made from with a user turn of its own (#844: "[kanban] Task
-// <id> completed. Title: … Assignee: @<profile> Result: …"). It is the Engine's, never the person's words, and it names a
-// profile: no row of the transcript, while the Agent's answer to it stays the Agent's.
-const kanbanNotice=/^\s*\[kanban\] Task \S+ /;
 /** @param {unknown} content */
 export function textOf(content:unknown) {
  if(typeof content==='string') return content.toWellFormed();
@@ -176,11 +173,15 @@ const thoughtOf=(turn:SessionMessage[],thoughtMsOf:(row:number)=>number|null):{t
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
 // (`display_metadata.submission_id`, docs/engine-probes/conversation-read.md), which the page uses to hide a retry's own
 // copy of the message it already shows. Null for a row the Engine did not stamp.
+// A message the socket forwarded to the session's owner while the gateway ran a Turn of its own there (a Kanban wake,
+// #2882) is stamped with the id the forward gave it (tui_gateway/owner_forward.py: "desktop-forward-<hex>"): the socket's
+// own send, no Run, so it is matched as a socket send's row is, by its row and its words, and drawn once.
+const forwarded=/^desktop-forward-/;
 /** @param {SessionMessage} [message] */
 const runOf=(message?:SessionMessage)=>{
  const meta=message?.display_metadata;
  const id=meta&&typeof meta==='object'&&'submission_id' in meta?(meta as {submission_id?:unknown}).submission_id:undefined;
- return typeof id==='string'&&id? id:null;
+ return typeof id==='string'&&id&&!forwarded.test(id)? id:null;
 };
 // The Engine's own row number of a person's message no Run stamped: a Turn on the Engine's socket (#1473) names the row it
 // wrote (prompt.submit's user_row_id), which the page uses as it uses a Run's stamp. Null when the row has none.
@@ -308,7 +309,12 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    // The Engine's note a cut turn is run again with (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
-   if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||kanbanNotice.test(body)||delegationRow(message)) continue;
+   if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||delegationRow(message)) continue;
+   // The Engine's Kanban notifier wakes the session a Task was made from with a message of its own (#844, lib/kanban-notice.mjs):
+   // never the person's words, it is drawn as the Engine's line naming the Task and what happened to it (#2882), so the
+   // Agent's answer under it has its cause on the screen.
+   const notice=kanbanNotice(body);
+   if(notice) { shown.push({id:idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); continue; }
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via}=namedFiles(message,idOf(message),profile,images);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
@@ -334,7 +340,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
   // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
   // not known as a person's, and is not drawn as cut.
-  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);

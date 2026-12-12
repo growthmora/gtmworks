@@ -218,3 +218,40 @@ test('a key is let go with the message it names, and a Turn another page sent is
  filing.release('other-page');
  expect(filing.turn('other-page')).toBeUndefined();
 });
+
+// #2857: a Turn's end reads the session to let its live turn go; the disorderly Engine answered that read late, after a later
+// read (the sidebar's catch-up) had drawn the reply, and the live turn stayed beside it. The end waits for the first read asked
+// after it that lands, its own or a later one; a read asked before it, or one that failed, never answers it.
+test('a Turn\'s end is answered by the first read asked after it that lands with the session, whichever lands first (#2857)', () => {
+ const chat = store();
+ const before = chat.read();
+ const end = chat.read();
+ expect(chat.drawnSince(end)).toBe(false);
+ // A read asked before the end lands now: it says nothing of what the Turn stored.
+ chat.newest(before, found([person]));
+ expect(chat.drawnSince(end)).toBe(false);
+ // A later read fails, then another lands with the reply before the end's own read is answered.
+ const failed = chat.read(); const later = chat.read();
+ chat.newest(failed, { state: 'unreachable' });
+ expect(chat.drawnSince(end)).toBe(false);
+ expect(chat.newest(later, found([person, reply]))).toEqual({ outcome: 'read' });
+ expect(chat.drawnSince(end)).toBe(true);
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+ // The end's own read, answered last with the same rows, changes nothing.
+ expect(chat.newest(end, found([person, reply]))).toEqual({ outcome: 'read' });
+ expect(words(chat)).toBe('Hello | Hi, Omar.');
+});
+
+// #2857 (review): a later read that lands with nothing new (an empty page, which keeps the rows drawn) changes no view, so no
+// view's listener hears it; the end's wait is told of every draw all the same.
+test('a read asked after a Turn\'s end that lands with nothing new tells the end\'s wait, though no view changed (#2857)', () => {
+ const chat = store();
+ expect(chat.newest(chat.read(), found([person, reply]))).toEqual({ outcome: 'read' });
+ const end = chat.read(); const later = chat.read();
+ let views = 0; let draws = 0;
+ chat.subscribe(() => { views += 1; });
+ chat.onDrawn(() => { if (chat.drawnSince(end)) draws += 1; });
+ expect(chat.newest(later, found([]))).toEqual({ outcome: 'read' });
+ expect(views).toBe(0);
+ expect(draws).toBe(1);
+});

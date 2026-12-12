@@ -439,5 +439,15 @@
   "shelfTodoNext": "الجاية",
   "shelfTodoDropped": "اتلغت",
   "shelfOpen": "اعرض أكتر من {0}",
-  "shelfClose": "اعرض أقل من {0}"
+  "shelfClose": "اعرض أقل من {0}",
+  "conversationKanbanCompleted": "المهمة «{0}» خلصت",
+  "conversationKanbanGaveUp": "المهمة «{0}» وقفت بعد ما محاولاتها خلصت",
+  "conversationKanbanCrashed": "المهمة «{0}» وقفت فجأة وهتتجرب تاني",
+  "conversationKanbanTimedOut": "المهمة «{0}» طوّلت زيادة وهتتجرب تاني",
+  "conversationKanbanBlocked": "المهمة «{0}» واقفة ومحتاجة حد يشوفها",
+  "conversationKanbanReview": "المهمة «{0}» جاهزة للمراجعة",
+  "conversationKanbanChanges": "مراجعة المهمة «{0}» طلبت تعديلات",
+  "conversationKanbanTriage": "المهمة «{0}» راحت للفرز بعد ما وقفت كذا مرة",
+  "conversationKanbanChanged": "المهمة «{0}» اتغيّرت",
+  "conversationKanbanTold": "الكانبان بورد بلّغ {0}"
 }

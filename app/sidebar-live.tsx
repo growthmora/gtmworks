@@ -28,19 +28,23 @@ type Live=SidebarNow;
 // copy (#172, #789). A store reaches only the parts that read it, once they are on the page.
 // `busy` is whether a poll is out (#2752): the sidebar's regions hold `aria-busy` until its answer is drawn, so it is set by the
 // same layout effect that sets the answer, and they settle in one draw with it.
-type LiveStore={get:()=>Live,subscribe:(listener:()=>void)=>()=>void,set:(live:Live,busy:boolean)=>void,busy:()=>boolean};
+// `first` is what the page was drawn with on the server (#2856): a part that streams in late is put together in the browser
+// after the store may have moved, and must match the server's copy before it follows the store.
+type LiveStore={get:()=>Live,first:()=>Live,subscribe:(listener:()=>void)=>()=>void,set:(live:Live,busy:boolean)=>void,busy:()=>boolean};
 function liveStore(first:Live):LiveStore {
  let current=first; let busy=false; const listeners=new Set<()=>void>();
- return {get:()=>current,busy:()=>busy,subscribe:listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },
+ return {get:()=>current,first:()=>first,busy:()=>busy,subscribe:listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },
   set:(live,asking)=>{ if(live===current&&asking===busy) return; current=live; busy=asking; listeners.forEach(listener=>listener()); }};
 }
 const Now=createContext<{store:LiveStore,refresh:()=>void}|null>(null);
 const unsubscribed=()=>()=>{};
-// One part of what the sidebar last read, or `outside` beyond its reach (Settings, a test).
+// One part of what the sidebar last read, or `outside` beyond its reach (Settings, a test). While the page's server copy is
+// being matched, it is the part the server drew (#2856); React draws the part again with what was read since at once.
 function useLive<T>(pick:(live:Live)=>T,outside:T):T {
  const store=useContext(Now)?.store;
  const read=()=>store?pick(store.get()):outside;
- return useSyncExternalStore(store?store.subscribe:unsubscribed,read,read);
+ const drawn=()=>store?pick(store.first()):outside;
+ return useSyncExternalStore(store?store.subscribe:unsubscribed,read,drawn);
 }
 
 // The sidebar's one poll (#699, spec #694): every 5 seconds while the tab is visible, and never while it is hidden, it

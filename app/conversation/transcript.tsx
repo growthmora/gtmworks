@@ -24,8 +24,8 @@ import { toast } from '@/app/toast';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
-import { engineKey, heldAsk, useEnginePage, useReadAgain } from '@/app/conversation/engine-page';
-import { useEngineRun, type MovedSteer } from '@/app/conversation/engine-run';
+import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce } from '@/app/conversation/engine-page';
+import { useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
@@ -92,7 +92,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  };
  // The Turn that first message started, followed by its name (#1511).
  const [handedTurn]=useState(()=>sentTurn(conversation.id));
- const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited,chat.filing);
+ const run=useEngineRun(company,conversation.id,open,engine.endRead,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited,chat.filing);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
@@ -124,6 +124,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   void read(1000);
   return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
  },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+ // A far limit another tab's Turn ended on, as the poll reads it (#2669): offered here, and taken back once it goes.
+ useLimitElsewhere(chatElsewhere?(chatElsewhere.limited??null):undefined,run.heldLimit);
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,6 +166,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   }).map(message=>message.behind&&message.run&&run.begun.has(message.run)?{...message,behind:undefined}:message);
   return {waiting,held};
  },[record.messages,engine.page,before,spent,run.begun]); // eslint-disable-line react-hooks/exhaustive-deps
+ useReadOnce(engine.refresh,!run.view&&sent.waiting.some(message=>message.behind&&!message.ended));
  // A Run seen here that did not finish (#879) says so under the person's message, with the cause the Engine named, once
  // no Run works and no sent message waits; a model the Agent could not reply with is told by its cause,
  // with the Owner's way to fix it. A last message of the person's with no Run open is #877's no reply, below.

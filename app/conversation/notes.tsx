@@ -7,6 +7,8 @@ import { counted, localeFor } from '@/lib/i18n.mjs';
 import { dateFormatter } from '@/lib/activity-log.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { named } from '@/lib/bidi';
+import Link from '@/lib/link';
+import type { KanbanNotice, KanbanState } from '@/lib/kanban-notice.mjs';
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
 // Try again sends the person's message again. Under the transcript while the Run's end is seen live (`status`), and in
@@ -36,13 +38,19 @@ function useMoment(when:Date,at?:number) {
  return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,language,zone,'2-digit'),zone};
 }
 
+// The time now, drawn again every `every` ms while the line is shown (the retry's count each second, the limit's day each
+// minute, #2669).
+function useClock(every:number) {
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),every); return ()=>clearInterval(tick); },[every]);
+ return now;
+}
 // A retry at a rate limit's reset (#1493; Hermes Desktop's "Retrying at HH:mm — in 12m 03s" with Cancel): when it is sent,
 // in the reader's own clock, and a count of the time left, drawn again each second. Cancel lets the retry go: the person's
 // message stays, to send again.
 export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>void}) {
  const {c,cb}=useConversationText();
- const [now,setNow]=useState(()=>Date.now());
- useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(tick); },[]);
+ const now=useClock(1000);
  const left=Math.max(0,Math.ceil((at-now)/1000)); const minutes=Math.floor(left/60); const seconds=left%60;
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
@@ -57,9 +65,12 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
 // A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again. A
 // reset a day or more away says the allowance ran out and names the day (#2520); one a day or more away is retried only when
 // the person presses Retry at the reset (`arm`), never on its own.
+// The distance is read on the line's own clock, a minute apart, so a line left open across hours (or the reader's
+// midnight) reads as one drawn now would (#2669).
 export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
  const {c,cb}=useConversationText();
- const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date());
+ const now=useClock(60_000);
+ const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date(now),now);
  const known=!!when&&!Number.isNaN(when.getTime());
  const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;
  return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.near?'conversationRateLimitedOut':'conversationRateLimited',agent)}
@@ -82,6 +93,18 @@ export function SummaryNote({at,text}:{at:string,text:string}) {
    {!!body&&<ShellIcon name="chevronDown" className="chev sumfold__chev"/>}</button>
   {!!body&&open&&<p className="sumfold__body" id={id} dir="auto">{body}</p>}
  </div>;
+}
+
+// The Engine's Kanban notice (#2882, lib/kanban-notice.mjs): one line saying what happened to which Task, its title opening
+// the Task on the Kanban board, and that the board told the Agent, whose answer comes under it.
+const noticeWords:Record<KanbanState,string>={completed:'conversationKanbanCompleted',gaveUp:'conversationKanbanGaveUp',crashed:'conversationKanbanCrashed',
+ timedOut:'conversationKanbanTimedOut',blocked:'conversationKanbanBlocked',review:'conversationKanbanReview',changes:'conversationKanbanChanges',
+ triage:'conversationKanbanTriage',changed:'conversationKanbanChanged'};
+export function NoticeNote({notice,at,agent,slug}:{notice:KanbanNotice,at:string,agent:string,slug:string}) {
+ const {cb}=useConversationText();
+ const task=<Link className="link-btn" href={`/c/${slug}/work/kanban?card=${encodeURIComponent(notice.task)}`} dir="auto">{notice.title||notice.task}</Link>;
+ return <p className="note note--icon" data-notice={notice.state}><ShellIcon name="board" className="note__icon"/>
+  <span>{cb(noticeWords[notice.state],task)} <span className="muted">· {cb('conversationKanbanTold',agent)} <ReaderTime at={at}/></span></span></p>;
 }
 
 // A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again

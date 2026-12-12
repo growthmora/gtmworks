@@ -439,5 +439,15 @@
   "shelfTodoNext": "Next",
   "shelfTodoDropped": "Dropped",
   "shelfOpen": "Show more of {0}",
-  "shelfClose": "Show less of {0}"
+  "shelfClose": "Show less of {0}",
+  "conversationKanbanCompleted": "The task “{0}” is done",
+  "conversationKanbanGaveUp": "The task “{0}” gave up after its tries ran out",
+  "conversationKanbanCrashed": "The task “{0}” stopped unexpectedly and will be tried again",
+  "conversationKanbanTimedOut": "The task “{0}” ran too long and will be tried again",
+  "conversationKanbanBlocked": "The task “{0}” is blocked and needs attention",
+  "conversationKanbanReview": "The task “{0}” is ready for review",
+  "conversationKanbanChanges": "The review of the task “{0}” asked for changes",
+  "conversationKanbanTriage": "The task “{0}” went to Triage after it was blocked again and again",
+  "conversationKanbanChanged": "The task “{0}” changed",
+  "conversationKanbanTold": "The Kanban board told {0}"
 }

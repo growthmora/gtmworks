@@ -105,8 +105,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // no longer allowed, the Conversation or its session gone).
  // `cutNow` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it is its whole history now.
  // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
- const readNewest=async(cutNow:boolean):Promise<Refreshed|'stale'>=>{
-  const order=cutNow?store.cut():store.read();
+ const readNewest=async(cutNow:boolean,numbered?:(order:number)=>void):Promise<Refreshed|'stale'>=>{
+  const order=cutNow?store.cut():store.read(); numbered?.(order);
   const held=rememberedPage(storage);
   if(held) store.seed(held);
   void readUsage(); besides?.();
@@ -122,10 +122,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   }
   return landed.outcome;
  };
- const refresh=async(cutNow=false):Promise<Refreshed>=>{
+ const refresh=async(cutNow=false,numbered?:(order:number)=>void):Promise<Refreshed>=>{
   newestReads.current+=1; setBegan(true); setAsking(count=>count+1);
   let outcome:Refreshed|'stale';
-  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; setAsking(count=>count-1); }
+  try { outcome=await readNewest(cutNow,numbered); } finally { newestReads.current-=1; setAsking(count=>count-1); }
   if(outcome==='stale') return 'again';
   // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
   // waiting for that one; the last one out answers it either way.
@@ -135,6 +135,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return outcome;
  };
  useEffect(()=>{ refreshRef.current=refresh; });
+ // The read a Turn's end waits on before its live turn goes (#2857): its own, or the first read asked after it that lands
+ // with the session (the store's `onDrawn`, `drawnSince`), whichever comes first, so a slow answer to its own read never keeps the live
+ // turn beside the reply a later read already drew.
+ const endRead=()=>new Promise<Refreshed>(resolve=>{
+  let order=0; let done=false;
+  const finish=(outcome:Refreshed)=>{ if(done) return; done=true; unsubscribe(); resolve(outcome); };
+  const unsubscribe=store.onDrawn(()=>{ if(order&&store.drawnSince(order)) finish('read'); });
+  void refresh(false,asked=>{ order=asked; }).then(finish,()=>finish('again'));
+ });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
  // asks once more).
  useEffect(()=>{
@@ -185,7 +194,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { store.olderEnd(); }
  };
- return {page:view.page,busy:!began||asking>0||view.older,mode:view.mode,unreadAgain:view.unreadAgain,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:view.hasMore};
+ return {page:view.page,busy:!began||asking>0||view.older,mode:view.mode,unreadAgain:view.unreadAgain,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),endRead,cut:()=>refreshRef.current(true),hasMore:view.hasMore};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
@@ -202,4 +211,12 @@ export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
   after(1000);
   return ()=>{ done=true; clearTimeout(timer); };
  },[on]);
+}
+// A message the Engine queued behind a Turn this page does not follow (#2882): the gateway's own, as a Kanban wake is, which
+// this socket is not told of. The session is read once as that begins, so the Engine's notice that started the Turn is drawn
+// over it and the Agent working under that notice has its cause on the screen.
+export function useReadOnce(refresh:()=>Promise<Refreshed>,on:boolean) {
+ const refreshRef=useRef(refresh);
+ useEffect(()=>{ refreshRef.current=refresh; });
+ useEffect(()=>{ if(on) void refreshRef.current(); },[on]);
 }

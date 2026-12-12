@@ -53,6 +53,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
+| The Engine's Kanban wake (`[kanban] Task …`) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
 
 ## The page
 
@@ -123,6 +124,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
+| A send forwarded to the gateway's queue behind a Turn of its own (a Kanban wake): queued, and drawn running only once its Turn begins (#2882) | `conversation-turns-forwarded.test.mjs` |
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
@@ -149,5 +151,6 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Foreign sessions imported | `foreign.mjs` |
 | The shelf: background processes, the goal and the to-do list; process.list, process.kill, session.control | `fake-hermes-socket/shelf.mjs` |
 | A Bot Chat's watch: a viewer's `session.resume`, the turn's frames, `session.interrupt`, and the answers to its prompts (#2079) | `fake-hermes-socket/watch.mjs` |
+| The gateway's own Turn in a Conversation's session (a Kanban wake), and a send forwarded to its queue meanwhile (#2882) | `fake-hermes-socket/owner.mjs` |
 | The fake model, labels and a diff | `fake-hermes-socket/model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |

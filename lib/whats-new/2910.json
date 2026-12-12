@@ -1,0 +1,6 @@
+{
+ "issue": 2910,
+ "date": "2026-12-12",
+ "en": { "title": "A chat shows when the Kanban board wakes your agent", "body": "When a task on the Kanban board finishes or needs attention and the board tells your agent, the chat now shows one line naming the task, linked to its card, above the agent’s answer; a message you send meanwhile waits behind it and shows once. A new chat’s first message also shows the moment you press Send." },
+ "ar": { "title": "الشات بقى بيوريك لما الكانبان بورد يصحّي وكيلك", "body": "لما مهمة على الكانبان بورد تخلص أو تحتاج حد يشوفها والبورد يبلّغ وكيلك، الشات بقى بيوري سطر واحد باسم المهمة ولينك لكارتها، فوق رد الوكيل، والرسالة اللي بتبعتها في الوقت ده بتستنى وراه وبتظهر مرة واحدة بس. وكمان أول رسالة في شات جديد بقت بتظهر أول ما تدوس إرسال." }
+}

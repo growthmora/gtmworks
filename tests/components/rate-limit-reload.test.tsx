@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
+import { SidebarLive } from '@/app/sidebar-live';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { localeFor } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -65,4 +66,109 @@ test('a page opened while a retry today waits follows it and shows its time and 
  server([{ retry: { run: 't-near', in: 5 * 60_000 } }]);
  await render(page('en', { open: true }));
  await expect.poll(() => note('retry-at')?.querySelector('[data-left]') ?? null).toBeTruthy();
+});
+
+// #2669: the Engine's wait line is the Turn's while it runs: the Turn's end line lets it go at once, not only once the
+// session's read after it came back.
+test('the wait line clears as the Turn\'s end is read, while the session\'s read after it is still on its way', async () => {
+ const wait = 'rate limited — resets in ~3d 6h, retrying in 600s (attempt 1/3)';
+ let push: (line: object) => void = () => {};
+ const stream = new ReadableStream<Uint8Array>({ start: controller => { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } });
+ let reads = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  // The page's first read of the session answers; the read after the Turn's end does not come back in this test.
+  if (url.includes('&intent=read')) return ++reads === 1 ? Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false })) : new Promise<Response>(() => {});
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(page('en', { open: true }));
+ push({ run: 't-wait', steps: [] });
+ push({ wait });
+ await expect.poll(() => document.querySelector('.activity')?.textContent ?? '').toContain(wait);
+ push({ end: 'ended', run: 't-wait' });
+ await expect.poll(() => document.querySelector('.activity__wait')).toBeNull();
+ expect(document.body.textContent).not.toContain(wait);
+});
+
+// #2669: a tab left idle while another tab's Turn ended on a limit a day or more away learns of the held limit from the
+// sidebar's poll, with no reload, and offers Retry; once the limit goes (armed or replaced elsewhere), the offer goes.
+// #2669 review: a poll that tells the limit while the live read is still open waits for that read, which then ends with no
+// Turn open; the offer is drawn then, though later polls tell the same limit.
+test('a limit the poll told while the live read was open is offered once that read ends with no Turn', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = Date.now() + 78 * hours;
+ const id = `${record.conversation.id}-${opens + 1}`;
+ const chats = [[{ id, at: '2026-12-11T10:00:00Z', title: 'Plan', limited: reset }]];
+ let release = () => {};
+ const held = new Promise<Response>(resolve => { release = () => resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } })); });
+ let lives = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: chats[0] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return lives++ === 0 ? held : Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}>{page('en', { open: true })}</SidebarLive>);
+ await vi.advanceTimersByTimeAsync(10000);
+ expect(lives, 'the live read is open').toBe(1);
+ expect(note('rate-limit'), 'the poll does not replace an open read').toBeNull();
+ release();
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('Retry when it resets');
+});
+
+// CodeRabbit on #3034: the Turn the open read followed ends well, and its end does not clear the newer limit the poll told
+// meanwhile, which the poll does not tell again while it holds.
+test('a limit the poll told while a Turn ran is offered once that Turn ends well', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = Date.now() + 78 * hours;
+ const id = `${record.conversation.id}-${opens + 1}`;
+ let push: (line: object) => void = () => {};
+ let close = () => {};
+ const stream = new ReadableStream<Uint8Array>({ start: controller => { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); close = () => controller.close(); } });
+ let lives = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: '2026-12-11T10:00:00Z', title: 'Plan', limited: reset }] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return lives++ === 0 ? Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } })) : Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}>{page('en', { open: true })}</SidebarLive>);
+ push({ run: 't-done', steps: [] });
+ await vi.advanceTimersByTimeAsync(10000);
+ expect(note('rate-limit'), 'the poll does not replace an open read').toBeNull();
+ push({ end: 'ended', run: 't-done' });
+ close();
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('Retry when it resets');
+});
+
+test('an idle tab offers Retry for a limit another tab\'s Turn reached, and takes the offer back once the limit goes', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = Date.now() + 78 * hours;
+ const id = `${record.conversation.id}-${opens + 1}`;
+ const chats = [[{ id, at: '2026-12-11T10:00:00Z', title: 'Plan' }], [{ id, at: '2026-12-11T10:00:00Z', title: 'Plan', limited: reset }], [{ id, at: '2026-12-11T10:00:00Z', title: 'Plan' }]];
+ let poll = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: chats[Math.min(poll++, chats.length - 1)] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}>{page('en', {})}</SidebarLive>);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(note('rate-limit'), 'no limit is held yet').toBeNull();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('ran out of its allowance');
+ expect(note('rate-limit')?.textContent).toContain(dayOf(reset, 'en'));
+ expect(note('rate-limit')?.textContent).toContain('Retry when it resets');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => note('rate-limit')).toBeNull();
 });
