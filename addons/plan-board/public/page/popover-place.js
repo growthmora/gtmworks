@@ -19,14 +19,14 @@ export function placePopover(shown, trigger, narrow = false) {
 }
 
 // A popover whose content comes after it is drawn (Attachment's Recent, read when it opens, #2905) grows where it stood:
-// it is placed again at each change of its size, so its foot never runs past the window's. One popover is watched at a time.
-const resized = new ResizeObserver(entries => { for (const { target } of entries) if (target.isConnected && watched.get(target)) placePopover(target, ...watched.get(target)); });
-const watched = new WeakMap();
-/** Puts `shown` under `trigger` as placePopover does, and again whenever its size changes while it is open. */
-export function keepPlaced(shown, trigger, narrow = false) {
-  resized.disconnect();
-  watched.set(shown, [trigger, narrow]);
-  placePopover(shown, trigger, narrow);
+// it is placed again at each change of its size, so its foot never runs past the window's. One popover is kept at a time.
+let resized = null, kept = null;
+/** Puts `shown` under `trigger` as placePopover does, and again whenever its size changes while it is open; null stops. */
+export function keepPlaced(shown, trigger = null, narrow = false) {
+  resized?.disconnect();
+  kept = shown && (() => { if (shown.isConnected) placePopover(shown, trigger, narrow); });
+  if (!kept) return;
+  resized ??= new ResizeObserver(() => kept?.());
   resized.observe(shown);
 }
 

@@ -264,6 +264,7 @@ export function drawCard() {
     // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
     const trigger = shown && popoverTrigger(box);
+    keepPlaced(null);
     if (shown && trigger && box.classList.contains('card-back')) keepPlaced(shown, trigger, matchMedia('(max-width: 749px)').matches);
     else if (shown && trigger && !held.popoverFor && !matchMedia('(max-width: 749px)').matches) sideOf(shown, trigger, cardWindow);
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
