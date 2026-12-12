@@ -1,9 +1,9 @@
 'use client';
 import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
+import { LanguageProvider, useI18n } from '@/lib/i18n-client';
 import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
 import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
-import { LanguageProvider, useI18n } from '@/lib/i18n-client';
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
@@ -39,22 +39,23 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // reveals, up to 300 ms apart. A part given new props before its boundary has hydrated is drawn again by the browser while
 // the server's copy still waits, hidden, in that segment: two of each of its sections and ids at one moment (#2564). So a
 // part keeps the props it was first drawn with until its own boundary has hydrated, then takes the ones it is given;
-// meanwhile it is the same element, which React leaves to hydrate. The language is held the same way (#3017): a language
-// chosen in Your account before the member note's part had hydrated reached it through context, and React hydrated the
-// server's Arabic with the English words, a text mismatch (React #418) that drew the page again. The page takes the chosen
-// language once the part's code has come and it has hydrated, a moment later.
+// meanwhile it is the same element, which React leaves to hydrate.
+// The interface language is held the same way (#3002): a language chosen before the part's code arrives (Your account) is a
+// change of context React does not carry into a boundary still waiting to hydrate, so the part would hydrate in the new
+// language over the server's words in the old one and report the page as a mismatch (React #418).
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
 const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
 // they are, so a part whose code arrives after its props changed never starts from the older ones.
-function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
- const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
+export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
  const {language}=useI18n();
+ const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
  const [held]=useState(()=>hydrating?{props,language}:null);
  const [live,setLive]=useState(false);
- const {props:shown,language:shownLanguage}=live||!held?{props,language}:held;
+ const shown=live||!held?{props,language}:held;
+ const shownProps=shown.props, shownLanguage=shown.language;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
- return useMemo(()=><LanguageProvider language={shownLanguage}><Suspense fallback={null}><Part {...shown}/><Hydrated done={()=>setLive(true)}/></Suspense></LanguageProvider>,[Part,shown,shownLanguage]);
+ return useMemo(()=><Suspense fallback={null}><LanguageProvider language={shownLanguage}><Part {...shownProps}/></LanguageProvider><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shownProps,shownLanguage]);
 }
 // Inside the part's boundary: its layout effect runs once the boundary has hydrated (or mounted), before the browser paints.
 function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[done]); return null; }

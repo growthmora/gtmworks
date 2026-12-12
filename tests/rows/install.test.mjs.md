@@ -9,6 +9,8 @@ promise: (#378, #411, #981, #1058, #1181)
 promise: Since #1296 the release-update area updates from v0.3.0, the release the update area's refusal names, and #1096's probe puts the main mark back in one transaction, the moved Agent letting it go before the Company's own Agent takes it (hermes_one_default).
 promise: A one-Engine install is refused with the other refusals before anything is pulled or replaced (refuse_one_engine_update)
 promise, on a release update, a plain install run and every source update but to v0.2 or v0.3.
+promise: A run on files without an Add-on the install has removes its container and keeps its row; a backup's resume skips it (#1672)
 runtime: 8.6 s
 also guarded by: install job
 decision: keep (decision 0015)
+decision, extended (#1672)

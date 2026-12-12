@@ -1,0 +1,6 @@
+{
+ "issue": 2941,
+ "date": "2026-12-12",
+ "en": { "title": "The Kanban board's search finds a word in a Task's result", "body": "Search on the Kanban board now reads a Task's result, its latest summary, its Agent and its Business line as well as its id, title and description, and the board's header says what it is for, with a ? link to its documentation." },
+ "ar": { "title": "التدوير في الكانبان بورد بيلاقي الكلمة في نتيجة المهمة", "body": "التدوير في الكانبان بورد بقى بيقرا نتيجة المهمة وآخر ملخص ليها والوكيل وخط العمل بتوعها، جنب رقمها وعنوانها ووصفها، وأول البورد بقى بيقول هو معمول لإيه، ومعاه لينك ? للشرح بتاعه." }
+}

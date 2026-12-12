@@ -1554,8 +1554,8 @@ addon_waiting() {
 # release from before #1546 has no such code: the gtmworks command removes it when it puts such a release's files in place,
 # and its updater when a person did (scripts/get.sh drop_gone_addons). Fails when this release has the service.
 addon_gone() {
-  # Only a whole compose file is judged: one that names the app.
-  grep -q '^  web:$' docker-compose.install.yml || return 1
+  # Only a whole compose file is judged: one that names the app and ends with its volumes, which follow every service.
+  { grep -q '^  web:$' docker-compose.install.yml && grep -q '^volumes:$' docker-compose.install.yml; } || return 1
   ! grep -q "^  $1:\$" docker-compose.install.yml || return 1
   gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$1") \
     || { echo "Could not list the $1 Add-on's container, which this release does not run: remove it with docker rm -f." >&2; return 0; }
