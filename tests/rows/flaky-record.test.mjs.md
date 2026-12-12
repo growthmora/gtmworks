@@ -6,6 +6,8 @@ promise; every recording goes to one closed ledger issue, written as a readable 
 promise; a first and a second recording within 7 days open no issue, and the third opens one, `flaky` and `ready-for-agent`, naming the three, with a later recording commented on it; a due test with an issue, open or closed, by its title or its `## Also records` line, has that issue reopened or readied and none opened, and an issue someone holds is left to them; an open issue wins over a closed one and a closed one over a duplicate (#2902).
 promise; a person's close counts only the recordings after it, while the one-time move's close counts them all; a recording within 7 days of a fix's close (its `Fix closed:` stamp; a close as completed with no stamp is no fix) reopens the issue as `ready-for-agent` with one comment that the fix did not hold, and after 7 days only counts in the ledger (#2902).
 promise; a reopen takes the one-time move's marker out of the issue, and only a close as not planned within the hour of the marker counts as the move's (#2960).
+promise; a ledger comment counts only when the workflows' bot wrote it; the reopen of a moved issue reads its body again just before it; a recorder comment names its test in a hidden line (#2978).
+promise; a long title is cut without splitting a character and is well formed, so its marker always encodes; only a comment's last line is its marker, so a failure line quoting another test's marker names nothing (#2999).
 promise; two runs recording at once, with a stand-in `gh`, lose no recording and leave the due test one open issue; no step turns the run red, and a step that fails leaves the next one running; a fix's close stays closed, since no workflow on a close reopens a flaky issue (#2902).
 runtime: 3 s
 also guarded by: `public-tree.test.mjs` for the job's place in CI
@@ -14,3 +16,5 @@ decision, extended (#2398)
 decision, extended (#2544)
 decision, extended (#2902)
 decision, extended (#2960)
+decision, extended (#2978)
+decision, extended (#2999)

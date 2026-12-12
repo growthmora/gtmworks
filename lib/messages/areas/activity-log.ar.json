@@ -127,5 +127,8 @@
   "logDashboardPageFiles": "الملفات",
   "logDashboardPageSystem": "النظام",
   "logDashboardPageSessions": "الجلسات",
-  "logDashboardPageKanban": "الكانبان"
+  "logDashboardPageKanban": "الكانبان",
+  "logOnWithKeys": "مفتوح، بالمفاتيح {0}",
+  "logOffKeysRemoved": "مقفول، واتشالت مفاتيحه {0}",
+  "logTheMainAgent": "الوكيل الرئيسي"
 }

@@ -10,13 +10,18 @@ import { closedIssues } from '../scripts/flaky-repeat.mjs';
 import { caseDecisions, readRows } from '../scripts/testing-doc.mjs';
 import { FILE, LIMIT, grepInvert, isProtected, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
 import { ledgerComments } from '../scripts/flaky-ledger.mjs';
-import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, rowProtectedNames, staleEntries, summary } from '../scripts/quarantine.mjs';
+import { retryMarker } from '../scripts/flaky-record.mjs';
+import { closureProblems, dueTests, showsRetry, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, rowProtectedNames, staleEntries, summary } from '../scripts/quarantine.mjs';
 
 // #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
 const script = resolve('scripts/quarantine.mjs');
 const entry = (n, more = {}) => ({ test: `board.spec.ts › card ${n}`, issue: 100 + n, since: '2026-12-11', ...more });
 const now = Date.parse('2026-12-11T12:00:00Z');
 const hoursAgo = hours => new Date(now - hours * 3600e3).toISOString();
+/** A comment the recorder made on a test's issue, as `gh --jq` gives it to the quarantine: its body, when it was made and
+ * who wrote it (#2960). */
+const recorderComment = ({ title = 'Flaky browser test: board.spec.ts › card 1', at = new Date().toISOString(), login = 'github-actions[bot]', run = 1 } = {}) =>
+  JSON.stringify({ body: `Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/${run})):\n\n- shard 2: \`Error: boom\`\n\n${retryMarker(title)}`, created_at: at, login });
 
 test('the list round-trips through the text the file keeps, one entry a line', () => {
   const entries = [entry(1), entry(2)];
@@ -154,9 +159,22 @@ test('a test the ledger shows passed on a retry within 14 days is due with no op
   const asked = [];
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: number => { asked.push(number); return false; } }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a person\'s recent comment on an open issue shows no retry');
   assert.deepEqual(asked, [9], 'the open issue\'s comments are read');
-  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: number => number === 9 }).due.map(item => item.issue), [9], 'a recorder comment within 14 days does');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: (number, about) => number === 9 && about === title }).due.map(item => item.issue), [9], 'a recorder comment about this test within 14 days does');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, retried: (number, about) => about !== title }).due, [], 'one about another test the issue records does not');
   assert.deepEqual(dueTests({ runs, entries: [], issues: touched, ledger: [recorded(2)], now, retried: () => { throw new Error('the ledger is enough: no read'); } }).due.map(item => item.issue), [9]);
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, now, retried: () => true }).unfiled.length, 1, 'a closed issue\'s comments are not read');
+});
+
+test('a comment shows a retry only when the workflows\' bot made it within 14 days about this very test (#2960)', () => {
+  const title = 'Flaky browser test: board.spec.ts › card 1';
+  const since = now - 14 * 24 * 3600e3;
+  const read = more => JSON.parse(recorderComment({ at: hoursAgo(2), ...more }));
+  assert.equal(showsRetry(read(), title, since), true);
+  assert.equal(showsRetry(read({ login: 'someone' }), title, since), false, 'a person\'s copy of the recorder\'s words');
+  assert.equal(showsRetry(read({ at: hoursAgo(20 * 24) }), title, since), false, 'a comment made 20 days ago and edited lately, which the since read still returns');
+  assert.equal(showsRetry(read({ title: 'Flaky browser test: board.spec.ts › card 2' }), title, since), false, 'a retry of another test the issue records');
+  assert.equal(showsRetry({ ...read(), body: 'Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):' }, title, since), false, 'an older comment with no marker names no test');
+  assert.equal(showsRetry({ ...read(), body: `I saw it. ${read().body}` }, title, since), false, 'the recorder\'s words must open the comment');
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -262,7 +280,7 @@ test('watch: 2 failed groups of different pull requests open one pull request th
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -287,6 +305,34 @@ esac`;
   assert.ok(!made.some(call => /issues\/500.*state=closed/.test(call)));
 });
 
+test('watch: a comment read that fails for one test leaves the other due test handled (#2989\'s review)', t => {
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) true ;;
+  *"issues/500/comments"*) echo 'HTTP 502' >&2; exit 1 ;;
+  *"issues/501/comments"*) printf '%s\\n' '${recorderComment({ title: 'Flaky browser test: board.spec.ts › card 2' })}' ;;
+  *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
+  *"actions/runs/"*"/artifacts"*) echo 7 ;;
+  *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","state":"open"}' '{"number":501,"title":"Flaky browser test: board.spec.ts › card 2","body":"","state":"open"}' ;;
+  *"--method PATCH"*) echo '{}' ;;
+  *"repos/o/r/issues/50"[01]*) echo '{"state":"open","body":"","labels":["flaky","needs-triage"]}' ;;
+  *"repos/o/r/pulls"*"state=open"*) true ;;
+  *"repos/o/r/pulls"*) echo '{"number":900}' ;;
+esac`;
+  const { folder, work, exec, calls } = machine(t, { gh });
+  shardZip(folder, 'shard', ['card 1', 'card 2']);
+  const result = exec('watch', { ZIP: join(folder, 'shard.zip') });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /::warning::#500: its comments could not be read, so they show no retry of Flaky browser test: board\.spec\.ts › card 1/);
+  assert.match(result.stdout, /board\.spec\.ts › card 1 failed the groups of .*it stays in the queue's run/);
+  assert.deepEqual(JSON.parse(readFileSync(join(work, FILE), 'utf8')).map(item => [item.test, item.issue]), [['board.spec.ts › card 2', 501]], 'the other test is still quarantined');
+  const made = calls().map(call => call.join(' '));
+  assert.ok(made.some(call => /--method PATCH.*issues\/501/.test(call)), 'and its issue held');
+  assert.ok(!made.some(call => /--method PATCH.*issues\/500/.test(call)));
+});
+
 // A step that fails around the push (#2772): the issue's labels come first and leave nothing behind; a branch pushed with no
 // pull request is the workflow's own and is written again by the next run.
 const failingMachine = t => {
@@ -294,7 +340,7 @@ const failingMachine = t => {
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -358,7 +404,7 @@ test('watch: one failed group, or a test with no flaky issue, or a full list ope
   const gh = branches => `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' ${branches.map(([id, pr]) => `'{"id":${id},"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-${pr}-aaaa"}'`).join(' ')} ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -396,7 +442,7 @@ const waitingMachine = (t, { run, autoMerge, repo = 'o/r', base = 'main', names 
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"-f branch=quarantine/"*) echo ${run} ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
@@ -465,7 +511,7 @@ esac`;
   const { folder, work, exec, calls } = machine(t, { gh });
   shardZip(folder, 'shard', ['card 1']);
   const recording = { key: 'k', title: 'Flaky browser test: board.spec.ts › card 1', where: 'board.spec.ts:4', at: Date.now() - 3 * 24 * 3600e3, sha: 'abc', run: 'https://github.com/o/r/actions/runs/5', shards: [{ shard: '2', failure: 'Error: boom' }] };
-  writeFileSync(join(folder, 'ledger.jsonl'), `${JSON.stringify({ body: ledgerComments([recording])[0] })}\n`);
+  writeFileSync(join(folder, 'ledger.jsonl'), `${JSON.stringify({ body: ledgerComments([recording])[0], login: 'github-actions[bot]' })}\n`);
   const result = exec('watch', { ZIP: join(folder, 'shard.zip'), LEDGER: join(folder, 'ledger.jsonl') });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const open = calls().find(call => call[1] === 'repos/o/r/issues' && call.some(arg => arg.startsWith('title=')));
@@ -483,7 +529,7 @@ test('watch: an open issue with only a person\'s comment within 14 days stays in
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo "$COMMENT" ;;
+  *"issues/500/comments"*) if [ "$COMMENT" = refused ]; then echo 'HTTP 502' >&2; exit 1; fi; printf '%s\\n' "$COMMENT" ;;
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
@@ -500,9 +546,24 @@ esac`;
   assert.match(quiet.stdout, /nor an open flaky issue shows it passed on a retry/);
   assert.equal(person.calls().filter(call => call[0] === 'pr').length, 0);
 
+  const forger = machine(t, { gh });
+  shardZip(forger.folder, 'shard', ['card 1']);
+  const forged = forger.exec('watch', { ZIP: join(forger.folder, 'shard.zip'), COMMENT: recorderComment({ run: 3, login: 'someone' }) });
+  assert.equal(forged.status, 0, forged.stdout + forged.stderr);
+  assert.match(forged.stdout, /nor an open flaky issue shows it passed on a retry/, 'the recorder\'s words written by a person are no run\'s');
+  assert.equal(forger.calls().filter(call => call[0] === 'pr').length, 0);
+  assert.ok(forger.calls().some(call => call.join(' ').includes('issues/500/comments') && call.join(' ').includes('.user.login')), 'the comments are read with their author');
+
+  const refused = machine(t, { gh });
+  shardZip(refused.folder, 'shard', ['card 1']);
+  const unread = refused.exec('watch', { ZIP: join(refused.folder, 'shard.zip'), COMMENT: 'refused' });
+  assert.equal(unread.status, 0, 'a comment read that fails shows no retry of that test alone, and the watch goes on');
+  assert.match(unread.stdout, /::warning::#500: its comments could not be read/);
+  assert.match(unread.stdout, /nor an open flaky issue shows it passed on a retry/);
+
   const recorded = machine(t, { gh });
   shardZip(recorded.folder, 'shard', ['card 1']);
-  const held = recorded.exec('watch', { ZIP: join(recorded.folder, 'shard.zip'), COMMENT: '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/3)):"}' });
+  const held = recorded.exec('watch', { ZIP: join(recorded.folder, 'shard.zip'), COMMENT: recorderComment({ run: 3 }) });
   assert.equal(held.status, 0, held.stdout + held.stderr);
   const patch = recorded.calls().find(call => call.includes('--method') && call.includes('repos/o/r/issues/500'));
   assert.ok(patch, 'the issue is held');
@@ -546,7 +607,7 @@ test('expire: an entry older than 7 days reopens its issue at priority:p0 and fa
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"--method PATCH"*|*"/comments"*) echo ok ;;
   *"repos/o/r/issues/101"*) echo '{"state":"closed","labels":["flaky","needs-info","priority:p2"]}' ;;
 esac`;
@@ -573,7 +634,7 @@ test('expire: an issue that is open at priority:p0 and ready-for-agent already i
   const gh = `
 case "$*" in
   *"labels=flaky-ledger"*) true ;;
-  *"issues/500/comments"*) echo '{"body":"Passed only on its retry at abc ([run](https://github.com/o/r/actions/runs/1)):"}' ;;
+  *"issues/500/comments"*) printf '%s\\n' '${recorderComment()}' ;;
   *"repos/o/r/issues/101"*) echo '{"state":"open","labels":["flaky","priority:p0","ready-for-agent"]}' ;;
 esac`;
   const { work, exec, calls } = machine(t, { gh });

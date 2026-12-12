@@ -503,6 +503,35 @@ test('an app the main Agent gave an Agent reads as given, working or waiting for
   [['gave Analyst', 'Waits for a sign-in'], ['ادّى Analyst', 'مستني الدخول']]);
 });
 
+// #2593: an App the main Agent gave a new Agent as it made it names the main Agent and the Agent made; the person who asked
+// is the row's actor. A give asked for by name, and every row written before, reads as it did.
+test('an App given as the main Agent made an Agent says the main Agent made it and gave it, in both languages', () => {
+ const made = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, made: true, main_name: 'Sam', act: 'a'.repeat(32) } });
+ assert.deepEqual([made.act, made.obj, made.from, made.to], [['logActAppGivenOnMake', { text: 'Analyst' }, { text: 'Sam' }], 'Klaviyo', { key: 'logAppOff' }, { key: 'logAppOn' }]);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true, made: true } }).act,
+  ['logActAppGivenOnMake', { text: 'Analyst' }, { key: 'logTheMainAgent' }]);
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'klaviyo', agent_name: 'Analyst', given: true } }).act, ['logActAppGivenFor', { text: 'Analyst' }]);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActAppGivenOnMake', 'Analyst', 'Sam'), i18n(language).t('logTheMainAgent')]),
+  [['had Sam make Analyst, and Sam gave it', 'the main Agent'], ['خلّى Sam يعمل Analyst، وSam ادّاه', 'الوكيل الرئيسي']]);
+});
+
+// #2609: a row written since says what the Agent's profile held before and after, read from the profile, never fixed by
+// the action: a first turn-on, a switch back on, a switch-off and a removal each read as what happened.
+test('an App line reads what the profile held before and after, and an old row reads as before', () => {
+ const line = (action, details) => { const r = describeEntry({ subject: 'company', action, details: { app: 'odoo', agent_name: 'Lead', ...details } }); return [r.from, r.to]; };
+ assert.deepEqual(line('app_connected', { was: 'absent' }), [{ key: 'logAppOff' }, { key: 'logOn' }]);
+ assert.deepEqual(line('app_connected', { was: 'off' }), [{ key: 'logOff' }, { key: 'logOn' }]);
+ assert.deepEqual(line('app_disconnected', { was: 'on', now: 'off' }), [{ key: 'logOn' }, { key: 'logOff' }]);
+ assert.deepEqual(line('app_disconnected', { was: 'on', now: 'absent' }), [{ key: 'logOn' }, { key: 'logAppOff' }]);
+ assert.deepEqual(line('app_disconnected', { was: 'off', now: 'absent' }), [{ key: 'logOff' }, { key: 'logAppOff' }]);
+ assert.deepEqual(line('app_connected', { was: 'absent', keys: ['ODOO_API_KEY'] }), [{ key: 'logAppOff' }, { key: 'logOnWithKeys', values: ['ODOO_API_KEY'] }]);
+ assert.deepEqual(line('app_disconnected', { was: 'on', now: 'off', keys: ['ODOO_API_KEY'] }), [{ key: 'logOn' }, { key: 'logOffKeysRemoved', values: ['ODOO_API_KEY'] }]);
+ assert.deepEqual(line('app_connected', { was: 'nonsense' }), [{ key: 'logAppOff' }, { key: 'logAppOn' }]);
+ assert.deepEqual(line('app_disconnected', {}), [{ key: 'logAppOn' }, { key: 'logAppOff' }]);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logOnWithKeys', 'K'), i18n(language).t('logOffKeysRemoved', 'K')]),
+  [['On, with the keys K', 'Off, its keys K removed'], ['مفتوح، بالمفاتيح K', 'مقفول، واتشالت مفاتيحه K']]);
+});
+
 // #1021: a keyed command server's connect names its keys, by name only, in both languages.
 test('a command server connected with its keys names them, and nothing but a key name is read from the row', () => {
  const row = describeEntry({ subject: 'company', action: 'app_connected', details: { app: 'odoo', agent_name: 'Writer', keys: ['ODOO_API_KEY', 'GA4_TOKEN', 'not a name', 7] } });

@@ -1,0 +1,6 @@
+{
+ "issue": 3006,
+ "date": "2026-12-12",
+ "en": { "title": "A stopped agent engine says so again in Settings › Providers", "body": "When your company's agent engine is stopped, Providers again says it isn't running and to ask the install owner to start it; an engine that is only slow is still read again." },
+ "ar": { "title": "المحرك الواقف بيقول كده تاني في الإعدادات › المزوّدين", "body": "لما محرك الإيجنتس بتاع شركتك يبقى واقف، صفحة المزوّدين بقت تقول تاني إنه مش شغّال وتطلب منك تكلّم صاحب التثبيت يشغّله؛ والمحرك اللي بطيء بس لسه بيتقري تاني." }
+}

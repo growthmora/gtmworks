@@ -55,18 +55,37 @@ export function flakyTests(shards) {
 /** The title of a test's issue: GitHub refuses one over 256 characters, so a longer name is cut the same way on every run
  * and still finds its issue. The quarantine watch (scripts/quarantine.mjs, #2747) looks an issue up by it. */
 export function issueTitle(name) {
-  const title = `Flaky browser test: ${name}`;
-  return title.length > 256 ? `${title.slice(0, 255)}…` : title;
+  // Well formed, so a name holding half a character still encodes in its retry marker (the recorder and the quarantine
+  // both make the title here, so both see the same one).
+  const title = `Flaky browser test: ${name}`.toWellFormed();
+  if (title.length <= 256) return title;
+  // The cut never splits a character in two (a UTF-16 surrogate pair), so the title stays well formed and encodes.
+  const end = /[\uD800-\uDBFF]/.test(title[254]) ? 254 : 255;
+  return `${title.slice(0, end)}…`;
 }
 
 /** The comment a run adds to a test's open issue: the run, each shard and the failure. */
 export function issueOf(record, { sha, runUrl }) {
+  const title = issueTitle(record.name);
   const comment = [
     `Passed only on its retry at ${sha} ([run](${runUrl})):`,
     '',
     ...record.shards.map(({ shard, failure }) => `- shard ${shard}: \`${failure.replaceAll('`', "'")}\``),
+    '',
+    retryMarker(title),
   ].join('\n');
-  return { title: issueTitle(record.name), comment };
+  return { title, comment };
+}
+
+/** The hidden line a recorder comment ends with, naming the test it records: an issue may record several tests, and the
+ * quarantine counts the comment only for this one (#2960). */
+export const retryMarker = title => `<!-- flaky-retry: ${encodeURIComponent(title)} -->`;
+/** The title a comment's retry marker, its last line, names, or undefined when it has none. */
+export function retriedTitle(body) {
+  // Only the comment's last line is its marker: a failure line above it that quotes a marker names no test.
+  const found = String(body ?? '').match(/(?:^|\n)<!-- flaky-retry: (\S+) -->\s*$/);
+  if (!found) return undefined;
+  try { return decodeURIComponent(found[1]); } catch { return undefined; }
 }
 
 /** A recording's key: its run and its test. A step or a job run again over the same run's reports writes it once, and the
@@ -253,7 +272,8 @@ const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: 
  * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
  * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
-  const body = withoutMovedMarker(issue.body);
+  // The marker is taken out of the body as it is now, not as this run first read it, so a person's edit since is kept.
+  const body = MOVED.test(String(issue.body ?? '')) ? withoutMovedMarker(gh(['api', `repos/${repo}/issues/${issue.number}`, '--jq', '.body']).replace(/\n$/, '')) : undefined;
   gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...(body === undefined ? [] : ['-f', `body=${body}`]), ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);

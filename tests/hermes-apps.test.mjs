@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, appTestTimes } from '../lib/engine/apps.mjs';
+import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, testApp, testServer, replaceCommandKeys, replaceServerToken, appTestTimes } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -132,7 +132,7 @@ test('a ready-made remote server is added through the Engine’s server route, s
   assert.equal('tools' in servers()['meta-ads'],false);
 
   assert.equal(await prepareApp(target,'x',null,{token:'x-token-value'}),null);
-  assert.deepEqual(servers().x,{url:'https://api.x.com/mcp',headers:{Authorization:'Bearer MCP_BEARER_TOKEN'},enabled:true});
+  assert.deepEqual(servers().x,{url:'https://api.x.com/mcp',headers:{Authorization:'Bearer ${MCP_X_API_KEY}'},enabled:true});
   assert.equal(JSON.stringify(servers()).includes('x-token-value'),false,'the token is not in the profile config');
   assert.equal(fake.settings.serverTokens.get(`${target.profile}:x`),'x-token-value');
  } finally { await fake.close(); }
@@ -229,7 +229,7 @@ test('a server the Owner added is removed from its profile, and an unknown key c
  try {
   await prepareApp(target,'meta-ads',back('meta-ads'));
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
-  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected',was:'on'});
   assert.equal(servers()['my-crm'],undefined);
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
   const read=await readApps(target);
@@ -303,6 +303,23 @@ test('a server added again with a new address or token replaces the old one; the
  } finally { await fake.close(); }
 });
 
+// #2908 review: a new token waits for an Off of the same server asked before it ends, and an Off asked after it waits for
+// it, so neither undoes the other: the server ends as the later one left it.
+test('a new token and an Off of the same server never undo each other', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  assert.equal(await prepareServer(target,{key:'client-kb',url:'https://kb.example/mcp',auth:'header',token:'mon-1',redirectUri:null}),null);
+  const [rotated,off]=await Promise.all([replaceServerToken(target,'client-kb','wed-2'),turnOffApp(target,'client-kb')]);
+  assert.equal(rotated,null);
+  assert.deepEqual(off,{state:'disconnected',was:'on'});
+  assert.equal(servers()['client-kb']?.enabled,false,'the later Off holds');
+  const [first,second]=await Promise.all([turnOffApp(target,'client-kb'),replaceServerToken(target,'client-kb','thu-3')]);
+  assert.equal(first.state,'already');
+  assert.equal(second,'off','an Off asked first is left to its switch');
+  assert.equal(servers()['client-kb']?.enabled,false);
+ } finally { await fake.close(); }
+});
+
 // #2253: every app write asks the plugin to reload that profile's MCP servers, so the Agent's open Conversations see the
 // change on their next turn, with no new Conversation.
 test('a server added, changed, turned off or removed asks the plugin to reload the profile', async () => {
@@ -313,9 +330,9 @@ test('a server added, changed, turned off or removed asks the plugin to reload t
   assert.deepEqual(asked(),['my-crm'],'an added server is asked for');
   assert.equal(await prepareServer(target,{key:'my-crm',url:'https://two.example/mcp',auth:'none',redirectUri:null}),null);
   assert.deepEqual(asked(),['my-crm','my-crm'],'a changed address is asked for');
-  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected',was:'on'});
   assert.deepEqual(asked(),['my-crm','my-crm','my-crm'],'turning it off is asked for');
-  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected',was:'off'});
   assert.deepEqual(asked(),['my-crm','my-crm','my-crm','my-crm'],'removing it is asked for');
  } finally { await fake.close(); }
 });
@@ -326,7 +343,7 @@ test('a refused reload when re-enabling an unchanged command server puts it back
  const {fake,target,servers}=await companyEngine();
  try {
   assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),null);
-  assert.deepEqual(await turnOffApp(target,'no-keys'),{state:'disconnected'});
+  assert.deepEqual(await turnOffApp(target,'no-keys'),{state:'disconnected',was:'on'});
   assert.equal(servers()['no-keys'].enabled,false);
   fake.settings.serverRestartFail.add(`${target.profile}:no-keys`);
   assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),'failed');
@@ -416,7 +433,7 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
   assert.equal(entryKey(profile,'odoo','GA4_TOKEN'),undefined,'the key row taken away is gone');
   assert.equal(refsOf(servers().odoo).length,1);
   assert.deepEqual(await testServer(target,'odoo'),{state:'connected',tools:['get_odoo','delete_odoo']});
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected',was:'on'});
   assert.equal(entryKey(profile,'odoo','ODOO_API_KEY'),undefined);
   assert.equal(servers().odoo,undefined);
   // A bad key row never reaches the Engine.
@@ -457,7 +474,7 @@ test('a command server probed with keys leaves neither the server nor its keys b
   assert.equal(await prepareCommandServer(target,{key:'odoo_probe',command:'uvx',args:['odoo-mcp'],keys}),null);
   assert.equal(profile.env[entryKey(profile,'odoo_probe','ODOO_API_KEY')],b64('probe-secret-value'));
   assert.deepEqual(await testServer(target,'odoo_probe'),{state:'connected',tools:['get_odoo_probe','delete_odoo_probe']});
-  assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'odoo_probe'),{state:'disconnected',was:'on'});
   assert.equal(entryKey(profile,'odoo_probe','ODOO_API_KEY'),undefined);
   assert.equal(servers().odoo_probe,undefined);
  } finally { await fake.close(); }
@@ -474,7 +491,7 @@ test('removing a server leaves the keys of another server whose name begins with
   assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-value'}]}),null);
   assert.equal(await prepareCommandServer(target,{key:first,command:'uvx',args:['first'],keys:[{name:'TOKEN',value:'first-again'}]}),null);
   assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'a save of the first keeps the second\'s key');
-  assert.deepEqual(await disconnectApp(target,first),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,first),{state:'disconnected',was:'on'});
   assert.equal(entryKey(profile,first,'TOKEN'),undefined);
   assert.equal(servers()[first],undefined);
   assert.equal(profile.env[entryKey(profile,second,'TOKEN')],b64('second-value'),'removing the first keeps the second\'s key');
@@ -598,7 +615,7 @@ test('a failed Remove leaves the server and its keys, and a retry removes both',
   assert.deepEqual(await disconnectApp(target,'odoo'),{state:'failed'});
   assert.equal(servers().odoo.command,'ssh','the server stays');
   assert.equal(profile.env[at],b64('keep-me'),'its key stays');
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected',was:'on'});
   assert.equal(servers().odoo,undefined);
   assert.equal(profile.env[at],undefined);
  } finally { await fake.close(); }
@@ -617,7 +634,7 @@ test('a failed key cleanup after the server left puts the card back for the next
   assert.equal(servers().odoo.enabled,false,'and switched off, so no Run starts it without its key');
   assert.equal(profile.env[at],b64('keep-me'),'the key is still there');
   fake.settings.envDeleteFail.clear();
-  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'odoo'),{state:'disconnected',was:'off'});
   assert.equal(servers().odoo,undefined);
   assert.equal(profile.env[at],undefined);
  } finally { await fake.close(); }
@@ -744,7 +761,7 @@ test('turning a keyed server off for one Agent removes that Agent\'s keys only',
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-value'}]}),null);
   assert.equal(await prepareCommandServer(other,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'writer-value'}]}),null);
   assert.notEqual(servers().odoo.args.at(-1),theirs.config.mcp_servers.odoo.args.at(-1),'each copy starts from its own Agent\'s folder');
-  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY']});
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY'],was:'on'});
   assert.deepEqual(Object.keys(mine.env).filter(name=>sandboxSecretOf('odoo',name)),[],'this Agent\'s keys are gone');
   assert.equal(servers().odoo.enabled,false,'its card stays, switched off');
   assert.deepEqual((await readApps(target,{test:false})).apps.find(app=>app.key==='odoo')?.keys,['ODOO_API_KEY'],'the card still names its keys');
@@ -753,17 +770,20 @@ test('turning a keyed server off for one Agent removes that Agent\'s keys only',
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'lead-again'}]}),null);
   assert.deepEqual(refsOf(servers().odoo).map(([name])=>mine.env[name]),[b64('lead-again')],'turned on again with the values typed again');
   // A rotation that comes after the turn-off never turns the server back on: it is off, and its values are asked again.
-  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY']});
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY'],was:'on'});
   assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'late-rotation'}]),'off');
   assert.equal(servers().odoo.enabled,false,'still off');
   assert.deepEqual(Object.keys(mine.env).filter(name=>sandboxSecretOf('odoo',name)),[],'and no value was written');
   // A leftover key with no entry to read its name from is named whole, a name holding `__` included.
   mine.env['GTMW_KEY_ODOO__0a1b2c3d__PROBE__TOKEN']=b64('left');
   servers().odoo={...servers().odoo,enabled:true,env:{},args:['-T','x']};
-  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['PROBE__TOKEN']});
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['PROBE__TOKEN'],was:'on'});
+  // #2908 (#2609): a copy already off that still holds a key loses it, and says it was off, never on.
+  mine.env['GTMW_KEY_ODOO__0a1b2c3d__ODOO_API_KEY']=b64('left-while-off');
+  assert.deepEqual(await turnOffApp(target,'odoo'),{state:'disconnected',keys:['ODOO_API_KEY'],was:'off'});
   // A server with no key turns off as before, and names none.
   servers()['my-crm']={url:'https://crm.example/mcp',enabled:true};
-  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected',was:'on'});
  } finally { await fake.close(); }
 });
 
@@ -787,9 +807,9 @@ test('Open Design is a preset of the command card: a form until its server is ad
   assert.equal(after.length,1,'one card per name: the server stands for the preset');
   assert.deepEqual({source:after[0].source,name:after[0].name,auth:after[0].auth,command:after[0].command,args:after[0].args,docs:after[0].docs,installed:after[0].installed},
    {source:'custom',name:'Open Design',auth:'command',command:'node',args:preset.preset.args,docs:openDesignGuide,installed:true});
-  assert.deepEqual(await turnOffApp(target,'open-design'),{state:'disconnected'},'off for one Agent keeps it, as for any server the Owner added');
+  assert.deepEqual(await turnOffApp(target,'open-design'),{state:'disconnected',was:'on'},'off for one Agent keeps it, as for any server the Owner added');
   assert.equal(servers()['open-design'].enabled,false);
-  assert.deepEqual(await disconnectApp(target,'open-design'),{state:'disconnected'});
+  assert.deepEqual(await disconnectApp(target,'open-design'),{state:'disconnected',was:'off'});
   assert.equal(servers()['open-design'],undefined);
   assert.equal((await readApps(target,{test:false})).apps.find(app=>app.key==='open-design')?.source,'own','the form is back');
   const named=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`).filter(request=>/od-|\/api\/profiles(?:\?|$)/.test(request));

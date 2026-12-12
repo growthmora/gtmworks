@@ -14,6 +14,7 @@
 #   gtmworks company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | gtmworks company link <Company>
 #   gtmworks company password-link <Company> --email <email>
 #   gtmworks company list
+#   gtmworks install-owner --email <email>  (hand the install to another Administrator, #2685)
 #
 # The latest stable release is the highest published vX.Y.Z that GitHub does not mark as a prerelease, the release the
 # stable image tag follows. `--channel main` installs the newest main image instead: main publishes no GitHub Release, so
@@ -62,6 +63,7 @@ Usage:
   gtmworks company link <Company>  (a fresh first-Administrator link for a Company still waiting)
   gtmworks company password-link <Company> --email <email>  (a password link for its Administrator)
   gtmworks company list     (each Company, the state of its Engine and of its work sandbox)
+  gtmworks install-owner --email <email>  (hand the install's ownership, Update now, Backup and the Engine dashboard, to another Administrator)
   gtmworks update-button on|off  (the Update now button Administrators see; on by default)
   gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits for an hour with no one using gtmworks and no Agent working)
   gtmworks updater          (one run of the updater; its timer runs it every minute)
@@ -70,17 +72,18 @@ USAGE
 }
 wrong() { printf '%s\n' "$*" >&2; usage; }
 
-command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting=
+command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting= email=
 destination= restore_archive=
 while [ $# -gt 0 ]; do
   case "$1" in
     --command) command_mode=yes;;
-    --version|--channel|--dir|--company) [ $# -ge 2 ] || wrong "$1 needs a value."
-      case "$1" in --version) version=$2;; --channel) channel=$2;; --dir) dir=$2;; --company) company=$2;; esac; shift;;
+    --version|--channel|--dir|--company|--email) [ $# -ge 2 ] || wrong "$1 needs a value."
+      case "$1" in --version) version=$2;; --channel) channel=$2;; --dir) dir=$2;; --company) company=$2;; --email) email=$2;; esac; shift;;
     --version=*) version=${1#*=};;
     --channel=*) channel=${1#*=};;
     --dir=*) dir=${1#*=};;
     --company=*) company=${1#*=};;
+    --email=*) email=${1#*=};;
     --no-backup) backup=no;;
     --yes) yes=yes;;
     -h|--help|help) usage 0;;
@@ -99,7 +102,7 @@ while [ $# -gt 0 ]; do
 done
 # The line installs; the gtmworks command does what it is told and nothing when told nothing.
 if [ -z "$operation" ]; then [ "$command_mode" = no ] || usage; operation=install; fi
-case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update) ;; *) wrong "Unknown command: $operation";; esac
+case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update|install-owner) ;; *) wrong "Unknown command: $operation";; esac
 case "$operation" in update-button|auto-update) case "$setting" in on|off) ;; *) wrong "gtmworks $operation takes on or off.";; esac;; esac
 if [ -n "$version" ] && ! printf '%s\n' "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+|main@sha256:[a-f0-9]{64}'; then
   wrong "--version takes a release version such as v1.2.3, not $version."
@@ -118,6 +121,11 @@ if [ "$operation" = sign-in ]; then
   [ -n "$company" ] || wrong 'gtmworks sign-in claude needs --company <id-or-name>.'
 else
   [ -z "$company" ] || wrong "--company belongs to gtmworks sign-in."
+fi
+if [ "$operation" = install-owner ]; then
+  [ -n "$email" ] || wrong 'gtmworks install-owner needs --email <email>: the address of the Administrator to hand the install to.'
+else
+  [ -z "$email" ] || wrong '--email belongs to gtmworks install-owner.'
 fi
 [ -z "$channel" ] || [ "$operation" = install ] || [ "$operation" = update ] || wrong "--channel belongs to the install and to gtmworks update."
 case "$operation" in install|update|restore) ;; *) [ -z "$version" ] || wrong "--version does not apply to gtmworks $operation.";; esac
@@ -356,7 +364,29 @@ download_release() {
   fi
   check_assets "$2"
 }
-place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml; mv "$1/install.sh" install.sh; }
+place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml; mv "$1/install.sh" install.sh; drop_gone_addons; }
+# The container of an Add-on the release whose files the install holds has no service for (#1672): a release from before
+# #1546 runs none, its installer knows none, and compose removes no container of a service its file lacks, so the Add-on
+# would keep running on the install network with its gate key and its database password, with nothing routing to it.
+# Removed here, once those files are in place; its schema, its data and its row in public.install_addons stay in the
+# database, so a release that has it starts it again on the same boards (install.sh addons_again).
+drop_gone_addons() {
+  for addon in plan-board; do
+    # Only a whole compose file is judged, never one read while a person's copy writes it: one that names the app and
+    # ends with its volumes, which follow every service (#2998's review).
+    { grep -q '^  web:$' docker-compose.install.yml && grep -q '^volumes:$' docker-compose.install.yml; } || return 0
+    ! grep -q "^  $addon:\$" docker-compose.install.yml || continue
+    gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$addon") \
+      || { say "Could not list the $addon Add-on's container, which this release does not run: remove it with docker rm -f." >&2; continue; }
+    [ -n "$gone" ] || continue
+    # shellcheck disable=SC2086 # one container ID per word
+    if docker rm -f $gone > /dev/null; then
+      say "This release has no $addon Add-on: its container is removed; its schema, its data and its row are kept for a release that has it."
+    else
+      say "Could not remove the $addon Add-on's container, which this release does not run: remove it with docker rm -f $gone" >&2
+    fi
+  done
+}
 in_install() {
   [ -f "$dir/.env.install" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/docker-compose.install.yml" ] \
     || fail "There is no gtmworks install in $dir. Install it with: $line"
@@ -902,6 +932,9 @@ op_backup() { check_prerequisites; in_install; check_project_owner; run_installe
 # an install or update on this machine. The ownership check of `gtmworks backup` comes first, as it is a check only: one
 # machine runs one install, so a command from another folder stops before it changes anything (#378, C5).
 op_company() { check_prerequisites; in_install; check_project_owner; run_installer company "$@"; }
+# `gtmworks install-owner --email <email>` (#2685, vault gtmworks decision 0179): the install's ownership handed to another
+# Administrator, from the server only, as the Company commands are: install.sh owns the script that runs it.
+op_install_owner() { check_prerequisites; in_install; check_project_owner; run_installer install-owner --email "$email"; }
 
 op_status() {
   check_prerequisites
@@ -1147,6 +1180,10 @@ op_updater() {
   run_installer disks > "$dir/.gtmworks-disks.log" 2>&1 || true
   # An Add-on an Administrator asked for is installed before anything else, gtmworks's own update included.
   addon_requests
+  # An install whose two files were put back by hand to a release without an Add-on, its installer then run (#1672), still
+  # runs that Add-on's container: removed here. Not while a person's update holds the update lock, mid-swap of the files,
+  # and only from the folder that owns the install Docker runs, as an install, update or restore checks first.
+  ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0; drop_gone_addons ) 9>> "$update_lock"
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
@@ -1307,6 +1344,7 @@ case "$operation" in
   sign-in) op_signin;;
   update-button|auto-update) op_switch;;
   company) "op_company" "$@";;
+  install-owner) op_install_owner;;
   *) "op_$operation";;
 esac
 }

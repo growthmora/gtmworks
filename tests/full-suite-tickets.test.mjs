@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, failingTests, jobName, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, closedTicket, failingTests, fixCommit, jobName, lacksFix, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
 // `ready-for-agent` ticket by itself, one per failing test or job, and a failure whose ticket is still open comments on it.
@@ -86,6 +86,52 @@ test('past the limit, each failing job opens one ticket listing its tests, so on
   assert.equal(tickets({ jobs, shards: [shard(1, ...many.slice(1))], sha, runUrl }).length, TEST_TICKET_LIMIT);
 });
 
+// #3033: a run on a commit older than the fix that closed a test's ticket failed for the fault already fixed, so it
+// comments on that closed ticket and opens no fresh p0. The ticket is the newest closed as completed for the title.
+test('a failure\'s closed ticket is the newest one closed as completed, by its title or its "## Also records" list', () => {
+  const title = 'Full suite after merge fails: frame.spec.ts › the sidebar opens';
+  const issues = [
+    { number: 10, title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-10T10:00:00Z' },
+    { number: 12, title: 'Other', body: `## Also records\n\n- ${title} (#10)\n`, state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z' },
+    { number: 13, title, body: '', state: 'closed', state_reason: 'duplicate', closed_at: '2026-12-12T11:00:00Z' },
+    { number: 14, title, body: '', state: 'closed', state_reason: 'not_planned', closed_at: '2026-12-12T11:30:00Z' },
+    { number: 15, title: 'Something else', body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T12:00:00Z' },
+  ];
+  assert.equal(closedTicket(title, issues), 12);
+  assert.equal(closedTicket(title, issues.filter(issue => issue.number !== 12)), 10);
+  assert.equal(closedTicket('Full suite after merge fails: job image', issues), undefined);
+});
+
+test('the fix of a closed ticket is the commit its close names, or the commit that referenced it as it closed', () => {
+  const fix = 'c646c5e76c020727ea39485fe819969cfc090783';
+  // A merge-queue close names no commit: the squash commit's "referenced" event, two seconds before, is the fix.
+  const queued = [
+    { event: 'referenced', commit_id: 'aaa', created_at: '2026-12-12T09:00:00Z' },
+    { event: 'cross-referenced', commit_id: null, created_at: '2026-12-12T10:24:30Z' },
+    { event: 'referenced', commit_id: fix, created_at: '2026-12-12T10:45:22Z' },
+    { event: 'closed', commit_id: null, created_at: '2026-12-12T10:45:24Z' },
+    { event: 'referenced', commit_id: 'later', created_at: '2026-12-12T10:54:27Z' },
+  ];
+  assert.equal(fixCommit(queued), fix);
+  // A close by a commit names it, and only the last close counts.
+  assert.equal(fixCommit([{ event: 'closed', commit_id: 'old', created_at: '2026-12-01T00:00:00Z' }, { event: 'reopened', created_at: '2026-12-02T00:00:00Z' }, { event: 'closed', commit_id: fix, created_at: '2026-12-03T00:00:00Z' }]), fix);
+  // A person's close with no commit near it has no fix to compare: the run opens its ticket as before.
+  assert.equal(fixCommit([{ event: 'referenced', commit_id: 'aaa', created_at: '2026-12-12T09:00:00Z' }, { event: 'closed', commit_id: null, created_at: '2026-12-12T10:45:24Z' }]), undefined);
+  assert.equal(fixCommit([]), undefined);
+});
+
+test('a run lacks the fix only when its commit is behind it on main', () => {
+  assert.equal(lacksFix('behind'), true);
+  // A fix read from a branch's commit is not on main, so it holds no run back.
+  assert.equal(lacksFix('diverged'), false);
+  assert.equal(lacksFix('ahead'), false);
+  assert.equal(lacksFix('identical'), false);
+  assert.equal(lacksFix(''), false);
+  const [one] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl });
+  assert.match(one.olderThanFix, /^Failed at abc123 \(\[run\]\(.+\)\), a commit older than @FIX@, the fix that closed this ticket: /);
+  assert.match(one.olderThanFix, /`boom`/);
+});
+
 test('a job\'s name is read without the calling job\'s prefix, and a long title is cut the same way every run', () => {
   assert.equal(jobName('suite / integration (3)'), 'integration (3)');
   assert.equal(jobName('install-updater'), 'install-updater');
@@ -120,6 +166,18 @@ test('the command lines print each ticket and the open issue that holds a title'
     assert.equal(issue(printed[1].title), '40');
     assert.equal(issue(printed[0].title), '41');
     assert.equal(issue('Full suite after merge fails: job image'), '');
+    // The newest ticket a fix closed for the title, the commit that closed it, and whether a run's compare lacks it.
+    const closedFile = join(dir, 'closed.jsonl');
+    writeFileSync(closedFile, JSON.stringify({ number: 39, title: printed[0].title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z' }));
+    assert.equal(execFileSync(process.execPath, [script, '--closed', closedFile, printed[0].title], { encoding: 'utf8' }).trim(), '39');
+    assert.equal(execFileSync(process.execPath, [script, '--closed', closedFile, printed[1].title], { encoding: 'utf8' }).trim(), '');
+    const eventsFile = join(dir, 'events.json');
+    writeFileSync(eventsFile, JSON.stringify([{ event: 'referenced', commit_id: 'fix1', created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, created_at: '2026-12-12T10:45:24Z' }]));
+    assert.equal(execFileSync(process.execPath, [script, '--fix', eventsFile], { encoding: 'utf8' }).trim(), 'fix1');
+    const lacks = status => spawnSync(process.execPath, [script, '--lacks', status]).status;
+    assert.equal(lacks('behind'), 0);
+    assert.equal(lacks('ahead'), 1);
+    assert.equal(lacks(''), 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -149,6 +207,13 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   // Every page of the open p0 issues is read, so a ticket on a later page is commented on and not opened twice.
   assert.match(run, /labels=priority:p0&state=open&per_page=100&page=\$page/);
   assert.match(run, /-f 'labels\[\]=priority:p0' -f 'labels\[\]=ready-for-agent'/);
+  // #3033: with no open ticket, the newest closed one is read, and a run whose commit lacks its fix comments there and
+  // opens none.
+  assert.match(run, /labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100/);
+  assert.match(run, /--closed "\$RUNNER_TEMP\/closed\.jsonl" "\$title"/);
+  assert.match(run, /--fix "\$RUNNER_TEMP\/events\.json"/);
+  assert.match(run, /--lacks "\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$fix\.\.\.\$GITHUB_SHA" --jq \.status/);
+  assert.match(run, /issues\/\$closed\/comments" -f body="\$\{older\/\/@FIX@\/\$fix\}"[^\n]*\n\s*continue/);
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });

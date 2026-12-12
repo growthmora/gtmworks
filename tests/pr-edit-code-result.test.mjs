@@ -241,6 +241,16 @@ test('a cancelled edit run whose edit-code-result skipped or never registered is
   assert.equal(decide([...cancelledPush, runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 702, 'edit-code-result', 'in_progress', null)]).state, 'cancelled');
 });
 
+// A code run cancelled as `changes` passed can have started `database` and skipped `fast`: it tested code, so its failure
+// is no edit run's and still reads red beside an older green run (CodeRabbit on #2972).
+test('a cancelled code run whose fast skipped but another judged job ran is still a code run', () => {
+  const cancelledCode = [runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 701, 'fast', 'completed', 'skipped'),
+    runJob(70, 702, 'database', 'completed', 'failure'), runJob(70, 703, 'check', 'completed', 'failure')];
+  const verdict = judge([...green, ...cancelledCode], '99', [70]);
+  assert.equal(verdict.state, 'red');
+  assert.ok(errors(verdict).some(line => line.includes('newest database result is failure')));
+});
+
 test('a failed suite fails at once, even while another is still running', async () => {
   const { fetch, calls } = snapshots([job(2, 'fast', 'completed', 'failure'), job(3, 'database', 'in_progress', null)]);
   const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 300, ...clock() });

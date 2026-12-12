@@ -8,6 +8,8 @@ promise: One act per App given names the Administrator.
 promise: A made Agent starts with the same Apps and the make tool's answer names them.
 promise: A reload request the Engine did not take is said in the Agent's answer, promises no next turn, and a second give asks again (the Apps it already had included).
 promise: No answer holds a key or a token.
+promise: (#2593) The Apps a new Agent starts with are kept as acts marked made; a give asked for by name is not.
 runtime: 0.4 s
 also guarded by: scripts/check-install-main-agent.mjs (the same on the pinned Engine, in the install proof's agents area)
 decision: new
+decision, extended (#2908)

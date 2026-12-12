@@ -91,6 +91,8 @@
   "chatAppSignIn": "{0} waits for your sign-in for {1}",
   "chatAppSignInDo": "Sign in",
   "chatAppSignedIn": "{0} works for {1}",
+  "chatAppTaken": "{1} no longer has {0}. Giving it again is a new connection, made by you, not the one the main Agent gave.",
+  "chatAppTakenOpen": "Open {0}",
   "replyBlockTable": "Table",
   "replyBlockCode": "Code",
   "replyBlockTerminal": "Terminal",

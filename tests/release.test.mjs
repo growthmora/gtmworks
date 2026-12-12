@@ -1269,7 +1269,7 @@ printf '%s\\n' "$*" >> "$STUB/calls"
 [[ $1 == api ]] || exit 1
 case "$*" in
  *"-X POST repos/$GITHUB_REPOSITORY/actions/runs/"*/rerun) [[ -n $RERUN ]] || { echo 'gh: HTTP 403' >&2; exit 1; }; echo '{}';;
- "api repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&event=workflow_run&per_page=100")
+ "api repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_run&per_page=100")
   read=$(( $(cat "$STUB/reads" 2>/dev/null || echo 0) + 1 )); echo "$read" > "$STUB/reads"
   [[ -f $STUB/list-$read ]] || { echo 'gh: HTTP 502' >&2; exit 1; }
   cat "$STUB/list-$read";;
@@ -1282,7 +1282,7 @@ esac
   GITHUB_REPOSITORY:repo,GH_TOKEN:'',RERUN:rerun?'1':''}});
  return {result,calls:existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):''};
 }
-const releaseRun=(id,changes={})=>({id,run_number:id,head_branch:'main',status:'completed',conclusion:'failure',run_started_at:'2026-01-01T00:00:00Z',...changes});
+const releaseRun=(id,changes={})=>({id,run_number:id,head_branch:'main',display_title:'Release main',status:'completed',conclusion:'failure',run_started_at:'2026-01-01T00:00:00Z',...changes});
 
 test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main release runs again, without a person or another push (#2895)', t => {
  const job=workflow.jobs['main-again'];
@@ -1291,11 +1291,11 @@ test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main 
  assert.equal(job.if,"${{ needs.plan-board.result == 'success' }}");
  assert.deepEqual(job.permissions,{actions:'write'});
  // The newest failed main run (number 12) runs again whole, not an older one, not a tag's, not one that passed.
- const list={workflow_runs:[releaseRun(13,{conclusion:'success'}),releaseRun(14,{head_branch:'plan-board-v0.3.0'}),releaseRun(12),releaseRun(11),releaseRun(15,{conclusion:'skipped'})]};
+ const list={workflow_runs:[releaseRun(13,{conclusion:'success'}),releaseRun(14,{display_title:'Release plan-board-v0.3.0'}),releaseRun(19,{display_title:'Release for another CI run'}),releaseRun(12),releaseRun(11),releaseRun(15,{conclusion:'skipped'})]};
  const again=mainAgain(t,{lists:[list]});
  assert.equal(again.result.status,0,again.result.stderr);
  assert.match(again.calls,new RegExp(`api -X POST repos/${repo}/actions/runs/12/rerun\\n`),'the whole run, so provenance compares with the published main image again');
- assert.doesNotMatch(again.calls,/runs\/(11|13|14|15)\/rerun|rerun-failed-jobs/);
+ assert.doesNotMatch(again.calls,/runs\/(11|13|14|15|19)\/rerun|rerun-failed-jobs/);
  assert.match(again.result.stdout,/main Release run 12 runs again/);
  // A main run still in progress may have read the pin before the image was published: it is waited for, then judged.
  const busy={workflow_runs:[releaseRun(16,{status:'in_progress',conclusion:null}),releaseRun(12)]};
@@ -1314,6 +1314,13 @@ test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main 
   assert.doesNotMatch(pending.calls,/rerun/,status);
   assert.match(pending.result.stdout,/::notice::main Release run 18, newer than the refused run 12/,status);
  }
+ // A pull request's or a tag's run still going, every one of which reads main as its branch, is neither waited for nor
+ // taken for a newer main run.
+ const others=mainAgain(t,{lists:[{workflow_runs:[releaseRun(20,{display_title:'Release for another CI run',status:'in_progress',conclusion:null}),
+  releaseRun(21,{display_title:'Release plan-board-v0.3.0',status:'in_progress',conclusion:null}),releaseRun(12)]}]});
+ assert.equal(others.result.status,0,others.result.stderr);
+ assert.doesNotMatch(others.calls,/sleep/);
+ assert.match(others.calls,/runs\/12\/rerun\n/);
  // Nothing was refused: nothing runs again, and the step passes.
  const quiet=mainAgain(t,{lists:[{workflow_runs:[releaseRun(13,{conclusion:'success'})]}]});
  assert.equal(quiet.result.status,0,quiet.result.stderr);
@@ -1329,4 +1336,18 @@ test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main 
  // The pin check and the pair gate are what the run meets again, unchanged.
  assert.match(runs('image'),/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision"/);
  assert.match(runs('image'),/and \$ref cannot be read: its tag plan-board-v\$version publishes it first/);
+});
+
+// GitHub reports main as the branch of every Release run (a workflow_run run carries the default branch), so main-again
+// tells main's runs by their title (#2895): only a push to main whose CI passed is "Release main".
+const titleOf=run=>new Function('github',`return 'Release ' + (${workflow['run-name'].replace(/^Release \$\{\{|\}\}$/g,'').trim()});`)({event:{workflow_run:run}});
+test('only a release of a push to main whose CI passed is titled "Release main"; a tag\'s is titled after its tag (#2895)', () => {
+ const ci={path:'.github/workflows/ci.yml',event:'push',head_branch:'main',head_sha:sha,conclusion:'success'};
+ assert.equal(titleOf(ci),'Release main');
+ for(const run of [{...ci,conclusion:'failure'},{...ci,event:'pull_request'},{...ci,event:'pull_request',head_branch:'fix/one'},{...ci,event:'merge_group',head_branch:'gh-readonly-queue/main/pr-1'},{...ci,event:'workflow_dispatch'}])
+  assert.equal(titleOf(run),'Release for another CI run',JSON.stringify(run));
+ assert.equal(titleOf({path:'.github/workflows/release-tag.yml',event:'push',head_branch:'plan-board-v0.3.0',head_sha:sha,conclusion:'success'}),'Release plan-board-v0.3.0');
+ assert.equal(titleOf({path:'.github/workflows/release-tag.yml',event:'push',head_branch:'v1.2.3',head_sha:sha,conclusion:'success'}),'Release v1.2.3');
+ assert.match(runs('main-again'),/\.display_title == "Release main"/);
+ assert.doesNotMatch(runs('main-again'),/head_branch/);
 });

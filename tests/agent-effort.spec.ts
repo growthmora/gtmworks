@@ -12,7 +12,7 @@ import { hydrated } from './hydrated';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const co=`co-${hex}`;
+const co=`co-${hex}`; const space=`cs-${hex}`;
 const lead=randomUUID(); const writer=randomUUID();
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -21,6 +21,9 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=(config:object)=>({soul:'',provider:'auto',model:'',key:fake.settings.key,config,credentials:{}});
+ // The Company's shared space, which the worker records once the Engine made it (record_shared_space), holds the Company's
+ // keys: the Providers' access is read there, and an Owner's model choices are unread without it (#2965), the level with them.
+ fake.settings.profiles.set(space,profile({}));
  // The main Agent keeps the Company profile and has no level saved: the Engine reads it as Medium. The Writer's own
  // profile saved Low, so the "Each agent" rows show two different levels. The Company profile's other key proves a save
  // leaves every key it did not change as it was.
@@ -37,6 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
     ('${writer}','${company}','${randomUUID()}','Writer',false,'${writerProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${co}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   end $$;`);
  } finally { await page.close(); }
 });
