@@ -9290,18 +9290,19 @@ ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO pos
 -- Name: read_conversations(uuid, uuid[], boolean, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, seen_at timestamp with time zone) RETURNS SETOF uuid
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) RETURNS SETOF uuid
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
  update public.conversations v set read_at=case when read_conversations.seen
-   then greatest(coalesce(v.read_at, now()), now(), least(coalesce(read_conversations.seen_at, now()), now()+interval '1 hour')) end
+   then greatest(coalesce(v.read_at, now()), now(),
+    least(coalesce(read_conversations.server_now, now()), now()+interval '1 hour')) end
   where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
    and public.can_see_agent(c, v.agent_id)
   returning v.id;
 $$;
 
-ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, seen_at timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22172,11 +22173,11 @@ REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
 
 --
--- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, seen_at timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, seen_at timestamp with time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, seen_at timestamp with time zone) TO authenticated;
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres

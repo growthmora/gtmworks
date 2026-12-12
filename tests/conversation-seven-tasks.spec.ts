@@ -340,8 +340,8 @@ async function pressSearchKey(page:Page) {
 
 test('7. The list: a Conversation is renamed, pinned, marked unread, searched for and found',async({page})=>{
  test.setTimeout(180000);
- // The lane's web server runs its clock ahead of the database's, as another test on the lane may have moved it (#2904):
- // the Conversation's activity is timed by the server that heard it, and a read must still cover it.
+ // The lane's web server clock is moved ahead of the database's, as other tests on the lane move it too (#2904): the
+ // Conversation's activity is timed by the server that heard it, and a read must still cover it, or the row stays unread.
  await moveServerClockOn(20000);
  const conversation=fresh();
  await opening(page,conversation);
