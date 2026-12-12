@@ -37,7 +37,7 @@ test('a loopback POST moves the server clock on, never back, and any other reque
     for (const [body, options, status] of [
       [JSON.stringify({ by: -5000 }), {}, 400],
       [JSON.stringify({ by: 'soon' }), {}, 400],
-      [JSON.stringify({ by: 7200000 }), {}, 400],
+      [JSON.stringify({ by: 7200000 }), {}, 409],
       ['not json', {}, 400],
       [JSON.stringify({ by: 1000 }), { address: '10.0.0.5' }, 404],
       [JSON.stringify({ by: 1000 }), { method: 'GET' }, 404],
@@ -50,6 +50,22 @@ test('a loopback POST moves the server clock on, never back, and any other reque
     assert.ok(Date.now() - now() < 17000, 'a refused move moved nothing');
     const other = post('', { path: '/api/health' });
     assert.equal(handle(other.path, other.request, other.response), false, 'every other path is the app\'s');
+  } finally { Date.now = now; }
+});
+
+test('the clock moves at most 50 minutes in a server\'s life: past that, a session signed in now would look spent', () => {
+  // Supabase Auth issues an hour's session on the real clock; the socket admits one with a minute left (sessionOf) and
+  // the server's auth client refreshes one within 90 seconds of its end, both on the moved clock.
+  const now = Date.now;
+  try {
+    const handle = testClock({ GTMWORKS_TEST_CLOCK: 'true' });
+    const move = by => { const moved = post(JSON.stringify({ by })); handle(moved.path, moved.request, moved.response); moved.send(); return moved.response; };
+    assert.equal(move(2400000).status, 200);
+    assert.equal(move(600000).status, 200, 'up to 50 minutes in all');
+    const refused = move(1);
+    assert.equal(refused.status, 409);
+    assert.match(refused.body, /"error":"offset"/);
+    assert.ok(Date.now() - now() < 3000000 + 1000, 'the refused move moved nothing');
   } finally { Date.now = now; }
 });
 
