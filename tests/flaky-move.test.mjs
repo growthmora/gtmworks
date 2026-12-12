@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { LEDGER_LABEL, entriesOf, uniqueEntries } from '../scripts/flaky-ledger.mjs';
 import { issueRecordings, movePlan } from '../scripts/flaky-move.mjs';
-import { countsFrom, issuePlans } from '../scripts/flaky-record.mjs';
+import { countsFrom, issuePlans, ledgerEntries } from '../scripts/flaky-record.mjs';
 import { fakeGitHub } from './fake-github.mjs';
 
 // #2902: the open flaky issues of before the ledger move to it once. Each open `flaky` issue nobody holds has its recordings
@@ -20,7 +20,7 @@ const recording = (run, daysAgo, failure = 'Error: boom') => ({
 });
 const flakyIssue = (number, labels, comments, extra = {}) => ({ number, title: `Flaky browser test: a.spec.ts › test ${number}`, body: '`a.spec.ts:1` failed.\n\nShape: unknown', labels: ['flaky', ...labels], comments, ...extra });
 
-test('an issue\'s recordings of the last 14 days are read from the recorder\'s comments, each keyed by its issue and comment', () => {
+test('an issue\'s recordings of the last 14 days are read from the recorder\'s comments, each keyed by its run and test as the recorder keys it', () => {
   const issue = { number: 7, title: 'Flaky browser test: x' };
   const now = Date.now();
   const comments = [
@@ -30,11 +30,15 @@ test('an issue\'s recordings of the last 14 days are read from the recorder\'s c
     { id: 4, ...recording(4, 0.5) },
   ];
   const found = issueRecordings(issue, comments, now);
-  assert.deepEqual(found.map(entry => entry.key), ['moved #7 2', 'moved #7 4']);
+  assert.deepEqual(found.map(entry => entry.key), ['https://github.com/o/r/actions/runs/2 Flaky browser test: x', 'https://github.com/o/r/actions/runs/4 Flaky browser test: x']);
   assert.deepEqual(found[0].shards, [{ shard: '3', failure: 'Error: boom' }, { shard: '5', failure: 'Error: boom' }]);
   assert.equal(found[0].run, 'https://github.com/o/r/actions/runs/2');
   assert.equal(found[0].title, 'Flaky browser test: x');
   assert.equal(found[0].from, 7);
+  // A run the new recorder already wrote to the ledger before the move is the same recording, counted once.
+  const [record] = ledgerEntries([{ name: 'x', where: 'a:1', shards: [] }], { sha: 'abc2', runUrl: 'https://github.com/o/r/actions/runs/2', at: now });
+  assert.equal(record.key, found[0].key);
+  assert.deepEqual(movePlan({ issues: [], ledger: [record], moved: found, now }).write.map(entry => entry.run.split('/').pop()), ['4']);
 });
 
 test('the plan closes each open issue nobody holds, readies one the ledger shows due, and leaves a held or closed one', () => {

@@ -45,7 +45,7 @@ test('a sign-in or Company isolation test is never quarantined, by a list or by 
   assert.equal(isProtected('board.spec.ts › card 1'), false);
   assert.deepEqual(entryProblems([entry(1, { test: 'company-sign-in.spec.ts › any case' })], { today: '2026-12-11' }), ['company-sign-in.spec.ts › any case: a sign-in or Company isolation test is never quarantined']);
   const failed = ['company-sign-in.spec.ts › any case'];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
 });
 
@@ -58,9 +58,9 @@ test('a case protected only by its row is never quarantined by the watcher eithe
   const names = rowProtectedNames(rows);
   assert.deepEqual([...names], ['failed-reads.spec.ts › a person who is not a Member still gets not found']);
   const failed = [...names];
-  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now, protectedNames: names });
+  const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, protectedNames: names });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
-  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '' }], now }).due.length, 1, 'with no rows read, the file name is all there is');
+  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now }).due.length, 1, 'with no rows read, the file name is all there is');
 });
 
 test('an entry is stale after 7 whole days, and not before', () => {
@@ -110,7 +110,7 @@ test('a group is for the pull request its branch names', () => {
   assert.equal(pullRequestOf(undefined), undefined);
 });
 
-const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › card 1', body: '' }];
+const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › card 1', body: '', updated_at: hoursAgo(1) }];
 const run = (id, pr, failed, hours = 1) => ({ id, pr, failed, createdAt: hoursAgo(hours) });
 
 test('a test that failed the groups of 2 different pull requests inside 4 hours is due, with its open flaky issue', () => {
@@ -132,7 +132,7 @@ test('a test with no open flaky issue is reported and not quarantined, and a mer
   const failed = ['board.spec.ts › card 9'];
   const runs = [run(1, 11, failed), run(2, 12, failed)];
   assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
-  const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)' }];
+  const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)', updated_at: hoursAgo(1) }];
   assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
 });
 
@@ -149,6 +149,9 @@ test('a test the ledger shows passed on a retry within 14 days is due with no op
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(2)], now }).due.map(item => item.issue), [8]);
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(15)], now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue and a recording older than 14 days show nothing');
   assert.deepEqual(dueTests({ runs, entries: [], issues: [], ledger: [{ ...recorded(1), title: 'Flaky browser test: another' }], now }).due, []);
+  const quiet = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(15 * 24) }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'an open issue no run reached in 14 days shows nothing');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, ledger: [recorded(2)], now }).due.map(item => item.issue), [9]);
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -257,7 +260,7 @@ case "$*" in
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -288,7 +291,7 @@ case "$*" in
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
@@ -351,7 +354,7 @@ case "$*" in
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' ${branches.map(([id, pr]) => `'{"id":${id},"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-${pr}-aaaa"}'`).join(' ')} ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
 esac`;
@@ -389,7 +392,7 @@ case "$*" in
   *"actions/workflows/ci.yml/runs"*) printf '%s\\n' '{"id":1,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-11-aaaa"}' '{"id":2,"createdAt":"${created}","branch":"gh-readonly-queue/main/pr-12-bbbb"}' ;;
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
-  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":""}' ;;
+  *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;

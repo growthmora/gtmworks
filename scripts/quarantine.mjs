@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
 import { caseDecisions, readRows } from './testing-doc.mjs';
-import { dueIssue, issueTitle, recordingIssue } from './flaky-record.mjs';
+import { dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue } from './flaky-record.mjs';
 import { READ_DAYS, readLedger } from './flaky-ledger.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
@@ -116,7 +116,9 @@ export function dueTests({ runs, entries, issues, ledger = [], now, protectedNam
     if (isProtected(test) || protectedNames.has(test)) { protectedTests.push({ test, prs }); continue; }
     const title = issueTitle(test);
     const issue = recordingIssue(title, issues);
-    const open = issues.some(item => item.number === issue && (item.state ?? 'open') === 'open');
+    // An open issue shows a retry when a run commented on it within 14 days; one quiet longer shows nothing more than the
+    // ledger does.
+    const open = issues.some(item => item.number === issue && isOpen(item) && now - Date.parse(item.updated_at) <= READ_DAYS * DAY);
     const recordings = ledger.filter(entry => entry.title === title && now - entry.at <= READ_DAYS * DAY);
     if (!open && recordings.length === 0) unfiled.push({ test, prs });
     else due.push({ test, issue, prs, recordings });
@@ -224,7 +226,7 @@ function watch(env) {
   const now = Date.now();
   const entries = readList();
   // Every flaky issue, open and closed: a test keeps its one issue for good (#2902).
-  const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body, state, state_reason}']);
+  const issues = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', 'per_page=100', '--paginate', '--jq', '.[] | select(.pull_request == null) | {number, title, body, state, state_reason, updated_at}']);
   let ledger = [];
   try { ledger = readLedger(repo, { now }); } catch (error) { console.log(`::warning::the flaky test ledger could not be read, so only an open flaky issue shows a test passed on a retry: ${error.message.split('\n')[0]}`); }
   // An open quarantine pull request is finished if a step failed after it opened, whether or not anything is due: it blocks the
@@ -270,11 +272,13 @@ function watch(env) {
   const current = readList();
   const fresh = added.filter(({ test }) => !current.some(entry => entry.test === test));
   if (fresh.length === 0) { console.log('Every due test is on the list already.'); return; }
+  // The list is judged before anything is opened, a test with no issue yet standing in with a placeholder, so a list that
+  // would be wrong leaves no issue behind.
+  const problems = entryProblems([...current, ...fresh.map(({ test, issue }) => ({ test, issue: issue ?? 1, since: day }))], { today: day });
+  if (problems.length > 0) throw new Error(`the list would be wrong: ${problems.join('; ')}`);
   // A test the ledger shows passed on a retry and that has no issue yet gets one, the issue its entry and its fix name.
   for (const item of fresh) if (item.issue === undefined) item.issue = openIssue(repo, item);
   const next = [...current, ...fresh.map(({ test, issue }) => ({ test, issue, since: day }))];
-  const problems = entryProblems(next, { today: day });
-  if (problems.length > 0) throw new Error(`the list would be wrong: ${problems.join('; ')}`);
   const { branch, title, body } = quarantinePullRequest(fresh, day);
   git('config', 'user.name', 'github-actions[bot]');
   git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
@@ -323,9 +327,9 @@ function openIssue(repo, item) {
     labels: ['flaky', 'priority:p0', 'ready-for-agent'],
     lead: `This test failed the merge-queue groups of pull requests ${refs(item.prs)} within ${WINDOW_HOURS} hours, and passed only on its retry ${item.recordings.length === 1 ? 'once' : `${item.recordings.length} times`} within ${READ_DAYS} days by the flaky test ledger, so the quarantine takes it until this issue's fix merges (docs/testing.md, "The quarantine", #2747, #2902).`,
   });
-  const number = Number(gh(['api', `repos/${repo}/issues`, '-f', `title=${fields.title}`, '-f', `body=${fields.body}`, ...fields.labels.flatMap(label => ['-f', `labels[]=${label}`]), '--jq', '.number']).trim());
-  console.log(`Opened #${number} for ${item.test}, at priority:p0 and ready-for-agent.`);
-  return number;
+  // The recorder may open the same test's issue at the same time: the newer then gives way to the older, which the hold
+  // below sets to priority:p0 and ready-for-agent.
+  return openTestIssue(repo, fields);
 }
 
 /** The labels the issue of a quarantined test holds: open, `priority:p0` and `ready-for-agent`, without the ones that say it

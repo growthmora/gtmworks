@@ -6,13 +6,13 @@
 // within 7 days) moves to `ready-for-agent` instead. Its close is marked, so the recordings it moved still count, and the same
 // issue reopens when its test is due (scripts/flaky-record.mjs).
 //
-// A second run changes nothing: a moved issue is closed or held, a recording is keyed by its issue and comment so it is
+// A second run changes nothing: a moved issue is closed or held, a recording is keyed by its run and test, as the recorder keys it, so it is
 // written once, and an issue that already has the move's comment gets no second one.
 //
 //   node scripts/flaky-move.mjs   (flaky-move.yml, once when it lands on main, and on demand) needs GH_TOKEN and REPO
 import { pathToFileURL } from 'node:url';
 import { DAY, READ_DAYS, gh, ghLines, readLedger, writeLedger } from './flaky-ledger.mjs';
-import { DUE_COUNT, DUE_DAYS, flakyIssues, isHeld, issuePlans, movedMarker, planComment, readyLabels } from './flaky-record.mjs';
+import { DUE_COUNT, DUE_DAYS, flakyIssues, isHeld, issuePlans, movedMarker, planComment, readyLabels, recordingKey } from './flaky-record.mjs';
 
 const COMMENT_MARK = '<!-- flaky-ledger-moved -->';
 const recordingComment = /^Passed only on its retry at (\S+) \(\[run\]\(([^)\s]+)\)\):/;
@@ -26,7 +26,7 @@ export function issueRecordings(issue, comments, now) {
     const at = Date.parse(comment.created_at);
     if (!head || !(now - at <= READ_DAYS * DAY)) continue;
     const shards = [...String(comment.body).matchAll(/^- shard (\S+): `(.*)`$/gm)].map(([, shard, failure]) => ({ shard, failure }));
-    found.push({ key: `moved #${issue.number} ${comment.id}`, title: issue.title, at, sha: head[1], run: head[2], shards, from: issue.number });
+    found.push({ key: recordingKey(head[2], issue.title), title: issue.title, at, sha: head[1], run: head[2], shards, from: issue.number });
   }
   return found;
 }

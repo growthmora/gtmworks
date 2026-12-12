@@ -26,6 +26,8 @@ export const DUE_COUNT = 3;
 export const DUE_DAYS = 7;
 export const FIX_DAYS = 7;
 const HELD = ['ready-for-agent', 'ready-for-human'];
+/** Whether an issue is open; one read with no state is. */
+export const isOpen = issue => (issue?.state ?? 'open') === 'open';
 /** Whether someone holds an issue: a ready label or a priority. */
 export const isHeld = labels => labels.some(label => HELD.includes(label) || label.startsWith('priority:'));
 
@@ -67,9 +69,13 @@ export function issueOf(record, { sha, runUrl }) {
   return { title: issueTitle(record.name), comment };
 }
 
-/** This run's recordings as the ledger keeps them, each keyed by its run and test so a step run again writes it once. */
+/** A recording's key: its run and its test. A step or a job run again over the same run's reports writes it once, and the
+ * one-time move keys a recording it reads from an issue the same way, so a run both met counts once. */
+export const recordingKey = (run, title) => `${run} ${title}`;
+
+/** This run's recordings as the ledger keeps them, each keyed by its run and test. */
 export function ledgerEntries(records, { sha, runUrl, at }) {
-  return records.map(record => ({ key: `${runUrl} ${issueTitle(record.name)}`, title: issueTitle(record.name), where: record.where, at, sha, run: runUrl, shards: record.shards }));
+  return records.map(record => ({ key: recordingKey(runUrl, issueTitle(record.name)), title: issueTitle(record.name), where: record.where, at, sha, run: runUrl, shards: record.shards }));
 }
 
 /** The title, body and labels of a test's issue when it is due, naming the recordings that made it so; `lead`, when given,
@@ -120,7 +126,7 @@ export function alsoRecords(body) {
  * of several that match the oldest wins. So a test has one issue for good, whether that issue is open or closed. */
 export function recordingIssue(title, issues) {
   const oldest = [...issues].sort((a, b) => a.number - b.number);
-  const rank = issue => (issue.state ?? 'open') === 'open' ? 0 : issue.state_reason === 'duplicate' ? 2 : 1;
+  const rank = issue => isOpen(issue) ? 0 : issue.state_reason === 'duplicate' ? 2 : 1;
   for (const tier of [0, 1, 2]) {
     const here = oldest.filter(issue => rank(issue) === tier);
     const found = here.find(issue => issue.title === title) ?? (tier < 2 ? here.find(issue => alsoRecords(issue.body).includes(title)) : undefined);
@@ -145,13 +151,12 @@ export function countsFrom(issue) {
   return closed;
 }
 
-/** When a fix closed a closed issue (its `Fix closed:` stamp, flaky-shape.yml, or its close as completed), or undefined. */
+/** When a fix closed a closed issue: the `Fix closed:` stamp flaky-shape.yml writes on a person's close as completed with a
+ * shape set (`check` holds a closing pull request to one), or undefined. A close as completed with no stamp (the old 7-day
+ * sweep's, CI's own) is no fix. */
 export function fixClosedAt(issue) {
   if (!issue || issue.state !== 'closed' || issue.state_reason !== 'completed') return undefined;
-  const closed = Date.parse(issue.closed_at ?? '');
-  const stamp = stampOf(issue.body);
-  const times = [closed, stamp].filter(Number.isFinite);
-  return times.length > 0 ? Math.max(...times) : undefined;
+  return stampOf(issue.body);
 }
 
 /** What the recordings ask of the issues, from the ledger as read and every flaky issue (open and closed):
@@ -169,7 +174,7 @@ export function issuePlans({ entries, issues, now }) {
     const number = recordingIssue(title, issues);
     const issue = issues.find(item => item.number === number);
     let plan;
-    if (issue && (issue.state ?? 'open') === 'open') {
+    if (issue && isOpen(issue)) {
       const recent = mine.filter(entry => now - entry.at <= DUE_DAYS * DAY);
       if (!isHeld(issue.labels ?? []) && recent.length >= DUE_COUNT) plan = { action: 'ready', reason: 'due', title, issue: number, recordings: recent };
     } else {
@@ -222,15 +227,14 @@ function attempt(what, work) {
   try { return work(); } catch (error) { console.log(`::warning::could not ${what}: ${error.message.split('\n')[0]}`); return undefined; }
 }
 
-/** Opens a due test's issue. Two runs at once may both open one; the newer then closes its own as a duplicate of the older,
- * so the test still has one issue. */
-function openIssue(repo, plan, ledger) {
-  const fields = dueIssue({ title: plan.title, recordings: plan.recordings, ledger });
+/** Opens a test's issue (`dueIssue`'s fields), for the recorder and the quarantine alike. Two runs at once may both open one;
+ * the newer then closes its own as a duplicate of the older and returns the older, so the test still has one issue. */
+export function openTestIssue(repo, fields) {
   const number = Number(gh(['api', `repos/${repo}/issues`, '-f', `title=${fields.title}`, '-f', `body=${fields.body}`, ...fields.labels.flatMap(label => ['-f', `labels[]=${label}`]), '--jq', '.number']).trim());
-  console.log(`Opened #${number} for ${plan.title}: ${plan.recordings.length} recordings within ${DUE_DAYS} days.`);
+  console.log(`Opened #${number} for ${fields.title}.`);
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const twins = ghLines(['api', '-X', 'GET', `repos/${repo}/issues`, '-f', 'labels=flaky', '-f', 'state=all', '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', `.[] | select(.pull_request == null) | ${issueFields}`])
-    .filter(issue => issue.number < number && issue.title === plan.title && issue.state_reason !== 'duplicate');
+    .filter(issue => issue.number < number && issue.title === fields.title && issue.state_reason !== 'duplicate');
   if (twins.length === 0) return number;
   const older = Math.min(...twins.map(issue => issue.number));
   gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=Another run opened #${older} for this test at the same time, so this one closes as its duplicate: one test, one issue (#2544).`, '--jq', '.html_url']);
@@ -239,7 +243,12 @@ function openIssue(repo, plan, ledger) {
   return older;
 }
 
-/** Reopens a closed issue, or readies an open one, as `ready-for-agent`, with one comment saying why. */
+/** Opens a due test's issue, naming the recordings that made it due. */
+const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: plan.title, recordings: plan.recordings, ledger }));
+
+/** Reopens a closed issue, or readies an open one, as `ready-for-agent`, with one comment saying why.
+ * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
+ * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
   gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
@@ -262,7 +271,7 @@ export function record(env, [folder, sha, runUrl]) {
     const { title, comment } = issueOf(found, { sha, runUrl });
     const number = recordingIssue(title, issues);
     const issue = issues.find(item => item.number === number);
-    if (issue && (issue.state ?? 'open') === 'open') attempt(`comment on #${number} for ${title}`, () => gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`, '--jq', '.html_url']));
+    if (issue && isOpen(issue)) attempt(`comment on #${number} for ${title}`, () => gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`, '--jq', '.html_url']));
   }
   // The ledger as it is now, this run's recordings and any other run's included; this run's are added in case the read
   // missed them, and count once by their key.

@@ -1093,7 +1093,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/flaky-record.mjs record "$RUNNER_TEMP/browser-times" "$GITHUB_SHA" "$RUN_URL"
 
   # The chat's open time (project `alone`, #346) with a machine to itself (#421), with the full browser suite: one browser

@@ -176,7 +176,8 @@ test('a recording within 7 days of a fix\'s close reopens the issue at once; aft
   assert.deepEqual(issuePlans({ entries: [entry(1)], issues: [fixed(10)], now }), [], 'after 7 days one recording is no work');
   assert.deepEqual(issuePlans({ entries: [entry(11), entry(1), entry(0.5)], issues: [fixed(10)], now }), [], 'nor two after the close, the one before it not counted');
   assert.deepEqual(issuePlans({ entries: [entry(1), entry(0.7), entry(0.5)], issues: [fixed(10)], now }).map(item => [item.action, item.reason]), [['reopen', 'due']]);
-  assert.equal(fixClosedAt(fixed(3, { body: 'no stamp' })), now - 3 * DAY, 'a close as completed with no stamp is a fix all the same');
+  assert.equal(fixClosedAt(fixed(3, { body: 'no stamp' })), undefined, 'a close as completed with no stamp (the old sweep\'s) is no fix');
+  assert.deepEqual(issuePlans({ entries: [entry(1)], issues: [fixed(3, { body: 'no stamp' })], now }), []);
   assert.equal(fixClosedAt(fixed(3, { state_reason: 'not_planned' })), undefined);
 });
 
