@@ -97,8 +97,11 @@ after such a reload says so. Walking your own change, open a page once before yo
 An API route compiles the same way, the first time it is asked for, one after another. A Conversation nobody has asks for
 none, so the pages never compile the ones a Conversation uses, and on a slow runner those compiles kept the reply to the
 journey's first message off the page for the 30 s it waits (#2738). So the journey asks each of them once first
-(`journeyRequests`, for a Conversation and an Agent nobody has: each refuses, and none writes a row; the diagnostics route logs one refused line). A step that asks the app for
-a route of its own adds it there.
+(`journeyRequests`, for a Conversation and an Agent nobody has: each refuses, or is asked from another site and marks
+nothing, and none writes a row; the diagnostics route logs one refused line). A step that asks the app for
+a route of its own adds it there, and so does a route the page asks for only on a client navigation, which no page load
+makes: `/api/install-use` (lib/install-use.tsx) compiled at the journey's first press that moved the page, and the press on
+Numbers timed out behind that rebuild (#3049).
 
 A failed walk names each rebuild the dev server made and each client error the page sent to `/api/client-errors` on the
 way: a report's first request compiles that route mid-walk, and the next step waits behind the compile (#2906: a reload

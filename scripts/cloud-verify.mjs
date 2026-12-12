@@ -118,10 +118,12 @@ const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUU
 // the live read answered after 11 s). A Conversation nobody has makes none of these requests, so the pages above never
 // compile them; each is asked once here, as the Owner, for a Conversation that does not exist, so it refuses and writes
 // nothing. A step that asks the app for a route of its own adds it here.
+// A request from another site: a route that writes for a person (app/api/install-use) answers it at once and marks nothing.
+const anotherSite='http://warm-up.invalid';
 const journeyRequests=company=>{
  const conversation=randomUUID(), agent=randomUUID();
  const get=(route,params)=>({route,method:'GET',params:{company,...params}});
- const post=(route,data)=>({route,method:'POST',data});
+ const post=(route,data,headers={})=>({route,method:'POST',data,headers});
  return [
   get('conversations',{conversation,intent:'read',offset:'0',limit:'50'}),
   get('conversations',{conversation,intent:'usage'}),
@@ -135,16 +137,18 @@ const journeyRequests=company=>{
   post('conversations',{company,conversation,intent:'stop'}),
   post('agent-face',{company,agent}),
   post('waits',{}),
+  // Asked by the page only on a client navigation, which no page load above makes (#3049, docs/agents/cloud-verify.md).
+  post('install-use',{},{origin:anotherSite}),
  ];
 };
 async function compileJourneyRoutes(page) {
  // The seeded Company, so a route goes as far as it would for a person's own; the Conversation and Agent are ones nobody has.
  const [{id}]=query(`select id from public.companies where slug=${quote(seeded.company)}`);
- for(const {route,method,params,data} of journeyRequests(id)) {
+ for(const {route,method,params,data,headers} of journeyRequests(id)) {
   const url=new URL(`${origin}/api/${route}`);
   for(const [key,value] of Object.entries(params||{})) url.searchParams.set(key,value);
   // Any answer, a refusal included, means the route is compiled; a request that never answers fails the journey.
-  await page.request.fetch(url.href,{method,timeout:120000,...(method==='POST'?{headers:{'content-type':'application/json'},data:JSON.stringify(data)}:{})});
+  await page.request.fetch(url.href,{method,timeout:120000,...(method==='POST'?{headers:{'content-type':'application/json',...headers},data:JSON.stringify(data)}:{})});
  }
 }
 async function compileJourneyPages(browser) {
