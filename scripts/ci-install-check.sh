@@ -1399,7 +1399,38 @@ done < engines.txt
 # Every Engine holds tool environments and their cache full of links (#1803, ADR 0048): the backup passes its check
 # without them, and its restore below puts each Engine's own files back and no link.
 for folder in .engines/*/; do seed_engine_links "$(engine_value "$folder" NAME)" || fail "seed links in the Engine of $folder"; done
-sh scripts/install.sh backup || fail 'backup of every Engine'
+# A Member coming back during the backup (#3079, ADR 0056): the first Company's Owner has a Conversation with a reply,
+# and while a backup slowed in its copy and its compression runs, the Owner keeps asking the gateway for the app's
+# health, the Conversation's page and its messages, which the app reads from the Company's Engine
+# (scripts/check-install-backup-serving.mjs). The gateway answers none of them with its own error page, and the longest
+# time between two answers is shorter than the slowed copy alone, so a backup that stopped the install fails here. The
+# backup's hold, the time until everything it held was ready again and that disruption are written to the job's summary.
+engine_node "$(first_engine_key)" - < scripts/check-install-conversation.mjs > serving-conversation.log 2>&1 \
+  || { cat serving-conversation.log; fail 'a Conversation with a reply before the backup'; }
+compose exec -T web rm -f /tmp/backup-serving.stop /tmp/backup-serving.watching
+compose exec -T -e BACKUP_SERVING="$(tail -n 1 serving-conversation.log)" web node --input-type=module - \
+  < scripts/check-install-backup-serving.mjs > backup-serving.log 2>&1 &
+watcher=$!
+for attempt in $(seq 1 60); do
+  compose exec -T web test -e /tmp/backup-serving.watching && break
+  [[ $attempt == 60 ]] && { cat backup-serving.log; fail 'the Owner signs in to watch the Conversation through the backup'; }
+  sleep 1
+done
+slow_prepare=20
+backup_began=$(date +%s)
+GTMWORKS_BACKUP_SLOW_PREPARE=$slow_prepare GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup 2>&1 | tee backup-serving-backup.log \
+  || fail 'backup of every Engine'
+backup_seconds=$(( $(date +%s) - backup_began ))
+compose exec -T web touch /tmp/backup-serving.stop
+wait "$watcher" || { cat backup-serving.log; fail 'a Member reads the Conversation through the backup and the gateway never answers with its own error'; }
+cat backup-serving.log
+held=$(sed -n 's/^The backup held the install for \([0-9]*\) seconds, and everything it held was ready again \([0-9]*\) seconds after it began\..*/\1 \2/p' backup-serving-backup.log)
+[[ -n $held ]] || fail 'the backup says how long it held the install and when everything it held was ready again'
+longest=$(tail -n 1 backup-serving.log | node -e 'const seen=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(Math.max(...Object.values(seen).map(found=>found.longestMs)))')
+(( longest < slow_prepare * 1000 )) || fail "the longest wait for an answer during the backup (${longest} ms) is shorter than its slowed copy alone"
+summary="Backup while serving (#3079): the whole backup took ${backup_seconds} s; it held the install for ${held% *} s and everything it held was ready again ${held#* } s after the hold began; the longest wait for an answer from the gateway, the Conversation's page or its messages was ${longest} ms, and the gateway answered none with its own error."
+echo "$summary"
+[[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$summary" >> "$GITHUB_STEP_SUMMARY"
 every_engine=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ -f $every_engine ]] || fail 'the every-Engine backup archive'
 # Listed once into a file: under pipefail, grep -q leaving a long listing early makes tar's SIGPIPE fail the check.

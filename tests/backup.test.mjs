@@ -10,20 +10,25 @@ import { messages as appMessages } from '../lib/i18n.mjs';
 const install = readFileSync('scripts/install.sh', 'utf8');
 
 function archivedPaths() {
-  const start = install.indexOf('tar -czf - --no-recursion -T /tmp/entries');
-  assert.notEqual(start, -1, 'scripts/install.sh has the backup tar command, which archives a list of entries');
-  assert.notEqual(install.indexOf('> .install-lock/backup.tgz', start), -1, 'the backup tar writes .install-lock/backup.tgz');
+  // Since #3079 the archive is compressed from a staging volume with the held copy's list of entries (backup_compress),
+  // which backup_copy writes there from /tmp/entries.
+  const compress = install.indexOf('tar -czf - --no-recursion -T /staging/entries');
+  assert.notEqual(compress, -1, 'scripts/install.sh compresses the archive from the held copy\'s list of entries');
+  assert.notEqual(install.indexOf('> .install-lock/backup.tgz', compress), -1, 'the backup tar writes .install-lock/backup.tgz');
+  const copy = install.indexOf('backup_copy() {');
+  const start = install.indexOf('} > /tmp/entries', copy);
+  assert.ok(copy >= 0 && start > copy && install.indexOf('cp /tmp/entries /staging/entries', start) > start, 'the held copy keeps its list for the archive');
   // Since #1803 tar archives each entry by its own path, listed by `find` from the folders and files the backup holds:
   // the paths every walk that feeds the list starts from (written into it, or into /tmp/found, which it reads), up to
   // each walk's first test.
-  const list = install.slice(install.lastIndexOf('\n      {\n', start), install.indexOf('} > /tmp/entries', start - 400));
-  const found = install.slice(install.lastIndexOf("sh -ec '", start), start).split('\n').map(line => line.trim())
+  const list = install.slice(install.lastIndexOf('\n      {\n', start), start);
+  const found = install.slice(copy, start).split('\n').map(line => line.trim())
     .filter(line => line.startsWith('find ') && line.endsWith('> /tmp/found'));
   const finds = [...list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find ')), ...found];
   assert.ok(finds.length > 0, 'the archive is made from the paths its list finds');
   return finds.flatMap(line => {
-   const args = line.split(/\s+/).slice(1);
-   const tests = args.findIndex(arg => arg.startsWith('\\(') || arg.startsWith('-') || arg === '|');
+   const args = line.split(/\s+/).slice(1).filter(arg => arg !== '\\');
+   const tests = args.findIndex(arg => arg.startsWith('\\(') || arg.startsWith('-') || arg.startsWith('!') || arg === '|');
    return tests === -1 ? args : args.slice(0, tests);
   }).sort();
 }
