@@ -356,7 +356,28 @@ download_release() {
   fi
   check_assets "$2"
 }
-place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml; mv "$1/install.sh" install.sh; }
+place_release() { mv "$1/docker-compose.install.yml" docker-compose.install.yml; mv "$1/install.sh" install.sh; drop_gone_addons; }
+# The container of an Add-on the release whose files the install holds has no service for (#1672): a release from before
+# #1546 runs none, its installer knows none, and compose removes no container of a service its file lacks, so the Add-on
+# would keep running on the install network with its gate key and its database password, with nothing routing to it.
+# Removed here, once those files are in place; its schema, its data and its row in public.install_addons stay in the
+# database, so a release that has it starts it again on the same boards (install.sh addons_again).
+drop_gone_addons() {
+  for addon in plan-board; do
+    # Only a whole compose file is judged: one that names the app, never one read while it is being written.
+    grep -q '^  web:$' docker-compose.install.yml || return 0
+    ! grep -q "^  $addon:\$" docker-compose.install.yml || continue
+    gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$addon") \
+      || { say "Could not list the $addon Add-on's container, which this release does not run: remove it with docker rm -f." >&2; continue; }
+    [ -n "$gone" ] || continue
+    # shellcheck disable=SC2086 # one container ID per word
+    if docker rm -f $gone > /dev/null; then
+      say "This release has no $addon Add-on: its container is removed; its schema, its data and its row are kept for a release that has it."
+    else
+      say "Could not remove the $addon Add-on's container, which this release does not run: remove it with docker rm -f $gone" >&2
+    fi
+  done
+}
 in_install() {
   [ -f "$dir/.env.install" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/docker-compose.install.yml" ] \
     || fail "There is no gtmworks install in $dir. Install it with: $line"
@@ -1147,6 +1168,9 @@ op_updater() {
   run_installer disks > "$dir/.gtmworks-disks.log" 2>&1 || true
   # An Add-on an Administrator asked for is installed before anything else, gtmworks's own update included.
   addon_requests
+  # An install whose two files were put back by hand to a release without an Add-on, its installer then run (#1672), still
+  # runs that Add-on's container: removed here. Not while a person's update holds the update lock, mid-swap of the files.
+  ( flock -n 9 || exit 0; drop_gone_addons ) 9>> "$update_lock"
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).

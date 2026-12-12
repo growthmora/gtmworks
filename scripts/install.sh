@@ -1522,12 +1522,33 @@ addon_waiting() {
   addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state in ('requested','failed')
     and exists (select 1 from public.company_addons where addon=:'addon' and turned_on);" "$1"
 }
+# An Add-on whose service this run's compose file does not have (#1672): a release that dropped it. Compose removes no
+# container of a service its file lacks, so the container would keep running on the install network with its gate key
+# and its database password, with nothing routing to it: it is removed, and nothing is written on its row. Its schema,
+# its data and its row in public.install_addons stay, so a release that has it starts it again on the same boards. A
+# release from before #1546 has no such code: the gtmworks command removes it when it puts such a release's files in place,
+# and its updater when a person did (scripts/get.sh drop_gone_addons). Fails when this release has the service.
+addon_gone() {
+  # Only a whole compose file is judged: one that names the app.
+  grep -q '^  web:$' docker-compose.install.yml || return 1
+  ! grep -q "^  $1:\$" docker-compose.install.yml || return 1
+  gone=$(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$1") \
+    || { echo "Could not list the $1 Add-on's container, which this release does not run: remove it with docker rm -f." >&2; return 0; }
+  [ -n "$gone" ] || return 0
+  # shellcheck disable=SC2086 # one container ID per word
+  if docker rm -f $gone > /dev/null; then
+    echo "This release has no $1 Add-on: its container is removed; its schema, its data and its row are kept for a release that has it."
+  else
+    echo "Could not remove the $1 Add-on's container, which this release does not run: remove it with docker rm -f $gone" >&2
+  fi
+}
 # After a backup, each Add-on the install has started again as it was: no build, pull or password, and nothing written on
 # its row. One that does not start is said, and the backup's run says it failed.
 addons_resume() {
   resumed=0
   for addon in plan-board; do
     [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    addon_gone "$addon" && continue
     compose up -d --no-deps --wait --wait-timeout 300 "$addon" \
       || { echo "The $addon Add-on did not start again after the backup: run sh scripts/install.sh." >&2; resumed=1; }
   done
@@ -1538,6 +1559,7 @@ addons_resume() {
 # serving.
 addons_again() {
   for addon in plan-board; do
+    addon_gone "$addon" && continue
     waiting=$(addon_waiting "$addon" 2> /dev/null || true)
     [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.

@@ -2856,6 +2856,46 @@ probe 'after going back'
 gtmworks status || fail 'healthy after going back'
 owners=$(owned_by_others "$dir")
 [[ -z $owners ]] || { echo "$owners"; fail 'every file belongs to the user after going back'; }
+# #1672: going back by hand to a release without the Plan board service (v0.0.0's files with that service taken out)
+# leaves no Plan board container, and keeps the Add-on's schema, its boards and its row; moving forward again (v0.0.0's
+# own files back) starts it on the same boards. First as a release whose installer knows no Add-on leaves it (before
+# #1546): the files alone in place, and one run of the updater removes it; then by that release's own installer.
+plan_board_runs || fail 'going back starts the Plan board Add-on the archive had'
+admin_db -c "insert into plan_board.boards(company_id,name,made_by) values('00000000-0000-4000-8000-000000000238','Kept board',gen_random_uuid());" > /dev/null \
+  || fail 'a board of the Plan board Add-on before going back to a release without it'
+addon_kept() { admin_db -c "select (select state||' '||version from public.install_addons where addon='plan-board')||' | '||(select string_agg(name,' ' order by name) from plan_board.migrations)||' | '||(select string_agg(id||' '||name,' ' order by id) from plan_board.boards)"; }
+kept=$(addon_kept) || fail 'read the Plan board Add-on row, migrations and boards'
+[[ $kept == "done $addon_version | "*' | '*' Kept board' ]] || fail "the Plan board Add-on row, migrations and board before going back: $kept"
+cp install.sh docker-compose.install.yml "$RUNNER_TEMP/" || fail 'keep the files of v0.0.0'
+awk '/^  plan-board:$/ {skip=1; next} skip && /^(  )?[^ ]/ {skip=0} !skip' "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml \
+  || fail 'the files of a release without the Plan board'
+if grep -qx '  plan-board:' docker-compose.install.yml; then fail 'the release without the Plan board has no service for it'; fi
+# Read by its labels: compose knows no service the file lacks.
+[[ -n $(docker ps -q --filter status=running --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
+  || fail 'the files alone stop nothing'
+gtmworks updater > "$RUNNER_TEMP/no-addon-updater.log" 2>&1 || { cat "$RUNNER_TEMP/no-addon-updater.log"; fail 'one run of the updater on files without the Plan board'; }
+cat "$RUNNER_TEMP/no-addon-updater.log"
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
+  || fail 'the updater removes the Plan board container a release without it leaves'
+[[ $(addon_kept) == "$kept" ]] || fail 'the updater keeps the Plan board row, its schema and its boards'
+cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of v0.0.0 back after the updater'
+{ sh install.sh update || fail 'moving forward after the updater removed the Plan board'; } 2>&1 | tee "$RUNNER_TEMP/addon-back.log"
+plan_board_runs || fail 'moving forward after the updater starts the Plan board Add-on again'
+[[ $(addon_kept) == "$kept" ]] || fail 'moving forward after the updater starts it on the same boards'
+awk '/^  plan-board:$/ {skip=1; next} skip && /^(  )?[^ ]/ {skip=0} !skip' "$RUNNER_TEMP/docker-compose.install.yml" > docker-compose.install.yml \
+  || fail 'the files of a release without the Plan board again'
+{ sh install.sh update || fail 'the update to a release without the Plan board'; } 2>&1 | tee "$RUNNER_TEMP/no-addon.log"
+grep -Fx 'This release has no plan-board Add-on: its container is removed; its schema, its data and its row are kept for a release that has it.' "$RUNNER_TEMP/no-addon.log" \
+  || fail 'the installer says it removed the Plan board container'
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board) ]] \
+  || fail 'no Plan board container is left after going back to a release without it'
+[[ $(addon_kept) == "$kept" ]] || fail 'going back to a release without the Plan board keeps its row, its schema and its boards'
+probe 'on a release without the Plan board'
+cp "$RUNNER_TEMP/install.sh" "$RUNNER_TEMP/docker-compose.install.yml" . || fail 'the files of v0.0.0 back'
+{ sh install.sh update || fail 'moving forward again to a release with the Plan board'; } 2>&1 | tee "$RUNNER_TEMP/addon-again.log"
+grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/addon-again.log" || fail 'moving forward again starts the Plan board Add-on'
+plan_board_runs || fail 'moving forward again runs the Plan board Add-on from the image it pins'
+[[ $(addon_kept) == "$kept" ]] || fail 'moving forward again starts the Plan board Add-on on the same boards'
 # One machine runs one install: the line refuses a second folder while this one runs, before changing anything.
 fresh="$workspace/one-line-fresh"
 cd "$workspace"
