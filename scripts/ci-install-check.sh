@@ -1610,6 +1610,12 @@ ENGINE_KEY=$(first_engine_key) docker run --rm -i --network host --add-host app.
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-engine-dashboard.mjs || { docker logs --tail 80 "$(compose ps -q web)"; fail 'the Owner'"'"'s Hermes dashboard behind the gate on the pinned Engine'; }
+# An Outside assistant's first connection (#3065, ADR 0051) through the HTTPS proxy, the real gateway and Supabase Auth:
+# from /mcp alone a standard client finds an issuer equal to the address /mcp names and absolute endpoints under it,
+# registers, reaches the real consent page, lists the Owner's Companies once approved, is told access_denied once
+# denied and refused once revoked; and the Owner's ordinary sign-in opens the Company.
+outside_assistant_check "$public" --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" -e NODE_EXTRA_CA_CERTS=/ca.crt \
+  || fail 'an Outside assistant finds sign-in from /mcp alone and reaches consent through the HTTPS proxy'
 # The Plan board Add-on (#1366, #1367, ADR 0045): a fresh install runs none. The Administrator installs it from the
 # Add-ons page, which records the request alone (scripts/check-install-plan-board.mjs request), and one run of the
 # updater builds its image and starts it as a container of its own, with no published port, and writes the outcome. A
@@ -2249,6 +2255,10 @@ fi
 # pending/ folder. After the update both gates are off and the note is left byte for byte.
 engine_learning_step() { docker exec -i -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$1" /opt/hermes/.venv/bin/python - "${@:2}" < "$root/scripts/check-install-learning.py"; }
 held_sha=$(engine_learning_step "$engine_before" stage) || fail "stage \"Asks first\" and a held note in the Company profile on $stable"
+# #3065: a session the Owner makes on $stable, before the update, kept in a file only this area reads, made readable by
+# no one else and never printed: after the update its access token still reads and its refresh token renews.
+(umask 077; outside_assistant_check http://localhost:3000 -e CHECK_STEP=session > earlier-session.env) \
+  || { rm -f earlier-session.env; fail "the Owner signs in on $stable before the update"; }
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
@@ -2343,6 +2353,11 @@ fi
 # The Owner signs in, the Company's sign-in still serves, and the Agent still remembers what it was told on $stable.
 ENGINE_KEY="$key" compose exec -T -e ENGINE_KEY web node --input-type=module - "$marker" < "$root/scripts/check-install-update.mjs" \
   || fail "the Agent remembers what it was told on $stable and the Company's sign-in still serves"
+# #3065: the update gives Auth the install's own issuer, so an Outside assistant finds sign-in from /mcp alone and reaches
+# consent, and the Owner's session made on $stable still reads and renews.
+outside_assistant_check http://localhost:3000 --env-file earlier-session.env \
+  || { rm -f earlier-session.env; fail "an Outside assistant connects to the install updated from $stable, and the session made before the update still serves"; }
+rm -f earlier-session.env
 # Running the install command again keeps the updated install: the same settings, key, Engine and sandbox.
 cp .env.install .env.install.before
 sh install.sh || fail 'the install command again'

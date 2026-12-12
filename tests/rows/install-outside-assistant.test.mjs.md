@@ -1,0 +1,7 @@
+file: `install-outside-assistant.test.mjs`
+promise: The install check of an Outside assistant's first connection passes a stand-in install that answers as a well-configured one, from /mcp's 401 through discovery, registration, the real consent page, Approve, Deny, Revoke and an earlier session, with no token, code or client id in its output (#3065).
+promise: It fails, printing no secret, an install whose Auth metadata has a blank issuer and relative endpoints (the reported fault), another issuer, a trailing slash, no consent page, a code on Deny, or a revoke that leaves the assistant in (#3065).
+promise: The install sets Auth's issuer from its own public origin, never blank, and the install proof runs the check on the proxy area's fresh install and after the release-update area's update, with a session kept before it in a file no one else reads (#3065).
+runtime: 1.7 s
+also guarded by: install job
+decision: new (#3065)
