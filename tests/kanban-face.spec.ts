@@ -168,7 +168,7 @@ test('search finds a Task by its id, its title or its description, and Clear fil
  expect(total).toBeGreaterThanOrEqual(7);
  await page.getByRole('button',{name:'Search tasks'}).click();
  const box=page.getByRole('searchbox',{name:'Search tasks'});
- await expect(box).toHaveAttribute('placeholder','Search by id, title, description, result, summary, Agent or line');
+ await expect(box).toHaveAttribute('placeholder','Search by id, title, description, summaries, Agent or Business line');
  await box.fill('VENUE');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.loose)).toBeVisible();
@@ -204,10 +204,14 @@ test('search reads a Task\'s result, its latest summary, its Agent and its Busin
  await expect(cardOn(page,cards.summarised)).toBeVisible();
  // The Agent, by the name the reader sees.
  await box.fill('seo');
+ await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.seoRun)).toBeVisible();
- await expect(cardOn(page,cards.handedOff)).toHaveCount(0);
  // The Business line, by its name.
  await box.fill('offline courses');
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.offline)).toBeVisible();
+ // And by its slug, the Engine's own tenant.
+ await box.fill('offline-courses');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.offline)).toBeVisible();
 });
@@ -215,7 +219,7 @@ test('search reads a Task\'s result, its latest summary, its Agent and its Busin
 test('the header says what the board is for and links to the Engine\'s Kanban docs',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
- await expect(page.locator('.board-about')).toHaveText('Multi-agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what');
+ await expect(page.locator('.board-about')).toHaveText('Multi-Agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what');
  const docs=page.getByRole('link',{name:'Kanban board documentation'});
  await expect(docs).toBeVisible();
  await expect(docs).toHaveText('?');
@@ -361,9 +365,13 @@ test('every word of the face and the toolbar is in Egyptian Arabic, and the boar
  await expect(page.getByText('طلبنا من الموزّع يبدأ المهام المستنية.')).toBeVisible();
  // The header's line and its `?` link (#2941).
  await expect(page.locator('.board-about')).toHaveText('بورد شغل مشترك بين الوكلاء: اسحب المهام بين الأعمدة، اقرا التعليقات بتاعتها، وشوف أنهي وكيل شغال على إيه');
- await expect(page.getByRole('link',{name:'شرح الكانبان بورد'})).toHaveAttribute('href',kanbanDocs);
+ const docs=page.getByRole('link',{name:'شرح الكانبان بورد'});
+ await expect(docs).toBeVisible();
+ await expect(docs).toHaveAttribute('href',kanbanDocs);
+ await expect(docs).toHaveAttribute('target','_blank');
+ await expect(docs).toHaveAttribute('title','افتح شرح الكانبان بورد في تاب جديدة');
  await page.getByRole('button',{name:'دوّر في المهام'}).click();
- await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder','دوّر برقم المهمة أو العنوان أو الوصف أو النتيجة أو الملخص أو الوكيل أو خط العمل');
+ await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder','دوّر برقم المهمة أو العنوان أو الوصف أو الملخصات أو الوكيل أو خط العمل');
  await page.keyboard.press('Escape');
  for(const english of ['Needs assignee','Lanes by profile','Nudge dispatcher','Refresh','Search tasks','Kanban board documentation']) await expect(page.getByText(english,{exact:true})).toHaveCount(0);
 });

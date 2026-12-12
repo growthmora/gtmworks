@@ -50,7 +50,7 @@
 .gw .board-view .board-about + .board-tools { padding-top: var(--s3); }
 .gw .board-view .board-docs { font-weight: var(--gw-fw-semibold); text-decoration: none; }
 @media (max-width: 1023px) { .gw .board-view .board-about { padding-inline: var(--s5); } }
-@media (max-width: 767px) { .gw .board-view .board-about { display: none; } .gw .board-view .board-about + .board-tools { padding-top: var(--s3); } }
+@media (max-width: 767px) { .gw .board-view .board-about { display: none; } }
 
 /* ---------- the board's one row of tools (#1780) ---------- */
 .gw .board-view .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; min-height: 0; text-decoration: none; }
