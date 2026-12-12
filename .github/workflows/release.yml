@@ -20,6 +20,10 @@
 # The first push creates the package private. Its owner makes it public once (README, Releases); until then the install
 # test stops on the anonymous read below, and stable, latest and the GitHub Release are not published.
 name: Release
+# Every Release run reports main as its branch (a workflow_run run carries the default branch), so its title says whose it
+# is: "Release main" only for a push to main whose CI passed, the one kind that can publish main; a tag's run is named
+# after its tag. The main-again job reads it (#2895). A title is never run as code.
+run-name: Release ${{ github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success' && 'main' || github.event.workflow_run.path == '.github/workflows/release-tag.yml' && github.event.workflow_run.head_branch || 'for another CI run' }}
 
 on:
   workflow_run:
@@ -233,15 +237,15 @@ jobs:
         run: |
           set -o pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
-          # The newest 100 main runs: every main run after a refused one is refused the same way until now, so the newest
-          # refused run is among them. A tag's run is under its tag's name, never main.
-          list="repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&event=workflow_run&per_page=100"
+          # The newest 100 Release runs; a main run is one titled "Release main" (run-name above), as every run's branch reads
+          # main. Every main run after a refused one is refused the same way until now, so the newest refused run is among them.
+          list="repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_run&per_page=100"
           # A main run that started before this image was published may have read the pin first: it is waited for, then
           # judged. One that starts after (queued, or the next of a steady stream of merges) finds the image, and is not.
           published=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           while :; do
             runs=$(gh api "$list") || fail "the main Release runs cannot be read"
-            busy=$(jq -r --arg published "$published" '[.workflow_runs[] | select(.head_branch == "main" and .status == "in_progress"
+            busy=$(jq -r --arg published "$published" '[.workflow_runs[] | select(.display_title == "Release main" and .status == "in_progress"
               and .run_started_at < $published) | .id] | join(" ")' <<< "$runs") || fail "the main Release runs cannot be read"
             [[ -z "$busy" ]] && break
             echo "waiting for main Release run $busy to finish"
@@ -249,7 +253,7 @@ jobs:
           done
           # The newest refused run, even behind newer ones that published nothing (a red CI): a whole re-run's provenance
           # publishes nothing over a newer published commit, so an older one costs a run, never main's place.
-          refused=$(jq -c '[.workflow_runs[] | select(.head_branch == "main" and .status == "completed" and .conclusion == "failure")]
+          refused=$(jq -c '[.workflow_runs[] | select(.display_title == "Release main" and .status == "completed" and .conclusion == "failure")]
             | max_by(.run_number) // empty | {id, run_number}' <<< "$runs") || fail "the main Release runs cannot be read"
           if [[ -z "$refused" ]]; then
             echo "::notice::no main Release run was refused; main publishes on its next run as usual."
@@ -258,7 +262,7 @@ jobs:
           run=$(jq -r .id <<< "$refused")
           # A newer main run not finished yet starts after this image was published and finds it. A re-run would join main's
           # group as its newest pending run and replace it, publishing the older commit instead (concurrency above).
-          later=$(jq -r --argjson number "$(jq .run_number <<< "$refused")" '[.workflow_runs[] | select(.head_branch == "main"
+          later=$(jq -r --argjson number "$(jq .run_number <<< "$refused")" '[.workflow_runs[] | select(.display_title == "Release main"
             and .status != "completed" and .run_number > $number) | .id] | join(" ")' <<< "$runs") || fail "the main Release runs cannot be read"
           if [[ -n "$later" ]]; then
             echo "::notice::main Release run $later, newer than the refused run $run, has not finished: it finds this Add-on and publishes main."
