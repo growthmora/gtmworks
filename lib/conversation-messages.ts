@@ -5,6 +5,7 @@ import { type ChangedFile, type ConversationMessage, type MadeAgent, type Messag
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, heldSession, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
+import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { replyMediaKind } from './file-preview.mjs';
@@ -471,7 +472,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // It is kept beside the page's answer, never before it (#3078): it reads the session's newest pages again, up to five
   // of them, and the page draws nothing of what it keeps. The server is a long-lived process, so the note ends on its own.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
-   void noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
+   void noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder

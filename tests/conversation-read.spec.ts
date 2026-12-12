@@ -349,17 +349,18 @@ test('with the profile list held, two overlapping reads draw the newest messages
   // The page's open asks its first page twice at once. The first read is answered by the Engine at once, before a newer
   // message arrives, and its answer is held in the browser's network until a read asked after that message has landed:
   // the two land out of order.
-  let reads=0; let pushed=false; let olderHeld=true; let newerLanded=()=>{};
+  let reads=0; let pushed=false; let olderFetched=false; let olderHeld=true; let newerLanded=()=>{};
   const landed=new Promise<void>(resolve=>{ newerLanded=resolve; });
   await page.route(/\/api\/conversations\?.*intent=read.*offset=0/,async route=>{
    reads+=1; const first=reads===1; const newer=pushed;
    const response=await route.fetch();
-   if(first) { await landed; await route.fulfill({response}); olderHeld=false; return; }
+   if(first) { olderFetched=true; await landed; await route.fulfill({response}); olderHeld=false; return; }
    await route.fulfill({response});
    if(newer) newerLanded();
   });
   await open(page,conversation);
-  await expect.poll(()=>reads).toBeGreaterThanOrEqual(1);
+  // The Engine has answered the first read before the newer message arrives, so its answer is the older page.
+  await expect.poll(()=>olderFetched).toBe(true);
   fake.settings.sessions.get(session)!.messages.push(user(3,'Add the newer step'),replied(4,'Added it.'));
   pushed=true;
   // The tab comes back: another read, asked while the first is still on its way.

@@ -2,7 +2,7 @@
 // three answers about a session. Run it through run.sh beside it; it reads the Engine over HTTP only.
 import {randomUUID} from 'node:crypto';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,readRun,percentile,timed,sleep,
- cores,loadAverage,loadCores,restartEngine} from '../engine-stack/engine.mjs';
+ cores,loadAverage,loadCores,restartEngine,pool} from '../engine-stack/engine.mjs';
 
 const READS=Number(process.env.PROBE_READS||200);
 const PAGE=50;
@@ -26,11 +26,6 @@ async function seedSession(profile,session,messages) {
   if((row.message_count||0)>=messages) return row.message_count;
   await turn(profile,session,index++);
  }
-}
-// Workers that share a queue, kept under the Engine's own cap of ten Runs at once.
-async function pool(items,width,work) {
- const queue=[...items];
- await Promise.all(Array.from({length:width},async()=>{ for(let item;(item=queue.shift())!==undefined;) await work(item); }));
 }
 
 // --- what is timed -------------------------------------------------------------------------------------------------

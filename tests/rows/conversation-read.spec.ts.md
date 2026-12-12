@@ -8,6 +8,7 @@ also guarded by: hermes-session-messages.test.mjs (the paged read on the wire fa
 also guarded by, supabase/tests/conversation_read.sql (the row's policies)
 also guarded by, conversations.spec.ts (another Member and another Company read nothing)
 decision: new (#875)
+decision, extended (#3078)
 
 ## Cases
 

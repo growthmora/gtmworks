@@ -4,7 +4,7 @@
 // in the order it asks now. Run it through run.sh beside it; it reads the Engine over HTTP only and prints no message
 // body, key or private identifier, only counts and times.
 import {randomUUID} from 'node:crypto';
-import {engine,main,fail,must,manage,makeProfile,startRun,waitRun,percentile,sleep,cores,loadCores} from '../engine-stack/engine.mjs';
+import {engine,main,fail,must,manage,makeProfile,startRun,waitRun,percentile,sleep,cores,loadCores,pool} from '../engine-stack/engine.mjs';
 import {readSessionList,readSessionMessages} from '../../../lib/engine/sessions.mjs';
 import {listProfiles} from '../../../lib/engine/agents.mjs';
 import {forgetListeners} from '../../../lib/engine/transport.mjs';
@@ -27,9 +27,12 @@ async function turn(profile,session,index) {
  const done=await waitRun(profile,run.run_id);
  if(done.status!=='completed') fail(`seed turn ${index}`,done.status);
 }
-async function pool(items,width,work) {
- const queue=[...items];
- await Promise.all(Array.from({length:width},async()=>{ for(let item;(item=queue.shift())!==undefined;) await work(item); }));
+// A seed turn the busy Engine did not start in time is started again, up to three times.
+async function seedTurn(profile,session,index) {
+ for(let tries=1;;tries++) {
+  try { return await turn(profile,session,index); }
+  catch(error) { if(tries>=3||error?.name!=='TimeoutError') throw error; }
+ }
 }
 
 // --- the team at work: Runs in sessions of their own the whole time a mode is timed --------------------------------
@@ -51,13 +54,18 @@ globalThis.fetch=async(url,init)=>{
  const key=String(url); if(/\/api\/sessions\/[^/]+\/messages\?/.test(key)&&!heads.has(key)) heads.set(key,performance.now());
  return response;
 };
-// One first-page read as the page's read route asks the Engine. Before #3078: the Engine's whole profile list, then the
-// session's page. Now: the session's page, and the list only when it found nothing (lib/conversation-messages.ts).
+// One first-page read as the page's read route asks the Engine, in the order lib/conversation-messages.ts
+// conversationMessagesPage asks it (a change there changes this). Before #3078: the Engine's whole profile list, then the
+// session's page. Now: the session's page, and the list only when it found nothing. Each step is timed on its own.
 async function firstPage(mode,session) {
- if(mode==='before') await listProfiles(connection);
+ const steps={list:null,page:null,listFailed:false};
+ const list=async()=>{ const start=performance.now(); const listed=await listProfiles(connection); steps.list=performance.now()-start; steps.listFailed=listed.state!=='found'; };
+ if(mode==='before') await list();
+ const start=performance.now();
  const read=await readSessionMessages(connection,session,{offset:0,limit:50});
- if(mode==='after'&&read.state==='missing') await listProfiles(connection);
- return read;
+ steps.page=performance.now()-start;
+ if(mode==='after'&&read.state==='missing') await list();
+ return {read,steps};
 }
 // One open: the page's own Engine reads (the Agent's details read the profile list; the title, the Agent's session list)
 // beside two first-page reads at once. Visible is when the first read with the session's messages lands.
@@ -65,7 +73,7 @@ async function open(mode,session) {
  heads.clear();
  const start=performance.now();
  const page=Promise.all([listProfiles(connection),readSessionList(connection,{offset:0,limit:50})]);
- const reads=await Promise.all([0,1].map(async()=>{ const read=await firstPage(mode,session); return {at:performance.now()-start,ok:read.state==='found'&&read.messages.length>0,state:read.state}; }));
+ const reads=await Promise.all([0,1].map(async()=>{ const {read,steps}=await firstPage(mode,session); return {at:performance.now()-start,ok:read.state==='found'&&read.messages.length>0,state:read.state,steps}; }));
  await page;
  const first=[...heads.values()].sort((a,b)=>a-b)[0];
  const landed=reads.filter(read=>read.ok).map(read=>read.at);
@@ -83,6 +91,8 @@ async function timeMode(mode,sessions,profiles) {
  return {mode,opens:opens.length,reads:reads.length,failed:reads.filter(read=>!read.ok).length,
   states:[...new Set(reads.filter(read=>!read.ok).map(read=>read.state))],
   visible:stats(opens.flatMap(one=>one.visible===null?[]:[one.visible])),read:stats(reads.map(read=>read.at)),
+  list:stats(reads.flatMap(read=>read.steps.list===null?[]:[read.steps.list])),listFailed:reads.filter(read=>read.steps.listFailed).length,
+  page:stats(reads.map(read=>read.steps.page)),
   firstByte:stats(opens.flatMap(one=>one.firstByte===null?[]:[one.firstByte])),runs};
 }
 
@@ -91,19 +101,26 @@ main(async()=>{
  // The Engine of an install with many Companies: a profile each, and the Conversations' own profile.
  const others=Array.from({length:PROFILES},(_,n)=>`co-${String(n).padStart(4,'0')}`);
  await pool([PROFILE,...others],4,makeProfile);
+ const quiet=[];
+ for(let n=0;n<10;n++) { const start=performance.now(); await must('list profiles',manage('/api/profiles')); quiet.push(performance.now()-start); }
+ console.log(`the Engine's profile list alone, quiet: median ${Math.round(percentile(quiet,50))} ms, slowest ${Math.round(Math.max(...quiet))} ms of 10`);
  const listed=await must('list profiles',manage('/api/profiles'));
  if(listed.profiles.length<PROFILES+1) fail('every profile listed',String(listed.profiles.length));
  // Independent Conversations, each a nonempty session of its own: one per open, so no open reads another's page.
  const sessions=Array.from({length:OPENS},()=>`conv-${randomUUID()}`);
- await pool(sessions.flatMap(session=>Array.from({length:TURNS},(_,index)=>({session,index}))).sort((a,b)=>a.index-b.index),8,({session,index})=>turn(PROFILE,session,index));
+ await pool(sessions.flatMap(session=>Array.from({length:TURNS},(_,index)=>({session,index}))).sort((a,b)=>a.index-b.index),4,({session,index})=>seedTurn(PROFILE,session,index));
  console.log(`seed: ${PROFILES+1} profiles, ${sessions.length} sessions of ${TURNS} turns (${TURNS*4}+ messages each), ${BUSY} Runs at once in the background while timed`);
  const results=[];
  const stopLoad=LOAD?await loadCores():()=>{};
  if(LOAD) console.log(`host: a busy loop on each of its ${cores()} cores while timed`);
  try { for(const mode of ['before','after']) results.push(await timeMode(mode,sessions,others)); } finally { stopLoad(); }
- console.log('\n| Order | Opens | Reads | Failed or timed out | Visible median / p95 | Each read median / p95 | Engine first byte median / p95 | Background Runs |');
- console.log('| --- | --- | --- | --- | --- | --- | --- | --- |');
- for(const r of results) console.log(`| ${r.mode==='before'?'before #3078: profile list, then the page':'#3078: the page alone'} | ${r.opens} | ${r.reads} | ${r.failed}${r.states.length?` (${r.states.join(', ')})`:''} | ${r.visible.median} / ${r.visible.p95} ms | ${r.read.median} / ${r.read.p95} ms | ${r.firstByte.median} / ${r.firstByte.p95} ms | ${r.runs} |`);
+ const label={before:'before #3078: profile list, then the page',after:'#3078: the page alone'};
+ const time=one=>one.n?`${one.median} / ${one.p95} ms`:'not asked';
+ console.log('\n| Order | Opens | Reads | Reads not landed | Visible median / p95 | Each read median / p95 | Profile list in the read median / p95 (failed or timed out) | Session page median / p95 | Engine first byte median / p95 | Background Runs |');
+ console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+ for(const r of results) console.log(`| ${label[r.mode]} | ${r.opens} | ${r.reads} | ${r.failed}${r.states.length?` (${r.states.join(', ')})`:''} | ${time(r.visible)} | ${time(r.read)} | ${time(r.list)}${r.list.n?` (${r.listFailed})`:''} | ${time(r.page)} | ${time(r.firstByte)} | ${r.runs} |`);
+ // The line #3078 sets with a responsive Engine: every read lands, and visible within a second at p95.
  const now=results.find(r=>r.mode==='after');
- if(now.failed) fail('every read lands','failed '+now.failed);
+ if(now.failed) fail('every read lands',`${now.failed} did not`);
+ if(now.visible.p95>=1000) fail('the newest messages are visible within 1 s at p95',`${now.visible.p95} ms`);
 });
