@@ -536,7 +536,7 @@ test('the install job backs up and restores every Company Engine, refuses an inc
  // Company's own Engine, and backs up once.
  const verify=at('- verify "$marker" < scripts/check-install-profiles.mjs');
  const memory=at('code="backup-${company//-/}"');
- const everyBackup=at("sh scripts/install.sh backup || fail 'backup of every Engine'");
+ const everyBackup=at('GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup');
  const restore=at("sh scripts/install.sh restore \"$every_engine\"");
  const runs=at('check-install-engines.mjs');
  for(const [index,name] of [[verify,'the two-Engine profiles'],[memory,'a code word in each Engine'],[everyBackup,'the every-Engine backup'],[restore,'the every-Engine restore'],[runs,'a Run on each Engine']]) assert.ok(index>=0,`the job runs ${name}`);
@@ -600,7 +600,7 @@ test('the backup areas make the install, the Companies and the archives they nee
  const atEngines=order(areaOf('backup_engines() {','# proxy:'));
  assert.ok(atEngines('reset_install\ninstall_source backup-engines-install.log')<atEngines('complete_setup ||'));
  assert.ok(atEngines('complete_setup ||')<atEngines('second_company scripts/install.sh --memory'));
- assert.ok(atEngines('second_company scripts/install.sh --memory')<atEngines("sh scripts/install.sh backup || fail 'backup of every Engine'"));
+ assert.ok(atEngines('second_company scripts/install.sh --memory')<atEngines('GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup'));
  assert.ok(atEngines("fail 'backup of every Engine'")<atEngines('sh scripts/install.sh restore "$every_engine"'));
 });
 
@@ -741,7 +741,9 @@ test('the install job proves a first-Owner link holds a Company, a fresh link en
  assert.doesNotMatch(script,/console\.(log|error)\([^)]*process\.env\.LINK_SECRET/,'the proof never prints the secret');
 });
 
-test('failed backup resumes the install and leaves no archive or secrets behind', t => {
+// #3079: a backup holds the install only for its held copy. One whose archive cannot be written leaves every container it
+// held running, no archive, no staging volume and none of the archive's contents in its output.
+test('a failed backup leaves nothing held, no archive, no staging volume and no secrets behind', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-backup-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
@@ -749,16 +751,71 @@ test('failed backup resumes the install and leaves no archive or secrets behind'
  writeFileSync(join(directory,'.env.install'),'private-key');
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
-case "$*" in *'.State.Health.Status'*) echo healthy;; *'tar -czf'*) echo 'partial-private-archive'; exit 9;; *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';; esac
+case "$*" in
+ 'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
+ 'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
+ *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
+ *'{{.State.Paused}}'*) grep -qx "\${*##* }" "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;
+ *'ps -q --status running db') echo db-id;;
+ *'ps -q --status running storage') echo storage-id;;
+ *'.State.Health.Status'*) echo healthy;;
+ *'tar -czf'*) echo 'partial-private-archive'; exit 9;;
+ *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+esac
 `,{mode:0o755});
  const commands=join(directory,'commands');
  const result=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands},encoding:'utf8'});
  assert.notEqual(result.status,0);
- assert.match(readFileSync(commands,'utf8'),/stop[\s\S]*tar -czf[\s\S]*up -d/);
+ assert.match(result.stderr,/The backup could not compress the archive \(is the disk full\?\), so nothing was archived\./);
+ const ran=readFileSync(commands,'utf8');
+ assert.match(ran,/BACKUP_PASS=live[\s\S]*\npause db-id\npause storage-id\n[\s\S]*BACKUP_PASS=held[\s\S]*\nunpause db-id\n[\s\S]*\nunpause storage-id\n[\s\S]*tar -czf[\s\S]*\nvolume rm -f gtmworks-install-backup\n/);
+ assert.doesNotMatch(ran,/^(compose .*)?(stop|start|up)( |$)/m,'nothing stopped or started');
+ assert.equal(readFileSync(commands+'.paused','utf8'),'','nothing stays paused');
+ assert.equal(existsSync(join(directory,'.install-paused')),false);
  assert.equal(existsSync(join(directory,'.install-lock')),false);
  assert.doesNotMatch(result.stdout+result.stderr,/private-key|partial-private-archive/);
  assert.deepEqual(readdirSync(join(directory,'backups')),[]);
+});
+
+// #3079: a backup killed while it holds the install (the machine's out-of-memory killer, a person's kill -9) runs no exit
+// handler, so the paused containers are named in .install-paused before each pause, and the next run of the installer,
+// the updater's minute tick (`disks`) included, lets them run again before anything else.
+test('a backup killed while it holds the install leaves the held containers to the next installer run, which releases them first', async t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-backup-killed-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ 'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
+ 'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
+ *'{{.State.Paused}}'*) grep -qx "\${*##* }" "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;
+ *'ps -q --status running db') echo db-id;;
+ *'ps -q --status running storage') echo storage-id;;
+ # The held copy: the installer is killed here, with both containers paused.
+ *'BACKUP_PASS=held'*) echo $$ > "$COMMANDS.held"; exec sleep 30;;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands');
+ const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands};
+ const installer=spawn('sh',['scripts/install.sh','backup'],{cwd:directory,env,stdio:'ignore'});
+ const exited=new Promise(resolve=>installer.on('exit',resolve));
+ for(let tries=0;!existsSync(commands+'.held');tries++) { assert.ok(tries<200,'the backup reaches its held copy'); await new Promise(resolve=>setTimeout(resolve,50)); }
+ process.kill(installer.pid,'SIGKILL');
+ process.kill(Number(readFileSync(commands+'.held','utf8')),'SIGKILL');
+ await exited;
+ assert.equal(readFileSync(join(directory,'.install-paused'),'utf8'),'db-id\nstorage-id\n','the held containers are named');
+ assert.equal(readFileSync(commands+'.paused','utf8'),'db-id\nstorage-id\n','and still paused');
+ writeFileSync(commands,'');
+ const tick=spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,env,encoding:'utf8'});
+ assert.equal(tick.status,0,tick.stderr);
+ assert.match(tick.stderr,/^A backup that stopped while it held the install left containers paused: they run again\.$/m);
+ assert.equal(readFileSync(commands+'.paused','utf8'),'','every held container runs again');
+ assert.match(readFileSync(commands,'utf8'),/^unpause db-id\n[\s\S]*^unpause storage-id\n/m);
+ assert.equal(existsSync(join(directory,'.install-paused')),false);
 });
 
 // Every Company's Engine is in one archive (#386): each Engine's data volume, under the Engine's own folder name, and
@@ -819,6 +876,12 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  // Links anywhere else in an Engine's volume are left out as a work folder's are: one inside it, one that climbs out of
  // it and one to an absolute path; a file with two names keeps its first.
  symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/latest.md'));
+ // A running Engine's sockets (#3079): left as files by a process that did not close them, as an Engine's gateway.sock is
+ // while it runs. tar copies none, so the archive names none, or its compression would look for one it never copied.
+ for(const socket of ['gateway.sock','agents/loop.sock']) {
+  const made=spawnSync(process.execPath,['-e',`require('net').createServer().listen(${JSON.stringify(join(directory,'volumes',firstVolume,socket))},()=>process.exit(0))`]);
+  assert.equal(made.status,0,String(made.stderr));
+ }
  symlinkSync('../../../etc',join(directory,'volumes',firstVolume,'agents/climbs'));
  symlinkSync('/etc/passwd',join(directory,'volumes',firstVolume,'agents/absolute'));
  linkSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),join(directory,'volumes',firstVolume,'agents','SOUL.md.copy'));
@@ -849,6 +912,19 @@ import { spawnSync } from 'node:child_process';
 const args=process.argv.slice(2),cwd=process.cwd(),root=cwd+'/volumes';
 appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
+// The containers a backup holds (#3079): docker pause and unpause, kept in ./paused, one a line.
+const paused=()=>existsSync(cwd+'/paused')?readFileSync(cwd+'/paused','utf8').split('\\n').filter(Boolean):[];
+if(args[0]==='pause') { writeFileSync(cwd+'/paused',[...paused(),args[1]].join('\\n')+'\\n'); if(typeof process.env.AT_PAUSE==='string'&&paused().length===1) spawnSync('sh',['-c',process.env.AT_PAUSE],{cwd:root,stdio:'inherit'}); process.exit(0); }
+if(args[0]==='unpause') { writeFileSync(cwd+'/paused',paused().filter(id=>id!==args[1]).join('\\n')+'\\n'); process.exit(0); }
+if(args[0]==='inspect'&&String(args[2]).includes('.State.Paused')) {
+ const held=paused().includes(args.at(-1))?'true':'false';
+ console.log(String(args[2]).includes('.State.Running')?\`true \${held} healthy\`:held); process.exit(0);
+}
+// Each running Engine and sandbox, named as Docker lists it.
+if(args[0]==='ps'&&args.includes('status=running')) { console.log(args[args.indexOf('--filter')+1].replace(/^name=\\^/,'').replace(/\\$$/,'')); process.exit(0); }
+// The staging volume the backup copies into before it compresses (#3079).
+if(args[0]==='volume'&&args[1]==='rm') { rmSync(root+'/staging',{recursive:true,force:true}); process.exit(0); }
+if(args[0]==='volume'&&args[1]==='create') { mkdirSync(root+'/staging',{recursive:true}); process.exit(0); }
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
 // Each named volume mounted at /engines/<folder> or /work/<folder> is the folder of that name in ./volumes (Docker would
 // mount it there); the volume's own folder is a link to it, so a mount is a real directory to tar.
@@ -869,10 +945,7 @@ if(args[0]==='compose') {
  if(args.includes('up')) writeFileSync(cwd+'/stopped','no');
  if(args.includes('ps')) {
   if(!args.includes('-aq')) console.log(args.at(-1)+'-id');
-  else {
-   assert.equal(readFileSync(cwd+'/stopped','utf8'),'yes');
-   console.log(args.at(-1)+'-stopped');
-  }
+  else console.log(args.at(-1)+'-'+(existsSync(cwd+'/stopped')&&readFileSync(cwd+'/stopped','utf8')==='yes'?'stopped':'id'));
  }
  if(args.includes('psql')) {
   const sql=args.join(' ');
@@ -885,15 +958,22 @@ if(args[0]==='compose') {
  }
 } else if(args.includes('alpine:3.21')) {
  const command=args.slice(args.indexOf('alpine:3.21')+1);
- if(args.includes('--volumes-from')) {
-  assert.equal(readFileSync(cwd+'/stopped','utf8'),'yes');
-  assert.equal(args[args.indexOf('--volumes-from')+1],'db-stopped');
-  assert.ok(args.includes('storage-stopped'),'the files volume is archived too');
+ // The variables a helper is given with -e, as Docker gives them to its process.
+ const variables={};
+ for(let index=0;index<args.indexOf('alpine:3.21');index++) if(args[index]==='-e') { const [name,...value]=args[index+1].split('='); variables[name]=value.join('='); }
+ const pass=variables.BACKUP_PASS;
+ if(args.includes('--volumes-from')&&pass) {
+  // Each copy reads the volumes of the running services: the live one while they serve, the held one while every
+  // container that writes them is paused, the database first (#3079).
+  assert.match(args[args.indexOf('--volumes-from')+1],/^db-/);
+  assert.ok(args.some(arg=>/^storage-/.test(arg)),'the files volume is archived too');
+  if(pass==='held') assert.deepEqual(paused(),['db-id','storage-id','gtmworks-engine-first','gtmworks-sandbox-first','gtmworks-engine-second-company','gtmworks-sandbox-second-company']);
+  else assert.deepEqual(paused(),[],'the live copy holds nothing');
  }
- const backingUp=command[0]==='sh'&&String(command[2]).includes('tar -czf');
+ const backingUp=command[0]==='sh'&&Boolean(pass);
  if(backingUp) {
   // tar gets every entry by its own path and no pattern, which BusyBox would match against the end of every path (#1803).
-  assert.ok(command[2].includes('tar -czf - --no-recursion -T /tmp/entries'));
+  assert.ok(command[2].includes('tar -cf - --no-recursion -T'));
   assert.ok(!command[2].includes(' -X '));
   assert.ok(args.includes('gtmworks-folder-first:/work/first:ro'),'the first work folder is archived');
   assert.ok(args.includes('gtmworks-folder-second-company:/work/second-company:ro'),'the second work folder is archived');
@@ -911,13 +991,18 @@ if(args[0]==='compose') {
   const child=spawnSync(command[0],[...command.slice(1,command.indexOf('-C')).map(arg=>arg.replaceAll('/backup/',cwd+'/.install-lock/')),'-C',cwd,'.engines'],{stdio:'inherit'});
   process.exit(child.status ?? 1);
  }
- if(command[0]==='sh' && !backingUp) {
+ if(command[0]==='sh' && !backingUp && !String(command[2]).includes('tar -czf')) {
   assert.ok(command[2].includes('--numeric-owner'));
   assert.ok(command[2].includes('-xzpf'));
   if(process.env.FAIL_EXTRACTION==='1') process.exit(9);
  }
+ // The compressing helper reads the staging volume alone.
+ if(command[0]==='sh'&&String(command[2]).includes('tar -czf')) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
+ mkdirSync(root+'/tmp',{recursive:true});
  const mapped=command.map(arg=>arg==='/' ? root : arg
+  .replaceAll('/tmp/',root+'/tmp/')
   .replaceAll('/backup/',cwd+'/.install-lock/')
+  .replaceAll('/staging',root+'/staging')
   .replaceAll('/var/lib/',root+'/var/lib/')
   .replaceAll('/etc/postgresql-custom',root+'/etc/postgresql-custom')
   .replaceAll('/opt/data',root+'/opt/data')
@@ -925,24 +1010,70 @@ if(args[0]==='compose') {
   .replaceAll('/work',root+'/work')
   .replaceAll('-C / ','-C '+root+' ')
   .replaceAll('cd /\\n','cd '+root+'\\n'));
- const child=spawnSync(mapped[0],mapped.slice(1),{stdio:'inherit'});
+ // BusyBox's sh sets pipefail; the host's sh may be dash, which does not, so the helpers run in bash here.
+ const child=spawnSync(mapped[0]==='sh'?'bash':mapped[0],mapped.slice(1),{stdio:'inherit',env:{...process.env,...variables}});
  process.exit(child.status ?? 1);
 }
 `,{mode:0o755});
+ // A file that goes away while a copy walks the install (a database temporary file, an Engine journal): find reads its
+ // folder, then cannot read it, and fails. VANISH names the copy that meets one.
+ const realFind=spawnSync('sh',['-c','command -v find'],{encoding:'utf8'}).stdout.trim();
+ writeFileSync(join(directory,'bin/find'),`#!/bin/sh
+"${realFind}" "$@"; status=$?
+if [ -n "\${BACKUP_PASS:-}" ] && [ "\${VANISH:-}" = "$BACKUP_PASS" ]; then echo "find: gone.tmp: No such file or directory" >&2; exit 1; fi
+exit $status
+`,{mode:0o755});
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`};
  const run=(...args)=>spawnSync('sh',['scripts/install.sh',...args],{cwd:directory,env,encoding:'utf8'});
- const backup=run('backup');
+ // Writes at the boundary (#3079): what an Agent and the database change between the live copy and the hold, made the
+ // moment the first container is paused. The held copy must take each as it is then, and the archive with it.
+ writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/gone.md'),'removed before the hold');
+ writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/folder-later'),'a file that becomes a folder');
+ const boundary=[
+  'printf "changed at the boundary" > work/first/co-first/brief.md',
+  'rm work/first/co-first/gone.md',
+  'printf "made at the boundary" > work/second-company/ag-second/site/new.html',
+  'rm work/first/co-first/folder-later && mkdir work/first/co-first/folder-later && printf inside > work/first/co-first/folder-later/note.md',
+  'printf "row written at the boundary" > var/lib/postgresql/data/saved',
+  'printf "a running database names its process" > var/lib/postgresql/data/postmaster.pid'].join(' && ');
+ // The held copy copies again only what changed since the live copy began: what changed more than a second before it,
+ // as everything written above is by now, is taken from the live copy.
+ spawnSync('sleep',['2']);
+ // The live copy meets files that go away as it walks, and goes on: the held copy walks everything again.
+ const backup=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,AT_PAUSE:boundary,VANISH:'live'},encoding:'utf8'});
  assert.equal(backup.status,0,backup.stderr);
+ const [,again,total]=backup.stdout.match(/^The held copy copied ([0-9]+) of ([0-9]+) entries again\.$/m)??[];
+ assert.ok(Number(again)>0&&Number(again)<Number(total),backup.stdout);
+ assert.match(backup.stdout,/^The backup held the install for [0-9]+ seconds, and everything it held was ready again [0-9]+ seconds after it began\. The archive is compressed while gtmworks serves\.$/m);
+ assert.match(backup.stdout,/^The backup passed its check\.$/m);
  const archive=join('backups',readdirSync(join(directory,'backups'))[0]);
  assert.equal(statSync(join(directory,archive)).mode & 0o777,0o600);
- // Every Engine was stopped before its volume was copied.
- const commands=readFileSync(join(directory,'commands'),'utf8');
- const copied=commands.indexOf('tar -czf');
- // Every Engine and its work sandbox (#399).
- for(const name of ['first','second-company']) {
-  const stopped=commands.indexOf(JSON.stringify(['stop',`gtmworks-engine-${name}`,`gtmworks-sandbox-${name}`]));
-  assert.ok(stopped>=0&&stopped<copied,`${name} is stopped before the copy: ${commands}`);
- }
+ // Nothing that serves stopped (#3079): the live copy ran while everything ran, then the database, the stored files and
+ // every Engine with its work sandbox (#399) were paused, the database first, for the held copy alone, and ran again
+ // before the archive was compressed.
+ const ran=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+ const at=test=>ran.findIndex(test);
+ const live=at(command=>command.includes('BACKUP_PASS=live')),held=at(command=>command.includes('BACKUP_PASS=held'));
+ const compressed=at(command=>String(command.at(-1)).includes('tar -czf'));
+ const holds=['db-id','storage-id','gtmworks-engine-first','gtmworks-sandbox-first','gtmworks-engine-second-company','gtmworks-sandbox-second-company'];
+ const pauses=holds.map(id=>at(command=>command.join(' ')===`pause ${id}`)),unpauses=holds.map(id=>at(command=>command.join(' ')===`unpause ${id}`));
+ assert.ok(live>=0&&held>live&&compressed>held,JSON.stringify(ran));
+ assert.deepEqual([...pauses].sort((a,b)=>a-b),pauses,'held in order, the database first');
+ assert.ok(pauses[0]>live&&pauses.at(-1)<held,'every writer is held for the held copy, and only then');
+ for(const index of unpauses) assert.ok(index>held&&index<compressed,'each runs again before the archive is compressed');
+ assert.ok(!ran.some(command=>command.includes('stop')||command.includes('up')||command[0]==='start'),'nothing stops or starts');
+ assert.equal(existsSync(join(directory,'paused'))?readFileSync(join(directory,'paused'),'utf8').trim():'','','nothing stays paused');
+ assert.equal(existsSync(join(directory,'.install-paused')),false);
+ assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed');
+ // A walk of the held install must be whole: one that fails stops the backup, lets everything run again and archives
+ // nothing, so no archive leaves out what it could not read.
+ const unread=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,VANISH:'held'},encoding:'utf8'});
+ assert.notEqual(unread.status,0);
+ assert.match(unread.stderr,/^find: gone\.tmp: No such file or directory$/m);
+ assert.match(unread.stderr,/could not copy the held install \(the lines above say why/);
+ assert.deepEqual(readdirSync(join(directory,'backups')),[archive.slice('backups/'.length)],'no second archive');
+ assert.equal(existsSync(join(directory,'paused'))?readFileSync(join(directory,'paused'),'utf8').trim():'','','nothing stays paused after a failed walk');
+ assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed after a failed walk');
  // Both Engine volumes are in the archive, each under its own folder, their files under their own names and modes.
  const listed=spawnSync('tar',['-tzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(listed.status,0,listed.stderr);
@@ -964,6 +1095,7 @@ if(args[0]==='compose') {
  assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
  for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
  for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ for(const socket of ['engines/first/gateway.sock','engines/first/agents/loop.sock']) assert.ok(!entries.includes(socket),`the archive names no socket: ${socket}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
  assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
@@ -972,6 +1104,16 @@ if(args[0]==='compose') {
  const manifest=spawnSync('tar',['-xzOf',join(directory,archive),'engines.list'],{encoding:'utf8'});
  assert.equal(manifest.status,0,manifest.stderr);
  assert.equal(manifest.stdout,'first\nsecond-company\n');
+ // The archive holds the install as it was at the hold: what changed, appeared or changed kind at the boundary as it
+ // was then, nothing removed before it, and no postmaster.pid, which would name a process a restored database is not.
+ const read=entry=>spawnSync('tar',['-xzOf',join(directory,archive),entry],{encoding:'utf8'}).stdout;
+ assert.equal(read('work/first/co-first/brief.md')||read('work/first/co-first/brief-again.md'),'changed at the boundary');
+ assert.equal(read('work/second-company/ag-second/site/new.html'),'made at the boundary');
+ assert.equal(read('work/first/co-first/folder-later/note.md'),'inside');
+ assert.equal(read('var/lib/postgresql/data/saved'),'row written at the boundary');
+ assert.ok(!entries.includes('work/first/co-first/gone.md'),'a file removed before the hold is not archived');
+ assert.ok(!entries.includes('var/lib/postgresql/data/postmaster.pid'),'the database\'s postmaster.pid is not archived');
+ rmSync(join(directory,'volumes/var/lib/postgresql/data/postmaster.pid'));
  for(const path of paths) {
   rmSync(join(directory,'volumes',path,'saved'));
   writeFileSync(join(directory,'volumes',path,'fresh'),'discard');
@@ -988,7 +1130,7 @@ if(args[0]==='compose') {
  assert.equal(statSync(join(directory,'.env.install')).mode & 0o777,0o600);
  for(const path of paths) {
   assert.deepEqual(readdirSync(join(directory,'volumes',path)),['saved']);
-  assert.equal(readFileSync(join(directory,'volumes',path,'saved'),'utf8'),'original');
+  assert.equal(readFileSync(join(directory,'volumes',path,'saved'),'utf8'),path===paths[0]?'row written at the boundary':'original');
   assert.equal(statSync(join(directory,'volumes',path,'saved')).mode & 0o777,0o640);
  }
  // Each Engine's volume is cleared and put back as it was, its own owners and modes kept, and each Engine's folder and
@@ -1004,10 +1146,12 @@ if(args[0]==='compose') {
  // Each Company's work folder is emptied and put back as the archive kept it, its caches left out (#399).
  const restored=readdirSync(join(directory,'volumes/gtmworks-folder-first/co-first'));
  assert.ok(restored.includes('report.md'),restored.join());
- const brief=restored.filter(name=>name!=='report.md');
+ const brief=restored.filter(name=>!['report.md','folder-later'].includes(name));
  assert.equal(brief.length,1,brief.join());
- assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first',brief[0]),'utf8'),'the first brief');
- assert.deepEqual(readdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site')),['index.html']);
+ // The brief as it was at the hold, written at the boundary through one of its two names.
+ assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first',brief[0]),'utf8'),'changed at the boundary');
+ assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/folder-later/note.md'),'utf8'),'inside');
+ assert.deepEqual(readdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site')).sort(),['index.html','new.html']);
  assert.doesNotMatch(restore.stdout,/Hermes data was not in this backup/);
  assert.match(readFileSync(join(directory,'commands'),'utf8'),/--force-recreate/);
  // Every Engine starts from its own folder again, and the app and the worker join each Engine's network.
@@ -1815,8 +1959,14 @@ const probeStub=`
 import { appendFileSync } from 'node:fs';
 const plan=process.env.PROBE_PLAN.split(',');
 let asked=0;
+let engineAsked=0;
 globalThis.fetch=async url=>{
  appendFileSync(process.env.PROBE_LOG,url+'\\n');
+ // A second Company's Engine still starting (#3079): PROBE_ENGINE_PLAN is what it answers, one try after another.
+ if(url==='http://gtmworks-engine-second-company:8642/health'&&process.env.PROBE_ENGINE_PLAN) {
+  const engine=process.env.PROBE_ENGINE_PLAN.split(',');
+  return {status:Number(engine[Math.min(engineAsked++,engine.length-1)])};
+ }
  if(url!=='http://gateway:8080/api/health') return {status:200};
  const answer=plan[Math.min(asked++,plan.length-1)];
  if(answer==='refused') throw new Error('fetch failed');
@@ -1844,6 +1994,35 @@ case "$*" in
   exec node --import "$PROBE_STUB" --input-type=module -e "$script";;
 esac
 `;
+// #3079: an install or an update is reported ready, and an update records the release it runs, only once every
+// Company's Engine answers, not when the app alone does: a monitored update saw the public health answer 200 while
+// Company Engines were still starting.
+test('the installer is ready only once every Company\'s Engine answers, and fails naming one that never does', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-engines-ready-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const install=readFileSync('scripts/install.sh','utf8');
+ const start=install.indexOf('engine_healths=\n'),end=install.indexOf('--input-type=module\n',start);
+ assert.ok(start>0&&end>start,'the installer builds the Engines it asks');
+ writeFileSync(join(directory,'probe-stub.mjs'),probeStub);
+ const log=join(directory,'probe.log');
+ const script=`engine_address=http://gtmworks-engine-first:8642
+engine_names() { printf 'first\\nsecond-company\\n'; }
+engine_project() { printf 'gtmworks-engine-%s' "$1"; }
+compose() { shift 4; node --import "$PROBE_STUB" --input-type=module -e "$2"; }
+${install.slice(start,end)}--input-type=module`;
+ const run=engine=>{ rmSync(log,{force:true}); return spawnSync('sh',['-ec',script],{cwd:directory,encoding:'utf8',
+  env:{...process.env,PROBE_STUB:join(directory,'probe-stub.mjs'),PROBE_LOG:log,PROBE_PLAN:'200',PROBE_ENGINE_PLAN:engine}}); };
+ const waited=run('503,503,200');
+ assert.equal(waited.status,0,waited.stderr);
+ assert.deepEqual(readFileSync(log,'utf8').trimEnd().split('\n'),['http://gateway:8080/api/health','http://gateway:8080/sign-in',
+  'http://gtmworks-engine-first:8642/health','http://gtmworks-engine-second-company:8642/health','pause 1000',
+  'http://gtmworks-engine-second-company:8642/health','pause 1000','http://gtmworks-engine-second-company:8642/health']);
+ assert.match(waited.stdout,/^http:\/\/gtmworks-engine-second-company:8642\/health 200$/m);
+ const failed=run('503');
+ assert.notEqual(failed.status,0);
+ assert.match(failed.stderr,/http:\/\/gtmworks-engine-second-company:8642\/health returned 503/);
+});
+
 test('the installer waits for every address to answer 200, and fails naming the one that never does', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-probe-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -1937,8 +2116,8 @@ esac
  const result=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands},encoding:'utf8'});
  assert.notEqual(result.status,0,result.stdout);
- // The stack was started again, and nothing wrote .engines/ or moved the key out of the install's file.
- assert.match(readFileSync(commands,'utf8'),/compose --env-file \.env\.install -f docker-compose\.install\.yml -f docker-compose\.engines\.yml up -d/);
+ // Nothing stopped, so nothing starts again (#3079), and nothing wrote .engines/ or moved the key out of the install's file.
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/ up -d| stop$/m);
  assert.equal(existsSync(join(directory,'.engines/first/.env')),false,'the cleanup adopted no Engine');
  assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),secrets);
  assert.deepEqual(readdirSync(join(directory,'backups')),[]);
@@ -2043,9 +2222,10 @@ esac
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
 });
 
-// A backup reads each Engine's volume only once its container is stopped (#378, C9): one Docker still reports running
-// after the wait (#1804) is named, no archive is written, and what was stopped starts again.
-test('a backup stops before an Engine that did not stop and writes no archive', t => {
+// Where Docker cannot pause a container (#3079), a backup stops what it holds instead, and reads each Engine's volume a
+// second time only once its container is stopped (#378, C9): one Docker still reports running after the wait (#1804) is
+// named, no archive is written, and what was stopped starts again.
+test('a backup that cannot pause stops before an Engine that did not stop and writes no archive', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-engine-running-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','.engines/first']) mkdirSync(join(directory,folder),{recursive:true});
@@ -2058,6 +2238,11 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+ # Docker cannot pause here (#3079): the backup stops what it would hold instead.
+ 'pause '*) exit 1;;
+ *'ps -q --filter name=^gtmworks-engine-first$ --filter status=running') echo gtmworks-engine-first;;
+ *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
+ *'{{.State.Running}} {{if .State.Health}}'*) echo 'true healthy';;
  *'ps -aq --filter name=^gtmworks-engine-'*) [ -z "\${PS_FAILS:-}" ] || exit 1; echo engine-id;;
  *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
   # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
@@ -2078,33 +2263,35 @@ esac
 `,{mode:0o755});
  const commands=join(directory,'commands');
  const backup=extra=>spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
-  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GTMWORKS_STOP_WAIT:'2',...extra},encoding:'utf8'});
+  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GTMWORKS_STOP_WAIT:'2',GTMWORKS_ENGINE_WAIT:'2',...extra},encoding:'utf8'});
  // An Engine whose state Docker cannot report, or that Docker cannot even list, is not known to be stopped: the backup
  // stops the same way (#378, C9).
  for(const failure of [{INSPECT_FAILS:'1'},{PS_FAILS:'1'}]) {
   const unknown=backup(failure);
   assert.notEqual(unknown.status,0,unknown.stdout);
   assert.match(unknown.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\./,Object.keys(failure)[0]);
-  assert.doesNotMatch(readFileSync(commands,'utf8'),/tar -czf/,'the volume was never read');
+  assert.doesNotMatch(readFileSync(commands,'utf8'),/BACKUP_PASS=held|tar -czf/,'the volume was never read held');
   writeFileSync(commands,'');
  }
  const result=backup({});
  assert.notEqual(result.status,0,result.stdout);
+ assert.match(result.stdout,/Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were\./);
  assert.match(result.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\. Nothing was archived, and what was stopped starts again\./);
  assert.ok(readFileSync(commands,'utf8').match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=3,'it was read again through the wait before it was named');
- assert.doesNotMatch(readFileSync(commands,'utf8'),/tar -czf/,'the volume was never read');
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/BACKUP_PASS=held|tar -czf/,'the volume was never read held');
  assert.deepEqual(readdirSync(join(directory,'backups')),[]);
- // What was stopped starts again: the exit handler brings the stack and the Engine back.
- assert.match(readFileSync(commands,'utf8'),/compose --env-file \.env\.install -f docker-compose\.install\.yml -f docker-compose\.engines\.yml up -d/);
- assert.match(readFileSync(commands,'utf8'),/network connect --alias web gtmworks-engine-first web-id/);
+ // What was stopped starts again as it was, never recreated: the exit handler starts the stack and waits for the Engine.
+ assert.match(readFileSync(commands,'utf8'),/^compose --env-file \.env\.install -f docker-compose\.install\.yml start$/m);
+ assert.match(readFileSync(commands,'utf8'),/\{\{if \.State\.Health\}\}.* gtmworks-engine-first$/m);
+ assert.doesNotMatch(readFileSync(commands,'utf8'),/ up -d/);
  // A container Docker is still killing when its stop fails (dockerd's 500 past its kill window, #1804) is waited on:
  // once it reads stopped, within the wait, the backup goes on to read the volume.
  writeFileSync(commands,'');
  const killed=backup({STILL_KILLING:'1'});
  assert.doesNotMatch(killed.stderr,/did not stop/,killed.stderr);
- const beforeArchive=readFileSync(commands,'utf8').split(/tar -czf/)[0];
+ const beforeArchive=readFileSync(commands,'utf8').split(/BACKUP_PASS=held/)[0];
  assert.ok(beforeArchive.match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=2,'the Engine was read again after it first read running');
- assert.match(readFileSync(commands,'utf8'),/tar -czf/,'the volume was read once the Engine stopped');
+ assert.match(readFileSync(commands,'utf8'),/BACKUP_PASS=held/,'the volume was read held once the Engine stopped');
 });
 
 // A restore replaces each Engine's volume, so it stops before one that did not stop, as the backup does (#1805): the
@@ -2377,10 +2564,51 @@ test('the install\'s Conversation check sends on the Engine and reads the reply 
  assert.match(script,/from\('conversation_messages'\)[^;]*\)\)\.length,0/,'the old record holds nothing of the Conversation');
 });
 
+// A Member coming back during a backup (#3079, ADR 0057): the every-Engine backup area slows the backup's copy and its
+// compression, and the first Company's Owner reads a Conversation with a reply through the gateway the whole time. The
+// gateway's own error page fails it, and so does a wait for an answer as long as the slowed copy, which a backup that
+// stopped the install would cause. What it measured is written to the job's summary.
+test('the every-Engine backup area reads a Conversation through a slowed backup, and fails on a gateway error page or a stop', () => {
+ const check=readFileSync('scripts/ci-install-check.sh','utf8');
+ const area=check.slice(check.indexOf('\nbackup_engines() {'),check.indexOf('\ndashboard_theme() {'));
+ const step=area.slice(area.indexOf('check-install-conversation.mjs'),area.indexOf('every_engine=$(find backups'));
+ assert.ok(step.length>0,'the area holds the serving step before its archive is read');
+ // From the app's own image on the host network, through the public address a browser uses.
+ assert.match(step,/docker run --rm -i --name gtmworks-backup-serving --network host --entrypoint node -w \/app /);
+ assert.match(step,/-e SERVING_ORIGIN=http:\/\/localhost:3000 /);
+ assert.match(step,/BACKUP_SERVING="\$\(tail -n 1 serving-conversation\.log\)" "\$\(web_image_tag\)" --input-type=module - \\\n\s*< scripts\/check-install-backup-serving\.mjs > backup-serving\.log 2>&1 &/);
+ // The database and a work folder are written through the backup, and the restore brings back one moment of each.
+ assert.match(step,/insert into ci_boundary\.writes values/);
+ assert.match(step,/boundary\/\$n\.txt/);
+ assert.match(area,/select count\(\*\) = max\(n\) and min\(n\) = 1 from ci_boundary\.writes/);
+ assert.ok(area.indexOf('ci_boundary.writes\') == t ]]')>area.indexOf('sh scripts/install.sh restore "$every_engine"'),'the writes are read after the restore');
+ assert.match(step,/GTMWORKS_BACKUP_SLOW_PREPARE=\$slow_prepare GTMWORKS_BACKUP_SLOW_COMPRESS=\d+ sh scripts\/install\.sh backup/);
+ // The watch starts before the backup and is stopped and read after it.
+ const at=['/tmp/backup-serving.watching','db_writer=$!','sh scripts/install.sh backup','touch boundary.stop','touch /tmp/backup-serving.stop','wait "$watcher"'].map(text=>step.indexOf(text));
+ assert.ok(at.every((index,i)=>index>=0&&(i===0||index>at[i-1])),at.join(' < '));
+ assert.match(step,/\(\( longest < slow_prepare \* 1000 \)\) \|\| fail/);
+ assert.match(step,/GITHUB_STEP_SUMMARY/);
+ // The held seconds and the readiness the area reads are the words the installer prints.
+ const said=/echo "(The backup held the install for )\$held_for( seconds, and everything it held was ready again )\$\(\( \$\(date \+%s\) - held_at \)\)( seconds after it began\.)/.exec(readFileSync('scripts/install.sh','utf8'));
+ assert.ok(said,'the installer says how long it held the install');
+ assert.ok(step.includes(`${said[1]}\\([0-9]*\\)${said[2]}\\([0-9]*\\)${said[3].replace('.','\\.')}`),'the area reads the installer\'s own words');
+ const serving=readFileSync('scripts/check-install-backup-serving.mjs','utf8');
+ // The three things a returning Member asks for, through the gateway as a browser does, signed in with the ssr cookie.
+ assert.match(serving,/const gateway=process\.env\.SERVING_ORIGIN\|\|'http:\/\/gateway:8080';/);
+ for(const path of ["'/api/health'",'`/c/${slug}/conversations/${conversation}`','`/api/conversations?company=${company}&conversation=${conversation}&intent=read`']) assert.ok(serving.includes(`path:${path}`),path);
+ assert.match(serving,/createChunks\(cookieName/);
+ // The read must hold the reply; nothing is retried; a gateway page and an unanswered end fail.
+ assert.match(serving,/\(await response\.text\(\)\)\.includes\(reply\)/);
+ assert.match(serving,/assert\.deepEqual\(found\.gateway,\[\]/);
+ assert.match(serving,/assert\.ok\(found\.lastOk/);
+ assert.match(serving,/\nprocess\.exit\(0\);\n$/);
+});
+
 // ADR 0036 item 6 drops a table only after a full backup that was checked (#1295). An update whose migrations hold a
 // cutover marked `-- drops tables` that the database has not applied backs up the whole install before its first
-// migration, checks the archive as a restore does and names it; the services and Engines it stopped start again as they
-// were (`compose start`, `docker start`), never recreated. An archive that fails its check stops the update before any
+// migration, checks the archive as a restore does and names it. It copies while the release serves and holds the
+// database, the stored files, each Engine and its sandbox still (`docker pause`) only for the second copy (#3079, ADR
+// 0057): nothing is stopped, brought up or recreated. An archive that fails its check stops the update before any
 // migration. An update whose marked cutover is already applied, or a fresh database, takes no backup.
 test('an update that drops tables backs up and checks the install before its first migration, and stops on a failed check', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-drop-backup-'));
@@ -2399,10 +2627,16 @@ test('an update that drops tables backs up and checks the install before its fir
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
+  *BACKUP_PASS=live*) ;;
+  *BACKUP_PASS=held*) echo 'The held copy copied 0 of 12 entries again.';;
+  *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
+  *'{{.State.Paused}}'*) echo true;;
   *'{{.State.Running}} {{if .State.Health}}'*) echo 'true healthy';;
   *'{{.State.Running}}'*) echo false;;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+  *'ps -q --status running db'*) echo db-container;;
+  *'ps -q --status running storage'*) echo storage-container;;
   *'ps -q --status running'*) printf 'web-container\\nworker-container\\n';;
   *'ps -q --filter name=^gtmworks-engine-first$'*) echo engine-container;;
   *'ps -q --filter name=^gtmworks-sandbox-first$'*) echo sandbox-container;;
@@ -2437,12 +2671,14 @@ esac
  assert.match(updated.stdout,/^This update drops tables \(20990101000001_old_tables_cutover\.sql\): it backs up the whole install first/m);
  assert.equal(archives().length,1);
  assert.match(updated.stdout,new RegExp(`^Backup: ${directory}/backups/${archives()[0].replaceAll('.','\\.')}\\nThe backup passed its check\\.$`,'m'));
- const order=['stop gtmworks-engine-first gtmworks-sandbox-first','compose --env-file .env.install -f docker-compose.install.yml stop','tar -czf',
-  'compose --env-file .env.install -f docker-compose.install.yml start','start engine-container','start sandbox-container','tar -tzf /backup/backup.tgz','--single-transaction'];
- const at=order.map(step=>updated.ran.indexOf(step));
+ // A copy while it serves, the writers held still for the second copy, the archive compressed once they run again.
+ const order=['volume create gtmworks-install-backup','BACKUP_PASS=live','pause db-container','pause storage-container','pause engine-container',
+  'pause sandbox-container','BACKUP_PASS=held','unpause db-container','unpause sandbox-container','tar -czf','tar -tzf /backup/backup.tgz','--single-transaction'];
+ const at=order.map(step=>updated.ran.indexOf(step.startsWith('pause ')||step.startsWith('unpause ')?`\n${step}\n`:step));
  assert.ok(at.every((index,i)=>index>=0&&(i===0||index>at[i-1])),`${order.join(' < ')}\n${updated.ran}`);
- // What it stopped starts again as it was: nothing is brought up or recreated before the migrations.
- assert.doesNotMatch(updated.ran.slice(0,at.at(-1)),/ up -d|--force-recreate/);
+ // Nothing is stopped, started, brought up or recreated before the migrations, and nothing is left held.
+ assert.doesNotMatch(updated.ran.slice(0,at.at(-1)),/ up -d|--force-recreate| stop$|^stop |^start | start$/m);
+ assert.equal(existsSync(join(directory,'.install-paused')),false);
  // The first step before the app starts, the cutover once it answers.
  assert.match(readFileSync(migration,'utf8'),/Applying migration: 20990101000000_old_tables\.sql[\s\S]*Applying migration: 20990101000001_old_tables_cutover\.sql/);
  assert.equal(existsSync(join(directory,'.install-lock')),false);
@@ -2457,7 +2693,8 @@ esac
  // It keeps a name no restore or pruning of backups/ takes for a backup.
  assert.deepEqual(archives().map(name=>/^gtmworks-.*\.tgz\.failed-check$/.test(name)),[true]);
  assert.equal(existsSync(migration),false,'no migration ran');
- assert.ok(refused.ran.lastIndexOf('start sandbox-container')>refused.ran.indexOf('tar -czf'),refused.ran);
+ assert.ok(refused.ran.lastIndexOf('\nunpause sandbox-container\n')<refused.ran.indexOf('tar -czf'),refused.ran);
+ assert.equal(existsSync(join(directory,'.install-paused')),false,'nothing is left held');
  assert.doesNotMatch(refused.ran,/ up -d|--force-recreate|build web/);
  writeFileSync(join(directory,'entries'),entries.join('\n')+'\n');
  // A cutover the database already applied, and a fresh database, take no backup.
@@ -2466,7 +2703,7 @@ esac
   const plain=run(extra);
   assert.equal(plain.status,0,plain.stderr);
   assert.doesNotMatch(plain.stdout,/drops tables|^Backup: /m);
-  assert.doesNotMatch(plain.ran,/tar -czf| stop$/m);
+  assert.doesNotMatch(plain.ran,/tar -czf|BACKUP_PASS|^pause | stop$/m);
   assert.deepEqual(archives(),[]);
  }
 });

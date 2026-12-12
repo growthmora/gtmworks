@@ -359,6 +359,13 @@ gtmworks auto-update on                      # install each newer version by its
 gtmworks status                              # shows both switches and how the updater runs
 ```
 
+An automatic update asks again right before its backup and right before it switches
+versions: a Member who came back or an Agent that began working since it decided holds it.
+Nothing is switched, the release you run keeps serving, the backup it took is kept, and
+it waits for the next quiet hour (or its 04:00 fallback); the updater's log says why.
+Update now and `gtmworks update` never wait. An update is reported done only once the app
+and every Company's Engine answer.
+
 Update backs up first and prints the archive's path (`--no-backup` skips it),
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
@@ -383,8 +390,8 @@ An update whose release drops tables for good also backs itself up, with or
 without `--no-backup`: before its first migration it takes a full backup into
 `backups/`, as
 `gtmworks backup` does, checks it as a restore would, and prints `Backup:` and the
-archive's path. Every service, Engine and work sandbox stops for the copy and
-starts again as it was, still on the release you run. A backup that cannot be
+archive's path. gtmworks keeps serving while it copies, as `gtmworks backup`
+does, still on the release you run. A backup that cannot be
 written or fails its check stops the update before any migration: nothing is
 dropped, the release you run keeps serving, and the message says why. An update
 that drops no table takes no backup of its own.
@@ -464,11 +471,22 @@ never replaced itself, still ends with the new one.
 gtmworks backup                              # dated archive in backups/
 ```
 
-Backup briefly stops the stack — every Company's Engine included, and its work sandbox — for
-a consistent copy of the database and its configuration (which holds each Company's
-Engine record), the Storage files, each Company's Engine data volume, each Company's
-work folder (the files its Agents made in its work sandbox), each Engine's key file
-(`.engines/`) and `.env.install`, then starts every Engine, sandbox and the stack again.
+Backup keeps gtmworks serving: nothing stops or starts again, and Members keep opening and
+reading their Conversations while it runs (ADR 0057). It copies the database and its
+configuration (which holds each Company's Engine record), the Storage files,
+each Company's Engine data volume, each Company's work folder (the files its Agents made
+in its work sandbox), each Engine's key file (`.engines/`) and `.env.install` while
+everything runs; then it holds still, with `docker pause`, the containers that write them (the
+database first, the Storage files, every Company's Engine included, and its work sandbox) and copies
+again only what changed meanwhile, so the archive is the whole install at one moment, as a
+snapshot of its disk would be. A request that reaches a held container waits and is
+answered, and a Turn is held, never cut. Everything runs again before the archive is
+compressed and checked as a restore checks it, and the backup says how many seconds it
+held the install. The copy needs free space where Docker keeps its volumes, about the size
+of the data, beside the archive. Where Docker cannot pause a container, the stack stops for
+the second copy and starts again as it was. The update that brings this backs up with the
+installer of the release before it, which stops the stack while it copies; the updates
+after it keep serving.
 It leaves out the tool caches an Agent's commands leave in a work folder (folders named
 `.cache`, `node_modules` or `__pycache__`), which a command makes again, the links an
 Agent made in a work folder (a symbolic link, and the second name of a file with two,

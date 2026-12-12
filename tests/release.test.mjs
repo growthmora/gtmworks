@@ -189,6 +189,10 @@ case "$*" in
  *install-env.mjs\\ engine-key*) printf 'a1%.0s' $(seq 1 32);;
  *install-env.mjs\\ generate*) printf 'GENERATED=1\\n';;
  *'count(*) from public.companies'*) echo 1;;
+ # A backup is checked as a restore checks it (#3079): the archive these runs write holds what an install from before
+ # its Engines had, which the check accepts; tests/install.test.mjs proves the copy and its check.
+ *'tar -tzf /backup/backup.tgz'*) printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
+ *'tar -tvzf /backup/backup.tgz'*) printf -- '-rw-r--r-- 0/0 0 2026-12-12 00:00 %s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  # The migrations a database applied, read before an update that drops tables backs up (#1295): none recorded, so these

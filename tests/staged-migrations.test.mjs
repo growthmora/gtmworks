@@ -94,7 +94,7 @@ test('the installer applies the cutover only once this release answers, and puts
  const early=install.indexOf('\napply_migrations\n');
  const engines=install.indexOf('if ! engines_up; then');
  const app=install.indexOf('compose up -d --wait --wait-timeout 300\n',engines);
- const health=install.indexOf("compose exec -T web node -e \"let tries=60;");
+ const health=install.indexOf("compose exec -T web node -e \"for(const url of");
  const late=install.indexOf('\napply_migrations cutover ||');
  assert.ok(early>0&&early<engines&&engines<app&&app<health&&health<late,'migrations, Engines, app, health, cutover');
  assert.match(install.slice(engines,app),/restore_previous_engine/);

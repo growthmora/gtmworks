@@ -55,11 +55,35 @@ engine_files=
 # the clean-up at the end, and the app one also by a go-back.
 previous_release_image=
 previous_sandbox_image=
+# The staging volume a backup copies the install into before it compresses it (#3079, backup_archive), and the two acts
+# the exit handler needs from it, defined before it so an exit from any point can run them.
+backup_staging=gtmworks-install-backup
+backup_staged=
+# Every container .install-paused names runs again; the file goes once each one does.
+backup_release() {
+  [ -f .install-paused ] || return 0
+  released=0
+  while read -r container; do
+    [ -n "$container" ] || continue
+    [ "$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null)" != true ] || docker unpause "$container" > /dev/null || released=1
+  done < .install-paused
+  [ "$released" -eq 0 ] || return 1
+  rm -f .install-paused
+}
+# The staging volume goes once the archive is written, and whenever a run that made it ends.
+backup_unstage() {
+  [ "${backup_staged:-}" = yes ] || return 0
+  docker volume rm -f "$backup_staging" > /dev/null 2>&1 || { echo "Could not remove the backup staging volume: remove it with docker volume rm $backup_staging" >&2; return 1; }
+  backup_staged=
+}
 cleanup() {
   status=$?
   trap - EXIT
-  # A run that stopped the release that serves to back it up before a drop starts it again as it was, never recreated.
+  # A backup cut off while it holds the install lets every container it held run again first (#3079).
+  if [ -f .install-paused ]; then backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; status=1; }; fi
+  # A run that stopped the release that serves to back it up starts it again as it was, never recreated.
   if [ "$backup_stopped" = yes ]; then started_again || status=1; fi
+  backup_unstage || true
   # Only an install that had an Engine folder before this run starts its Engines again: a run that refused, or a backup of
   # an install the previous release made, must never write .engines/first/.env itself (#378, C13).
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
@@ -1840,29 +1864,119 @@ backup_engines_list() {
     > .install-lock/addresses || return 1
   sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p' .install-lock/addresses | sort -u > .install-lock/engines.list || return 1
 }
-# The archive of the whole install in $1, written once the stack and every Engine with its sandbox are stopped: it sets
-# archive to its path. A copy that fails leaves no archive.
+# The archive of the whole install in $1 (#3079, ADR 0057): it sets archive to its path, and a copy that fails leaves no
+# archive. Nothing that serves stops for it, so a Member keeps reading their Conversations while it is made and the gateway
+# never answers 502 for it. The data is copied twice into a staging volume, then compressed from there:
+#
+#   1. live, while everything runs: every file, with what it was just before its copy (backup_copy live);
+#   2. held: the containers that write what is copied (the database first, then the stored files, then every Engine and
+#      its work sandbox, backup_writers) are paused, so the copy reads one moment of the whole install, and only what
+#      changed or appeared since the first copy is copied again (backup_copy held). They run again at once, as they were;
+#   3. compressed from the staging volume and checked as a restore checks it, while everything serves (backup_compress).
+#
+# A pause is not a stop: a request that reaches a paused container waits for it and is answered, a Turn is held, not cut,
+# and nothing starts again, so no Engine has to come up before work resumes. What step 2 copies is the moment the
+# database froze, as a snapshot of its disk would be: Postgres replays its write-ahead log when it next starts, as after
+# a power cut, and every Engine's SQLite does the same. Where Docker cannot pause a container (some rootless setups), the
+# writers stop for step 2 instead, as every backup did before, and start again as they were before step 3.
+#
+# BusyBox tar applies the last -C to every entry, so keep all paths under one root. Every Company runs on its own Engine
+# (ADR 0018), so every Engine's data volume goes in, one folder per Engine under engines/ (#386): each Company's Agents,
+# profiles, rules, knowledge, skills, memory and history live in its own Engine's volume, and each Engine's key lives in
+# .engines/ (#385), so a restore brings back an Engine that answers to the same key. An install that has not run this
+# installer yet has no .engines/; its key is in .env.install. engines.list names the Engines the Companies name, so a
+# restore can refuse an archive that would leave one of them out (#378, C4). Every Company's work folder goes in too,
+# under work/ by its Engine folder's name (#399), without the tool caches an Agent's commands leave in it (`.cache`,
+# `node_modules`, `__pycache__`): each one found under work/ is excluded by its own path, so a file of the same name
+# anywhere else in the archive (an upload in Storage) is kept. Caches outside the work folder live on the sandbox's own
+# disk, which nothing keeps. Each Engine's volume goes in without what the Engine rebuilds by itself (#1803, ADR 0048):
+# its uv cache (`cache/`), the dependency environments its install committed with their records (`installs/`) and its
+# isolated tool environments (`environments/`), whose venvs link into the Engine's image. A restore refuses an archive
+# with a link member, so the links an Agent makes in a work folder, and any left in an Engine's volume, stay out too:
+# each symbolic link, and every name of a file with several but its first, which keeps the file itself. A name inside
+# what is left out counts for none, so a file linked from a cache keeps its name outside it. A file is one by its device
+# and inode, as two volumes may number files alike. The database's postmaster.pid stays out too: it names the process
+# that ran, which a restored database must not take for one still running.
 backup_archive() {
-  mkdir -p "$1" || return 1
-  # BusyBox tar applies the last -C to every entry, so keep all paths under one root. Every Company runs on its own
-  # Engine (ADR 0018), so every Engine's data volume goes in, one folder per Engine under engines/ (#386): each
-  # Company's Agents, profiles, rules, knowledge, skills, memory and history live in its own Engine's volume, and each
-  # Engine's key lives in .engines/ (#385), so a restore brings back an Engine that answers to the same key. An install
-  # that has not run this installer yet has no .engines/; its key is in .env.install. engines.list names the Engines the
-  # Companies name, so a restore can refuse an archive that would leave one of them out (#378, C4).
-  # Every Company's work folder goes in too, under work/ by its Engine folder's name (#399), without the tool caches an
-  # Agent's commands leave in it (`.cache`, `node_modules`, `__pycache__`): each one found under work/ is excluded by its
-  # own path, so a file of the same name anywhere else in the archive (an upload in Storage) is kept. Caches outside the
-  # work folder live on the sandbox's own disk, which nothing keeps. Each Engine's volume goes in without what the Engine
-  # rebuilds by itself (#1803, ADR 0048): its uv cache (`cache/`), the dependency environments its install committed
-  # with their records (`installs/`) and its isolated tool environments (`environments/`), whose venvs link into the
-  # Engine's image. A restore refuses an archive with a link member, so the links an Agent makes in a work folder, and
-  # any left in an Engine's volume, stay out too: each symbolic link, and every name of a file with several but its
-  # first, which keeps the file itself. A name inside what is left out counts for none, so a file linked from a cache
-  # keeps its name outside it. A file is one by its device and inode, as two volumes may number files alike.
-  mkdir -p .engines || return 1
+  mkdir -p "$1" .engines || return 1
+  copied=0
+  backup_writers > .install-lock/writers || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
+  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first.
+  docker volume rm -f "$backup_staging" > /dev/null 2>&1 || true
+  docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
+  backup_staged=yes
+  backup_copy live || { echo 'The backup could not copy the install, so nothing was archived and nothing was held.' >&2; return 1; }
+  held_at=$(date +%s)
+  if backup_hold; then
+    backup_copy held || copied=$?
+    backup_let_go || return 1
+  else
+    backup_let_go || return 1
+    # Docker could not pause one of them: everything stops for the held copy and starts again as it was, as every backup
+    # did before #3079.
+    echo 'Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop for the second copy and start again as they were.'
+    { compose ps -q --status running && for name in $(engine_names); do
+        docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running
+        docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running
+      done; } > .install-lock/backup-stopped \
+      || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
+    backup_stopped=yes
+    engine_stop
+    engines_stopped || return 1
+    compose stop || { echo 'The services did not all stop for the backup; what was stopped starts again.' >&2; return 1; }
+    backup_copy held || copied=$?
+    started_again || return 1
+  fi
+  [ "$copied" -eq 0 ] || { echo 'The backup could not copy the held install (the lines above say why; most often the disk is full: the copy needs about the size of the data free where Docker keeps its volumes), so nothing was archived; everything it held runs again.' >&2; return 1; }
+  held_for=$(( $(date +%s) - held_at ))
+  backup_ready || return 1
+  echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
+  backup_compress || return 1
+  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
+  mv .install-lock/backup.tgz "$archive" || return 1
+  backup_unstage
+}
+backup_let_go() {
+  backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
+}
+# The containers that write what a backup copies, running now, in the order the backup holds them: the database first, so
+# nothing the copy holds can name what the database does not, then the stored files, then each Engine and its sandbox.
+backup_writers() {
+  compose ps -q --status running db || return 1
+  compose ps -q --status running storage || return 1
+  for name in $(engine_names); do
+    docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running || return 1
+    docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running || return 1
+  done
+}
+# Each writer paused, named in .install-paused before its pause: a run cut off while it holds them leaves that file, and
+# the next run of the installer (the updater's minute tick runs one) lets them run again before anything else.
+backup_hold() {
+  : > .install-paused || return 1
+  while read -r container; do
+    [ -n "$container" ] || continue
+    printf '%s\n' "$container" >> .install-paused || return 1
+    docker pause "$container" > /dev/null 2>&1 || return 1
+  done < .install-lock/writers
+  # A container that went away between the list and its pause was not held, and its data may have moved: refused.
+  while read -r container; do
+    [ -n "$container" ] || continue
+    [ "$(docker inspect -f '{{.State.Paused}}' "$container" 2> /dev/null)" = true ] || return 1
+  done < .install-lock/writers
+}
+# One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro). Tests only
+# (#3079): GTMWORKS_BACKUP_SLOW_PREPARE, a number of seconds, holds the live copy that long after its record, so the
+# install area reads a Conversation through a backup slower than a small install's. $1 is `live` or
+# `held`. The live copy keeps, for each file, what it was just before the copy began (its device and inode, size, mode,
+# owner, links, modification and change times) and the second the copy began; what did not reach the staging volume
+# whole is dropped from that record. The held copy copies again every file whose record differs, that is new, or whose
+# last change (ctime, which no program can set back) falls in or after the second before the live copy began, so a
+# change made while the live copy read is never missed. What was removed meanwhile is not in the held copy's list, so the
+# archive leaves it out. A copy of a held install must read every file it lists; the live one reads what it can.
+backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
-    -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
+    -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
+    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" alpine:3.21 sh -ec '
       cd /
       # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
       set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
@@ -1871,30 +1985,111 @@ backup_archive() {
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
       roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
       find $roots \( "$@" \) -prune -o -name "*
-*" -print > /tmp/broken
+*" -print > /tmp/broken || [ "$BACKUP_PASS" = live ]
       if [ -s /tmp/broken ]; then
         echo "A file name holds a line break, so the backup cannot hold it: rename it, then back up again. $(head -c 300 /tmp/broken)" >&2
         exit 1
       fi
-      # Each walk is written whole before it is read, so one that fails stops the backup instead of leaving a part out.
-      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered
+      [ "$BACKUP_PASS" = held ] || date +%s > /staging/began
+      # Each walk is written whole before it is read. While everything runs a file can go away between its folder being
+      # read and its own read (a database temporary file, an Engine journal): the live copy goes on with what it found,
+      # since the held copy walks everything again and copies what the live one missed. The held copy walks a still
+      # install, so a walk of it that fails stops the backup instead of leaving a part out.
+      walked() { [ "$BACKUP_PASS" = live ]; }
+      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered || walked
       # Every name of a file with several but its first.
       sort /tmp/numbered | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
-      find engines work \( "$@" \) -prune -o ! -type l -print > /tmp/found
+      # A socket (the gateway.sock of an Engine) is the door of a running process, not data: tar copies none, and no restore needs
+      # one, so it is no entry.
+      find engines work \( "$@" \) -prune -o ! -type l ! -type s -print > /tmp/found || walked
       {
-        find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list
+        find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list \
+          ! -path var/lib/postgresql/data/postmaster.pid ! -type s || walked
         awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names /tmp/found
       } > /tmp/entries
-      tar -czf - --no-recursion -T /tmp/entries
-    ' > .install-lock/backup.tgz || return 1
-  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
-  mv .install-lock/backup.tgz "$archive" || return 1
+      mkdir -p /staging/data
+      # Each entry as it is: device and inode, size, mode, owner, links, modification and change times, then its name.
+      record="%d:%i %s %f %u %g %h %Y %Z %n"
+      if [ "$BACKUP_PASS" = live ]; then
+        rm -f /staging/record
+        # A file removed between the walk and its record or its copy is not recorded: the held copy finds it gone.
+        tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /tmp/record 2> /dev/null || true
+        [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
+        # Copied a thousand entries at a time, whatever each copy says: tar stops at a file that shrinks while it reads,
+        # and only that part is lost. The record below keeps only what arrived whole.
+        split -l 1000 /tmp/entries /tmp/part.
+        for part in /tmp/part.*; do
+          [ -f "$part" ] || continue
+          { tar -cf - --no-recursion -T "$part" 2> /dev/null || true; } | tar -xpf - --numeric-owner -C /staging/data 2> /dev/null || true
+        done
+        # What reached the staging volume as it was recorded: the same kind, mode and owner, and for a file the same size
+        # and modification time. Anything else is left out of the record, so the held copy copies it again.
+        sed "s/^\([^ ]* \)\{8\}//" /tmp/record | tr "\n" "\0" \
+          | (cd /staging/data && xargs -0 stat -c "%s %f %u %g %Y %n" 2> /dev/null) > /tmp/staged || true
+        awk "function name_of(line, fields) { while (fields-- > 0) sub(/^[^ ]* /, \"\", line); return line }
+          FILENAME == ARGV[1] { staged[name_of(\$0, 5)] = \$0; next }
+          { name = name_of(\$0, 8)
+            if (!(name in staged)) next
+            split(staged[name], have, \" \")
+            folder = \$3 ~ /^4...\$/
+            if (have[2] != \$3 || have[3] != \$4 || have[4] != \$5) next
+            if (!folder && (have[1] != \$2 || have[5] != \$7)) next
+            print }" /tmp/staged /tmp/record > /staging/record
+      else
+        began=$(cat /staging/began 2> /dev/null || echo 0)
+        [ -f /staging/record ] || : > /staging/record
+        tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /tmp/now || exit 1
+        # Copied again: what the record does not hold as it is now, and whatever last changed in or after the second
+        # before the live copy began, since a change made in the same second as its record leaves the record the same.
+        awk -v began="$began" "FILENAME == ARGV[1] { kept[\$0] = 1; next }
+          !(\$0 in kept) || \$8 >= began - 1 { for (field = 0; field < 8; field++) sub(/^[^ ]* /, \"\"); print }" /staging/record /tmp/now > /tmp/changed
+        # An entry that changed kind (a file that became a folder, or one that went the other way) is removed first.
+        while IFS= read -r entry; do
+          if [ -d "$entry" ]; then
+            [ ! -e "/staging/data/$entry" ] || [ -d "/staging/data/$entry" ] || rm -f "/staging/data/$entry"
+          elif [ -d "/staging/data/$entry" ]; then
+            rm -rf "/staging/data/$entry"
+          fi
+        done < /tmp/changed
+        # Both sides must succeed: what reads the held install, and what writes the staging volume.
+        rm -f /tmp/unread
+        { tar -cf - --no-recursion -T /tmp/changed || : > /tmp/unread; } | tar -xpf - --numeric-owner -C /staging/data
+        [ ! -e /tmp/unread ]
+        cp /tmp/entries /staging/entries
+        echo "The held copy copied $(wc -l < /tmp/changed | tr -d " ") of $(wc -l < /tmp/entries | tr -d " ") entries again."
+      fi
+    ' > .install-lock/copy.log 2>&1 || { cat .install-lock/copy.log >&2; return 1; }
+  cat .install-lock/copy.log
+}
+# Every container the backup held runs, and is healthy where it has a health check: a paused container keeps its state,
+# but a health check that met the pause may have failed and is waited out. The time this takes is part of what the backup
+# reports, so an install owner reads when every Engine answers again, not only when the app does.
+backup_ready() {
+  seconds=${GTMWORKS_ENGINE_WAIT:-300}
+  while read -r container; do
+    [ -n "$container" ] || continue
+    until [ "$(docker inspect -f '{{.State.Running}} {{.State.Paused}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}' "$container" 2> /dev/null)" = 'true false healthy' ]; do
+      [ "$seconds" -gt 0 ] || { echo "The container $container was not ready again after the backup: run the install command again." >&2; return 1; }
+      seconds=$((seconds-1))
+      sleep 1
+    done
+  done < .install-lock/writers
+}
+# The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
+# (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
+backup_compress() {
+  docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" alpine:3.21 sh -ec '
+    [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
+    cd /staging/data
+    tar -czf - --no-recursion -T /staging/entries
+  ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
 }
 # A cutover whose first line is `-- drops tables` drops tables for good: ADR 0036 item 6 drops one only after a full
 # backup that was checked (#1295). So a run that would apply such a cutover the database has not applied yet backs up the
 # whole install before its first migration, as `backup` does and where it puts one (backups/), checks the archive as a
-# restore does, and names it. The containers the copy stops are the release that still serves: they start again as
-# they were, never recreated from this release's files. A backup that is not written, or fails its check, stops the run
+# restore does, and names it. The release that still serves keeps serving while it copies, and what the copy holds still
+# for a moment runs again as it was, never recreated from this release's files. A backup that is not written, or fails
+# its check, stops the run
 # before any migration, so nothing is dropped and that release keeps serving. A fresh database has nothing to drop, and
 # a run with no such cutover to apply takes no backup.
 backup_before_drop() {
@@ -1921,20 +2116,9 @@ backup_before_drop() {
     echo "This update drops tables (${dropping# }), and its backup cannot hold the Engine this install still runs in its old container. Nothing was migrated, and the release you run keeps serving: update to v0.3.0 first, then run this update again." >&2
     return 1
   fi
-  echo "This update drops tables (${dropping# }): it backs up the whole install first, and checks the backup. Every service, Engine and work sandbox stops for the copy and starts again as it was."
+  echo "This update drops tables (${dropping# }): it backs up the whole install first, and checks the backup. gtmworks keeps serving while it copies; the database, the stored files and every Engine and work sandbox are held still for a moment at the end of the copy."
   backup_engines_list || { echo "Could not read this install's Engine records, so nothing was backed up or migrated." >&2; return 1; }
-  # What runs now is what starts again: the install's services and every Engine and work sandbox.
-  { compose ps -q --status running && for name in $(engine_names); do
-      docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=running
-      docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running
-    done; } > .install-lock/backup-stopped \
-    || { echo 'Could not list what runs, so nothing was backed up or migrated.' >&2; return 1; }
-  backup_stopped=yes
-  engine_stop
-  engines_stopped || return 1
-  compose stop || { echo 'The services did not all stop for the backup, so nothing was migrated; what was stopped starts again.' >&2; return 1; }
-  backup_archive "$PWD/backups" || { echo 'The backup could not be written (is the disk full?), so nothing was migrated: what was stopped starts again, and the release you run keeps serving.' >&2; return 1; }
-  started_again || return 1
+  backup_archive "$PWD/backups" || { echo 'The backup could not be written, so nothing was migrated: the release you run keeps serving.' >&2; return 1; }
   # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
     mv "$archive" "$archive.failed-check" || true
@@ -2101,6 +2285,12 @@ check_backup() {
 }
 
 operation=${1:-install}
+# A backup that was killed while it held the install (#3079) left .install-paused: the next run of the installer, the
+# updater's minute tick included, lets every container it names run again before it does anything else.
+if [ -f .install-paused ]; then
+  if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
+  else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
+fi
 if [ -n "$release_image" ]; then
   # Release mode replaces the install files below; a checkout's own copies of them are source code.
   test ! -e scripts/install.sh || {
@@ -2121,21 +2311,25 @@ fi
 if [ "$operation" = backup ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
-  # The Engines start again after the copy with their sandboxes, from the image a run of this installer recorded: an
-  # install with Engine folders that this installer has not updated yet has none, and is refused before anything stops.
+  # An install with Engine folders that this installer has not updated yet runs Engines this release cannot start again
+  # where Docker cannot hold them still and the backup stops them instead: it is refused before anything is held.
   [ ! -f "$(engine_folder first)/.env" ] || [ -n "$(work_sandbox_ref)" ] || { echo 'This install has not been updated to this release yet: run sh scripts/install.sh update first. Nothing was stopped or archived.' >&2; exit 1; }
   destination=${2:-backups}
   mkdir -p "$destination"
-  # The stack starts again after the copy, every Engine included, and an install the previous release made has its
-  # Engine key moved into the Engine's own file then (#385).
   complete_env "$PWD/.env.install"
   backup_engines_list \
     || { echo "Could not read this install's Engine records: start gtmworks (sh scripts/install.sh), then run this again. Nothing was archived." >&2; exit 1; }
-  resume=yes
-  engine_stop
-  engines_stopped || exit 1
-  compose stop
+  # gtmworks serves through the whole backup (#3079): nothing stops, and the writers are held still only for the copy's
+  # last moment (backup_archive).
   backup_archive "$destination" || exit 1
+  # Checked as a restore checks it (#378, T4), so a backup an update or a person takes is one that restores. One that
+  # fails keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
+  if ! check_backup "$archive"; then
+    mv "$archive" "$archive.failed-check" || true
+    echo "The backup $archive.failed-check did not pass its check (above): it cannot be restored. Nothing was changed, and gtmworks keeps serving; remove that archive, then back up again." >&2
+    exit 1
+  fi
+  echo 'The backup passed its check.'
   echo "Backup: $archive"
   return
 elif [ "$operation" = restore ]; then
@@ -2499,7 +2693,13 @@ ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e E
 # Each address must answer 200. Right after the migrations PostgREST reloads its schema cache (and the gateway its
 # configuration), and the app's health answers 503 meanwhile: the probes try again once a second, 60 tries in all, and
 # fail naming the address and its last answer when 200 never comes.
-compose exec -T web node -e "let tries=60; for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in','$engine_address/health']) { for(;;) { let answer; try { answer=(await fetch(url)).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
+# Every Company's Engine answers too, not only the first (#3079): the install is not reported ready, and an update does not
+# record the release it runs, while the app answers and a Company's Engine is still starting. Each address has its own
+# minute, so many Companies do not share the app's.
+engine_healths=
+for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine_project "$name"):8642/health'"; done
+[ -n "$engine_healths" ] || engine_healths=",'$engine_address/health'"
+compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url)).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
 # The cutover (ADR 0023): the migrations the release this one replaced could not run against apply now that this release's
 # app answers its health check and its worker runs in place of the previous one (the `up --wait` above fails unless it
 # does). What the cutover removes only the previous release calls; this release's worker records through the first

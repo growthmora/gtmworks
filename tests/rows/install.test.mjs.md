@@ -10,7 +10,11 @@ promise: Since #1296 the release-update area updates from v0.3.0, the release th
 promise: A one-Engine install is refused with the other refusals before anything is pulled or replaced (refuse_one_engine_update)
 promise, on a release update, a plain install run and every source update but to v0.2 or v0.3.
 promise: A run on files without an Add-on the install has removes its container and keeps its row; a backup's resume skips it (#1672)
+promise: A backup copies the install while it serves and holds the database, the stored files and every Engine and work sandbox still (`docker pause`, the database first) only for a second copy of what changed; the archive holds what was written at the boundary, no socket and no postmaster.pid, a file gone during the live copy does not stop it, a failed walk of the held install archives nothing, and a backup killed while it holds leaves the next installer run to let everything run again (#3079).
+promise: The installer is ready only once every Company's Engine answers, and names the one that never does (#3079).
+promise: The every-Engine area reads a Conversation through the public address during a backup slowed in its copy and compression, with no gateway error page and a wait shorter than the slowed copy, and its restore brings back one moment of the database and work-folder writes made through it (#3079).
 runtime: 8.6 s
 also guarded by: install job
 decision: keep (decision 0015)
 decision, extended (#1672)
+decision, extended (#3079)

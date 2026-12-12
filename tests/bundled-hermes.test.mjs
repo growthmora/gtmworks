@@ -316,6 +316,9 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -xzf /install/.install-lock/source.tgz'*) cp "$NEW_INSTALLER" scripts/install.sh;;
+ # A backup is checked as a restore checks it (#3079): the archive holds what an install before its Engine had.
+ *'tar -tzf /backup/backup.tgz'*) printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
+ *'tar -tvzf /backup/backup.tgz'*) printf -- '-rw-r--r-- 0/0 0 2026-12-12 00:00 %s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
  *alpine:3.21*) exit 0;;
  *'ps -q web'*) echo web-id;;
  *'ps -q worker'*) echo worker-id;;
@@ -422,8 +425,8 @@ test('an install updated by the installer before ADR 0010 keeps running without 
  assert.doesNotMatch(run,/hermes web worker/);
  // The worker that update started keeps no profiles until each Company's own Engine record answers one (#380).
  assert.equal(selfHosted({...older,GTMWORKS_SELF_HOSTED:'true'}),true);
- // A backup taken before the next update starts the whole stack again; the install has no Engine key, and the file
- // keeps none.
+ // A backup taken before the next update copies the install while it serves and checks its archive (#3079); the install
+ // has no Engine key, and the file keeps none.
  const backup=install.run('backup');
  assert.equal(backup.status,0,backup.stderr);
  assert.equal(install.file(),envText(older));
