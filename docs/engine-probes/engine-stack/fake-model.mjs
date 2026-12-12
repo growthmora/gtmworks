@@ -17,10 +17,14 @@
 // user message's text, and the system prompt's `## ` headings and its Bot Mode roster lines), so a probe can show which
 // tools, which prompt sections and which history a Run was offered. GET /requests?contains=<text> counts the kept
 // requests whose whole body (system prompt included) holds that text. A probe's requests are kept whole, up to 500.
+// GET /timings?contains=<text> gives, for each of the last 500 completions whose newest user message holds that text,
+// when it was asked (`at`) and when its answer ended (`done`, epoch ms) and how many tools it offered: the model's own
+// time of a Turn, which the member-load workload reports (#3080).
 import {createServer} from 'node:http';
 
 const kept=[];
 const bodies=[];
+const timings=[];
 // The reset of each LIMIT message, by its text, set on its first call.
 const limits=new Map();
 // A probe that needs to see a tool's own cache file before the tool deletes it makes the no-tools side call (the aux
@@ -90,6 +94,11 @@ const server=createServer((request,response)=>{
   response.writeHead(200,{'Content-Type':'application/json'});
   return response.end(JSON.stringify({count:bodies.filter(body=>body.includes(needle)).length,of:bodies.length}));
  }
+ if(request.method==='GET'&&request.url.startsWith('/timings?contains=')) {
+  const needle=decodeURIComponent(request.url.slice('/timings?contains='.length));
+  response.writeHead(200,{'Content-Type':'application/json'});
+  return response.end(JSON.stringify({timings:timings.filter(each=>each.newest.includes(needle)).map(({at,done,tools})=>({at,done,tools}))}));
+ }
  if(request.method==='GET'&&request.url==='/requests') { response.writeHead(200,{'Content-Type':'application/json'}); return response.end(JSON.stringify(kept.slice(-50))); }
  if(request.method==='GET') { response.writeHead(200,{'Content-Type':'application/json'}); return response.end('{"ok":true}'); }
  let raw=''; request.on('data',chunk=>{ raw+=chunk; }); request.on('end',async()=>{
@@ -102,6 +111,9 @@ const server=createServer((request,response)=>{
    return response.end(JSON.stringify({error:{message:'You exceeded your current quota.',type:'insufficient_quota',code:'insufficient_quota'}}));
   }
   const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
+  const timing={newest:newest.join('\n'),at:Date.now(),done:null,tools:(body.tools||[]).length};
+  timings.push(timing); if(timings.length>500) timings.splice(0,timings.length-500);
+  response.on('finish',()=>{ timing.done=Date.now(); });
   const system=text((body.messages||[]).find(message=>message.role==='system')?.content).split('\n');
   bodies.push(raw);
   kept.push({at:Date.now(),model:body.model??null,tools:(body.tools||[]).map(tool=>tool.function?.name),last:body.messages?.at(-1),auth:request.headers.authorization||null,
