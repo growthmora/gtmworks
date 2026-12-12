@@ -628,7 +628,8 @@ Each entry of `repeat` is a spec file and, after a colon, a Playwright `--grep` 
 (a grep may hold spaces; a word that is no spec file belongs to the grep before it). The planner splits by time (#2865): each
 entry's repeats go over as many shards as keep each shard under 35 minutes of tests, by the file's time in
 `tests/browser-shard-times.json` on four lanes (a file it has not measured counts as 900 s a pass), so a 50-run proof of ten
-specs needs one dispatch and no split by hand. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
+specs needs one dispatch and no split by hand; a plan past GitHub's 256 matrix jobs fails at the run's first job, naming the
+limit. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
 `settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry its share of `repeat_each` (20 when the input is left out) with `--retries=0` and
 `--trace retain-on-failure`, in the same image, with the same four lanes, as the merge queue's shards; Playwright's own report
 names how many repeats failed, and the report and the traces of the failed ones are uploaded with the run. The fast job and the

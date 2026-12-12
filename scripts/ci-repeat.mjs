@@ -84,9 +84,9 @@ export function parseEach(text) {
 export function planShards(entries, each, times = shardTimes()) {
   const shards = entries.flatMap(entry => {
     const pass = times[entry.file.replace(/^.*\//, '')] ?? UNMEASURED_SECONDS;
-    const most = Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES);
-    const count = Math.ceil(each / most);
-    return Array.from({ length: count }, (_, index) => ({ entry, each: Math.floor(each / count) + (index < each % count ? 1 : 0) }));
+    const perShard = Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES);
+    const shardCount = Math.ceil(each / perShard);
+    return Array.from({ length: shardCount }, (_, index) => ({ entry, each: Math.floor(each / shardCount) + (index < each % shardCount ? 1 : 0) }));
   });
   if (shards.length > MAX_SHARDS) throw new Error(`repeat: ${shards.length} shards to fit each one's repeats in the job's hour, past GitHub's ${MAX_SHARDS}; name fewer entries or a smaller repeat_each`);
   return shards;

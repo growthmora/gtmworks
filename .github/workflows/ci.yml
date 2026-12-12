@@ -43,11 +43,11 @@ on:
         type: boolean
         default: false
       repeat:
-        description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, at most ten, each on a shard of its own, with no retry. Every other stage is skipped"
+        description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, each split over shards by measured time to fit the job's hour (#2865), with no retry. Every other stage is skipped"
         type: string
         default: ''
       repeat_each:
-        description: How many times each `repeat` entry runs
+        description: How many times each `repeat` entry runs, over all its shards
         type: number
         default: 20
 
