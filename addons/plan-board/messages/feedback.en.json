@@ -6,5 +6,13 @@
   "feedbackFailed": "Couldn’t send your feedback. Try again.",
   "feedbackTooLong": "Your feedback is too long. Keep it under {0} characters.",
   "feedbackThanksTitle": "Thank you",
-  "feedbackThanks": "Thanks, your feedback was sent. The Company’s Administrators will read it."
+  "feedbackThanks": "Thanks, your feedback was sent. The Company’s Administrators will read it.",
+  "feedbackKeptTitle": "Automation feedback",
+  "feedbackKeptSaid": "What board admins sent with Automation's Send feedback, newest first. Only your Company's Administrators see it.",
+  "feedbackKeptNone": "Nobody has sent Automation feedback yet.",
+  "feedbackKeptFrom": "{0}, {1}",
+  "feedbackKeptBoardGone": "A board that was deleted",
+  "feedbackKeptOlder": "Older feedback",
+  "feedbackKeptFirst": "Newest feedback",
+  "feedbackKeptFailed": "Couldn’t load the Automation feedback. Reload the page to try again."
 }

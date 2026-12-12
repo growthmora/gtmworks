@@ -23,6 +23,8 @@ export function openQuick(id) {
   // A list's menu open when the editor opens from the keyboard goes away, as a press on the board would close it (#2352).
   closeOpenMenu();
   Object.assign(held, { opened: id, quick: true, quickDraft: null, popover: null, popoverFor: null, editing: null, search: '' });
+  // An opening of its own, as openCard's: a card button's press that set out before it is not this one's to close (#2670).
+  held.opening++;
   drawCard();
   // The name, to type over at once; a mirror's, which is not its own to change, leaves the focus on its first act.
   const name = cardWindow.querySelector('.quick-name:not(:disabled)');

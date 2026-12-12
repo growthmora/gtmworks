@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
-import { assetsPath } from './assets.mjs';
+import { assetsPath, modulesOf, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
@@ -26,14 +26,17 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
  return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 };
 /**
- * The page's stylesheets, every one of public/ (#1821): gtmworks's values and the Add-on's own look first, then each
- * area's own in name order, so a new area's look is a file of its own and no line here. The split screen's own (#1394) is
- * linked only on a page drawn in it, and the bell's (#1377) only on a person's page, beside its script.
+ * What a page's head names for its scripts (#2801): every module they import, each as a `modulepreload` link, so a browser
+ * opening the page cold asks for them all at once (assets.mjs modulesOf). The same few pages are drawn again and again,
+ * so each set is worked out once. @type {Map<string,string>}
  */
-// The board's own look, one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade is
-// unchanged.
-const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
-const stylesheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
+const preloads=new Map();
+/** @param {string[]} entries */
+const preloadsOf=entries=>{
+ const key=entries.join(' ');
+ if(!preloads.has(key)) preloads.set(key,modulesOf(entries).map(path=>`<link rel="modulepreload" href="${assetsPath}${path}">`).join(''));
+ return /** @type {string} */(preloads.get(key));
+};
 export const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -85,7 +88,7 @@ const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
  +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
  +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
- +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
+ +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" aria-busy="true" hidden>`
  +`<header class="bell-head"><h2 id="bell-title">${escape(t('notificationsTitle'))}</h2><button type="button" class="bell-close" id="bell-close" aria-label="${escape(t('close'))}">×</button></header>`
  +`<div class="bell-body"><div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
  +`<span class="bell-filter"><label for="bell-filter">${escape(t('noteFilter'))}</label> <select id="bell-filter"><option value="">${escape(t('noteFilterAll'))}</option>`
@@ -140,13 +143,15 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
+ // The page's modules, in the order they run: its own, the split screen's, the board's app, and on a person's page the
+ // bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none of those.
+ const modules=[...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']];
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${assetsPath}/${name}">`).join('')}<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
-  +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
-  // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
-  // The search box beside it (#1390).
-  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script><script type="module" src="${assetsPath}/page/menus.js"></script>`}</head>`
+  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
+  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
+  +preloadsOf(modules)
+  +`<script src="${assetsPath}/markdown.js" defer></script>${modules.map(named=>`<script type="module" src="${assetsPath}${named}"></script>`).join('')}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -314,7 +319,7 @@ export function companyViewsPage(at,settings) {
  const t=wordsOf(at.language);
  // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
  // page/company-views.js from the API (store/company-views.mjs).
- return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
+ return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
@@ -333,7 +338,7 @@ export function boardPage(at,board,card,settings) {
   // A Drawer (#1810) is its owner's alone: no role, Share, Join board or visibility in its head.
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1>${board.drawer?'':`<p class="role" id="your-role">${escape(role)}</p>`}<div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
+  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
@@ -406,7 +411,7 @@ export function cardEmbedPage(at,card) {
  const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
-  +`<link rel="stylesheet" href="${assetsPath}/tokens.css">${styleParts.map(area=>`<link rel="stylesheet" href="${assetsPath}/styles/${area}.css">`).join('')}<link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
+  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({embed:true})}">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
   +labelsAt+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
   +`<div class="badges">${dates()}${description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`

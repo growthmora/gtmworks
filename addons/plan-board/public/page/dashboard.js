@@ -5,6 +5,7 @@ import { personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { focusNext, viewClose, viewIcon } from './views.js';
 import { held } from './state.js';
+import { busyOf, hold, region } from './settled.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
 // The Dashboard view (#1388, spec #1365 story 72; Trello's look from spec #2350): the board's tiles, each counting its
@@ -27,12 +28,15 @@ const dueWords = { complete: 'tileDueComplete', soon: 'tileDueSoon', later: 'til
 
 // Each opening of the view is counted (`opened`): an answer that comes once it is left, or opened again, is not this
 // opening's, and is dropped, so the next opening reads the tiles afresh (CodeRabbit on #1871).
+// The view is busy while its tiles are read (#2890).
+region('dashboard', () => document.querySelector('#canvas .dashboard'));
 function readTiles() {
   const dashboard = held.dashboard, opened = dashboard.opened;
   if (dashboard.reading) return;
   dashboard.reading = true;
+  const done = hold('dashboard');
   api('GET', `boards/${boardId}/dashboard`).then(read => { if (opened === dashboard.opened) { dashboard.tiles = read.tiles; dashboard.failed = false; } }, () => { if (opened === dashboard.opened) dashboard.failed = true; })
-    .finally(() => { if (opened !== dashboard.opened) return; dashboard.reading = false; if (held.view === 'dashboard') draw(); });
+    .finally(() => { done(); if (opened !== dashboard.opened) return; dashboard.reading = false; if (held.view === 'dashboard') draw(); });
 }
 /**
  * A change of the tiles, one at a time: its controls wait while one is sent. The answer is the board's tiles; a change
@@ -231,10 +235,10 @@ export function drawDashboard() {
   const dashboard = held.dashboard;
   if (!dashboard.tiles) {
     if (!dashboard.reading && !dashboard.failed) readTiles();
-    return el('div', { class: 'dashboard' }, viewClose(), el('p', { class: 'empty tile-loading', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' }));
+    return el('div', { class: 'dashboard', 'aria-busy': busyOf('dashboard') }, viewClose(), el('p', { class: 'empty tile-loading', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' }));
   }
   const adding = dashboard.editing === 'new', editing = dashboard.editing && dashboard.editing !== 'new' ? dashboard.tiles.find(one => one.id === dashboard.editing) : null;
-  return el('div', { class: 'dashboard' },
+  return el('div', { class: 'dashboard', 'aria-busy': busyOf('dashboard') },
     viewClose(),
     el('div', { class: 'dash-scroll' },
       el('div', { class: 'dash-grid' }, dashboard.tiles.map(drawTile),

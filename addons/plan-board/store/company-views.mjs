@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { memberReads, notFound, personAsking, readsBoardOf } from './access.mjs';
+import { askerReads, memberReads, notFound, personAsking } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
@@ -20,9 +20,6 @@ export const companyDues=Object.freeze(/** @type {const} */(['any','overdue','we
 const dueSql=/** @type {Record<string,string>} */({any:'true',overdue:'(c.due_at<now() and not c.complete)',week:"(c.due_at>=now() and c.due_at<now()+interval '7 days' and not c.complete)",none:'c.due_at is null'});
 /** The most boards a person picks, and the most cards the views show at once (`more` says there are others). */
 const mostBoards=100, mostCards=2000;
-/** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
-// readsBoardOf names its own boards `b`, so the board passed is never aliased `b`.
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 const person=personAsking;
 
 /**
@@ -33,12 +30,12 @@ const person=personAsking;
  */
 async function viewsOf(db,by) {
  const me=person(by);
- const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and o.drawer_of is null and ${reads('o.id')}
+ const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}
   order by lower(o.name),o.id limit ${mostBoards*5}`,[by.company,me]);
  const [kept]=await db.query('select boards,view,due,completed from plan_board.company_views where company_id=$1 and person_id=$2',[by.company,me]);
  const due=kept?.due??'any', completed=kept?.completed??true;
  // A board kept as picked stays picked while the person reads it and it is open, whether or not it is among the boards offered.
- const picked=kept?(await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${reads('o.id')}`,
+ const picked=kept?(await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}`,
   [by.company,me,kept.boards])).map((/** @type {{id:string}} */ board)=>board.id).sort((/** @type {string} */ one,/** @type {string} */ other)=>kept.boards.indexOf(one)-kept.boards.indexOf(other))
   :boards.slice(0,mostBoards).map(board=>board.id);
  const cards=picked.length?await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
@@ -49,7 +46,7 @@ async function viewsOf(db,by) {
     join plan_board.people p on p.company_id=c.company_id and p.person_id=m.person_id where m.card_id=c.id and ${memberReads('c')}),'[]') as members
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.board_id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
-   and ${reads('c.board_id')} and ${dueSql[due]??'true'}${completed?'':' and not c.complete'}
+   and ${askerReads('c.board_id')} and ${dueSql[due]??'true'}${completed?'':' and not c.complete'}
   order by c.due_at nulls last,lower(b.name),b.id,l.position,c.position,c.id limit ${mostCards+1}`,[by.company,me,picked]):[];
  // More than the views show at once: the page says so, so a person picks fewer boards to see the rest.
  const more=cards.length>mostCards;
@@ -73,7 +70,7 @@ export const companyViewsStore=({inCompany})=>({
    if(body.due!==undefined&&!companyDues.includes(/** @type {any} */(body.due))) throw new Refused(400,'dueInvalid');
    if(body.completed!==undefined&&typeof body.completed!=='boolean') throw new Refused(400,'completedInvalid');
    const boards=[...new Set(body.boards.map(id=>id.toLowerCase()))];
-   const [{count}]=await db.query(`select count(*)::int as count from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${reads('o.id')}`,
+   const [{count}]=await db.query(`select count(*)::int as count from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')}`,
     [by.company,me,boards]);
    if(count!==boards.length) throw notFound();
    await db.query(`insert into plan_board.company_views(company_id,person_id,boards,view,due,completed) values ($1,$2,$3,$4,coalesce($5,'any'),coalesce($6,true))

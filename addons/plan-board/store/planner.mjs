@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { askerReads, notFound } from './access.mjs';
 import { dateOf, iso, nameOf } from './rows.mjs';
 
 // A person's Planner (#1394, spec #1365 story 84; GLOSSARY.md: Planner / الأجندة): their own dated work over a stretch
@@ -22,8 +22,6 @@ const longestStretch=22*24*60*60*1000;
 export const longestPlan=8*24*60*60*1000;
 /** How long a focus block Plan my day lays is: half an hour. */
 const planned=30*60*1000;
-/** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 
 /**
  * A stretch of time the page asks for: from and to, ISO instants, `to` after `from` and at most `longest` on (three weeks
@@ -44,16 +42,16 @@ async function plannerOf(db,by,{from,to}) {
  const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,b.id as board,b.name as "boardName",l.name as "listName",b.drawer_of is not null as drawer
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.due_at>=$3 and c.due_at<$4
-  and (b.drawer_of=$2 or exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)) and ${reads('c.board_id')}
+  and (b.drawer_of=$2 or exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)) and ${askerReads('c.board_id')}
   order by c.due_at,c.name,c.id`,values);
  const items=await db.query(`select i.id,i.name,i.due_at as due,i.checked,c.id as card,c.name as "cardName",b.id as board,b.name as "boardName",l.name as "listName",b.drawer_of is not null as drawer
   from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
   join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
-  where i.company_id=$1 and (i.person_id=$2 or (i.person_id is null and b.drawer_of=$2)) and c.archived_at is null and l.archived_at is null and b.closed_at is null and i.due_at>=$3 and i.due_at<$4 and ${reads('c.board_id')}
+  where i.company_id=$1 and (i.person_id=$2 or (i.person_id is null and b.drawer_of=$2)) and c.archived_at is null and l.archived_at is null and b.closed_at is null and i.due_at>=$3 and i.due_at<$4 and ${askerReads('c.board_id')}
   order by i.due_at,i.name,i.id`,values);
  const blocks=await db.query(`select f.id,f.title,f.starts_at as start,f.ends_at as "end",
-  case when c.id is not null and ${reads('c.board_id')} then json_build_object('id',c.id,'name',c.name) end as card,
-  case when i.id is not null and ${reads('c.board_id')} then json_build_object('id',i.id,'name',i.name) end as item
+  case when c.id is not null and ${askerReads('c.board_id')} then json_build_object('id',c.id,'name',c.name) end as card,
+  case when i.id is not null and ${askerReads('c.board_id')} then json_build_object('id',i.id,'name',i.name) end as item
   from plan_board.focus_blocks f left join plan_board.checklist_items i on i.id=f.item_id left join plan_board.checklists k on k.id=i.checklist_id
   left join plan_board.cards c on c.id=coalesce(f.card_id,k.card_id)
   where f.company_id=$1 and f.person_id=$2 and f.starts_at<$4 and f.ends_at>$3 order by f.starts_at,f.ends_at,f.id`,values);
@@ -87,8 +85,8 @@ export const plannerStore=({inCompany})=>({
    const me=person(by);
    const asked=Object.keys(body??{});
    if(!asked.length||asked.some(key=>key!=='weekends'||typeof body[key]!=='boolean')) throw new Refused(400,'plannerSettingsInvalid');
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,planner_weekends) values ($1,$2,$3)
-    on conflict (company_id,person_id) do update set planner_weekends=$3,set_at=now()
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,planner_weekends,planner_weekends_at) values ($1,$2,$3,now())
+    on conflict (company_id,person_id) do update set planner_weekends=$3,planner_weekends_at=now(),set_at=now()
     returning planner_weekends as weekends`,[by.company,me,body.weekends]);
    return settingsOf(row);
   }),
@@ -111,9 +109,9 @@ export const plannerStore=({inCompany})=>({
     const id=forCard?body.card:body.item;
     if(typeof id!=='string'||!uuid.test(id)) throw new Refused(400,'focusInvalid');
     const [found]=forCard
-     ?await db.query(`select c.id as card,null as item from plan_board.cards c where c.id=$3 and c.company_id=$1 and c.archived_at is null and ${reads('c.board_id')}`,[by.company,by.person,id.toLowerCase()])
+     ?await db.query(`select c.id as card,null as item from plan_board.cards c where c.id=$3 and c.company_id=$1 and c.archived_at is null and ${askerReads('c.board_id')}`,[by.company,by.person,id.toLowerCase()])
      :await db.query(`select c.id as "itemCard",i.id as item from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
-       where i.id=$3 and i.company_id=$1 and c.archived_at is null and ${reads('c.board_id')}`,[by.company,by.person,id.toLowerCase()]);
+       where i.id=$3 and i.company_id=$1 and c.archived_at is null and ${askerReads('c.board_id')}`,[by.company,by.person,id.toLowerCase()]);
     if(!found) throw new Refused(400,'focusInvalid');
     ({card=null,item}=found);
    }
@@ -122,9 +120,9 @@ export const plannerStore=({inCompany})=>({
     returning id,starts_at as start,ends_at as "end",title`,[by.company,by.person,card,item,title,start,end]);
    // Named as the Planner names it: a card or an item only while the person reads its board.
    const [names]=await db.query(`select (select json_build_object('id',c.id,'name',c.name) from plan_board.cards c where c.id=coalesce($3::uuid,(select k.card_id from plan_board.checklist_items i
-     join plan_board.checklists k on k.id=i.checklist_id where i.id=$4::uuid)) and ${reads('c.board_id')}) as card,
+     join plan_board.checklists k on k.id=i.checklist_id where i.id=$4::uuid)) and ${askerReads('c.board_id')}) as card,
     (select json_build_object('id',i.id,'name',i.name) from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
-     where i.id=$4::uuid and ${reads('c.board_id')}) as item`,[by.company,by.person,card,item]);
+     where i.id=$4::uuid and ${askerReads('c.board_id')}) as item`,[by.company,by.person,card,item]);
    return blockOf({...made,...names});
   }),
 

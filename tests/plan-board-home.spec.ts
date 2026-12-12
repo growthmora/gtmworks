@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 
 // #1395 (spec #1365): a person's Home, their cards, their activity, the theme and the accessibility settings of the
@@ -258,6 +259,8 @@ for(const language of ['en','ar'] as const) {
    // Their cards: a table with the reading's columns, the soonest due first and the undated last.
    await pagesNav.getByRole('link',{name:t.myCards}).click();
    await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
+   // Read and drawn before they are checked (#2890).
+   await settled(inner.locator('#mine-body'),'their cards');
    // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
    // they are on marked, beside the page.
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
@@ -310,6 +313,7 @@ for(const language of ['en','ar'] as const) {
    // activity is offered past 50.
    await page.goto(`${frame}/activity`);
    await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
+   await settled(inner.locator('#mine-body'),'their activity');
    const entries=inner.locator('#my-activity > li[data-kind]');
    await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
    await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
@@ -503,6 +507,7 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
 
    // Company views' Due and Show completed filters.
    await page.goto(`${frame}/views`);
+   await settled(inner.locator('#company-views-body'),'Company views');
    await inner.locator('#company-views-filter').click();
    await inner.locator('#due-week').check();
    // The box is drawn by its label, which takes the click as a person's would; the Due choice's answer redraws the

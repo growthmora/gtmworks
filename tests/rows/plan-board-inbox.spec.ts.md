@@ -4,11 +4,13 @@ promise: At the Add-on's HTTP interface through gtmworks's gate: a person with a
 promise: A mail's subject words work as on a board, the Drawer's owner being its one person: `@` and their word is the owner and is taken out of the card's name (#2650).
 promise: The Drawer's archived cards are listed to their owner alone, newest archived first, and sent back by the owner alone with the change every Plan card has; another person's change of them is refused.
 promise: In the browser, in English and in Arabic right to left, light and dark: the empty Drawer draws its five sources, email and a web page opening their panel and Slack, Google Chat and the mobile app linking to Connect apps outside the frame; the More menu's Email to your Drawer shows the address left to right, renews it and is closed to the button it opened from; a web page is added as a card named by its address, or by a name the person gives it with the address in its description, and a bad address is refused in words; the archived cards panel sends a card back to the Drawer; Escape closes the menu.
+promise: The Inbox's email panel is checked once the popover has said it settled (`tests/settled.ts`, #2890).
 runtime: 120 s
 also guarded by: plan-board-messages.test.mjs (every new word in both catalogues)
 also guarded by: plan-board-areas.test.mjs (one route, one store method each)
 decision: new (#2596)
 decision, extended (#2650)
+decision, extended (#2890)
 
 ## Cases
 | `plan-board-inbox.spec.ts` "through the gate, a mail to a person's address is a card in their Drawer alone, a mail to an ended address makes nothing, and the archived cards are theirs alone (#2596)" | stays | The mail service's handover, the gate's secret check, the Add-on's transaction on a Drawer and who reads it in the real database's row-level security are each the real program's. |

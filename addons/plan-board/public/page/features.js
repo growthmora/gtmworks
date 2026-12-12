@@ -1,5 +1,5 @@
 import { el, rtl, t } from './shared.js';
-import { boardId, write } from './board.js';
+import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, menuGraphic, morePanels, showPanel } from './board-menu.js';
 import { isAdmin } from './who.js';
@@ -95,6 +95,8 @@ async function saveSetting(name, value, focus) {
   const made = await write('PATCH', `boards/${boardId}`, { [name]: value });
   if (!made) { held.board.settings[name] = before; held.puSaid = t('saveFailed'); }
   else held.puSaid = t('powerUpsSaved');
+  // Which voters each card's read sends the person follows Hide votes (#2825): the board is read again for them.
+  if (made && name === 'votesHidden') refresh();
   draw();
   drawPowerUps();
   document.getElementById(focus)?.focus();

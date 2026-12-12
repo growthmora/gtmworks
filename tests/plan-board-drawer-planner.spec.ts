@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { holdErasure } from './plan-board-erasure';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -451,6 +452,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await call(request,'POST',`lists/${list}/cards`,{name:'First on the board'});
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
+   await settled(inner.locator('#canvas'),'the board');
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const bar=inner.getByRole('navigation',{name:t.split});
    await expect(bar.getByRole('button')).toHaveText([t.drawer,t.planner,t.splitBoard,t.switchBoards]);
@@ -460,8 +462,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The Drawer opened beside the board: a card added at its top, then another, Enter keeping the composer open.
    await bar.getByRole('button',{name:t.drawer}).click();
    const drawer=inner.locator('#drawer-panel');
-   // Exact: the empty Drawer's own heading, "Nothing in your Drawer.", holds the title's words too, and a Drawer read
-   // that answers before this line draws both (#2491).
+   // Its read answered and drawn before it is checked (#2890), so the empty Drawer's heading is never drawn mid-check
+   // (#2491). Exact: that heading, "Nothing in your Drawer.", holds the title's words too.
+   await settled(drawer,'the Drawer');
    await expect(drawer.getByRole('heading',{name:t.drawerTitle,exact:true})).toBeVisible();
    await expect(drawer.getByText(t.drawerSaid)).toBeVisible();
    await drawer.getByRole('button',{name:t.addCard,exact:true}).click();
@@ -508,10 +511,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await call(request,'POST',`cards/${moved.id}/members`,{person:reviewer});
    await bar.getByRole('button',{name:t.planner}).click();
    const planner=inner.locator('#planner-panel');
+   await settled(planner,'the Planner');
    await expect(planner).toHaveAccessibleName(t.plannerTitle);
    await expect(planner.locator('.planner-day h3')).toContainText(t.plannerToday);
    await expect(planner.getByText(t.plannerNothingDue)).toBeVisible();
    for(let day=0;day<ahead;day++) await planner.getByRole('button',{name:t.plannerNext}).click();
+   await settled(planner,'the Planner');
    await expect(planner.locator('.planner-due li')).toHaveCount(1);
    await expect(planner.locator('.planner-due a')).toHaveCount(1);
    await expect(planner.locator('.planner-due a .planner-name')).toHaveText(reel);
@@ -563,6 +568,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     .toEqual({open:['drawer','planner'],widths:{drawer:354,planner:402}});
    await page.goto(frame);
    const home=inside(page);
+   await settled(home.locator('#drawer-panel'),'the Drawer');
+   await settled(home.locator('#planner-panel'),'the Planner');
    await expect(home.getByRole('navigation',{name:t.split}).getByRole('button')).toHaveText([t.drawer,t.planner,t.splitBoards]);
    await expect(home.locator('#drawer-panel')).toBeVisible();
    await expect(home.locator('#planner-panel')).toBeVisible();

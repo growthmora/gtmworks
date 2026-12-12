@@ -1,5 +1,6 @@
 import { api, colourOf, el, locale, say, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
+import { hold, reading, region } from './settled.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the Company's boards they read (store/company-views.mjs), read from the API and drawn here. The boards
@@ -15,16 +16,18 @@ const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert', text: t('loadFailed') }));
 
-async function start() {
+// The views are busy while their cards are read, first or after a choice (#2890).
+region('company-views', () => body);
+const start = () => reading('company-views', async () => {
   try { read = await api('GET', 'company-views'); } catch { failed(); return; }
   confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
   drawViews();
-}
+});
 /** The boards picked or the view changed: shown at once, then saved and the cards read again. */
 function choose(change) {
   Object.assign(read, change);
   drawViews();
-  const asked = { boards: read.picked, view: read.view, due: read.due, completed: read.completed }, mine = ++choices;
+  const asked = { boards: read.picked, view: read.view, due: read.due, completed: read.completed }, mine = ++choices, done = hold('company-views');
   saving = saving.then(() => api('PUT', 'company-views', asked)).then(got => {
     if (got) confirmed = { picked: got.picked, view: got.view, due: got.due, completed: got.completed };
     // Only the latest choice's answer is drawn.
@@ -35,7 +38,7 @@ function choose(change) {
     Object.assign(read, confirmed);
     drawViews();
     say(t('saveFailed'));
-  });
+  }).finally(done);
 }
 
 /** The boards to pick, each a box, with All and None, in Trello's filter popover (#2360). */

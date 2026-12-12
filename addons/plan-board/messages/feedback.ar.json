@@ -6,5 +6,13 @@
   "feedbackFailed": "مقدرناش نبعت رأيك. جرّب تاني.",
   "feedbackTooLong": "رأيك طويل أوي. خليه أقل من {0} حرف.",
   "feedbackThanksTitle": "شكرًا",
-  "feedbackThanks": "شكرًا، رأيك وصل. مديرو الشركة هيقروه."
+  "feedbackThanks": "شكرًا، رأيك وصل. مديرو الشركة هيقروه.",
+  "feedbackKeptTitle": "آراء الأتمتة",
+  "feedbackKeptSaid": "اللي أدمنز البوردات بعتوه من «ابعت رأيك» في الأتمتة، الأحدث الأول. أدمنز الشركة بس هما اللي يشوفوه.",
+  "feedbackKeptNone": "محدش بعت رأيه في الأتمتة لسه.",
+  "feedbackKeptFrom": "{0}، {1}",
+  "feedbackKeptBoardGone": "بورد اتمسح",
+  "feedbackKeptOlder": "آراء أقدم",
+  "feedbackKeptFirst": "أحدث الآراء",
+  "feedbackKeptFailed": "مقدرناش نجيب آراء الأتمتة. اعمل ريلود للصفحة وجرّب تاني."
 }

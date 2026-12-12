@@ -13,7 +13,7 @@ import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
-import { assetsPath } from '../addons/plan-board/assets.mjs';
+import { assetsPath, fileAt, modulesOf, sheetsIn } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, companyNameOf, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
@@ -818,6 +818,22 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
  } finally { own.closeAllConnections(); own.close(); }
 });
 
+test('the report queue stands when the Automation feedback beside it cannot be read, and says so (#2692)',async()=>{
+ const failing={...store,abuseReports:async()=>[],feedbackKept:async()=>{ throw new Error('the feedback read failed'); }};
+ const own=planBoardServer({key,store:failing});
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const said=console.error; console.error=()=>{};
+ try {
+  for(const [language,words] of [['en','Couldn’t load the Automation feedback.'],['ar','مقدرناش نجيب آراء الأتمتة.']]) {
+   const page=await fetch(`http://127.0.0.1:${own.address().port}/abuse-reports`,{headers:gate({'x-gtmworks-role':'owner','x-gtmworks-language':language})});
+   assert.equal(page.status,200,language);
+   const html=await page.text();
+   assert.ok(html.includes('id="feedback-kept-failed"')&&html.includes(words),language);
+   assert.ok(!html.includes('feedback-kept-none'),language);
+  }
+ } finally { console.error=said; own.closeAllConnections(); own.close(); }
+});
+
 test('a Guest\'s request for a file of the page runs neither arrival, at its own address or under the assets name; a page or the API runs both, first (#1772)',async()=>{
  const asked=[];
  const arrivingStore={...store,
@@ -838,6 +854,14 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
    }
   }
   assert.deepEqual(asked,[],'no file of the page runs an arrival');
+  // A file under the assets name the Add-on does not have, an old page's or one no page links, is not found at once and
+  // runs nothing else of the Add-on: the gate may have let it through on a kept admission (#2801).
+  for(const address of [`/${assetsPath}/page/gone.js`,'/assets/0123456789abcdef/app.js']) {
+   const missing=await at(address,guest);
+   assert.equal(missing.status,404,address);
+   await missing.arrayBuffer();
+  }
+  assert.deepEqual(asked,[],'no missing file runs an arrival');
   // The boards' page and the API still run both, the Guest's arrival first: a Guest's first board request settles their boards.
   for(const path of ['/','/api/me']) {
    asked.length=0;
@@ -954,8 +978,10 @@ test('a visitor of a public board is served every file its page links and every 
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  const html=await (await ask(`/b/${open.id}`,visitor)).text();
  // The board's own look is one part per area under public/styles/, each linked (#2402).
+ // They are linked as one stylesheet (#2801), which holds each of them.
  const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>new URL(/** @type {string} */(found[1]),'http://plan-board/').pathname);
- for(const name of readdirSync('addons/plan-board/public/styles')) assert.ok(linked.includes(`/${assetsPath}/styles/${name}`),name);
+ assert.deepEqual(linked,[`/${assetsPath}/sheets.css`]);
+ for(const name of readdirSync('addons/plan-board/public/styles')) assert.ok(sheetsIn('sheets.css').includes(`styles/${name}`),name);
  // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
  // page/areas.js), by its path under the Add-on.
  const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
@@ -972,10 +998,38 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/styles/board.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/sheets.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
+});
+
+test('a page opened cold asks for one stylesheet, and names every module its scripts import at once (#2801)',async()=>{
+ for(const [path,headers,sheet] of [[`/b/${plan.id}`,gate(),'sheets-split-bell.css'],[`/b/${open.id}`,gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'}),'sheets.css']]) {
+  const html=await (await ask(path,headers)).text();
+  // One stylesheet: the files the page linked one by one before, joined in their order, so the cascade is theirs.
+  const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>found[1]);
+  assert.deepEqual(linked,[`${assetsPath}/${sheet}`],path);
+  const held=sheetsIn(sheet);
+  assert.deepEqual(held.slice(0,2),['tokens.css','styles/base.css']);
+  assert.equal(held.includes('split.css'),sheet.includes('split'));
+  assert.equal(held.at(-1)==='bell.css',sheet.includes('bell'));
+  const body=(await (await ask(`/${assetsPath}/${sheet}`,headers)).text());
+  assert.equal(body,held.map(file=>`/* ${file} */\n${fileAt(`/${file}`)?.file.body.toString('utf8')}\n`).join(''));
+  // Every module its scripts import, each named once in the head, so none waits for the module that imports it.
+  const preloaded=[...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(found=>found[1]);
+  const scripts=[...html.matchAll(/<script type="module" src="([^"]+)"><\/script>/g)].map(found=>/** @type {string} */(found[1]).slice(assetsPath.length));
+  assert.deepEqual(preloaded,modulesOf(scripts).map(named=>`${assetsPath}${named}`),path);
+  for(const named of ['/page/areas.js','/page/lists.js','/page/shared.js','/card-filter.mjs']) assert.ok(preloaded.includes(`${assetsPath}${named}`),`${path} ${named}`);
+  assert.equal(new Set(preloaded).size,preloaded.length);
+  assert.ok(!preloaded.includes(`${assetsPath}/page/saved-searches.js`),'a module imported only when needed waits until then');
+ }
+ // Every module a module imports is in the set, read from the files themselves.
+ const modules=modulesOf(['/app.js','/page/start.js']);
+ for(const named of modules) {
+  const code=/** @type {any} */(fileAt(named)).file.body.toString('utf8');
+  for(const found of code.matchAll(/^import [^'"]*?from '(\.{1,2}\/[^']+)';$/gm)) assert.ok(modules.includes(new URL(found[1],`http://plan-board${named}`).pathname),`${named} imports ${found[1]}`);
+ }
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{
@@ -1022,7 +1076,8 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
  assert.doesNotMatch(html,/<script/i,'the embed has no script at all');
  assert.match(html,new RegExp(`<a class="button" id="embed-open" href="/c/rs-learning/plan/c/${planCard}" target="_blank" rel="noopener noreferrer">Open card</a>`));
  assert.match(html,new RegExp(`data-board="${plan.id}" data-card="${planCard}"`));
- assert.match(html,/<link rel="stylesheet" href="assets\/[0-9a-f]{16}\/card-embed\.css">/);
+ assert.match(html,/<link rel="stylesheet" href="assets\/[0-9a-f]{16}\/sheets-embed\.css">/);
+ assert.ok(sheetsIn('sheets-embed.css').includes('card-embed.css'));
  // The one address another site may frame (#1789, frame-ancestors.mjs): this answer alone, not the card's own page.
  assert.equal(member.headers.get('content-security-policy'),'frame-ancestors *');
  assert.equal(member.headers.get('x-frame-options'),null);

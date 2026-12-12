@@ -1,0 +1,6 @@
+{
+ "issue": 2801,
+ "date": "2026-12-12",
+ "en": { "title": "The Plan board opens faster", "body": "A Plan board page now loads its look as one file and asks for all its scripts at once, so it opens noticeably faster the first time, above all on a slow connection." },
+ "ar": { "title": "لوحة الخطة بقت بتفتح أسرع", "body": "صفحة لوحة الخطة بقت بتحمّل شكلها في ملف واحد وبتطلب كل السكريبتات بتاعتها مرة واحدة، فبتفتح أسرع بشكل واضح أول مرة، خصوصًا على نت بطيء." }
+}

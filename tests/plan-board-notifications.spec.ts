@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf, planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 import { keptPushService, pushService, watchingShown } from './plan-board-push';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -302,12 +303,16 @@ for(const language of ['en','ar'] as const) {
    // The bell on the Plan board's home page counts what is unread: put on the board, put on two cards, mentioned.
    await reader.page.goto(frame);
    const inner=inside(reader.page);
+   // The bell's reads answered and drawn before they are checked (#2890), so a read never races the check (#2374, #1833).
+   const bellPanel=inner.locator('#bell-panel');
+   await settled(bellPanel,'the bell');
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const bell=inner.getByRole('button',{name:fill(t.notificationsUnread,'4')});
    await expect(bell).toBeVisible();
    await bell.click();
    const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
    await expect(panel).toBeVisible();
+   await settled(bellPanel,'the bell');
    // Grouped by card, the card whose notification is newest first: Brief (added, mentioned), then Launch (added), then
    // the board's own (put on it).
    const groups=panel.locator('.bell-group');
@@ -330,9 +335,11 @@ for(const language of ['en','ar'] as const) {
 
    // Filtered to mentions: the mention alone.
    await panel.getByRole('combobox',{name:t.noteFilter}).selectOption({label:t.noteFilterMentions});
+   await settled(bellPanel,'the bell');
    await expect(panel.locator('.bell-note')).toHaveCount(1);
    await expect(panel.locator('.bell-note-text')).toHaveText(fill(t.noteMentioned,'مراجع','Brief'));
    await panel.getByRole('combobox',{name:t.noteFilter}).selectOption({label:t.noteFilterAll});
+   await settled(bellPanel,'the bell');
    await expect(panel.locator('.bell-note')).toHaveCount(5);
 
    // One marked read: the count goes down, and Only show unread leaves it out; marked unread again, it is back.
@@ -341,8 +348,10 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'4')})).toBeVisible();
    await expect(mentionNote).not.toHaveClass(/unread/);
    await panel.getByRole('checkbox',{name:t.onlyUnread}).check();
+   await settled(bellPanel,'the bell');
    await expect(panel.locator('.bell-note')).toHaveCount(4);
    await panel.getByRole('checkbox',{name:t.onlyUnread}).uncheck();
+   await settled(bellPanel,'the bell');
    await mentionNote.getByRole('button',{name:t.markUnread}).click();
    await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'5')})).toBeVisible();
    // A card's group marked read: its notifications alone.

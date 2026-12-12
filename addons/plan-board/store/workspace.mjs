@@ -1,6 +1,6 @@
 import { visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { askerReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // The boards home's and the workspace's own states (#2458, spec #2350), each read from what the Plan board already keeps:
@@ -18,8 +18,6 @@ const upNextCount=8;
 const exportsListed=50;
 /** The formats a workspace export is written in. */
 export const exportFormats=Object.freeze(/** @type {const} */(['csv','json']));
-/** Whether the asking person ($1 Company, $2 person) reads the board the SQL `board` names. @param {string} board */
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** Who has a Home of their own: anyone signed in with a standing in the Company. @param {Asker} by */
 const person=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** Who exports the workspace: a Company Administrator alone; anyone else is told there is no such page. @param {Asker} by */
@@ -41,7 +39,7 @@ export const workspaceStore=({inCompany})=>({
     json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,json_build_object('id',l.id,'name',l.name) as list
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.due_at is not null and not c.complete and c.archived_at is null and l.archived_at is null
-    and b.closed_at is null and not b.template and c.mirror_of is null and ${reads('c.board_id')}
+    and b.closed_at is null and not b.template and c.mirror_of is null and ${askerReads('c.board_id')}
     order by mine desc,c.due_at,c.id limit $3`,[by.company,me,upNextCount]);
    return rows.map(row=>({...row,due:/** @type {string} */(iso(row.due))}));
   },{snapshot:true}),
@@ -60,8 +58,8 @@ export const workspaceStore=({inCompany})=>({
   dismissTemplates:(by,body)=>inCompany(by,async db=>{
    const me=person(by);
    if(typeof body.dismissed!=='boolean') throw new Refused(400,'dismissedInvalid');
-   await db.query(`insert into plan_board.person_settings(company_id,person_id,templates_dismissed) values ($1,$2,$3)
-    on conflict (company_id,person_id) do update set templates_dismissed=$3,set_at=now()`,[by.company,me,body.dismissed]);
+   await db.query(`insert into plan_board.person_settings(company_id,person_id,templates_dismissed,templates_dismissed_at) values ($1,$2,$3,now())
+    on conflict (company_id,person_id) do update set templates_dismissed=$3,templates_dismissed_at=now(),set_at=now()`,[by.company,me,body.dismissed]);
    return {dismissed:body.dismissed};
   }),
 
@@ -72,7 +70,7 @@ export const workspaceStore=({inCompany})=>({
   workspaceBoards:by=>inCompany(by,async db=>{
    const me=administrator(by);
    // readsBoardOf names its own boards `b`, so the board asked about is `o`.
-   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.drawer_of is null and ${reads('o.id')}
+   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.drawer_of is null and ${askerReads('o.id')}
     order by o.closed_at is not null,o.name,o.id`,[by.company,me]);
   },{snapshot:true}),
   /**

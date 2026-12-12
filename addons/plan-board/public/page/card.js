@@ -1,7 +1,7 @@
 import { api, between, boardPage, canChange, canvas, colours, colourWords, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
-import { boardId, listOf, write } from './board.js';
+import { boardId, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
@@ -16,6 +16,7 @@ import { drawQuick } from './quick-editor.js';
 import { drawCardFields, fieldsShown } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
+import { busyOf, region } from './settled.js';
 import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
@@ -55,6 +56,9 @@ Object.assign(held, { opened: null, popover: null, editing: null, search: '', wi
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
 Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null, titleTyping: null });
+// Each opening of a card counts anew (#2670): a card closed and opened again is a new opening, so something waiting on
+// the first (a card button's close, buttons.js) leaves the second alone.
+Object.assign(held, { opening: 0 });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -79,7 +83,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
-  if (another) startHistory(id);
+  if (another) { startHistory(id); held.opening++; }
   // Opened anew, the card is the latest of the person's recent cards (#2451), which the search box offers: only a note,
   // so a failure to write it changes nothing on the page.
   if (another && !visitor) api('POST', `cards/${id}/viewed`).catch(() => {});
@@ -193,7 +197,7 @@ export function redrawFront(card) {
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
-  if (held.fingerHeld) { held.drawWaits = []; return; }
+  if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('board'); return; }
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
   if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
@@ -219,12 +223,15 @@ export function toggleLabel(card, label) {
 export let hovered = null;
 
 export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
+// The open card is a region that reads (#2890, settled.js): its history, read as it opens (comments.js), and each read of
+// it after; its window says so as it is drawn.
+region('card', () => cardWindow.querySelector('.card-window'));
 
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
 export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
-  if (held.fingerHeld) { held.drawWaits = []; return; }
+  if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
@@ -253,6 +260,8 @@ export function drawCard() {
   const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
+    // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
+    if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
     cardWindow.replaceChildren(box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;

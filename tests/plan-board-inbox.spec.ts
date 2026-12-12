@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, receivingDomain, receivingSecret } from './lane.mjs';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 
 // #2596 (spec #2350, ADR 0045 item 5): the Plan board Inbox's "More" menu and its sources. A person has one private address
@@ -145,6 +146,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    // Email to your Drawer, opened from its source: the address, left to right, copied or made again.
    await drawer.locator('#inbox-source-email').click();
    const more=drawer.locator('#inbox-more-box');
+   // The address read and drawn before it is checked (#2890).
+   await settled(more,'the Inbox');
    await expect(more.getByRole('heading',{name:t.inboxEmailMenu})).toBeVisible();
    const address=more.locator('#inbox-email-address');
    await expect(address).toHaveValue(addressPattern);

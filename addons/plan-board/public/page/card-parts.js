@@ -77,6 +77,8 @@ export function drawTitle(card) {
       // Saved without drawing the card again now: the control the person pressed to leave the title still gets the press.
       saveCard(now, '', 'PATCH', { name }, { draw: false });
     } else text.value = now.name;
+    // What the box holds now is saved or put back: nothing in it is being typed any more (buttons.js editingCard).
+    text.dataset.drawn = text.value;
   };
   text.addEventListener('keydown', event => {
     // Enter or Escape leaves the title, and the keys go on to the card: the arrows, Space and Escape work at once.

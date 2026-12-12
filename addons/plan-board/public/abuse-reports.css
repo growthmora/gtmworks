@@ -9,3 +9,6 @@
 .abuse-reports .abuse-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .abuse-reports form { justify-self: start; }
 .hm-links .reports-link { color: var(--pb-page-link); }
+/* The Automation feedback beside the queue (#2692): a section of its own under it, its pieces drawn as the reports are. */
+.feedback-kept { margin-block-start: var(--pb-space-lg); padding-block-start: var(--pb-space-md); border-block-start: 1px solid var(--pb-hairline); }
+.feedback-kept h2 { margin: 0 0 var(--pb-space-xs); }

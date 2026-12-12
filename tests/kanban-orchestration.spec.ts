@@ -80,21 +80,76 @@ test('each change is saved as it is made, and the description is written by hand
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  await expect(group(page,'Orchestrator Agent').getByText('Uses Ads now')).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({orchestrator_profile:adsProfile});
+ // #2474: the screen reads the settings again after each change. A change made while that read is on its way is kept:
+ // the read's answer, from before the change and landing after it, does not put back the tick the person took off. The
+ // read is answered by the server at once and handed to the page only after the next change, whose own write is held
+ // until the read has landed.
+ const readAnswered=Promise.withResolvers<void>(), letReadLand=Promise.withResolvers<void>(), letWriteGo=Promise.withResolvers<void>();
+ await page.route(url=>url.pathname==='/api/board/orchestration'&&url.searchParams.has('company'),async route=>{
+  const response=await route.fetch(); readAnswered.resolve(); await letReadLand.promise; await route.fulfill({response});
+ },{times:1});
+ await page.route(url=>url.pathname==='/api/board/orchestration',async route=>{
+  if(route.request().method()!=='PUT'||!route.request().postData()?.includes('autoDecompose')) return route.fallback();
+  await letWriteGo.promise; await route.continue();
+ });
  await group(page,'Default Agent').getByRole('radio',{name:'Ads'}).check();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({default_assignee:adsProfile});
- await dialog(page).getByRole('checkbox',{name:'Break up new triage tasks automatically'}).uncheck();
+ await readAnswered.promise;
+ const decompose=dialog(page).getByRole('checkbox',{name:'Break up new triage tasks automatically'});
+ await decompose.uncheck();
+ const readLanded=page.waitForEvent('requestfinished',request=>request.method()==='GET'&&request.url().includes('/api/board/orchestration?company='));
+ letReadLand.resolve();
+ await readLanded;
+ // The read's answer is drawn, if at all, in the tasks right after it is read: two frames later it has been, so the box
+ // is read once, as nothing on the page marks a read it dropped.
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+ expect(await decompose.isChecked()).toBe(false);
+ await expect(dialog(page).getByText('Triage tasks wait until someone breaks one up.')).toBeVisible();
+ letWriteGo.resolve();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
+ await page.unrouteAll({behavior:'wait'});
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_decompose:false});
  await dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'}).uncheck();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_promote_children:false});
  expect(fake.settings.kanban.orchestration).toMatchObject({orchestrator_profile:adsProfile,default_assignee:adsProfile,auto_decompose:false,auto_promote_children:false});
+ // The read after the save is held until the next change has begun, so that change drops it, as it did when Generate was
+ // pressed before the read came back (#2474). That change is a describe the Engine makes whose answer is lost on the way:
+ // the held read is let go and comes back first, then the answer is lost, so the read the failure makes is sent after it.
+ const letSavedReadGo=Promise.withResolvers<void>();
+ let descriptionSaved=false, savedReadHeld=false, describeLost=false;
+ await page.route(url=>url.pathname.startsWith('/api/board/orchestration'),async route=>{
+  const request=route.request();
+  // Only the read the description's save makes is held, not one a setting's save above sent late.
+  if(request.method()==='PATCH'&&request.url().endsWith('/description')) descriptionSaved=true;
+  if(request.method()==='GET'&&descriptionSaved&&!savedReadHeld) { savedReadHeld=true; await letSavedReadGo.promise; return route.continue(); }
+  if(request.method()==='POST'&&request.url().endsWith('/description')&&!describeLost) {
+   describeLost=true; await route.fetch();
+   const savedReadLanded=page.waitForEvent('requestfinished',done=>done.method()==='GET'&&done.url().includes('/api/board/orchestration?company='));
+   letSavedReadGo.resolve(); await savedReadLanded;
+   return route.fulfill({status:502,body:'Bad gateway'});
+  }
+  return route.fallback();
+ });
  // Written by hand: the Engine's own profile record holds it, with description_auto false.
  await agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'}).fill('Runs the Meta and Google ads.');
  await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
+ // The describe's answer lost (#2474): the screen says it failed and reads again, and the field the person had not
+ // written in takes the Engine's new description, so Save does not offer the old one.
+ await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t generate a description: Try again'})).toBeVisible();
+ await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);
+ await expect(agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true})).toBeDisabled();
+ await page.unrouteAll({behavior:'wait'});
+ // Written by hand again, so the describer below replaces a description of the person's own.
+ await agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'}).fill('Runs the Meta and Google ads.');
+ await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
+ expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
+ await expect(agentRow(page,'Ads').getByText('Automatic — review')).toHaveCount(0);
  // The Engine's own describer: its description replaces that one (the button asks to overwrite), marked automatic.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
  await expect(agentRow(page,'Ads').getByText('Automatic — review')).toBeVisible();

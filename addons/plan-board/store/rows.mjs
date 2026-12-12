@@ -24,6 +24,15 @@ const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI
 export const locationColumns='location_name,location_address,location_lat,location_lng';
 /** A Plan card `c`'s location as the page reads it, or null. */
 const locationRead="case when c.location_lat is null then null else json_build_object('name',c.location_name,'address',c.location_address,'lat',c.location_lat,'lng',c.location_lng) end as location";
+/**
+ * A Plan card `c`'s voters in the order they voted (#1379), as its reader may see them (#2825): on a board whose Voting
+ * hides the votes until a person votes (#2449, `votes_hidden`), someone who has not voted on the card reads none, so the
+ * setting holds in every card and board read as it does on screen; once they vote they read every voter. The reader is
+ * the transaction's (frame.mjs, `plan_board.reader`); a read with none (a visitor, the Add-on's own work) reads none there.
+ */
+const votersRead=`case when (select b.votes_hidden from plan_board.boards b where b.id=c.board_id)
+  and not exists(select 1 from plan_board.card_votes v where v.card_id=c.id and v.person_id::text=current_setting('plan_board.reader',true))
+ then '{}' else coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') end as voters`;
 // A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), its
 // description (#1373), its checklists in their order, each with its items in theirs, ticked or not, with an item's own
 // member and due date (#1374), and its attachments, newest first, its cover (an attachment, a colour or a library photo,
@@ -36,7 +45,7 @@ export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at 
  ${locationRead},
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
  (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
- coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
+ ${votersRead},
  coalesce((select json_object_agg(v.field_id,coalesce(to_json(v.text_value),to_json(v.number_value::text),to_json(${isoSql('v.date_value')}),to_json(v.checked),to_json(v.option_id)))
   from plan_board.card_field_values v where v.card_id=c.id),'{}'::json) as fields,
  coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id and ${memberReads('c')}),'{}') as members,

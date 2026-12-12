@@ -6,6 +6,7 @@ import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
+import { hold } from './settled.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 
@@ -37,6 +38,8 @@ const runAddress = mention => new URL(`../runs/${mention}`, document.baseURI).hr
 const runPoll = 3000;
 let runTimer = null;
 
+/** Whether a comment is written and not sent (#2670): in the box, or a comment being edited, shown or not (a hidden pane keeps it). */
+export const commentDrafted = () => [composerEditor, editEditor].some(editor => Boolean(editor?.area.value.trim()));
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
   historyTurn++; olderTurn++;
@@ -65,6 +68,7 @@ export function readHistory() {
   const id = held.opened;
   if (!id || visiting) { drawHistory(); return; }
   const turn = ++historyTurn;
+  const done = hold('card');
   api('GET', `cards/${id}/history`).then(read => {
     if (turn !== historyTurn || held.opened !== id) return;
     if (loadedOlder) {
@@ -77,6 +81,7 @@ export function readHistory() {
     cardHistory = read; historyFailed = false;
     drawHistory();
   }, () => { if (turn !== historyTurn) return; historyFailed = true; drawHistory(); }).finally(() => {
+    done();
     // An Agent at work on the card is followed until its Run ends: what it writes, or that it failed, shows without a reload.
     // A read another card's or a later read took over leaves that one's timer as it is.
     if (turn !== historyTurn || held.opened !== id) return;
@@ -94,20 +99,24 @@ async function readOlder(untilLinked = false) {
   const turn = historyTurn, mine = ++olderTurn;
   readingOlder = true;
   let failed = false;
+  // The card is busy until the page is read and drawn (#2890).
+  const done = hold('card');
   try {
-    const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
-    // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
-    if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
-      cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
-      cardHistory.cursor = read.cursor;
-      if (read.comments.length) loadedOlder = true;
-    }
-  } catch { failed = true; }
-  finally { if (mine === olderTurn) readingOlder = false; }
-  // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
-  if (mine !== olderTurn || held.opened !== id) return;
-  if (failed) { say(t('loadFailed')); drawHistory(); return; }
-  drawHistory();
+    try {
+      const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
+      // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
+      if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
+        cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
+        cardHistory.cursor = read.cursor;
+        if (read.comments.length) loadedOlder = true;
+      }
+    } catch { failed = true; }
+    finally { if (mine === olderTurn) readingOlder = false; }
+    // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
+    if (mine !== olderTurn || held.opened !== id) return;
+    if (failed) { say(t('loadFailed')); drawHistory(); return; }
+    drawHistory();
+  } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
     if (cardHistory.cursor) readOlder(true); else say(t('linkedCommentGone'));
   }

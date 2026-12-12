@@ -225,6 +225,23 @@ test('a mention of an Agent whose board was deleted before is erased with the re
  }
 });
 
+test('a person\'s choices made before the request are erased one by one, and one made after it stays with its row (#2893)',async()=>{
+ // One row of choices: colour-blind mode and the Planner's weekends chosen before the request, the weekends chosen again
+ // after it, which renews the row's own time. Before #2893 the whole row stayed, colour-blind mode with it.
+ query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}';
+  insert into plan_board.person_settings(company_id,person_id,colour_blind,colour_blind_at,shortcuts,shortcuts_at,planner_weekends,planner_weekends_at,set_at)
+  values('${rsLearning}','${omar}',true,now()-interval '1 minute',false,now()-interval '1 minute',false,now()+interval '1 hour',now()+interval '1 hour')`);
+ try {
+  turnOffAndDelete();
+  await expect.poll(erased,{timeout:15000}).toBe(true);
+  expect(laneRows(`select colour_blind as "colourBlind",colour_blind_at is null as "colourBlindGone",shortcuts,planner_weekends as weekends,planner_weekends_at>now() as "weekendsKept"
+   from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`)).toEqual([{colourBlind:false,colourBlindGone:true,shortcuts:true,weekends:false,weekendsKept:true}]);
+ } finally {
+  query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`);
+  turnOn();
+ }
+});
+
 test('turned off and its data asked to be deleted in one transaction, writes made in between are erased too',async({browser})=>{
  const at=await signedIn(browser);
  const administrator=session('administrator');
