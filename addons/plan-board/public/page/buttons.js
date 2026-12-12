@@ -3,9 +3,42 @@ import { boardId } from './board.js';
 import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
-import { closeCard, redraw as redrawCard } from './card.js';
+import { cardWindow, closeCard, redraw as redrawCard } from './card.js';
+import { commentDrafted } from './comments.js';
 import { iconPaths } from '../button-icons.mjs';
 
+/**
+ * Whether the person has begun changing the open card and not finished (#2670): its title typed and not yet saved, a
+ * comment written and not sent, its description's editor, a popover's form, or a checklist's item or name being written.
+ * A card button's close waits for it to be finished, so nothing typed is dropped.
+ */
+function editingCard() {
+  if (!held.opened) return false;
+  if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
+  // The title while the person is in it: a redraw meanwhile saves what they typed (card.js drawCard), but they are not done.
+  const title = cardWindow.querySelector('#card-title');
+  if (title && (title === document.activeElement || ('drawn' in title.dataset && title.value !== title.dataset.drawn))) return true;
+  if (held.quick && held.quickDraft) return true;
+  return commentDrafted() || [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
+}
+/**
+ * A close put off while the person finishes an edit (#2670): the card closes once the edit is saved, sent or let go (the
+ * card drawn again or the focus leaving a field), and is left open for good once it is not the press's opening any more.
+ */
+let closeLater = null;
+function closeWhenDone(card, opening) {
+  closeLater?.();
+  const check = () => {
+    if (held.opened !== card || held.opening !== opening) { stop(); return; }
+    if (!editingCard()) { stop(); closeCard(); drawBoardButtons(); }
+  };
+  const later = () => setTimeout(check);
+  const watch = new MutationObserver(later);
+  const stop = () => { watch.disconnect(); cardWindow.removeEventListener('focusout', later); if (closeLater === stop) closeLater = null; };
+  watch.observe(cardWindow, { childList: true, subtree: true });
+  cardWindow.addEventListener('focusout', later);
+  closeLater = stop;
+}
 /** When this area starts: its parts of the Automation panel are added once the panel is (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels', after: ['automation'] };
 
@@ -97,6 +130,8 @@ editorHeads.push(draft => draft.trigger.kind === 'button' && !draft.id && choose
 export async function press(button, card = null) {
   if (held.pressing) return;
   held.pressing = button.id;
+  // The opening of the card the press is on: a card closed and opened again meanwhile is not the one to close (#2670).
+  const opening = held.opening;
   drawBoardButtons();
   let said, failed = false, closes = false;
   try {
@@ -110,8 +145,13 @@ export async function press(button, card = null) {
   say(said);
   // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
   if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
-  // A button that closes its card does so once its actions are done, and one that could not run keeps it open; a card opened since is not its card to close (#2594).
-  if (closes && card && held.opened === card.id) { closeCard(); drawBoardButtons(); return; }
+  // A button that closes its card does so once its actions are done, and one that could not run keeps it open; a card
+  // opened since, even the same card closed and opened again, is not its card to close (#2594, #2670), and a change the
+  // person began while it ran (a title typed, a comment written, a form open) puts the close off until they finish it.
+  if (closes && card && held.opened === card.id && held.opening === opening) {
+    if (!editingCard()) { closeCard(); drawBoardButtons(); return; }
+    closeWhenDone(card.id, opening);
+  }
   drawBoardButtons();
   if (held.opened) redrawCard();
 }

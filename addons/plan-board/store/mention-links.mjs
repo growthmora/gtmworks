@@ -1,7 +1,7 @@
 import { linksIn, neutralLinks } from '../comments.mjs';
 import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { readsBoardOf } from './access.mjs';
+import { askerReads } from './access.mjs';
 
 // A Plan card or a board mentioned in a comment or a description (#2455). It is kept in the text as a person's mention
 // is, by its id, `[@card](card:<id>)` or `[@board](board:<id>)`, never with its title: the writer may mention only a card
@@ -14,8 +14,6 @@ import { readsBoardOf } from './access.mjs';
 
 /** The most cards, and the most boards, one read names. */
 const mostNamed=100;
-/** Whether the person `p` ($1 Company, $2 person) reads the board the SQL `board` names. @param {string} board */
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 
 /**
  * A text as it is kept, its card and board mentions without their titles (neutralLinks); each card or board it newly
@@ -29,8 +27,8 @@ export async function linksChecked(db,by,text,before='') {
  const was=linksIn(before??'');
  const {cards,boards}=linksIn(kept);
  const newCards=cards.filter(id=>!was.cards.includes(id)), newBoards=boards.filter(id=>!was.boards.includes(id));
- const found=newCards.length?await db.query(`select c.id from plan_board.cards c where c.company_id=$1 and c.id=any($3::uuid[]) and ${reads('c.board_id')}`,[by.company,by.person,newCards]):[];
- const foundBoards=newBoards.length?await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.drawer_of is null and ${reads('o.id')}`,[by.company,by.person,newBoards]):[];
+ const found=newCards.length?await db.query(`select c.id from plan_board.cards c where c.company_id=$1 and c.id=any($3::uuid[]) and ${askerReads('c.board_id')}`,[by.company,by.person,newCards]):[];
+ const foundBoards=newBoards.length?await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.drawer_of is null and ${askerReads('o.id')}`,[by.company,by.person,newBoards]):[];
  if(found.length!==newCards.length||foundBoards.length!==newBoards.length) throw new Refused(400,'mentionLinkInvalid');
  return kept;
 }
@@ -55,10 +53,10 @@ export const mentionLinksStore=({inCompany})=>({
   if(!by.person||by.role===visitor) return {cards:[],boards:[]};
   const namedCards=cards.length?await db.query(`select c.id,c.name,json_build_object('id',o.id,'name',o.name) as board
    from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards o on o.id=c.board_id
-   where c.company_id=$1 and c.id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and o.closed_at is null and ${reads('c.board_id')}
+   where c.company_id=$1 and c.id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and o.closed_at is null and ${askerReads('c.board_id')}
    order by c.id`,[by.company,by.person,cards]):[];
   const namedBoards=boards.length?await db.query(`select o.id,o.name from plan_board.boards o
-   where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${reads('o.id')} order by o.id`,[by.company,by.person,boards]):[];
+   where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${askerReads('o.id')} order by o.id`,[by.company,by.person,boards]):[];
   return {cards:namedCards,boards:namedBoards};
  },{snapshot:true}),
 });

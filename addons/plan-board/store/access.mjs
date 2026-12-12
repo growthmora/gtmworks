@@ -40,6 +40,12 @@ export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].inclu
  * missing page with no person, 403 readOnly for a Guest or a Company Viewer. @param {Asker} by
  */
 export const mayMakeBoards=by=>{ if(!makesBoards(by)) throw by.person?new Refused(403,'readOnly'):notFound(); };
+/**
+ * Whether the asking person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person): the
+ * one test every store's read of several boards takes (#2861), so none of them drifts from readsBoardOf. `board` is never
+ * a column of an alias `b`, which readsBoardOf names its own boards. @param {string} board
+ */
+export const askerReads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** Whether the person `p` reads the board $2. */
 export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */

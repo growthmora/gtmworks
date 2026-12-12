@@ -1,7 +1,7 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
-import { idle, openedHere, write } from './board.js';
+import { holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { labelText } from './activity-words.js';
@@ -26,7 +26,7 @@ import { drawView, keepViewFocus } from './views.js';
  */
 export function draw(focus, { keepCard = false } = {}) {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends.
-  if (held.fingerHeld) { held.drawWaits ??= [focus, { keepCard }]; return; }
+  if (held.fingerHeld) { held.drawWaits ??= [focus, { keepCard }]; holdUntilDrawn('board', ...(held.view === 'dashboard' ? ['dashboard'] : [])); return; }
   // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
   if (drawShownView()) { if (!keepCard) redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;

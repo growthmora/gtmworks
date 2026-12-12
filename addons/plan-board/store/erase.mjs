@@ -11,6 +11,14 @@ export const ownTables=Object.freeze(['person_settings','saved_searches','compan
  'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
  'join_requests','copy_requests']);
 
+/**
+ * A person's own choices (plan_board.person_settings), each with what a person who never chose it has (its column's
+ * default), and its time `<column>_at` (#2893): an erasure takes each one made before its request on its own. A new choice
+ * is added here with its column, or tests/plan-board-erase-choices.test.mjs fails.
+ */
+export const choices=Object.freeze([['colour_blind','false'],['shortcuts','true'],['ai_acts','true'],['ai_agent','null'],['layout','null'],
+ ['planner_weekends','true'],['templates_dismissed','false']]);
+
 // Erasing a Company's boards (#1628, #1701), once an Administrator asked for its data to be deleted.
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** @param {StoreFrame} frame */
@@ -88,8 +96,13 @@ export const eraseStore=({pool})=>{
      await client.query(`delete from plan_board.focus_blocks f using public.addon_erasures e
       where e.id=$1 and f.company_id=e.company_id and f.created_at<=e.requested_at`,[id]);
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
+     // Each choice keeps its own time (#2893): a row changed after the request keeps only the choices made after it, and
+     // every older one goes back to what a person who never chose has, as if it had never been made.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);
+     await client.query(`update plan_board.person_settings s set ${choices.map(([column,unchosen])=>`${column}=case when s.${column}_at>e.requested_at then s.${column} else ${unchosen} end,
+      ${column}_at=case when s.${column}_at>e.requested_at then s.${column}_at end`).join(',')}
+      from public.addon_erasures e where e.id=$1 and s.company_id=e.company_id`,[id]);
      // So do the boards people picked for their Company views (#1389), by the same cutoff.
      await client.query(`delete from plan_board.company_views v using public.addon_erasures e
       where e.id=$1 and v.company_id=e.company_id and v.changed_at<=e.requested_at`,[id]);

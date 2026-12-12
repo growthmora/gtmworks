@@ -4,6 +4,7 @@ import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
 import { choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
 import { isAdmin } from './who.js';
 import { held } from './state.js';
+import { busyOf, hold, region } from './settled.js';
 import { labelText } from './activity-words.js';
 import { workdays } from '../workdays.mjs';
 import { icon } from '../auto-icons.mjs';
@@ -158,6 +159,7 @@ export function actionSaid(action) {
   }
 }
 
+region('automation', () => document.getElementById('automation-panel'));
 let reads = 0, newest = Promise.resolve();
 /**
  * The board's rules and the Agents the person may mention, read again; the log with them. Of reads that overlap only the
@@ -165,8 +167,9 @@ let reads = 0, newest = Promise.resolve();
  * not the last settles when the last has, so whoever waited for it finds the panel drawn with what it saved.
  */
 export function readRules() {
-  const mine = ++reads;
-  return newest = (async () => {
+  // The panel is busy while its rules are read (#2890); a read overtaken lets go as the last one holds it.
+  const mine = ++reads, done = hold('automation');
+  return newest = (async () => { try {
     try {
       const read = await api('GET', `boards/${boardId}/rules`);
       if (mine !== reads) return newest;
@@ -181,7 +184,7 @@ export function readRules() {
     if (mine !== reads) return newest;
     if (held.autoOpen) drawAutomation();
     refreshRuleLog();
-  })();
+  } finally { done(); } })();
 }
 /** Which filter of the log is asked for: a page read for an earlier one, answered late, is not shown. */
 let logFilter = 0;
@@ -224,13 +227,17 @@ async function loadMore() {
   if (loadingFor === logGeneration || !held.ruleLog?.length) return;
   const generation = logGeneration, shown = held.ruleLog.length;
   loadingFor = generation;
+  // The panel is busy until the next page is read and drawn (#2890).
+  const done = hold('automation');
   redraw();
   try {
-    const more = await readLog(held.ruleLog.at(-1).id);
-    if (more && generation === logGeneration) { held.ruleLog = [...held.ruleLog, ...more.page]; held.ruleLogMore = more.more; }
-  } catch { held.autoSaid = t('loadFailed'); }
-  finally { if (loadingFor === generation) loadingFor = null; }
-  redraw();
+    try {
+      const more = await readLog(held.ruleLog.at(-1).id);
+      if (more && generation === logGeneration) { held.ruleLog = [...held.ruleLog, ...more.page]; held.ruleLogMore = more.more; }
+    } catch { held.autoSaid = t('loadFailed'); }
+    finally { if (loadingFor === generation) loadingFor = null; }
+    redraw();
+  } finally { done(); }
   if (generation === logGeneration) document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
 }
 /** Another board's open lists, read once. */
@@ -461,7 +468,7 @@ export function drawAutomation() {
   if (!board) return;
   let overlay = document.getElementById('automation-panel');
   if (!overlay) {
-    overlay = el('div', { class: 'au-overlay', id: 'automation-panel' });
+    overlay = el('div', { class: 'au-overlay', id: 'automation-panel', 'aria-busy': busyOf('automation') });
     board.append(overlay);
   }
   const active = document.activeElement && overlay.contains(document.activeElement) ? document.activeElement : null;

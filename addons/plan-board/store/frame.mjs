@@ -137,6 +137,9 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
+   // Who reads, for the reads that answer each person differently in SQL (rows.mjs cardColumns, a card's voters, #2825):
+   // none for a visitor or the Add-on's own work.
+   await client.query("select set_config('plan_board.reader',$1,true)",[person??'']);
    if(fenced) {
     await client.query(`select pg_advisory_xact_lock_shared(${companyLock})`,[company]);
     // Turned off since the gate let the request through, even if turned on again since: the gate's own answer now, the

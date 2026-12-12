@@ -1,5 +1,6 @@
 import { api, el, say, t } from './shared.js';
 import { photoLibrary } from './photo-library.js';
+import { reading, region } from './settled.js';
 
 // The boards home's and the workspace's own states on the page (#2458; the server draws them, ../../workspace-pages.mjs):
 // Most popular templates' category and its Close, undone at once or from the gallery; the dates in the person's own
@@ -45,6 +46,8 @@ document.querySelectorAll('time[data-local]').forEach(localTime);
 
 // The workspace's Export: the file the API writes, saved under the name it gives; then the list read again.
 const exportsList = document.getElementById('exports');
+// The past exports are busy while they are read again (#2890).
+region('exports', () => exportsList);
 for (const button of document.querySelectorAll('[data-format]')) {
   button.addEventListener('click', async () => {
     const format = button.getAttribute('data-format');
@@ -66,7 +69,7 @@ for (const button of document.querySelectorAll('[data-format]')) {
   });
 }
 /** The past exports, the newest first, drawn again after one is made. */
-async function drawExports() {
+const drawExports = () => reading('exports', async () => {
   if (!exportsList) return;
   const exports = await api('GET', 'workspace/exports');
   exportsList.replaceChildren(...exports.map((/** @type {any} */ one) => {
@@ -76,7 +79,7 @@ async function drawExports() {
   }));
   const none = document.getElementById('no-exports');
   if (none) none.hidden = exports.length > 0;
-}
+});
 
 // Create Workspace's popover, beside its button in the left navigation.
 const createWs = document.getElementById('create-workspace');

@@ -2,6 +2,7 @@ import { api, el, locale, saveSettings, say, t } from './shared.js';
 import { sentenceOf } from './activity-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { emailPanel } from './email-notifications.js';
+import { reading, region } from './settled.js';
 
 // A person's own pages (#1395, #2362): their Profile and Visibility, their cards and their activity, read from the
 // Add-on's API and drawn here, each showing only what the person may see (store/home.mjs); and their settings' Theme,
@@ -10,6 +11,8 @@ import { emailPanel } from './email-notifications.js';
 // them. The pages are drawn in Trello's settings frame, whose sidebar collapses to the page alone.
 const mine = document.getElementById('mine');
 const body = document.getElementById('mine-body');
+// Its cards or its activity are busy while they are read (#2890).
+region('mine', () => body);
 const which = mine?.dataset.page;
 
 // ---------- the settings frame ----------
@@ -57,7 +60,7 @@ function select(name, label, options) {
     el('select', { id: `filter-${name}`, name, onchange: event => { filters[name] = event.target.value; readCards(); } },
       options.map(([value, text]) => el('option', { value, selected: filters[name] === value, text }))));
 }
-async function readCards() {
+const readCards = () => reading('mine', async () => {
   const turn = ++cardsTurn;
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
   history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
@@ -68,7 +71,7 @@ async function readCards() {
   read = got;
   shown = shownAtOnce;
   drawCards();
-}
+});
 function drawCards() {
   const { boards, cards } = read;
   const filtering = ['q', 'board', 'complete', 'due', 'active'].some(name => filters[name]);
@@ -105,7 +108,7 @@ function drawCards() {
 
 // ---------- their activity ----------
 let entries = [], more = false, activityTurn = 0;
-async function readMine(next = false) {
+const readMine = (next = false) => reading('mine', async () => {
   const turn = ++activityTurn;
   const before = next && entries.length ? entries[entries.length - 1].id : null;
   if (next) { const button = document.getElementById('activity-more'); if (button) { button.disabled = true; button.textContent = t('loadingActivity'); } }
@@ -116,7 +119,7 @@ async function readMine(next = false) {
   more = got.length === 50;
   drawMine();
   if (next) { say(t('activityUpdated')); (document.getElementById('activity-more') ?? document.querySelector('#my-activity li:last-child a'))?.focus(); }
-}
+});
 const dayKey = at => { const day = new Date(at); return `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`; };
 /** Today, Yesterday or the full date, as the activity's list heads each day (#2362, Trello's account page). */
 function dayWord(at) {

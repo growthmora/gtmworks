@@ -231,7 +231,7 @@ export function mePage(at,which,settings,more={}) {
   :which==='privacy'?privacyBody(at)
   :which==='account'?accountBody(at,more)
   :which==='switch'?switchBody(at,more)
-  :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body"><p class="empty">…</p></div>`;
+  :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body" aria-busy="${which==='cards'||which==='activity'}"><p class="empty">…</p></div>`;
  return accountPage(at,which,title,inner,settings);
 }
 /**
@@ -272,7 +272,7 @@ function searchBody(at,q) {
   +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
   +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
   +`<section class="saved-searches" id="saved-searches" aria-labelledby="saved-searches-title" hidden><h2 id="saved-searches-title">${escape(t('savedSearches'))}</h2><ul id="saved-searches-list"></ul></section>`
-  +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
+  +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results" aria-busy="true"></div>`
   +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
   +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
   +'</dl></details></div>';

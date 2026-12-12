@@ -1,5 +1,5 @@
 import { Refused } from '../refused.mjs';
-import { boardFor, idOf } from './access.mjs';
+import { boardFor, idOf, notFound } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // The feedback a board's Admin sends from the Automation panel (#2595, spec #2350): kept in gtmworks for the Company's
@@ -12,7 +12,7 @@ import { iso } from './rows.mjs';
 /** The most characters one piece of feedback has. */
 export const longestFeedback=2000;
 /** How many pieces an Administrator reads at a time. */
-const page=50;
+export const feedbackAtOnce=50;
 
 /** @param {StoreFrame} frame */
 export const feedbackStore=({inCompany})=>({
@@ -38,11 +38,13 @@ export const feedbackStore=({inCompany})=>({
    */
   feedbackKept:(by,{before=null}={})=>inCompany(by,async db=>{
    if(by.role!=='owner'||!by.person) throw new Refused(403,'adminOnly');
+   // A `before` that names no piece of the Company's is a wrong address, not an empty page (#2692), as a report's is.
+   if(before&&!(await db.query('select 1 from plan_board.automation_feedback where id=$1 and company_id=$2',[idOf(before),by.company])).length) throw notFound();
    const rows=await db.query(`select f.id,f.body as text,f.made_at as at,f.board_id as board,
      (select b.name from plan_board.boards b where b.id=f.board_id) as "boardName",f.person_id as person,
      (select p.name from plan_board.people p where p.person_id=f.person_id and p.company_id=f.company_id) as "personName"
     from plan_board.automation_feedback f where f.company_id=$1
-     and ($2::uuid is null or (f.made_at,f.id)<(select k.made_at,k.id from plan_board.automation_feedback k where k.id=$2 and k.company_id=$1)) order by f.made_at desc,f.id desc limit ${page}`,[by.company,before?idOf(before):null]);
+     and ($2::uuid is null or (f.made_at,f.id)<(select k.made_at,k.id from plan_board.automation_feedback k where k.id=$2 and k.company_id=$1)) order by f.made_at desc,f.id desc limit ${feedbackAtOnce}`,[by.company,before?idOf(before):null]);
    return rows.map(row=>({id:row.id,text:row.text,at:/** @type {string} */(iso(row.at)),board:{id:row.board,name:row.boardName},person:{id:row.person,name:row.personName}}));
   },{snapshot:true}),
 });

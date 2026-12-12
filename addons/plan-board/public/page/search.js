@@ -2,6 +2,7 @@ import { api, el, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
 import { folded } from '../folded.mjs';
 import { searchFiltersOf } from '../saved-searches.mjs';
+import { reading, region } from './settled.js';
 
 // The Plan board's search (#1390, spec #1365 story 76), on every page of a person's: the box at the top offers the first
 // cards and boards found as the person types, and Enter opens the search page, which draws all of them with its own
@@ -70,7 +71,9 @@ let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
 // Closed, an answer or a wait still pending does not open them again (#1878); closed by Escape, neither does the focus
 // coming back to the box, only typing does.
 function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
-async function suggest() {
+// The drop is busy while its suggestions are read (#2890).
+region('suggestions', () => suggestions);
+const suggest = () => reading('suggestions', async () => {
   const q = box.value.trim(), turn = ++boxTurn;
   if (!q) {
     // Trello shows the boards opened lately before anything is typed (#2353).
@@ -102,7 +105,7 @@ async function suggest() {
     !found.cards.length && !found.boards.length ? el('p', { class: 'note', text: t('noResults') }) : null].filter(Boolean)), all);
   suggestions.hidden = false;
   box.setAttribute('aria-expanded', 'true');
-}
+});
 /** Puts the focus in the search box (`/`). */
 export function focusSearch() { box?.focus(); box?.select(); }
 
@@ -193,7 +196,9 @@ if (searchPage) {
     input.dispatchEvent(new Event('input'));
   });
   let limit = shownAtOnce, pageTurn = 0;
-  const read = async () => {
+  // The results are busy while they are read (#2890).
+  region('search', () => results);
+  const read = () => reading('search', async () => {
     const turn = ++pageTurn;
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
     const filters = Object.fromEntries(Object.entries(searchFiltersOf(asked)).filter(([, value]) => value));
@@ -213,6 +218,6 @@ if (searchPage) {
           : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
         el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));
-  };
+  });
   read();
 }

@@ -2,7 +2,7 @@ import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { folded, foldedSql } from '../public/folded.mjs';
 import { searchOf } from '../search-query.mjs';
-import { memberReads, notFound, readsBoardOf } from './access.mjs';
+import { askerReads, memberReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // The Plan board's search (#1390, spec #1365 story 76): the Plan cards and the boards a person finds across every board
@@ -17,8 +17,6 @@ import { iso } from './rows.mjs';
 
 /** The most cards a search answers with (the page shows more as asked), and the most boards. */
 const mostCards=200, mostBoards=20;
-/** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
-const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** A folded word as an SQL `like` pattern that finds it anywhere: its %, _ and \ only themselves. @param {string} word */
 const anywhere=word=>`%${folded(word).replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
 /** When a card `c` was last changed: made, or changed in its board's activity. */
@@ -114,7 +112,7 @@ export const searchStore=({inCompany})=>({
     coalesce((select json_agg(json_build_object('name',g.name,'colour',g.colour) order by g.created_at,g.id) from plan_board.card_labels x
      join plan_board.labels g on g.id=x.label_id where x.card_id=c.id),'[]') as labels
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
-    where c.company_id=$1 and c.mirror_of is null and ${reads('c.board_id')} and ${conditions.join(' and ')}
+    where c.company_id=$1 and c.mirror_of is null and ${askerReads('c.board_id')} and ${conditions.join(' and ')}
     order by ${order},c.id limit ${value(Math.min(limit??mostCards,mostCards))}`,values);
    // Boards, by their name, when every term finds boards and one of them is a word or `board:`, and the page neither
    // sorts nor filters by update or board (the reading: sorting and filtering show card results alone).
@@ -132,7 +130,7 @@ export const searchStore=({inCompany})=>({
     if(!page.closed) where.push('o.closed_at is null');
     boards=(await db.query(`select o.id,o.name,${starredBoard} as starred,o.closed_at is not null as closed,
      greatest(o.made_at,(select max(a.at) from plan_board.activity a where a.board_id=o.id)) as updated from plan_board.boards o
-     where o.company_id=$1 and o.drawer_of is null and ${reads('o.id')} and ${where.join(' and ')}
+     where o.company_id=$1 and o.drawer_of is null and ${askerReads('o.id')} and ${where.join(' and ')}
      order by o.name,o.id limit ${at(mostBoards)}`,asked)).map(board=>({...board,updated:iso(board.updated)}));
    }
    return {search,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),boards,most:mostCards};

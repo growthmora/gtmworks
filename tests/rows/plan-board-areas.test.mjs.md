@@ -7,9 +7,11 @@ promise, so `page/areas.js`, which the Add-on writes, imports it and `page/start
 promise; a moment that is none, an `after` naming no area or a later one, and a circle are refused.
 promise: A visitor is passed every file of `public/` by the rule it is served by, and of the API's routes a public board's read and its Dashboard (#1388) alone.
 promise: The Stickers and Report abuse panels are menu-panels areas, started in their order with the rest (#2448, #2450).
+promise: A new area's look reaches the page in its one stylesheet, joined after the board's own (#2801).
 runtime: 0.3 s
 also guarded by: addons/plan-board/README.md (Adding an area)
 decision: new (#1821)
 decision, extended (#1829)
 decision, extended (#1396)
 decision, extended (#2448, #2450)
+decision, extended (#2801)

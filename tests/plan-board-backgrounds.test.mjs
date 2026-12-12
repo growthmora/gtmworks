@@ -154,6 +154,9 @@ test('a board\'s CSV export is a row a card, in the person\'s language, safe to 
  assert.ok(csv.includes('c3,3,Shelved,https://app.example.com/c/rs/plan/c/c3,,Old,,,,,No,Yes,0,0,0,0,0'));
  const arabic=boardCsv(read,{words:wordsOf('ar'),link:card=>card});
  assert.ok(arabic.includes('اسم الكارت')&&arabic.includes('أيوه'));
+ // Hide votes (#2825): a card the exporter has not voted on says no count, not none; one they voted on says its count.
+ const hidden=boardCsv({...read,settings:{votesHidden:true}},{words:wordsOf('en'),link:card=>card}).slice(1).trimEnd().split('\r\n');
+ assert.deepEqual(hidden.slice(1).map(line=>line.split(',').at(-1)),['1','','']);
  for(const column of csvColumns) for(const language of ['en','ar']) assert.ok(catalogues[language][column],`${column} in ${language}`);
  assert.deepEqual(['=1','+1','-1','@x','\tx','plain','a,b'].map(csvCell),["'=1","'+1","'-1","'@x","'\tx",'plain','"a,b"']);
 });

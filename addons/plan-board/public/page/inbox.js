@@ -1,5 +1,6 @@
 import { api, el, failedWith, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
+import { reading, region } from './settled.js';
 
 // The Inbox's "More" menu and its sources (#2596, spec #2350; the Drawer's panel is drawer.js): the "More" button at the
 // head of the Drawer opens a popover of three things - Email to your Drawer (the person's own address, which turns each mail
@@ -42,20 +43,21 @@ function openMore(which = 'menu') {
   (box.querySelector('[data-first]') ?? box.querySelector('button'))?.focus();
 }
 
-async function readAddress() {
+// The popover is busy while the panel it shows reads (#2890).
+const readAddress = () => reading('inbox', async () => {
   address = null;
   addressFailed = '';
   try { address = (await api('GET', 'me/inbox/email')).address; }
   catch (error) { addressFailed = error?.reason === 'noReceiving' ? t('inboxEmailOff') : t('inboxEmailFailed'); }
   if (mode === 'email') draw();
-}
-async function readArchive() {
+});
+const readArchive = () => reading('inbox', async () => {
   archive = null;
   archiveFailed = false;
   try { archive = (await api('GET', 'me/inbox/archived')).cards; }
   catch { archiveFailed = true; }
   if (mode === 'archived') draw();
-}
+});
 
 /** Email to your Drawer: the address, copied or made again. */
 function drawEmail(body) {
@@ -189,6 +191,7 @@ export function startMore(panel, head, given) {
   drawer = given;
   button = el('button', { type: 'button', class: 'pane-icon', id: 'inbox-more', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('inboxMore'), title: t('inboxMore') }, icon('more'));
   box = el('div', { class: 'inbox-filter inbox-more', id: 'inbox-more-box', role: 'dialog', hidden: true });
+  region('inbox', () => box);
   head.append(button);
   panel.append(box);
   button.addEventListener('click', event => { event.stopPropagation(); if (mode === null) openMore('menu'); else close(false); });

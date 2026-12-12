@@ -47,11 +47,13 @@ function boardRows(read,{words,link,comments=new Map()}) {
  const people=new Map((read.people??[]).map((/** @type {any} */ person)=>[person.id,person.name]));
  const lists=new Map([...(read.lists??[]),...(read.archivedLists??[])].map(list=>[list.id,list.name]));
  const yes=words('csvYes'), no=words('csvNo');
+ // With Hide votes on (#2825) a card read by someone who has not voted on it holds no voters: its count is withheld, not none.
+ const votesOf=(/** @type {any} */ card)=>read.settings?.votesHidden&&!card.voters?.length?'':(card.voters??[]).length;
  const row=(/** @type {any} */ card,/** @type {boolean} */ archived)=>{
   const items=(card.checklists??[]).flatMap((/** @type {any} */ checklist)=>checklist.items??[]);
   return [card.id,card.number,card.name??'',link(card.id),card.description??'',lists.get(card.list)??'',
    (card.labels??[]).map((/** @type {string} */ id)=>labels.get(id)??'').filter(Boolean).join(', '),(card.members??[]).map((/** @type {string} */ id)=>people.get(id)??'').filter(Boolean).join(', '),
-   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter((/** @type {any} */ item)=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,(card.voters??[]).length];
+   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter((/** @type {any} */ item)=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,votesOf(card)];
  };
  return [...(read.lists??[]).flatMap((/** @type {any} */ list)=>list.cards.map((/** @type {any} */ card)=>row(card,false))),...(read.archivedCards??[]).map((/** @type {any} */ card)=>row(card,true)),
   ...(read.archivedLists??[]).flatMap((/** @type {any} */ list)=>(list.cards??[]).map((/** @type {any} */ card)=>row(card,true)))];

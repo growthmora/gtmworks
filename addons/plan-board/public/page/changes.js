@@ -203,7 +203,11 @@ function apply({ entry, spreadOut }) {
       const found = anyCard(entry.card);
       if (!found) return false;
       const person = (entry.after ?? entry.before).person;
+      // With Hide votes on, a person who has not voted holds no voters, as the store sends them none (#2825): another's
+      // vote is not put on the card, and their own from another page reads the board again, which sends them every voter.
+      if (held.board.settings?.votesHidden && !found.voters.includes(myself)) { if (person === myself && entry.kind === 'card.voted') return false; break; }
       found.voters = entry.kind === 'card.voted' ? [...found.voters.filter(one => one !== person), person] : found.voters.filter(one => one !== person);
+      if (held.board.settings?.votesHidden && person === myself && entry.kind === 'card.unvoted') found.voters = [];
       break;
     }
     case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, complete: false }); break; }
@@ -292,6 +296,8 @@ function apply({ entry, spreadOut }) {
     case 'board.background': held.board.background = after.background ?? null; break;
     case 'board.setting':
       if ('companyEditing' in after || 'addingMembers' in after) { location.reload(); return true; }
+      // Hide votes turned on or off changes which voters each card's read sends the person (#2825): the board is read again.
+      if ('votesHidden' in after) return false;
       held.board.settings = { ...held.board.settings, ...after };
       break;
     case 'board.closed': case 'board.reopened': location.reload(); return true;

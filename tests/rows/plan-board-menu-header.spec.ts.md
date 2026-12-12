@@ -3,6 +3,7 @@ promise: Through gtmworks's gate, a Member and a Viewer report a board, a bad re
 promise: The report queue lists the open reports before the handled ones, 50 a page, and links the older ones, so none is out of reach; a cursor that names no report is the missing page (#2450).
 promise: With List Limits off no card limit is set and each list keeps its own for when it is on again; only a board's Admin turns it on or off (#2449).
 promise: Voting's settings let the board's members and the Company's Administrators, or any Member who reads the board, vote, never a Viewer, and say whether votes are hidden; a person narrowed out of voting still takes back their vote (#2449).
+promise: With Voting's Hide votes on, a person who has not voted reads no voters of a card from a board read or a vote's answer, and every voter once they vote; off, everyone reads them all (#2825).
 promise: Recent cards are the person's own opened cards, newest first, leave a card once they no longer read it, and keep a card moved to another board after the board it left is deleted (#2451).
 promise: Create board with AI is refused to a Viewer, waits one at a time, offers the main Agent's proposal to the person alone, and makes the board under their name with its lists and cards; a failed Run and one with nothing to propose say so and make nothing (#2451).
 promise: In the browser, in English and in Arabic, the board menu's Stickers panel places a sticker dragged onto a card's front and one held and placed with the keyboard, the same record the card reads, and a Viewer places none (#2448).
@@ -13,6 +14,7 @@ promise: Each menu opens under its button and stays inside the window, never ove
 runtime: 160 s
 also guarded by: plan-board-erase.spec.ts (the reports and card views erased with the Company's data)
 decision: new (#2448, #2449, #2450, #2451)
+decision, extended (#2825)
 
 ## Cases
 | `plan-board-menu-header.spec.ts` "through the gate: reports reach the Administrators alone, List Limits and Voting follow their Power-Up settings, Recent cards are the person's own, and a board the main Agent proposes is made by the person" | stays | Who reads a report, who votes and which cards are recent are decided by the gate's Role and the database's rows, and the board act runs through the worker and the Engine's tools: only the running stack shows them. |

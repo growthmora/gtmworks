@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -559,6 +560,7 @@ for(const language of ['en','ar'] as const) {
 
    // Activity: All in words, and Comments, none yet.
    await openPanel(inner,t,'activity');
+   await settled(inner.locator('#activity-list'),'the board\'s Activity');
    const shown=inner.locator('#activity-list li p');
    await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
    await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);

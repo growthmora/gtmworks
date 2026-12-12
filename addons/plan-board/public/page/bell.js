@@ -1,6 +1,7 @@
 import { api, el, later, say, t } from './shared.js';
 import { noteQuote, noteSaid } from './note-words.js';
 import { emailPanel } from './email-notifications.js';
+import { hold, reading, region } from './settled.js';
 
 // The Plan board's bell (#1377, spec #1365 story 89), on every page of a person's (a visitor has none): how many of their
 // notifications are unread, and a panel of them, grouped by Plan card (a board's own in the board's group), newest
@@ -19,6 +20,8 @@ const desktopSaid = document.getElementById('bell-desktop-said');
 const email = emailPanel(document.getElementById('bell-email'));
 const when = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 const pageSize = 50;
+// The panel is busy while a read of it is open, from the page's first (#2890).
+region('bell', () => panel);
 
 /**
  * What the panel holds: its notifications as read, newest first, whether more are left, and how many are unread in all;
@@ -36,7 +39,7 @@ const shown = note => (!onlyUnread.checked || !note.read) && (!filter.value || (
 
 /** The panel's notifications read again from the start, or the next page of them (`more`). */
 async function read(more = false, again = 2) {
-  const asked = ++held.loading, heard = held.heard;
+  const asked = ++held.loading, heard = held.heard, done = hold('bell');
   const query = new URLSearchParams();
   if (onlyUnread.checked) query.set('unread', '1');
   if (filter.value) query.set('filter', filter.value);
@@ -52,7 +55,7 @@ async function read(more = false, again = 2) {
     held.unread = answer.unread;
     showCount();
     draw();
-  } catch { if (asked === held.loading) say(t('saveFailed')); }
+  } catch { if (asked === held.loading) say(t('saveFailed')); } finally { done(); }
 }
 
 /** One notification's mark: read, or unread again. */
@@ -127,7 +130,8 @@ function place() {
 function open(opened) {
   panel.hidden = !opened;
   bell.setAttribute('aria-expanded', String(opened));
-  if (opened) { place(); void read(); void showDesktop(); void email.read(); panel.querySelector('input,select,button')?.focus(); }
+  // The email choice is a read of the panel's too: it is busy until both are drawn (#2890).
+  if (opened) { place(); void read(); void showDesktop(); void reading('bell', () => email.read()); panel.querySelector('input,select,button')?.focus(); }
 }
 
 // ---------- the socket: notifications as they are made ----------
