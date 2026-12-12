@@ -11,8 +11,8 @@ const option=name=>{ const at=process.argv.indexOf(`--${name}`); return at>0?pro
 const sayError=message=>{ console.error(message); process.exitCode=1; };
 const email=option('email').trim();
 
-/** The email of the install's owner now, or a plain line when none is recorded or it cannot be read. */
-async function ownerNow() {
+/** The sentence that says who owns the install now: their email, or that none is recorded. */
+async function ownerSentence() {
  const {data:person,error}=await service.rpc('install_owner_person');
  if(error) throw new Error(error.message);
  if(!person) return 'This install has no owner recorded.';
@@ -25,13 +25,13 @@ try {
  if(!email) sayError('Usage: install-owner.mjs --email <email>');
  else {
   const person=await personByEmail(service,email);
-  if(!person) sayError(`No Person on this install has the email ${email}. Nothing was changed. ${await ownerNow()}`);
+  if(!person) sayError(`No Person on this install has the email ${email}. Nothing was changed. ${await ownerSentence()}`);
   else {
    const {error}=await service.rpc('set_install_owner',{person:person.id});
    if(error) sayError(error.message==='installOwnerNotAdministrator'
-    ?`${person.email} is not an Administrator of a Company on this install. Nothing was changed. ${await ownerNow()}`
+    ?`${person.email} is not an Administrator of a Company on this install. Nothing was changed. ${await ownerSentence()}`
     :`The install was not handed to ${person.email}: ${error.message}`);
-   else process.stdout.write(`${await ownerNow()} Update now, Backup and each Company's Engine dashboard are theirs.\n`);
+   else process.stdout.write(`${await ownerSentence()} Update now, Backup and each Company's Engine dashboard are theirs.\n`);
   }
  }
 } catch(error) {

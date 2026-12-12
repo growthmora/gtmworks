@@ -8,7 +8,7 @@
 create or replace function public.claim_invitations() returns void language plpgsql security definer set search_path = '' as $$
 declare inv public.member_invitations; mail text; joined boolean;
 begin
- if exists(select 1 from auth.users where id=auth.uid() and banned_until is not null and banned_until>now()) then
+ if exists(select 1 from auth.users where id=auth.uid() and banned_until>now()) then
   raise exception 'account closed' using errcode='42501';
  end if;
  select email into mail from auth.users where id=auth.uid();
