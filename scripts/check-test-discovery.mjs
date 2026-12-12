@@ -65,14 +65,41 @@ const codeFile = /\.(?:[cm]?[jt]sx?|json|sh|sql)$/;
 const extensions = ['', '.ts', '.tsx', '.mjs', '.js'];
 const orphanTests = candidates.filter(testName);
 const unnamedHelpers = new Set(candidates.filter(path => !testName(path)));
+// Drops the comments of a file, keeping what its strings hold: `//` and `/* */` in code, `#` after a space in a shell
+// script (not `${#list[@]}`), `--` in SQL.
+// A quoted string ends at its line's end, so a quote in a regular expression costs at most that line.
+function withoutComments(text, from) {
+ const line = from.endsWith('.sh') ? ['#'] : from.endsWith('.sql') ? ['--'] : from.endsWith('.json') ? [] : ['//'];
+ let kept = '';
+ for (let index = 0; index < text.length;) {
+  const character = text[index];
+  if (character === "'" || character === '"' || character === '`') {
+   let end = index + 1;
+   while (end < text.length && text[end] !== character && (character === '`' || text[end] !== '\n')) end += text[end] === '\\' ? 2 : 1;
+   kept += text.slice(index, end + 1);
+   index = end + 1;
+  } else if (line.some(mark => text.startsWith(mark, index)) && (line[0] !== '#' || !index || /\s/.test(text[index - 1]))) {
+   while (index < text.length && text[index] !== '\n') index++;
+  } else if (line[0] === '//' && text.startsWith('/*', index)) {
+   const end = text.indexOf('*/', index + 2);
+   index = end < 0 ? text.length : end + 2;
+  } else {
+   kept += character;
+   index++;
+  }
+ }
+ return kept;
+}
 function pathsNamedIn(from) {
  if (!codeFile.test(from)) return [];
  // A path stands after a quote, a space, `=` or `(`, as in an import, a config entry or a command (`--import ./tests/offline.mjs`).
- const text = readFileSync(from, 'utf8')
-  .replace(from.endsWith('.sh') ? /(^|\s)#.*$/gm : /(^|\s)\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
+ const text = withoutComments(readFileSync(from, 'utf8'), from);
  const paths = [...text.matchAll(/(?:^|[\s'"`=(])((?:\.\.?\/)[^\s'"`;),$]*|tests\/[^\s'"`;),$<>\]}]*)/gm)].map(match => match[1]);
  const directory = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '.';
- return paths.flatMap(path => /^\.\.?\//.test(path) ? [join(directory, path), normalize(path)] : [normalize(path)])
+ // A test or a helper imports from its own folder; a config or a script outside the test folders may also name a path
+ // for a command run from the repository root.
+ const fromRoot = !/(^|\/)(tests?|__tests__)\//.test(from);
+ return paths.flatMap(path => /^\.\.?\//.test(path) ? [join(directory, path), ...fromRoot ? [normalize(path)] : []] : [normalize(path)])
   .flatMap(path => extensions.map(extension => path + extension));
 }
 const unproven = new Set(candidates);

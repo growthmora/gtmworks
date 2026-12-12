@@ -69,8 +69,8 @@ test('discovery accepts unit, browser, recursive database tests and the existing
  mkdirSync(join(dir, 'tests/fixtures/new'), { recursive: true });
  for (const path of ['tests/new.spec.ts-snapshots/home-visual-linux.png', 'tests/fixtures/new/input.json', 'supabase/tests/nested/new.sql', 'supabase/tests/nested/new.pg', 'tests/new.test.mjs',
   'tests/function-grants-migration.mjs', 'tests/bootstrap-db.mjs']) writeFileSync(join(dir, path), '');
- writeFileSync(join(dir, 'tests/new.spec.ts'), "import { test } from '@playwright/test'; import './sign-in'; test('collected browser test', () => {});\n");
- writeFileSync(join(dir, 'tests/sign-in.ts'), '');
+ writeFileSync(join(dir, 'tests/new.spec.ts'), "import { test } from '@playwright/test'; import './sign-in'; import './navigation-measure'; test('collected browser test', () => {});\n");
+ for (const path of ['tests/sign-in.ts', 'tests/navigation-measure.ts']) writeFileSync(join(dir, path), '');
  const result = command(dir, 'node', ['scripts/check-test-discovery.mjs']);
  assert.equal(result.status, 0, result.stdout + result.stderr);
  assert.match(result.stdout, /Test discovery: 0 orphan\(s\)/);
@@ -86,6 +86,9 @@ test('discovery accepts a helper a spec, a helper, a config or a script names, a
  writeFileSync(join(dir, 'tests/read.json'), '{}');
  writeFileSync(join(dir, 'scripts/reads-a-list.mjs'), "readFileSync('tests/script-list.json');\n");
  writeFileSync(join(dir, 'tests/script-list.json'), '[]');
+ // A `//` inside a string is no comment.
+ writeFileSync(join(dir, 'scripts/slashes.mjs'), "const text = 'see // example'; readFileSync('tests/after-slashes.json');\n");
+ writeFileSync(join(dir, 'tests/after-slashes.json'), '{}');
  const accepted = command(dir, 'node', ['scripts/check-test-discovery.mjs']);
  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
  assert.match(accepted.stdout, /Test discovery: 0 orphan\(s\)/);
@@ -94,6 +97,15 @@ test('discovery accepts a helper a spec, a helper, a config or a script names, a
  // Only an orphan names this one, and a comment or a document naming a file does not make it a helper.
  writeFileSync(join(dir, 'tests/orphan-chain.mjs'), "import './orphan-helper.mjs';\n");
  writeFileSync(join(dir, 'tests/commented.mjs'), '');
+ writeFileSync(join(dir, 'tests/glued-comment.mjs'), '');
+ writeFileSync(join(dir, 'tests/sql-comment.mjs'), '');
+ writeFileSync(join(dir, 'scripts/glued.mjs'), "export {};// tests/glued-comment.mjs\n");
+ writeFileSync(join(dir, 'scripts/noted.sql'), "select 1; -- tests/sql-comment.mjs\n");
+ // A test imports from its own folder: `./tests/shared.mjs` in tests/nested is tests/nested/tests/shared.mjs only.
+ mkdirSync(join(dir, 'tests/nested/tests'), { recursive: true });
+ writeFileSync(join(dir, 'tests/nested/a.test.mjs'), "import './tests/shared.mjs';\n");
+ writeFileSync(join(dir, 'tests/nested/tests/shared.mjs'), '');
+ writeFileSync(join(dir, 'tests/shared.mjs'), '');
  writeFileSync(join(dir, 'tests/other.spec.ts'), "import { test } from '@playwright/test'; // tests/commented.mjs\ntest('other', () => {});\n");
  writeFileSync(join(dir, 'README.md'), '`tests/commented.mjs`\n');
  // A file named as a test that a runner skips stays an orphan when a test names it by its path, and so does what only it imports.
@@ -102,10 +114,10 @@ test('discovery accepts a helper a spec, a helper, a config or a script names, a
  writeFileSync(join(dir, 'tests/reads-ignored.test.mjs'), "readFileSync('tests/ignored.spec.ts');\n");
  const orphan = command(dir, 'node', ['scripts/check-test-discovery.mjs']);
  assert.equal(orphan.status, 1, orphan.stdout + orphan.stderr);
- for (const path of ['tests/orphan-helper.ts', 'tests/orphan-helper.mjs', 'tests/orphan-chain.mjs', 'tests/commented.mjs', 'tests/ignored.spec.ts', 'tests/only-ignored.mjs']) {
+ for (const path of ['tests/orphan-helper.ts', 'tests/orphan-helper.mjs', 'tests/orphan-chain.mjs', 'tests/commented.mjs', 'tests/ignored.spec.ts', 'tests/only-ignored.mjs', 'tests/glued-comment.mjs', 'tests/sql-comment.mjs', 'tests/shared.mjs']) {
   assert.match(orphan.stderr, new RegExp(`No runner discovers: ${path.replaceAll('.', '\\.')}\n`));
  }
- assert.match(orphan.stdout, /Test discovery: 6 orphan\(s\)/);
+ assert.match(orphan.stdout, /Test discovery: 9 orphan\(s\)/);
 });
 
 test('the discovery check keeps no hand-kept list of helpers', () => {
