@@ -2,7 +2,7 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
 import { originOf } from '../lane.mjs';
@@ -22,7 +22,7 @@ import { compareMarkdown, levelReport, markdown, runReport } from './measure.mjs
 
 type Sample={level:number,round:number,member:string,kind:'private'|'team',stage:string,ms:number|null,state:'ok'|'failed'|'timedOut'|'unavailable',cold:boolean,mode:'live'|'replayed',delayed?:boolean,note?:string};
 export type Fault={dropStart?:boolean,delayEndMs?:number,delayReadMs?:number};
-export type WorkloadOptions={engine:'fake'|'pinned',levels:number[],samples:number,modelMs:number,fault:Fault,maxErrors:number,levelLimitMs:number,out:string,name:string,baseline?:string,recovery:boolean};
+export type WorkloadOptions={engine:'fake'|'pinned',levels:number[],samples:number,modelMs:number,fault:Fault,maxErrors:number,maxLoad?:number,levelLimitMs:number,out:string,name:string,baseline?:string,recovery:boolean};
 type Member={email:string,id:string,name:string};
 type Joined=Member&{context:BrowserContext,page:Page,agent:Agent,conversation:string,session:string};
 type Agent={id:string,name:string,main:boolean};
@@ -62,7 +62,12 @@ async function waitProbe<T>(page:Page,read:(probe:Probe)=>T|null|undefined,limit
 type Row={role:'person'|'agent',text:string};
 const rowsOf=(page:Page):Promise<Row[]>=>page.locator('.turns li.msg[data-author]:not([data-live])').evaluateAll(rows=>rows.map(row=>({role:(row as HTMLElement).dataset.author==='agent'?'agent' as const:'person' as const,text:(row as HTMLElement).innerText})));
 
+// What the run is doing, on the runner's output as it goes: a long run is followed, and a stalled step named.
+let begun=Date.now();
+const progress=(text:string)=>console.log(`member-load ${Math.round((Date.now()-begun)/1000)} s: ${text}`);
+
 export async function runWorkload(browser:Browser,options:WorkloadOptions) {
+ begun=Date.now();
  const engine=await loadEngine(options.engine,{company});
  const contexts:BrowserContext[]=[];
  try {
@@ -70,6 +75,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   // one of them in turn, so a level of two Members or more runs Turns of both Agents at once.
   const agents:Agent[]=[{id:randomUUID(),name:'Lead',main:true},{id:randomUUID(),name:'Mona',main:false}];
   await engine.profiles(agents);
+  const record=engine.record();
+  if(record) query(record);
   const members=writers.slice(0,Math.max(...options.levels));
   query(`update public.people set language='en' where id in (${members.map(member=>`'${member.id}'`).join(',')})`);
   query(`do $$ begin
@@ -83,6 +90,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const fault=options.fault;
   // Each Member in a browser of their own, signed in once; their private Conversation made the product's way, from the
   // Agent's empty chat, and filled with earlier messages before anything is measured.
+  progress(`${members.length} Members signing in, each Conversation filled`);
   const joined:Joined[]=await Promise.all(members.map(async(member,at)=>{
    const context=await browser.newContext({viewport:{width:1440,height:900}});
    contexts.push(context);
@@ -95,7 +103,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    for(let n=0;n<earlier;n++) {
     await expect(box).toBeVisible({timeout:30000});
     await hydrated(box);
-    await box.fill(`Earlier message ${n+1} from ${member.name}`);
+    // The reply asked for by name, so either Engine's model answers it (its REPLY line).
+    await box.fill(`Earlier message ${n+1} from ${member.name}\nREPLY Reply to: Earlier message ${n+1} from ${member.name}`);
     await page.getByRole('button',{name:'Send',exact:true}).click();
     if(n===0) await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
     await expect(page.locator('.turns li.msg[data-author=agent][data-reply]').filter({hasText:`Reply to: Earlier message ${n+1} from ${member.name}`})).toBeVisible({timeout:30000});
@@ -110,18 +119,21 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const [row]=JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`)) as {hermes_session_id:string}[]|[];
    return {...member,context,page,agent,conversation,session:row?.hermes_session_id??''};
   }));
+  progress('Team chat being filled, then kept busy');
   // The Team chat every Member reads: Lead's, with earlier messages, then kept busy by a Turn running in it.
   const team=`/c/${slug}/team/${agents[0].id}`;
   const lead=joined[0];
   await lead.page.goto(team);
   const teamBox=lead.page.getByLabel('Message',{exact:true});
+  // Named by the run: an Engine kept from an earlier run (a stack reused while debugging) holds that run's notes too.
+  const stamp=randomBytes(3).toString('hex');
   for(let n=0;n<earlier;n++) {
-   await hydrated(teamBox); await teamBox.fill(`Team note ${n+1}`); await teamBox.press('Enter');
-   await expect(lead.page.locator('.msg[data-author=agent]').nth(n)).toBeVisible({timeout:30000});
+   await hydrated(teamBox); await teamBox.fill(`Team note ${n+1} of ${stamp}\nREPLY Noted ${n+1} of ${stamp}`); await teamBox.press('Enter');
+   await expect(lead.page.locator('.msg[data-author=agent]').filter({hasText:`Noted ${n+1} of ${stamp}`})).toBeVisible({timeout:30000});
   }
   engine.holdTeamRuns(true);
-  await hydrated(teamBox); await teamBox.fill(`Team busy work\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
-  await expect(lead.page.locator('.msg[data-author=person]').filter({hasText:'Team busy work'})).toBeVisible({timeout:30000});
+  await hydrated(teamBox); await teamBox.fill(`Team busy work of ${stamp}\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
+  await expect(lead.page.locator('.msg[data-author=person]').filter({hasText:`Team busy work of ${stamp}`})).toBeVisible({timeout:30000});
 
   const levels:{level:number,samples:Sample[],faults:ReturnType<typeof deliveryFaults>,stopped:string|null,resources?:Record<string,string>,notes:string[]}[]=[];
   const sent:{marker:string,conversation:string}[]=[];
@@ -131,23 +143,36 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const rounds=Math.ceil(options.samples/level)+(options.recovery?1:0);
    const samples:Sample[]=[]; const notes:string[]=[]; let stopped:string|null=null;
    const watch=watchResources({port:Number(new URL(originOf()).port),engine});
-   const started=Date.now(); const turns:{from:number,to:number}[]=[];
+   const started=Date.now(); const turns:{from:number,to:number}[]=[]; let ran=0;
    for(let round=0;round<rounds&&!stopped;round++) {
+    progress(`${level} Member${level===1?'':'s'} at once, round ${round+1} of ${rounds}`);
     // The recovery check: the first round's first Member has the live read held back three seconds, so the Turn reaches
     // their page replayed from its start; it must still be drawn once.
     const recovering=options.recovery&&round===0?inLevel[0]:null;
     await Promise.all(inLevel.map(member=>journey(member,{level,round,recovering:recovering===member})));
+    ran++;
     const errors=samples.filter(sample=>!sample.delayed&&(sample.state==='failed'||sample.state==='timedOut')).length;
     const read=watch.latest();
-    stopped=stopReason({errors,maxErrors:options.maxErrors,load:read.load,cores,freeRatio:read.freeRatio,elapsedMs:Date.now()-started,limitMs:options.levelLimitMs});
+    const ending=stopReason({errors,maxErrors:options.maxErrors,load:read.load,cores,maxLoad:options.maxLoad??2*cores,freeRatio:read.freeRatio,elapsedMs:Date.now()-started,limitMs:options.levelLimitMs});
+    // Pressure read after a level's last round stops nothing it still had to do: it is reported beside the level, and the
+    // next level's rounds are guarded as every round is. Errors past those allowed always stop the run.
+    if(round<rounds-1||errors>options.maxErrors) stopped=ending;
+    else if(ending) notes.push(`after its last round: ${ending}`);
    }
    // Every page read again, as each Member opens it now, and the stored sessions: each message and reply once, to its
    // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
+   progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
    await Promise.all(inLevel.map(async(member,at)=>{
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
     await member.page.goto(`/c/${slug}/conversations/${member.conversation}`,{waitUntil:'commit'});
-    await expect.poll(async()=>{ const rows=await rowsOf(member.page); return mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`))); },{timeout:30000}).toBe(true).catch(()=>{});
+    // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read.
+    await expect.poll(async()=>{
+     const rows=await rowsOf(member.page);
+     if(mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`)))) return true;
+     await member.page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
+     return false;
+    },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
     views.push({viewer:member.name,conversation:member.conversation,rows:await rowsOf(member.page)});
     await member.page.goto(team,{waitUntil:'commit'});
     await waitProbe(member.page,probe=>probe.firstReal,openLimit);
@@ -163,7 +188,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
    const faults=deliveryFaults({conversations,sent,views});
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
-   notes.push(`${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once`);
+   notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
    // The opens told apart: the shared Team chat and the private Conversations, each cold and warm.
    for(const kind of ['team','private'] as const) for(const cold of [true,false]) {
     const some=samples.filter(sample=>sample.kind===kind&&sample.cold===cold);
@@ -179,7 +204,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     // The busy Team chat, opened as a page of its own, then the Member's own Conversation.
     const cold=round%2===0;
     await open(member,team,'team',cold,take);
-    await open(member,`/c/${slug}/conversations/${member.conversation}`,'private',cold,take);
+    const opened=await open(member,`/c/${slug}/conversations/${member.conversation}`,'private',cold,take);
     const marker=`ml-${randomBytes(4).toString('hex')}`;
     sent.push({marker,conversation:member.conversation});
     const page=member.page;
@@ -199,6 +224,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     // time are measured as in any round.
     const plain={kind:'private' as const,cold:false};
     const tag={...plain,...(recovering?{delayed:true,mode:'replayed' as const}:{})};
+    // From the open to the press: the box hydrated and Send enabled, as soon as the page let the Member send.
+    take({kind:'private',cold,stage:'ready',...measured(opened,pressed)});
     take({...plain,stage:'ownDrawn',...measured(pressed,own)});
     const start=pressed===null?undefined:probe.lines.find(line=>line.kind==='start'&&line.at>=pressed);
     const end=pressed===null?undefined:probe.lines.find(line=>line.kind==='end'&&line.end==='ended'&&line.at>=pressed);
@@ -214,12 +241,13 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   // A cold open finds nothing of the Conversation kept in the tab (its last read, sessionStorage: app/conversation/
   // engine-page.ts), so its messages come from the Engine's read; a warm one draws the tab's copy first, as a Member
   // coming back to a Conversation does. Rounds take turns, the first cold.
-  async function open(member:Joined,url:string,kind:'private'|'team',cold:boolean,take:(sample:Omit<Sample,'level'|'round'|'member'|'mode'>)=>void) {
+  // Answers the page's time origin, null when it did not open.
+  async function open(member:Joined,url:string,kind:'private'|'team',cold:boolean,take:(sample:Omit<Sample,'level'|'round'|'member'|'mode'>)=>void):Promise<number|null> {
    if(cold) await member.page.evaluate(()=>sessionStorage.clear()).catch(()=>{});
    const response=await member.page.goto(url,{waitUntil:'commit'}).catch(()=>null);
    if(!response||!response.ok()) {
     for(const stage of kind==='private'?['firstByte','messages','details']:['firstByte','messages']) take({kind,cold,stage,ms:null,state:'failed',note:`the page answered ${response?.status()??'nothing'}`});
-    return;
+    return null;
    }
    const origin=await member.page.evaluate(()=>performance.timeOrigin);
    const firstReal=await waitProbe(member.page,probe=>probe.firstReal,openLimit);
@@ -228,6 +256,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    take({kind,cold,stage:'firstByte',ms:firstByte===null?null:Math.round(firstByte),state:firstByte===null?'unavailable':'ok'});
    take({kind,cold,stage:'messages',...measured(origin,firstReal)});
    if(kind==='private') take({kind,cold,stage:'details',...measured(origin,details)});
+   return origin;
   }
 
   const run=runReport({levels,minimum:options.samples});
@@ -240,6 +269,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    host:`${cores} cores, ${Math.round(Number(readFileSync('/proc/meminfo','utf8').match(/MemTotal:\s+(\d+)/)?.[1]??0)/1048576)} GB, ${process.platform}, Node ${process.version}`,
    ramp:`${options.levels.join(', ')} Members at once; ${options.samples} measured samples asked per stage and level; model hold ${options.modelMs} ms`,
    fault:Object.keys(options.fault).length?JSON.stringify(options.fault):'none',
+   guard:`stops past ${options.maxErrors} errors, a load average past ${options.maxLoad??2*cores}${options.maxLoad===undefined?' (twice the cores)':' (chosen for the run)'}, under 10% memory free, or ${Math.round(options.levelLimitMs/1000)} s a level`,
    agents:'2 (Lead, the main Agent, and Mona), each on a profile of its own; each Member\'s Conversation with one of them in turn',
    shared:'Lead\'s Team chat, every Member a reader, busy with a Turn held running the whole run',
   };
@@ -248,7 +278,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const base=join(options.out,options.name);
   writeFileSync(`${base}.json`,`${JSON.stringify({...report,samples:levels.flatMap(level=>level.samples)},null,1)}\n`);
   let text=markdown(report);
-  if(options.baseline) text+=`\n## Compared with ${options.baseline}\n\n${compareMarkdown(JSON.parse(readFileSync(options.baseline,'utf8')),report)}\n`;
+  if(options.baseline) text+=`\n## Compared with ${relative(process.cwd(),options.baseline)||options.baseline}\n\n${compareMarkdown(JSON.parse(readFileSync(options.baseline,'utf8')),report)}\n`;
   writeFileSync(`${base}.md`,text);
   return {...report,samples:levels.flatMap(level=>level.samples)};
  } finally {

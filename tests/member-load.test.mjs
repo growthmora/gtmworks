@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, compareMarkdown, levelReport, markdown, runReport } from './member-load/measure.mjs';
+import { compare, compareMarkdown, levelReport, markdown, runReport, stages as stageList } from './member-load/measure.mjs';
 import { deliveryFaults } from './member-load/delivery.mjs';
 import { ramp, stopReason } from './member-load/guard.mjs';
 
@@ -44,6 +44,15 @@ test('the Turn\'s start and the model\'s time are reported with no target and ne
  assert.equal(stages.turnStart.p95,4000);
  assert.equal(stages.turnStart.verdict,'reported');
  assert.equal(stages.model.verdict,'reported');
+});
+
+test('the time from opening a Conversation until Send can be pressed is reported beside the Agent details, with no target',()=>{
+ const {stages}=levelReport({level:1,samples:[ok('ready',38000)]});
+ assert.equal(stageList.find(stage=>stage.key==='ready')?.label,'Open to Send pressable');
+ assert.equal(stages.ready.target,null);
+ assert.equal(stages.ready.p95,38000);
+ assert.equal(stages.ready.verdict,'reported');
+ assert.deepEqual(Object.keys(stages).slice(2,5),['details','ready','ownDrawn']);
 });
 
 test('a Turn start that never came fails its stage though no target is set, and the delayed-read recovery samples are listed apart, not judged',()=>{
@@ -138,6 +147,9 @@ test('the workload stops on errors past its allowance, a loaded host, low memory
  assert.equal(stopReason({...calm,load:9.1}),'load average 9.1 on 4 cores, past 8');
  assert.equal(stopReason({...calm,freeRatio:0.06}),'memory 6% free, under 10%');
  assert.equal(stopReason({...calm,elapsedMs:610000}),'ran 610 s, past the 600 s allowed');
+ // A load limit chosen for the run replaces twice the cores, and is named as the limit passed.
+ assert.equal(stopReason({...calm,load:9.1,maxLoad:12}),null);
+ assert.equal(stopReason({...calm,load:12.4,maxLoad:12}),'load average 12.4 on 4 cores, past 12');
 });
 
 test('two runs compare stage by stage, a level or a number missing on one side shown as unavailable, never 0',()=>{

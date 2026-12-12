@@ -12,7 +12,7 @@ import { runWorkload, writers, type Fault } from './member-load/workload';
 const env=process.env;
 const engine=env.MEMBER_LOAD_ENGINE==='pinned'?'pinned':'fake';
 const out=env.MEMBER_LOAD_OUT??'playwright-report/member-load';
-const base={engine,modelMs:Number(env.MEMBER_LOAD_MODEL_MS??1500),maxErrors:Number(env.MEMBER_LOAD_MAX_ERRORS??3),levelLimitMs:Number(env.MEMBER_LOAD_LEVEL_SECONDS??900)*1000,out} as const;
+const base={engine,modelMs:Number(env.MEMBER_LOAD_MODEL_MS??1500),maxErrors:Number(env.MEMBER_LOAD_MAX_ERRORS??3),...(env.MEMBER_LOAD_MAX_LOAD?{maxLoad:Number(env.MEMBER_LOAD_MAX_LOAD)}:{}),levelLimitMs:Number(env.MEMBER_LOAD_LEVEL_SECONDS??900)*1000,out} as const;
 const fault=(text:string):Fault=>{
  if(!text||text==='none') return {};
  if(text==='drop-start') return {dropStart:true};

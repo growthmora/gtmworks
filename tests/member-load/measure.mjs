@@ -5,12 +5,14 @@
 /**
  * The stages a Member's journey is timed by, in the order the report shows them; `target` is the p95 the ticket sets in
  * ms, null where it sets none (the Turn's start and the model's own time are reported, never judged: no provider target
- * is invented).
+ * is invented). The time from opening the Member's Conversation until its Send can be pressed is reported beside them:
+ * the ticket sets it no target, and a page whose controls wait behind its own requests shows there.
  */
 export const stages=[
  {key:'firstByte',label:'First byte',target:1000},
  {key:'messages',label:'First visible real messages',target:1000},
  {key:'details',label:'Agent details',target:1000},
+ {key:'ready',label:'Open to Send pressable',target:null},
  {key:'ownDrawn',label:'Send to own message drawn',target:200},
  {key:'turnStart',label:'Send to actual Turn start',target:null},
  {key:'model',label:'Model time',target:null},

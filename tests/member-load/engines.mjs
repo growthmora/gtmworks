@@ -5,11 +5,15 @@
 //   pinned  the pinned Hermes image, unmodified (docs/engine-probes/engine-stack, started by scripts/member-load.mjs with
 //           this release's managed configuration and gtmworks's plugin), answering from the stack's local fake model
 //           provider, which holds each answer the `DELAY` seconds the message asks and reports when it was asked and
-//           when it answered. The lane's app reaches it at its usual address through a forward this file opens.
+//           when it answered. scripts/member-load.mjs forwards the lane's usual Engine address to it, and a loopback port
+//           to its model, so the stack keeps its network with no route out and the suite's offline guard holds.
 // Both give the session's stored rows by the Engine's own management route, read with the key the lane's app uses.
-import { createServer, connect } from 'node:net';
 import { fakeHermes } from '../fake-hermes.mjs';
 import { hermesHostOf } from '../lane.mjs';
+import { encryptSecret } from '../../lib/agent-crypto.mjs';
+
+// The encryption key scripts/web.sh gives a lane's app when none is set.
+const laneEncryptionKey='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const profileOf=(company,agent,main)=>main?`co-${company.replaceAll('-','')}`:`ag-${agent.replaceAll('-','')}`;
@@ -25,16 +29,6 @@ async function sessionRows(manage,key,session,profile) {
  const rows=Array.isArray(body)?body:body.messages??[];
  return rows.filter(row=>row.role==='user'||row.role==='assistant').filter(row=>typeof row.content==='string'&&row.content)
   .map(row=>({role:row.role==='user'?'person':'agent',text:row.content}));
-}
-
-/** A forward of the lane's Engine address to the pinned stack's, both listeners. */
-async function forward(host,pairs) {
- const servers=await Promise.all(pairs.map(([port,target])=>new Promise((resolve,reject)=>{
-  const {hostname,port:to}=new URL(target);
-  const server=createServer(socket=>{ const out=connect(Number(to),hostname); socket.pipe(out).pipe(socket); const end=()=>{ socket.destroy(); out.destroy(); }; socket.on('error',end); out.on('error',end); });
-  server.once('error',reject); server.listen(port,host,()=>resolve(server));
- })));
- return ()=>Promise.all(servers.map(server=>new Promise(resolve=>server.close(resolve))));
 }
 
 /**
@@ -61,15 +55,15 @@ export async function loadEngine(kind,{company}) {
     return Date.now()-from;
    },
    modelTime:async()=>undefined,
+   record:()=>null,
    rows:(session,profile)=>sessionRows(`http://${hermesHostOf()}:9119`,fake.settings.key,session,profile),
    resources:async()=>({}),
    async close() { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); for(const chat of live()) fake.settings.chat.release(chat.live); await fake.close(); },
   };
  }
- const run=process.env.MEMBER_LOAD_ENGINE_RUN; const manage=process.env.MEMBER_LOAD_ENGINE_MANAGE;
+ const manage=`http://${hermesHostOf()}:9119`;
  const model=process.env.MEMBER_LOAD_ENGINE_MODEL; const key=process.env.HERMES_API_KEY; const container=process.env.MEMBER_LOAD_ENGINE_CONTAINER;
- if(!run||!manage||!model||!key) throw new Error('the pinned Engine run is started by scripts/member-load.mjs --engine pinned, which gives its addresses and key');
- const close=await forward(hermesHostOf(),[[8642,run],[9119,manage]]);
+ if(!model||!key) throw new Error('the pinned Engine run is started by scripts/member-load.mjs --engine pinned, which forwards its addresses and gives its key');
  const call=async(path,init={})=>{
   const answer=await fetch(`${manage}${path}`,{...init,headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json',...init.headers},signal:AbortSignal.timeout(30000)});
   if(!answer.ok) throw new Error(`the Engine answered ${answer.status} to ${path}: ${(await answer.text()).slice(0,200)}`);
@@ -88,6 +82,9 @@ export async function loadEngine(kind,{company}) {
     await call(`/api/env?profile=${encodeURIComponent(name)}`,{method:'PUT',body:JSON.stringify({key:'API_SERVER_KEY',value:key})});
    }
   },
+  // The Company's Engine record given this Engine's key, as scripts/local-db.sh gives the fake's: the record is the only
+  // place the app reads the key from (#380), and the lane's holds the fake's.
+  record:()=>`update public.company_engines set key_encrypted=$engine$${encryptSecret(key,process.env.WEBHOOK_ENCRYPTION_KEY??laneEncryptionKey)}$engine$ where id=(select engine_id from public.companies where id='${company}');`,
   holdTeamRuns() {},
   async drive() { return undefined; },
   /** The fake provider's own time on the Turn's model calls (those offering tools; the title's side call is not the Turn's). */
@@ -104,6 +101,6 @@ export async function loadEngine(kind,{company}) {
     return {engineCpu:Number.parseFloat(cpu),engineMemory:memory.split('/')[0].trim()};
    } catch { return {}; }
   },
-  close,
+  async close() {},
  };
 }

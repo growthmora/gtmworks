@@ -21,13 +21,14 @@ export function ramp(text,{members}) {
 }
 
 /**
- * Why the workload stops now, or null to go on: more errors than allowed, the host's 1-minute load average past twice
- * its cores, less than a tenth of its memory free, or the level running past its time.
- * @param {{errors:number,maxErrors:number,load:number,cores:number,freeRatio:number,elapsedMs:number,limitMs:number}} read
+ * Why the workload stops now, or null to go on: more errors than allowed, the host's 1-minute load average past the
+ * limit chosen for the run (twice its cores when none is), less than a tenth of its memory free, or the level running
+ * past its time.
+ * @param {{errors:number,maxErrors:number,load:number,cores:number,maxLoad?:number,freeRatio:number,elapsedMs:number,limitMs:number}} read
  */
-export function stopReason({errors,maxErrors,load,cores,freeRatio,elapsedMs,limitMs}) {
+export function stopReason({errors,maxErrors,load,cores,maxLoad=2*cores,freeRatio,elapsedMs,limitMs}) {
  if(errors>maxErrors) return `${errors} errors, past the ${maxErrors} allowed`;
- if(load>2*cores) return `load average ${load.toFixed(1)} on ${cores} cores, past ${2*cores}`;
+ if(load>maxLoad) return `load average ${load.toFixed(1)} on ${cores} cores, past ${maxLoad}`;
  if(freeRatio<0.1) return `memory ${Math.round(100*freeRatio)}% free, under 10%`;
  if(elapsedMs>limitMs) return `ran ${Math.round(elapsedMs/1000)} s, past the ${Math.round(limitMs/1000)} s allowed`;
  return null;
