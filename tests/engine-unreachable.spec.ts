@@ -27,10 +27,10 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Lead',description:'Runs the team.',description_auto:false});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
 
-  // The Engine does not answer: a 500 is a definite no, never an unknown start, so the send records nothing. Its chat
-  // socket is refused too, and any socket gtmworks held to it is gone (#1511).
-  fake.settings.managementStatus=500; fake.settings.status=500;
-  fake.settings.chatRefused=true; for(const socket of fake.settings.chat.sockets) socket.terminate();
+  // The Engine is not running: both its listeners refuse the connection, as a stopped container's do (#3006), so a send
+  // certainly never reached it and records nothing; any socket gtmworks held to it is gone (#1511). An Engine that only
+  // answers with an error is up, and Settings reads it again instead (#2610, tests/engine-unreachable.test.mjs).
+  await fake.stop();
 
   await page.goto('/c/rs-learning/settings?section=models');
   await expect(page.locator('#sub-no-engine')).toHaveText('This company’s agent engine isn’t running. Ask the install owner to start it.');
@@ -55,7 +55,7 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   expect(fake.settings.chat.prompts).toHaveLength(0);
 
   // The Engine answers again: Try again sends the same message, with no reload and no second message.
-  fake.settings.status=200; fake.settings.managementStatus=200; fake.settings.chatRefused=false;
+  await fake.start();
   await line.getByRole('button',{name:'Try again'}).click();
   await expect.poll(()=>fake.settings.chat.prompts,{timeout:20000}).toEqual(['Are you there?']);
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Are you there?'})).toBeVisible({timeout:30000});

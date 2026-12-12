@@ -3804,5 +3804,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
   }
  };
- return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ const ports={api:server.address().port,management:management.address().port};
+ // An Engine that is not running (#387, #3006): `stop` closes both listeners, so every call is a refused connection, as
+ // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
+ const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); };
+ const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); };
+ return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }
