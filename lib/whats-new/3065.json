@@ -1,0 +1,6 @@
+{
+ "issue": 3065,
+ "date": "2026-12-12",
+ "en": { "title": "An assistant connects to an installed server from its /mcp address alone", "body": "Add your install’s /mcp address to Claude or another MCP client: it now finds the sign-in by itself, so you sign in and approve once, with no address to type in by hand." },
+ "ar": { "title": "المساعد بيوصل للسيرفر المتركّب من عنوان /mcp لوحده", "body": "ضيف عنوان /mcp بتاع التركيب بتاعك عند Claude أو أي برنامج MCP: دلوقتي بيلاقي تسجيل الدخول لوحده، فتسجّل دخول وتوافق مرة واحدة، من غير ما تكتب أي عنوان بإيدك." }
+}
