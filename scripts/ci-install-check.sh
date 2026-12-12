@@ -3103,7 +3103,10 @@ if grep -Eq '^Removed [0-9]+ old gtmworks images?' .gtmworks-updater.log; then f
 [[ $(repository_images localhost:5000/gtmworks) == "$app_images_before_failure" ]] || fail 'a failed update leaves every app image it met'
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_before_failure" ]] || fail 'a failed update leaves every work sandbox image it met'
 probe 'after the broken update was put back'
-# Automatic updates on: the next good release is installed without a click. The hour since the last check has passed.
+# Automatic updates on: the next good release is installed without a click. The failed Update now above holds the
+# automatic update for an hour from when it failed (ADR 0020); here that hour has passed.
+[[ $(cat .gtmworks-auto-failed) =~ ^[0-9]+$ ]] || fail 'a failed Update now holds the automatic update for an hour'
+echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
 FROM localhost:5000/gtmworks:0.0.1-ci
 RUN echo 'create table gtmworks_install.auto_update_probe(id integer);' > /app/install/supabase/migrations/99999999999999_auto_update_probe.sql

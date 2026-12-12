@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
+import { pollHeader } from '@/lib/person-use.mjs';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
@@ -339,7 +340,7 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
 type Started={session:string,code:string,link:string,interval:number};
 async function ask(body:object):Promise<{ok:boolean,body:Record<string,unknown>}> {
  try {
-  const response=await fetch('/api/company-sign-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/api/company-sign-in',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'intent')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json() as Record<string,unknown>};
  } catch { return {ok:false,body:{error:'signInFailed'}}; }
 }
