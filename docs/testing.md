@@ -321,7 +321,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (`scripts/check-plan-board-version.mjs`, #2892), and runs it again in a group of the merge queue against the group's
   base: a diff against the merge commit's first parent that touches
   `addons/plan-board/contract.mjs` while `addons/plan-board/package.json`'s version is not past the newest `plan-board-v*` tag
-  (unless it puts back the contract that version's own tag published), the tags read from `origin`, so the Release's pair gate (`scripts/check-plan-board-pair.mjs`) no longer finds it only after
+  (unless it puts back the contract that version's own tag published), or is not past a version its base already
+  raised and no tag published yet (#2899: that tag goes on the raise's merge commit), the tags read from `origin`, so the Release's pair gate (`scripts/check-plan-board-pair.mjs`) no longer finds it only after
   the merge (#2888).
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
