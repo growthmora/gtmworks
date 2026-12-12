@@ -476,6 +476,8 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await expect(inner.locator('#templates')).toHaveCount(0);
    await nav.getByRole('link',{name:t.templates,exact:true}).click();
    await inner.getByRole('button',{name:t.showTemplatesOnHome}).click();
+   // Shown again once saved: the gallery reloads without its button, and the boards then have the templates.
+   await expect(inner.getByRole('button',{name:t.showTemplatesOnHome})).toHaveCount(0);
    await nav.getByRole('link',{name:t.navBoards,exact:true}).first().click();
    await expect(inner.locator('#templates')).toBeVisible();
 
