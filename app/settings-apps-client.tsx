@@ -17,7 +17,7 @@ import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { pollHeader } from '@/lib/person-use.mjs';
-import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
+import { appsTally, appsGroups, appKey, serverKeyOf } from '@/lib/app-catalogue.mjs';
 import { useSaidWhen } from './agent-made';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
@@ -72,10 +72,11 @@ function State({app,say}:{app:CompanyApp,say:Say}) {
 // "Checking…" and no number (#2513).
 function Tally({items,say}:{items:AppItem[],say:Say}) {
  const tally=appsTally(items);
- return <>{tally.checking>0?<span className="badge apps-count" role="status">{say('stateChecking')}</span>
+ // The badges are one group (#2699): at a narrow width it takes a line of its own under the title, never squeezing it.
+ return <span className="apps-tallies">{tally.checking>0?<span className="badge apps-count" role="status">{say('stateChecking')}</span>
   :<span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>}
   {tally.waiting>0&&<span className="badge apps-tally">{say('countWaiting',String(tally.waiting))}</span>}
-  {tally.attention>0&&<span className="badge badge--warn apps-tally">{say('countAttention',String(tally.attention))}</span>}</>;
+  {tally.attention>0&&<span className="badge badge--warn apps-tally">{say('countAttention',String(tally.attention))}</span>}</span>;
 }
 
 // `items` are the apps the Engine offers: null when it cannot be read, undefined while the sheet is still reading them.
@@ -242,6 +243,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // A server with no sign-in, a token or a command in the work sandbox is turned on at the click: no vendor window opens.
  const direct=item.auth==='none'||item.auth==='header'||item.auth==='command';
  const custom=item.source==='custom';
+ // Each address the Agents' own profiles hold under this name, with the Agents that hold it (#2607).
+ const addresses=[...new Map(item.agents.filter(agent=>agent.own&&agent.url).map(agent=>[agent.url!,item.agents.filter(other=>other.own&&other.url===agent.url).map(other=>other.name)])).entries()].map(([url,agents])=>({url,agents}));
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
  const names=(ids:string[])=>ids.map(nameOf).join(say('namesSep'));
  // A key given as a file (#1022) is marked as one beside its value input, so the Administrator pastes the file's text. Each
@@ -332,7 +335,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    const doneNow:string[]=[];
    for(const id of queue) {
     const answer=await ask({...body,...keysFor(id),agent:id});
-    if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length) refreshApps(); return; }
+    // An App removed meanwhile (#2614) reads again, so the page no longer offers what is gone.
+    if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length||answer.body.error==='appsGone') refreshApps(); return; }
     if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
     doneNow.push(id);
    }
@@ -356,6 +360,26 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
  // every value, since its keys were removed when it was turned off.
  const holding=own.filter(agent=>agent.state!=='off'&&agent.state!==null);
+ // A Token App's token replaced for every Agent that has it on (#2851): each Agent's profile keeps its own copy, so the
+ // new one is sent to each in turn, and the page says which took it. One that is off takes the token typed when it is
+ // turned on again.
+ const [replacing,setReplacing]=useState(false);
+ const replaceToken=()=>startTransition(async()=>{
+  if(!token.trim()) { setError('tokenReplaceNone'); document.getElementById('app-token')?.focus(); return; }
+  setError(''); setReplacing(true);
+  const done:string[]=[];
+  for(const agent of holding) {
+   const answer=await ask({company,agent:agent.id,app:item.key,action:'rotate',token});
+   if(!answer.ok) { setReplacing(false); setError(`error.${String(answer.body.error||'appsFailed')}`); if(done.length) toast(say('tokenReplaced',names(done))); refreshApps(); return; }
+   done.push(agent.id);
+   // A server that refused the new token stops the round: the Agents after it keep the token that works. One the Engine
+   // has not tested yet holds the new token too, so the round goes on (#2851).
+   if(answer.body.status==='attention') { setReplacing(false); setError({key:'connectAttention',reason:reasonIn(answer.body)}); toast(say('tokenReplaced',names(done))); refreshApps(); return; }
+  }
+  setReplacing(false); setToken('');
+  if(done.length) toast(say('tokenReplaced',names(done)));
+  refreshApps();
+ });
  const rotate=()=>startTransition(async()=>{
   const typed=keyNames.filter(name=>keys[name]?.length);
   if(!typed.length) { setError('keysReplaceNone'); return; }
@@ -377,6 +401,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   setError('');
   const answer=await ask({company,agent:agent.id,app:item.key,action:'disconnect'});
   if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
+  // Removed meanwhile in another tab or by another Administrator (#2614): nothing was turned off here, and the page reads again.
+  if(answer.body.status==='gone') { toast(say('alreadyGone',item.name),{icon:'x'}); refreshApps(); return; }
   toast(say('agentCannotUse',agent.name,item.name),{icon:'x'});
   focusNext.current=`app-ag-${agent.id}`;
   refreshApps();
@@ -384,7 +410,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const disconnect=()=>startTransition(async()=>{
   const answer=await ask({company,app:item.key,action:'disconnect'});
   if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
-  toast(say(custom?'removed':'disconnected',item.name),{icon:'x'});
+  // Already gone everywhere (#2614): it says so, never that this press removed it.
+  toast(say(answer.body.status==='gone'?'alreadyGone':custom?'removed':'disconnected',item.name),{icon:'x'});
   if(place.kind==='address') router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
   void appsChanged(reader); if(address) router.refresh();
  });
@@ -431,6 +458,10 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
         keys, never a value (#1021), each marked when it is given as a file (#1022). */}
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
     {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
+    {/* A server an Administrator added names its address (#2607); when two Agents hold two servers under its name, each is named. */}
+    {custom&&addresses.length===1&&<div className="kv__row"><dt>{say('address')}</dt><dd><code dir="ltr" id="app-address">{addresses[0].url}</code></dd></div>}
+    {custom&&addresses.length>1&&<div className="kv__row"><dt>{say('address')}</dt><dd id="app-address"><p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say('addressSplit')}</span></p>
+     <ul className="app-address">{addresses.map(one=><li key={one.url}><code dir="ltr">{one.url}</code> · {one.agents.join(say('namesSep'))}</li>)}</ul></dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
     {on&&history&&<div className="kv__row"><dt>{say('historyAdded')}</dt><HistoryLine event={history.added} say={say} id="app-added"/></div>}
     {on&&history&&item.auth==='oauth'&&<div className="kv__row"><dt>{say('historySignedIn')}</dt>
@@ -443,7 +474,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
      {holding.length>0&&<><p className="set-hint" id="app-keys-replace-hint">{say('keysReplaceHint')}</p>
       <div><button type="button" className="btn btn--secondary btn--sm" id="app-keys-replace" aria-describedby="app-keys-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) rotate(); }}>{say('keysReplace')}</button></div></>}</div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
-    <label className="panel-card set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label></section>}
+    <div className="panel-card"><label className="set-field"><span>{say('tokenHint')}</span><input id="app-token" type="password" autoComplete="off" aria-invalid={failureKey(error)==='tokenReplaceNone'||undefined} value={token} onChange={event=>setToken(event.target.value)}/><span className="set-hint">{say('tokenNote')}</span></label>
+     {holding.length>0&&<><p className="set-hint" id="app-token-replace-hint">{named(say('tokenReplaceHint'),names(holding.map(agent=>agent.id)))}</p>
+      <div><button type="button" className="btn btn--secondary btn--sm" id="app-token-replace" aria-describedby="app-token-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) replaceToken(); }}>{say(replacing?'replacing':'tokenReplace')}</button></div></>}</div></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>
     <div className="panel-card">{item.fields!.map(field=><label key={field.name} className="set-field"><span>{field.prompt||field.name}{field.required&&<span aria-hidden="true"> *</span>}</span>
      <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}</div></section>}
@@ -465,7 +498,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
    {/* A server the Owner added keeps Remove while it is off for every Agent: it is still in their profiles. */}
    {owner&&(on||custom)&&(asking?<div className="app-off" role="group" aria-labelledby="app-off-t"><p id="app-off-t">{named(say(custom?'removeAsk':having.length>1?'disconnectAskMany':'disconnectAsk'),item.name,names(having.map(agent=>agent.id)))}</p>
      <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" id="app-off-cancel" disabled={pending} onClick={()=>setAsking(false)}>{say('cancel')}</button>
-      <button type="button" className="btn btn--primary btn--sm" id="app-off-go" disabled={pending} onClick={disconnect}>{say(custom?'remove':'disconnect')}</button></div></div>
+      <button type="button" className="btn btn--primary btn--sm" id="app-off-go" disabled={pending} aria-busy={pending||undefined} onClick={disconnect}>{say(pending?custom?'removing':'disconnecting':custom?'remove':'disconnect')}</button></div></div>
     :<div><button type="button" className="link-btn" id="app-off" onClick={()=>setAsking(true)}>{say(custom?'remove':'disconnect')} <bdi>{item.name}</bdi></button></div>)}
   </div>
   <footer className="modal__foot modal__foot--end">
@@ -512,12 +545,29 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const [picks,setPicks]=useState<string[]>(()=>own.filter(agent=>agent.main).map(agent=>agent.id)); const [queue,setQueue]=useState<string[]>([]);
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
- const [error,setError]=useState<string|Failure>(''); const [busy,setBusy]=useState(false);
+ // Which press runs (#2701): only the pressed button says so.
+ const [error,setError]=useState<string|Failure>(''); const [busy,setBusy]=useState<false|'test'|'add'>(false);
  const [following,setFollowing]=useState<{key:string,agent:string}|null>(null);
+ // The App of the name typed, when the name is taken (#2607): its page is where it is given to more Agents.
+ const [taken,setTaken]=useState<string|null>(null);
+ // Each picked Agent's outcome of an Add that did not end connected for every one of them (#2608), and the App it added.
+ const [results,setResults]=useState<{agent:string,state:string,reason:string}[]|null>(null); const [added,setAdded]=useState('');
  const nameOf=(id:string)=>item.agents.find(agent=>agent.id===id)?.name??'';
  const vendor=useRef<Window|null>(null); const left=useRef(following);
  const addressPage=place.kind==='address';
- const refreshApps=()=>{ void appsChanged(reader); if(addressPage) router.refresh(); };
+ const refreshApps=async()=>{ await appsChanged(reader); if(addressPage) router.refresh(); };
+ // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken.
+ const openApp=(key:string)=>{ if(place.kind==='address') router.replace(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };
+ // The name as the Engine keys it (#2613): shown as it is typed, and a name with no English letter or digit is refused here.
+ const key=serverKeyOf(name); const keyOk=appKey.test(key)&&key!=='own';
+ // What a press produced is moved into view and focused (#2696): a refused field, the error, the tools a Test lists, or
+ // each Agent's outcome of an Add; never left below the list of Agents.
+ // Kept as state, so the element is looked for in the draw that holds it, never in an earlier one still being committed.
+ const [reveal,setReveal]=useState<{id:string,at:number}|null>(null);
+ const show=(id:string)=>setReveal(now=>({id,at:(now?.at??0)+1}));
+ useEffect(()=>{ if(!reveal) return; const shown=document.getElementById(reveal.id); if(!shown) return;
+  shown.scrollIntoView?.({block:'nearest'}); shown.focus({preventScroll:true}); },[reveal]);
+ const refuse=(said:string|Failure,field?:string)=>{ setError(said); show(field??'own-err'); };
  useEffect(()=>{ left.current=following; });
  // Closing the page under an OAuth sign-in cancels it, as every app's page does.
  useEffect(()=>()=>{
@@ -538,13 +588,13 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
    if(answer.ok&&status==='connected') {
     toast(say('ownAdded',name.trim()||key));
     // The Agent stays first until its sign-in is connected; only then does the queue move on, and the form finishes
-    // only when every picked Agent has connected.
+    // only when every picked Agent has connected, on the new App's own page (#2696).
     const rest=queue.slice(1);
     if(rest.length) { setQueue(rest); setToken(''); return; }
-    setQueue([]); refreshApps(); if(addressPage) router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
+    setQueue([]); await refreshApps(); openApp(key);
    // A sign-in that did not finish has no Engine test answer to show: its own line, never a guessed reach (#947); a
    // failed request keeps the code its route answered, as every app's poll does.
-   } else setError(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
+   } else refuse(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
   };
   timer=setTimeout(poll,pollEvery);
   return ()=>{ stopped=true; clearTimeout(timer); };
@@ -553,24 +603,27 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
  const pick=(id:string)=>{ if(busy) return; setPicks(picks.includes(id)?picks.filter(other=>other!==id):[...picks,id]); };
  const submit=(action:'add'|'test')=>{
   if(busy) return;
-  if(!name.trim()||(sandboxed?!command.trim():!address.trim())) { setError(sandboxed?'commandRequired':'ownRequired'); return; }
-  if(kind==='header'&&!token.trim()) { setError('tokenNeeded'); return; }
+  // A refused field is focused, so the form moves to it (#2696); the error under the form names it.
+  if(!name.trim()) { refuse(sandboxed?'commandRequired':'ownRequired','own-name'); return; }
+  if(sandboxed?!command.trim():!address.trim()) { refuse(sandboxed?'commandRequired':'ownRequired',sandboxed?'own-command':'own-url'); return; }
+  if(!keyOk) { refuse('error.appsNameInvalid','own-name'); return; }
+  if(kind==='header'&&!token.trim()) { refuse('tokenNeeded','own-token'); return; }
   if(sandboxed) {
    const rows=keysOf();
-   if(rows.some(row=>!keyName.test(row.name)||row.value.length===0||row.value.includes('\u0000'))) { setError('keyInvalid'); return; }
-   if(new Set(rows.map(row=>row.name)).size!==rows.length) { setError('keyDuplicate'); return; }
+   if(rows.some(row=>!keyName.test(row.name)||row.value.length===0||row.value.includes('\u0000'))) { refuse('keyInvalid'); return; }
+   if(new Set(rows.map(row=>row.name)).size!==rows.length) { refuse('keyDuplicate'); return; }
   }
-  if(!picks.length) { setError('pickOne'); return; }
+  if(!picks.length) { refuse('pickOne',`own-pick-${own[0]?.id}`); return; }
   const popup=action==='add'&&kind==='oauth'?window.open('about:blank','_blank'):null;
-  if(action==='add'&&kind==='oauth'&&!popup) { setError('popupBlocked'); return; }
+  if(action==='add'&&kind==='oauth'&&!popup) { refuse('popupBlocked'); return; }
   void (async()=>{
-   setBusy(true); setError(''); setTools(null); setTested(null); setFailed([]);
+   setBusy(action); setError(''); setTools(null); setTested(null); setFailed([]); setTaken(null); setResults(null); setAdded('');
    const targets=action==='test'||kind!=='oauth'?picks:(queue.length?queue:picks);
    if(action==='test') {
     let shown:Record<string,unknown>|null=null; const unanswered:{agent:string,reason:string}[]=[];
     for(const agent of targets) {
      const answer=await askServer({company,agent,action,name,...serverOf()});
-     if(!answer.ok) { setBusy(false); setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
+     if(!answer.ok) { setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
      if(answer.body.state!=='connected') unanswered.push({agent,reason:reasonIn(answer.body)});
      if(!shown||(shown.state!=='connected'&&answer.body.state==='connected')) shown=answer.body;
     }
@@ -579,28 +632,49 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
     // connected, the one line under the tools says it, and its own reason.
     setTested({state:String(shown?.state||''),reason:reasonIn(shown??{})});
     setFailed(shown?.state==='connected'?unanswered:[]);
+    // The server answers, but its name is another App's (#2607): Add will be refused, and that App's page is offered.
+    if(shown?.taken===true&&typeof shown.key==='string') { setTaken(shown.key); setError('error.appsNameTaken'); }
+    show('own-tools-sec');
     setToken(''); setBusy(false); return;
    }
+   if(kind==='oauth') {
+    const agent=targets[0]!;
+    const answer=await askServer({company,agent,action,name,...serverOf()});
+    const url=answer.ok&&typeof answer.body.url==='string'?answer.body.url:null;
+    if(!url) { popup?.close(); setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
+    const added=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; vendor.current=popup; setToken('');
+    setQueue(targets); setFollowing({key:added,agent}); setBusy(false); return;
+   }
+   // Every picked Agent is asked, whatever the one before answered (#2608): each ends with its own outcome. A refusal of
+   // the request itself (a name in use, a token or command that can't be used) is the same for every Agent, so it stops
+   // before any is changed; once one Agent has an outcome, a later one's failure is that Agent's own line.
+   const outcomes:{agent:string,state:string,reason:string}[]=[]; let addedKey='';
    for(const agent of targets) {
     const answer=await askServer({company,agent,action,name,...serverOf()});
-    if(!answer.ok) { popup?.close(); setBusy(false); setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
-    // Added, but the engine did not reach it: the form stays, and the Engine's own reason stands under the line.
-    if(kind!=='oauth'&&answer.body.state!=='connected') { setBusy(false); setError({key:'connectAttention',reason:reasonIn(answer.body)}); refreshApps(); return; }
-    if(kind==='oauth') {
-     const url=typeof answer.body.url==='string'?answer.body.url:null;
-     if(!url) { popup?.close(); setBusy(false); setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
-     const key=String(answer.body.key||''); popup!.opener=null; popup!.location.href=url; vendor.current=popup; setToken('');
-     setQueue(targets); setFollowing({key,agent}); setBusy(false); return;
+    if(!answer.ok) {
+     const code=String(answer.body.error||'appsFailed');
+     if(!outcomes.length&&code!=='appsFailed'&&code!=='appsAgentNotOwn') {
+      setBusy(false); setToken(''); if(code==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${code}`); return;
+     }
+     outcomes.push({agent,state:'failed',reason:''}); continue;
     }
+    addedKey=String(answer.body.key||addedKey);
+    outcomes.push({agent,state:String(answer.body.state||''),reason:reasonIn(answer.body)});
    }
    setQueue([]); setToken(''); setBusy(false);
-   toast(say('ownAdded',name.trim())); refreshApps(); if(addressPage) router.replace(overlayHref(place.slug,'apps')); else place.back(item.key);
+   const changed=outcomes.some(one=>one.state!=='failed'&&one.state!=='had');
+   if(changed) await refreshApps();
+   // Every picked Agent has it and it answered: the new App's own page opens, with the toast (#2696).
+   if(addedKey&&changed&&outcomes.every(one=>one.state==='connected'||one.state==='had')) { toast(say('ownAdded',name.trim())); openApp(addedKey); return; }
+   setResults(outcomes); setAdded(outcomes.some(one=>one.state!=='failed')?addedKey:''); show('own-results');
   })();
  };
+ const resultWord=(state:string)=>state==='connected'?'ownResultConnected':state==='waiting'?'ownResultWaiting':state==='attention'?'ownResultAttention'
+  :state==='had'?'ownResultHad':state==='failed'?'ownResultFailed':'ownResultUnchecked';
  const errorKey=failureKey(error);
  return <>
   <header className="apps-head">
-   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={busy} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back" rtl={rtl}/></To>
+   <div className="sheet__top"><To place={place} step={{back:item.key}} stay={Boolean(busy)} className="circle-btn" id="apps-back" aria-label={say('back')}><SettingsIcon name="back" rtl={rtl}/></To>
     <h3 {...titled(place)} tabIndex={-1}>{title}</h3>{place.kind!=='sheet'&&<InfoTip about={preset?item.name:say('ownName')} id="apps-own-sub">{intro}</InfoTip>}<Close place={place}/></div>
    {place.kind==='sheet'&&<p className="apps-sub">{intro}</p>}
   </header>
@@ -608,7 +682,8 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
    {preset&&<div className="app-hero"><AppTile app={item} size="lg"/><p>{item.can}</p></div>}
    {item.docs&&<Guide href={item.docs} name={item.name} say={say}/>}
    <div className="panel-card own-form">
-    <label className="set-field"><span>{say('name')}</span><input id="own-name" type="text" autoComplete="off" placeholder={say('nameHint')} aria-invalid={(errorKey==='ownRequired'||errorKey==='commandRequired')&&!name.trim()||undefined} aria-describedby="own-err" value={name} onChange={event=>setName(event.target.value)}/></label>
+    <label className="set-field"><span>{say('name')}</span><input id="own-name" type="text" autoComplete="off" placeholder={say('nameHint')} aria-invalid={(errorKey==='ownRequired'||errorKey==='commandRequired')&&!name.trim()||errorKey==='error.appsNameInvalid'&&!keyOk||errorKey==='error.appsNameTaken'||undefined} aria-describedby="own-key-hint own-err" value={name} onChange={event=>{ setName(event.target.value); setTaken(null); }}/>
+     {name.trim()&&<span className={keyOk?'set-hint':'set-err'} id="own-key-hint" dir="auto">{keyOk?named(say('ownKeyAs'),key):say('error.appsNameInvalid')}</span>}</label>
     <label className="set-field"><span>{say('kind')}</span><select id="own-kind" value={kind} onChange={event=>{ setKind(event.target.value as 'oauth'|'header'|'none'|'command'); setError(''); }}>
      <option value="oauth">{say('kindOauth')}</option><option value="header">{say('kindHeader')}</option><option value="none">{say('kindNone')}</option><option value="command">{say('kindCommand')}</option></select></label>
     {sandboxed?<>
@@ -633,19 +708,24 @@ function OwnTool({place,company,owner,rtl,item,text}:{place:AppsPlace,company:st
    </div>
    {owner&&<section className="apps-sec" aria-labelledby="own-pick-h"><h4 className="apps-sec__h" id="own-pick-h">{say('whoGets')} <span className="num muted">{picks.length}</span></h4>
     <div className="panel-card" role="group" aria-labelledby="own-pick-h">{own.map(agent=>{ const picked=picks.includes(agent.id);
-     return <button key={agent.id} type="button" className="panel-row tm-pick" role="checkbox" id={`own-pick-${agent.id}`} aria-checked={picked} aria-disabled={busy||undefined} onClick={()=>pick(agent.id)}>
+     return <button key={agent.id} type="button" className="panel-row tm-pick" role="checkbox" id={`own-pick-${agent.id}`} aria-checked={picked} aria-disabled={Boolean(busy)||undefined} onClick={()=>pick(agent.id)}>
       {face(agent)}<span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
       <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div></section>}
    {following&&<p className="set-hint" role="status">{say('waiting',name.trim())}</p>}
-   {error&&<p className="set-err" role="alert" id="own-err">{say(errorKey)}<Why said={failureReason(error)}/></p>}
-   {tools&&<section className="apps-sec" aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
+   {error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey)}<Why said={failureReason(error)}/>
+    {taken&&<>{' '}<button type="button" className="link-btn" id="own-taken-open" onClick={()=>openApp(taken)}>{named(say('takenOpen'),taken)}</button></>}</p>}
+   {results&&<section className="apps-sec" id="own-results" tabIndex={-1} role="status" aria-labelledby="own-results-h"><h4 className="apps-sec__h" id="own-results-h">{say('ownResults')}</h4>
+    <ul className="panel-card own-results">{results.map(one=><li key={one.agent} id={`own-result-${one.agent}`} className={one.state==='failed'?'is-off':one.state==='connected'||one.state==='had'?undefined:'is-wait'}>
+     {named(say(resultWord(one.state)),nameOf(one.agent))}<Why said={one.reason}/></li>)}</ul>
+    {added&&<div><button type="button" className="btn btn--secondary btn--sm" id="own-results-open" onClick={()=>openApp(added)}>{named(say('takenOpen'),added)}</button></div>}</section>}
+   {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
     <div className="panel-card">{tools.length?<ul className="own-tools">{tools.map(tool=><li key={tool}><code>{tool}</code></li>)}</ul>
      :<p className="panel-empty">{tested?.state==='connected'?say('toolsNone'):say('toolsFailed')}<Why said={tested?.reason??''}/></p>}
      {failed.map(failure=><p key={failure.agent} className="set-err" id={`own-test-fail-${failure.agent}`}>{named(say('testFailedFor'),nameOf(failure.agent))}<Why said={failure.reason}/></p>)}</div></section>}
   </div>
   <footer className="modal__foot modal__foot--end">
-   <button type="button" className="btn btn--secondary" id="own-test" aria-disabled={busy||following!==null||undefined} onClick={()=>{ if(!busy&&!following) submit('test'); }}>{busy?say('testing'):say('test')}</button>
-   <button type="button" className="btn btn--primary" id="own-add" aria-disabled={busy||following!==null||undefined} onClick={()=>{ if(!busy&&!following) submit('add'); }}>{busy?say('adding'):queue.length?named(say('addFor'),nameOf(queue[0])):say('add')}</button>
+   <button type="button" className="btn btn--secondary" id="own-test" aria-disabled={Boolean(busy)||following!==null||undefined} onClick={()=>{ if(!busy&&!following) submit('test'); }}>{busy==='test'?say('testing'):say('test')}</button>
+   <button type="button" className="btn btn--primary" id="own-add" aria-disabled={Boolean(busy)||following!==null||undefined} onClick={()=>{ if(!busy&&!following) submit('add'); }}>{busy==='add'?say('adding'):queue.length?named(say('addFor'),nameOf(queue[0])):say('add')}</button>
   </footer>
  </>;
 }

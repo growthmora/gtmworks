@@ -40,6 +40,8 @@ const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:$
 const keyOf=(reader:Reader)=>`${companyOf(reader)}${reader.language}`;
 // A read this recent is shown as it is when a page is drawn; opening the sheet or changing an app reads again anyway.
 const freshFor=60_000;
+// A tab come back to after this long reads its list again (#2614); its tests answer from what the web process kept.
+const backAfter=15_000;
 
 // Who is signed in, as the Shell drew it: only the sheet's provider says so, before any part of the page reads.
 export function useSignedIn(person:string) {
@@ -51,7 +53,7 @@ export function useSignedIn(person:string) {
  },[person]);
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
-const current=({person}:Reader)=>!person||person===readingFor;
+const current=({person}:Pick<Reader,'person'>)=>!person||person===readingFor;
 
 // Each Agent of an app given the state and reason a test gave it, the others as they were; the app's own state follows.
 type AgentStates=Map<string,{state:AppState|null,reason?:string}>;
@@ -176,27 +178,68 @@ export function retestApp(reader:Reader,app:string) {
  void testApp(reader,key,app,signIns,entry.list);
 }
 
-// An app was connected or disconnected: every language's read of this Company for this person is stale (no one else's
-// copy is held), and this one is read now.
-export function appsChanged(reader:Reader) {
+// Every language's read of this Company for this person is stale (no one else's copy is held).
+function staleFor(reader:Pick<Reader,'company'|'person'>) {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
  for(const key of going.keys()) if(key.startsWith(prefix)) going.delete(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
+ listeners.forEach(listener=>listener());
+}
+// The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
+// shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
+type Heard={company:string,person:string};
+let channel:BroadcastChannel|null|undefined;
+const appsChannel=()=>{
+ if(channel!==undefined) return channel;
+ channel=typeof BroadcastChannel==='function'?new BroadcastChannel('gtmworks-apps'):null;
+ if(channel) channel.onmessage=({data}:MessageEvent<Heard>)=>{
+  if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
+  staleFor(data);
+  for(const key of [...held.keys()]) if(key.startsWith(companyOf(data))) void readApps({...data,language:key.slice(companyOf(data).length)});
+ };
+ return channel;
+};
+// An app was connected or disconnected: this tab's reads of the Company are stale, this one is read now, and the other
+// tabs hear of it.
+export function appsChanged(reader:Reader) {
+ staleFor(reader);
+ try { appsChannel()?.postMessage({company:reader.company,person:reader.person} satisfies Heard); } catch { /* a tab that cannot post still reads its own */ }
  return readApps(reader);
 }
 
+// Which Agents have which App on, as one string: what another tab's or browser's change can alter. Every Agent is listed
+// on every card, reading off when it does not have the App; a test's answer (checking, connected) changes nothing here.
+const holders=(apps:AppItem[]|null|undefined)=>JSON.stringify((apps??[]).map(app=>[app.key,app.agents.filter(agent=>agent.state!==null&&agent.state!=='off').map(agent=>agent.id).sort()]).sort());
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 // The apps as last read, without asking for a read: for a part of the page whose sheet or menu reads them itself.
 // Whether the apps are still being read for this reader: not read yet, a read on its way, or an app's test still waited for. A
 // test asked again after a pause (a failed one, up to five times) is still waited for until it is given up (#2752).
 export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe,()=>{ const key=keyOf(reader); const entry=held.get(key); return !entry||going.has(key)||entry.testing.size>0; },()=>true);
+// How many App changes this tab has made or heard of (#2737): a part that reads one Agent's Apps itself (the
+// Conversation's sign-in line) reads again on each.
+export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
 export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its three values, not a new object on every draw.
  const key=keyOf(reader); const {company,person,language}=reader;
  const apps=useHeldApps(reader);
  useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person,language}); },[key,company,person,language]);
+ // A tab come back to reads again when its list is more than a few seconds old (#2614): an App removed in another browser,
+ // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
+ useEffect(()=>{
+  appsChannel();
+  // What the read found changed (an App, or an Agent that has it) is told like a change heard from another tab, so a part
+  // that reads one Agent's Apps itself (the Conversation's sign-in line, #2737) reads again too.
+  const back=()=>{
+   if(document.visibilityState!=='visible') return;
+   const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
+   const before=holders(last.apps);
+   void readApps({company,person,language}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+  };
+  window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
+  return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
+ },[key,company,person,language]);
  return apps;
 }

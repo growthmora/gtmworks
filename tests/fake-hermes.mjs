@@ -3020,8 +3020,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{name,transport:'stdio',url:null,command:body.command,args:body.args||[],auth:null,enabled:true,tools:null,source:'config',plugin:null});
     }
     if(auth==='header'&&!body.bearer_token) return send(response,400,{detail:'Bearer token is required'});
-    const cfg={url:body.url,...(auth==='oauth'?{auth:'oauth'}:{}),...(auth==='header'?{headers:{Authorization:'Bearer MCP_BEARER_TOKEN'}}:{})};
-    if(auth==='header') settings.serverTokens.set(`${scoped}:${name}`,String(body.bearer_token));
+    // A token is saved in the profile's own .env under the name Hermes derives, and the header refers to it (v0.23.0
+    // _save_bearer_auth_token, _env_key_for_server); the remove route below leaves it there, as Hermes does (#2850).
+    const tokenKey=`MCP_${name.toUpperCase().replace(/[^A-Z0-9]/g,'_')}_API_KEY`;
+    const cfg={url:body.url,...(auth==='oauth'?{auth:'oauth'}:{}),...(auth==='header'?{headers:{Authorization:`Bearer \${${tokenKey}}`}}:{})};
+    if(auth==='header') {
+     settings.serverTokens.set(`${scoped}:${name}`,String(body.bearer_token));
+     if(scoped==='default') settings.defaultEnv[tokenKey]=String(body.bearer_token); else if(home) (home.env||={})[tokenKey]=String(body.bearer_token);
+    }
     keepServers({...servers,[name]:cfg});
     return send(response,200,{name,transport:'http',url:body.url,auth:auth==='none'?null:auth,enabled:true,tools:null,source:'config',plugin:null});
    }

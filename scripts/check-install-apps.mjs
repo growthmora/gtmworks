@@ -99,7 +99,7 @@ assert.equal('tools' in catalogue.klaviyo,false,'connecting writes no tools.incl
 assert.equal(catalogue.klaviyo.oauth?.redirect_uri,back('klaviyo'),'the sign-in comes back through gtmworks');
 assert.equal(await stateOf('klaviyo'),'waiting','on, but nobody signed in yet: it waits for its first sign-in (#1362)');
 assert.deepEqual(await finishAppSignIn(target,{key:'klaviyo',flow:'install-check-unknown-flow',answer:{code:'bogus',state:'bogus'}}),{state:'expired'});
-assert.deepEqual(await disconnectApp(target,'klaviyo'),{state:'disconnected'});
+assert.deepEqual(await disconnectApp(target,'klaviyo'),{state:'disconnected',was:'on'});
 
 // The Owner's own tool: no sign-in, a token, and OAuth, each added to the one Agent profile, tested, read back and removed.
 const kinds=[
@@ -123,7 +123,7 @@ for(const given of kinds) {
  assert.equal('tools' in read[given.key],false,`${given.key} carries no tool filter`);
  assert.equal(JSON.stringify(read).includes(token),false,`${given.key}: the token is not in the profile config`);
  assert.equal(await stateOf(given.key),'connected',`${given.key} is on for its Agent`);
- assert.deepEqual(await disconnectApp(target,given.key),{state:'disconnected'},`${given.key} removed`);
+ assert.deepEqual(await disconnectApp(target,given.key),{state:'disconnected',was:'on'},`${given.key} removed`);
  assert.equal((await servers())[given.key],undefined,`${given.key} left the profile`);
 }
 assert.equal(JSON.stringify(await servers()).includes(token),false,'no token in any profile config');
@@ -267,7 +267,7 @@ try {
  // The Activity log as the person reads it: the connect names who asked and, in its details, the App and the Agent.
  const logged=(await person.from('company_log').select('actor_id,action,details').eq('company_id',company).eq('action','app_connected')).data??[];
  assert.ok(logged.some(row=>row.actor_id===user.id&&row.details?.app==='check-tool-oauth'&&row.details?.agent_name===lead.name),`the Activity log names the person and the Agent: ${JSON.stringify(logged)}`);
- assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected'},'check-tool-oauth removed');
+ assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected',was:'on'},'check-tool-oauth removed');
  console.log(JSON.stringify({connections:'refused without an Owner\'s mark; the Conversation\'s Turn ended and its page\'s read kept it; the Agent said the link; the app\'s callback finished it through the plugin\'s relay; connected for the Agent; logged'}));
 } finally { toolModel.close(); }
 

@@ -9,6 +9,7 @@ import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { useRerun } from '@/app/conversation/rerun';
+import { appsChanged } from '@/app/company-apps-read';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
@@ -430,6 +431,51 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 10000 }).toBe(works);
  expect(asked.map(body => [body.agent, body.app, body.action])).toEqual([['a-analyst', 'notion', 'connect'], ['a-analyst', 'notion', 'poll']]);
  expect(opened.location.href).toBe('https://vendor.example/sign-in');
+});
+
+// #2737: the line reads the Agent's Apps as its profile holds them now: an App taken from it since (Undo on the made
+// Agent's card) offers no sign-in, which would give it again, and says a new connection is the person's own.
+for (const [language, taken] of [['en', 'Analyst no longer has Notion. Giving it again is a new connection, made by you, not the one the main Agent gave.'],
+ ['ar', 'Analyst مبقاش معاه Notion. لو اديته تاني ده توصيل جديد باسمك، مش اللي اداهوله الوكيل الرئيسي.']] as const) test(`in ${language} an App taken from the Agent since the reply offers no sign-in there`, async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', async (url: string) => {
+  asked.push(url);
+  if (url.startsWith('/api/company-apps?') && url.includes('&agent=a-analyst')) return Response.json({ tools: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', state: 'checking', use: '' }] });
+  return url.includes('&intent=read') ? found([]) : url.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
+  steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
+ await render(transcript(initial, language));
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
+ const row = document.querySelector('.turns [data-kind="sign-in"]')!;
+ expect(row.querySelector('span')?.textContent).toBe(taken);
+ expect(row.textContent).not.toContain(language === 'en' ? 'Sign in' : 'ادخل');
+ expect(asked.filter(url => url.includes('action=') || url === '/api/company-apps')).toEqual([]);
+});
+
+// #2908 (#2737): an Undo pressed while the Conversation is open takes the sign-in away at once: the line reads the Agent's
+// Apps again on every App change this tab makes or hears of, never only when it is first drawn.
+test('an App taken from the Agent while the Conversation is open offers no sign-in from then on', async () => {
+ let gone = false;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/company-apps?') && url.includes('&agent=a-analyst')) return Response.json({ tools: gone ? [] : [{ key: 'notion', name: 'Notion', mark: 'N', state: 'waiting', use: '' }] });
+  return url.includes('&intent=read') ? found([]) : url.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Notion waits for your sign-in.', created_at: at,
+  steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
+ await render(transcript(initial, 'en'));
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent).toContain('Sign in');
+ expect(document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state')).toBeNull();
+ gone = true;
+ await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
+ expect(document.querySelector('.turns [data-kind="sign-in"]')?.textContent).not.toContain('Sign in');
+ // Given again from its page (or a read that had answered from a list kept from before the give): the next read that
+ // finds the App with the Agent offers its sign-in again.
+ gone = false;
+ await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
+ await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 4000 }).toContain('Sign in');
+ expect(document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state')).toBeNull();
 });
 
 // #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.
