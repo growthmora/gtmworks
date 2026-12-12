@@ -215,8 +215,9 @@ function editorFor(card) {
     else if ((found = /(?:^|\s)\/([\p{L}\p{N}]{0,20})$/u.exec(before))) {
       const query = found[1].toLocaleLowerCase();
       editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
-    } else if ((found = /(?:^|\s)@([^\s@[\]()]{0,40})$/u.exec(before))) {
-      const query = found[1].toLocaleLowerCase();
+    } else if ((found = /(?:^|\s)@([^\n@[\]()]{0,40})$/u.exec(before))) {
+      // A card's or a board's name has spaces, so the @ reads on past them, as the comment box's does (#2455).
+      const query = found[1].trim().toLocaleLowerCase();
       const from = caret - found[1].length - 1;
       editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => one.name.toLocaleLowerCase().includes(query)).slice(0, 8) };
       // The cards and boards whose names hold it (#2455) come after the people, once the search has answered.

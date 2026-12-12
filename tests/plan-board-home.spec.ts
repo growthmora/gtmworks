@@ -346,8 +346,9 @@ test('through the gate, Home\'s feed, template categories and dismissal, the wor
   await card(member.request,list,'Soon, not mine',inHours(2));
   await card(member.request,list,'Later, mine',inHours(48),true);
   await card(member.request,list,'Undated',null);
-  const done=await card(member.request,list,'Done already',inHours(-3));
-  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true})).status).toBe(200);
+  const doneAt=inHours(-3);
+  const done=await card(member.request,list,'Done already',doneAt);
+  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true,due:doneAt})).status).toBe(200);
   // A private board of the Administrator's with a card due soon: never in the Member's feed.
   const hidden=(await call(owner.request,'POST','boards',{name:'Owner only',visibility:'private'})).body.id as string;
   const hiddenList=(await call(owner.request,'POST',`boards/${hidden}/lists`,{name:'Secret'})).body.id as string;
