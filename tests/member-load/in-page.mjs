@@ -14,11 +14,14 @@
 //   lines       [{at, kind: 'start'|'end', run, end?}]: a Turn's first view line (the Engine began it: its `message.start`
 //               reached the page; a placeholder is not a start) and its end line, as the live read brought them
 // The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
-// measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long.
-/** @param {{dropStart?:boolean,delayEndMs?:number}} fault */
+// measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long,
+// `delayReadMs` holds each read of the Conversation's messages that long before it is sent. `holdLive` (set on the probe
+// by the workload, ms) holds the next live read once before it is sent: the recovery check's one delayed read.
+/** @param {{dropStart?:boolean,delayEndMs?:number,delayReadMs?:number}} fault */
 export function memberLoadProbe(fault) {
  const now=()=>performance.timeOrigin+performance.now();
- const state={firstReal:null,details:null,pressed:null,marks:{},lines:[]};
+ const state={firstReal:null,details:null,pressed:null,marks:{},lines:[],holdLive:0};
+ const held=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  Object.defineProperty(window,'__memberLoad',{value:state,configurable:true});
  const real='.turns li.msg[data-author]:not([data-live]):not(.is-sending)';
  const look=()=>{
@@ -39,8 +42,10 @@ export function memberLoadProbe(fault) {
  document.addEventListener('keydown',event=>{ if(event.key==='Enter'&&!event.shiftKey&&event.target instanceof Element&&event.target.closest('.composer')) state.pressed=now(); },{capture:true});
  const fetched=window.fetch.bind(window);
  window.fetch=async(input,init)=>{
-  const response=await fetched(input,init);
   const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+  if(fault.delayReadMs&&url.includes('/api/conversations?')&&url.includes('intent=read')) await held(fault.delayReadMs);
+  if(state.holdLive&&url.includes('/api/conversation-live')&&!url.includes('subagents=1')) { const ms=state.holdLive; state.holdLive=0; await held(ms); }
+  const response=await fetched(input,init);
   if(!url.includes('/api/conversation-live')||url.includes('subagents=1')||!response.body) return response;
   const reader=response.body.getReader(); const decoder=new TextDecoder(); const encoder=new TextEncoder();
   let buffer=''; const started=new Set();
@@ -58,7 +63,7 @@ export function memberLoadProbe(fault) {
      }
      else if(line&&typeof line.end==='string') {
       state.lines.push({at:now(),kind:'end',run:typeof line.run==='string'?line.run:null,end:line.end});
-      if(fault.delayEndMs) await new Promise(resolve=>setTimeout(resolve,fault.delayEndMs));
+      if(fault.delayEndMs) await held(fault.delayEndMs);
      }
      controller.enqueue(encoder.encode(text));
     }

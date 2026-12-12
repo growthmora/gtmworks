@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
+import { settled } from '../settled';
 import { originOf } from '../lane.mjs';
 import { memberLoadProbe } from './in-page.mjs';
 import { loadEngine, loadMessage } from './engines.mjs';
@@ -39,23 +40,17 @@ export const writers:Member[]=[
  ...[1,2,3,4,5].map(n=>({email:`agent${n}@example.com`,id:`30000000-0000-0000-0000-00000000000${n}`,name:`Contributor ${n}`})),
 ];
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 const openLimit=15000; const turnLimit=60000;
 // The earlier messages each Conversation holds before any is measured: its Engine session is a populated one.
 const earlier=3;
 
 /** Where a page's probe stands, read from the page. */
-type Probe={firstReal:number|null,details:number|null,pressed:number|null,marks:Record<string,{own:number|null,reply:number|null}>,lines:{at:number,kind:'start'|'end',run:string|null,end?:string}[]};
+type Probe={firstReal:number|null,details:number|null,pressed:number|null,marks:Record<string,{own:number|null,reply:number|null}>,lines:{at:number,kind:'start'|'end',run:string|null,end?:string}[],holdLive:number};
 const probeOf=(page:Page)=>page.evaluate(()=>(window as unknown as {__memberLoad:Probe}).__memberLoad);
 async function waitProbe<T>(page:Page,read:(probe:Probe)=>T|null|undefined,limit:number):Promise<T|null> {
- const until=Date.now()+limit;
- for(;;) {
-  const probe=await probeOf(page).catch(()=>null);
-  const got=probe?read(probe):null;
-  if(got!==null&&got!==undefined) return got;
-  if(Date.now()>until) return null;
-  await sleep(25);
- }
+ let got:T|null=null;
+ await expect.poll(async()=>{ const probe=await probeOf(page).catch(()=>null); got=probe?read(probe)??null:null; return got!==null; },{timeout:limit,intervals:[25]}).toBe(true).catch(()=>{});
+ return got;
 }
 
 /** The rows a page draws, real messages only, in order: what its Member sees. */
@@ -94,9 +89,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const joined:Joined[]=await Promise.all(members.map(async(member,at)=>{
    const context=await browser.newContext({viewport:{width:1440,height:900}});
    contexts.push(context);
-   await context.addInitScript(memberLoadProbe,{dropStart:fault.dropStart===true,delayEndMs:fault.delayEndMs??0});
+   await context.addInitScript(memberLoadProbe,{dropStart:fault.dropStart===true,delayEndMs:fault.delayEndMs??0,delayReadMs:fault.delayReadMs??0});
    const page=await context.newPage();
-   if(fault.delayReadMs) await page.route(/\/api\/conversations\?.*intent=read/,async route=>{ await sleep(fault.delayReadMs!); await route.continue(); });
    const agent=agents[at%agents.length];
    try { await signIn(page,member.email,`/c/${slug}/chat/${agent.id}`);
    const box=page.getByLabel('Message',{exact:true});
@@ -180,7 +174,9 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const other=inLevel[(at+1)%inLevel.length];
     if(other!==member) {
      await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
-     await sleep(1000);
+     // A page that drew a Conversation after all is read once its own read settled; one that refused draws none.
+     const transcript=member.page.locator('.transcript');
+     if(await transcript.count()) await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}).catch(()=>{});
      views.push({viewer:member.name,conversation:other.conversation,rows:await rowsOf(member.page)});
     }
     views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,member.agent.main?`co-${company.replaceAll('-','')}`:`ag-${member.agent.id.replaceAll('-','')}`).catch(()=>[] as Row[])});
@@ -212,7 +208,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const box=page.getByLabel('Message',{exact:true});
     await hydrated(box);
     await box.fill(loadMessage(marker,options.engine,options.modelMs));
-    if(recovering) await page.route('**/api/conversation-live?**',async route=>{ await sleep(3000); await route.continue(); },{times:1});
+    if(recovering) await page.evaluate(()=>{ (window as unknown as {__memberLoad:Probe}).__memberLoad.holdLive=3000; });
     await page.getByRole('button',{name:'Send',exact:true}).click();
     const until=Date.now()+turnLimit;
     const modelHeld=engine.drive(marker,options.modelMs,until);
