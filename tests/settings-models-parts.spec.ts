@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
+import { engineDeadline } from '../lib/engine/transport.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
 // RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held past its deadline: the
@@ -52,7 +53,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
-  fake.settings.managedDelay=(method,path)=>signInRead(method,path)?10000:null;
+  // Held twice the Engine's deadline, so it times out and never lands while held.
+  fake.settings.managedDelay=(method,path)=>signInRead(method,path)?engineDeadline*2:null;
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
@@ -64,8 +66,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await reading.first().scrollIntoViewIfNeeded();
   // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
-  // The Engine answers again: each part's next read lands and takes its line's place. A read held past the Engine's
-  // deadline never lands itself, and the choices wait for a read of the Providers rather than offer every model (#2965).
+  // The Engine answers again: each part's next read lands and takes its line's place. The time allowed covers the part's
+  // pause before it asks again (app/settings-part-read.tsx).
   fake.settings.managedDelay=null;
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
@@ -128,7 +130,8 @@ test('a part whose read fails keeps its last good read and says it is read again
 const sideJob=(job:string,words:string)=>Object.fromEntries(['provider','model','base_url','api_key'].map(part=>[`auxiliary.${job}.${part}`,
  {type:'string',description:`Auxiliary → ${words} → ${part==='base_url'?'Base Url':part==='api_key'?'Api Key':part[0].toUpperCase()+part.slice(1)}`,category:'auxiliary'}]));
 test('an Administrator picks a model for a side job the Engine describes, every Agent holds it, and the route refuses the rest',async({page})=>{
- const jobs=[['vision','Vision'],['title_generation','Title Generation'],['made_up_job','Made Up Job']];
+  // Each side job: its key, the Engine's words for it, and the name the screen gives it.
+ const jobs=[['vision','Vision',en('settingsSideJob_vision')],['title_generation','Title Generation',en('settingsSideJob_title_generation')],['made_up_job','Made Up Job','Made Up Job']];
  fake.settings.configSchema={fields:Object.assign({},...jobs.map(([job,words])=>sideJob(job,words))),category_order:[]};
  fake.settings.configDefaults={auxiliary:Object.fromEntries(jobs.map(([job])=>[job,{provider:'auto',model:'',base_url:'',api_key:''}]))};
  const auxiliary=()=>fake.settings.profiles.get(co)?.config?.auxiliary;
@@ -137,12 +140,14 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
   const side=section(page,'md-h-jobs');
   await expect(side).toBeVisible({timeout:15000});
-  // A side job gtmworks names is shown in its words (#2700); one it does not name keeps the Engine's own name.
-  const named=[en('settingsSideJob_vision'),en('settingsSideJob_title_generation'),'Made Up Job'];
-  for(const name of named) await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
+  // A side job gtmworks names is shown in its words, never the Engine's (#2700); one it does not name keeps the Engine's.
+  for(const [,words,name] of jobs) {
+   await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
+   if(words!==name) await expect(side.getByRole('group',{name:words,exact:true})).toHaveCount(0);
+  }
   await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
   // The pick is applied to every Agent, after a confirmation, and the line says what they use now.
-  const vision=side.getByRole('group',{name:en('settingsSideJob_vision'),exact:true});
+  const vision=side.getByRole('group',{name:jobs[0][2],exact:true});
   await vision.getByRole('combobox').selectOption('anthropic/claude-sonnet-4-6');
   await vision.getByRole('button',{name:en('settingsApply')}).click();
   await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
