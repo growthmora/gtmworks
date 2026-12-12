@@ -1,21 +1,21 @@
 // When an Agent's list of sessions in the Engine is read again (lib/conversation-list.ts keeps the last good read, in the
-// server's memory only, ADR 0030). A read is fresh for 15 seconds. A session asked for the first time is read at once.
-// A session asked for in the last 10 minutes that the last read drew without its first words, because the Engine had not
-// made it yet or had made it with no message yet (it makes the session, then takes the message), is read again at most
-// every 2 seconds, so a Conversation just started is listed by its first words with the next poll rather than by its
-// Agent's name for up to 15 seconds (#2731). One the Engine answered missing is not.
+// server's memory only, ADR 0030): once the read is `freshFor` old, at once for a session asked for the first time, and
+// at most every `settleEvery` for a session whose Conversation is `young` (its row made in the last `youngFor`, never
+// counted from when this server first asked for it, which after a restart is every session) that the last read drew
+// without its first words, because the Engine had not made it yet or had made it with no message yet (it makes the
+// session, then takes the message), unless the Engine answered it missing. A Conversation just started is so listed by its first words with the
+// sidebar's next poll rather than by its Agent's name until the read is stale (#2731).
 // `read`: begin a read now. `wait`: the list waits a moment for the read out, as it may hold what was asked.
-export const freshFor=15000, youngFor=10*60*1000;
-const settleEvery=2000;
+export const youngFor=10*60*1000;
+const freshFor=15000, settleEvery=2000;
 
 type Listed={title?:string|null,preview?:string|null};
 export type ListKept={at:number,tried:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
 
-export function listRead(kept:ListKept,asked:string[],now:number):{read:boolean,wait:boolean} {
+export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number):{read:boolean,wait:boolean} {
  const unheld=asked.some(id=>!kept.wanted.has(id));
  const unsettled=asked.some(id=>{
-  const first=kept.wanted.get(id);
-  if(first===undefined||now-first>=youngFor||kept.missing.has(id)) return false;
+  if(!young.has(id)||!kept.wanted.has(id)||kept.missing.has(id)) return false;
   const held=kept.sessions.get(id);
   return !held||!(held.title||held.preview);
  });

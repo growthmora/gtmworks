@@ -5,7 +5,7 @@ import { companyEngine, listedBotChat, openTurn, seenAgents, turnActivity, turnW
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, conversationUnread } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
-import { freshFor, listRead, youngFor } from './session-list-reads';
+import { listRead, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -50,9 +50,6 @@ const firstWait=1500, newWait=500;
 const listPages=10, listPage=100;
 // shortcut: a read confirms at most 50 unseen sessions on their own; the rest are drawn from their rows until a later read.
 const confirmAtMost=50;
-// A session the Engine's list does not hold is a Conversation not started yet while its row is younger than `youngFor`
-// (lib/session-list-reads.ts), and gone after (its Agent deleted on the Engine): the slow drift check then forgets its row
-// (lib/conversation-drift.mjs).
 
 const keyOf=(company:string,profile:string)=>`${company}:${profile}`;
 type Profile=NonNullable<Awaited<ReturnType<typeof companyEngine>>> extends {on:(profile:string)=>infer P}?NonNullable<P>:never;
@@ -88,14 +85,15 @@ async function readList(kept:Kept,on:Profile) {
 
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
 // not hold a session asked for; null when there has never been a good read (its rows are then drawn from themselves).
-async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number):Promise<Kept|null> {
+// `young`: the sessions of Conversations whose rows were made in the last `youngFor` (lib/session-list-reads.ts).
+async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set()):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
  if(!kept) { kept={chat:null,at:0,began:0,tried:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
  const good=kept.at>0;
  // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
  // first words (lib/session-list-reads.ts, #2731).
- const {read,wait}=listRead(kept,wanted,now);
+ const {read,wait}=listRead(kept,wanted,young,now);
  for(const id of wanted) if(!kept.wanted.has(id)) kept.wanted.set(id,now);
  if(read&&on) {
   kept.tried=now;
@@ -184,11 +182,15 @@ export async function personConversations(db:Database,company:string,t:Translate
   const profile=profiles.get(row.agent_id!)!;
   byProfile.set(profile,[...byProfile.get(profile)??[],row.hermes_session_id]);
  }
- const reads=new Map(await Promise.all([...byProfile].map(async([profile,sessions])=>[profile,await profileSessions(company,profile,engine?.on(profile)??null,sessions,now)] as const)));
+ const young=new Set(rows.flatMap(row=>row.hermes_session_id&&now-Date.parse(row.created_at)<youngFor?[row.hermes_session_id]:[]));
+ const reads=new Map(await Promise.all([...byProfile].map(async([profile,sessions])=>[profile,await profileSessions(company,profile,engine?.on(profile)??null,sessions,now,young)] as const)));
  const keptOf=(row:Row)=>row.hermes_session_id&&profiles.has(row.agent_id!)?reads.get(profiles.get(row.agent_id!)!)??null:null;
  const sessionOf=(row:Row)=>row.hermes_session_id?keptOf(row)?.sessions.get(row.hermes_session_id):undefined;
  // A session is gone only by a whole read that began after it was asked for: its profile unknown to the Engine, or the
  // session answered not found on its own read while its row is no longer young.
+ // A session the Engine's list does not hold is a Conversation not started yet while its row is younger than `youngFor`
+ // (lib/session-list-reads.ts), and gone after (its Agent deleted on the Engine): the slow drift check then forgets its
+ // row (lib/conversation-drift.mjs).
  const goneOf=(row:Row)=>{
   const kept=keptOf(row); if(!kept||!row.hermes_session_id||sessionOf(row)) return false;
   return kept.complete&&(kept.wanted.get(row.hermes_session_id)??Infinity)<=kept.began&&(kept.gone||kept.missing.has(row.hermes_session_id)&&now-Date.parse(row.created_at)>=youngFor);
