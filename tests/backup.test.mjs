@@ -23,7 +23,7 @@ function archivedPaths() {
   // each walk's first test.
   const list = install.slice(install.lastIndexOf('\n      {\n', start), start);
   const found = install.slice(copy, start).split('\n').map(line => line.trim())
-    .filter(line => line.startsWith('find ') && line.endsWith('> /tmp/found'));
+    .filter(line => line.startsWith('find ') && /> \/tmp\/found( \|\| walked)?$/.test(line));
   const finds = [...list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find ')), ...found];
   assert.ok(finds.length > 0, 'the archive is made from the paths its list finds');
   return finds.flatMap(line => {
