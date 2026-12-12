@@ -132,8 +132,9 @@ export async function watchPlaceholders(page: Page) {
       watched.placeholdersWaiting++;
       const hold = element.getAnimations().find(animation => (animation as CSSAnimation).animationName === 'gw-sk-hold');
       // A placeholder taken away before its hold ends cancels the hold, which rejects `finished`. One with no hold (its
-      // stylesheet holds none) is seen as it is drawn.
-      const ended: Promise<unknown> = hold ? hold.finished : Promise.resolve();
+      // stylesheet holds none) is given the same span a person would see it for, 400 ms on the page's own animation
+      // timeline (an empty animation's end, never a timer), and is seen only when it is still there after it.
+      const ended: Promise<unknown> = hold ? hold.finished : element.animate([], { duration: 400 }).finished;
       ended.then(() => element.isConnected && element.checkVisibility({ checkVisibilityCSS: true }) ? watched.placeholderSeen(element.textContent ?? '') : undefined, () => {})
         .finally(() => { watched.placeholdersWaiting--; });
     };

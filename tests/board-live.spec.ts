@@ -64,8 +64,12 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) reloaded=true; });
  // An Agent starts on it.
  const moved=Date.now();
+ const beforeRunning=seen.frames().length;
  kanban.move(card.id,'running');
  await expect(inColumn(page,'running',card.id)).toBeVisible({timeout:1000});
+ // The server's own word of that change has come too (the page may have drawn it from a read of its own first), so no
+ // check of the membership it made before sending it is still on its way.
+ await expect.poll(()=>said(seen.frames().slice(beforeRunning),message=>message.changed?.includes(card.id)===true)).toBe(true);
  expect(Date.now()-moved).toBeLessThan(1000);
  await expect(inColumn(page,'running',card.id).getByRole('img',{name:'Working on it now'})).toBeVisible();
  // Another Member comments on it.
@@ -100,12 +104,17 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
  const seen=sockets(page);
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  // Every timer of the page from here on is the test's, so the slow read comes when the test moves the clock.
+ // The words of the page's socket since the reload: the one opened before it said its own.
+ const reloaded=seen.boards().length;
  await page.clock.install(); await page.reload();
+ const sinceReload=()=>seen.boards().slice(reloaded).flatMap(one=>one.frames);
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
- await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
+ await expect.poll(()=>said(sinceReload(),message=>message.stream==='open')).toBe(true);
+ const beforeCut=sinceReload().length;
  fake.settings.kanbanStreamDown=true;
  try {
-  await expect.poll(()=>said(seen.frames(),message=>message.stream==='down')).toBe(true);
+  // The stream is down once the server says so after the cut, never on a word it said before.
+  await expect.poll(()=>said(sinceReload().slice(beforeCut),message=>message.stream==='down')).toBe(true);
   const refused=fake.settings.kanbanRefused;
   kanban.move(card.id,'blocked');
   // No change comes while the stream is down: the server tries the Engine's stream again and is refused, and the page
@@ -131,8 +140,12 @@ test('a person whose membership ended stops receiving the board\'s changes witho
  await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
+ const beforeRunning=seen.frames().length;
  kanban.move(card.id,'running');
  await expect(inColumn(page,'running',card.id)).toBeVisible({timeout:1000});
+ // The server's own word of that change has come too (the page may have drawn it from a read of its own first), so no
+ // check of the membership it made before sending it is still on its way.
+ await expect.poll(()=>said(seen.frames().slice(beforeRunning),message=>message.changed?.includes(card.id)===true)).toBe(true);
  query(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
  try {
   // Membership is asked again before a change is sent once two seconds passed on the server's clock.
