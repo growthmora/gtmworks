@@ -1,7 +1,8 @@
 // Update now (#443, #917) on a real install: the install owner, the first run's Owner, signed in with their password
 // through the gateway, asks for an update exactly as /api/install-update does (request_install_update, as that person).
 // Run with node from the install machine's network: `request` asks and prints the state it left; `refused` expects the
-// switch to refuse it; `read` prints the state the install owner reads. A request that tries to name a version is refused
+// switch to refuse it; `read` prints the state the install owner reads; `use` marks the install used, as the app's
+// middleware does on each of a person's actions (#2889). A request that tries to name a version is refused
 // by the database, whatever it says.
 import assert from 'node:assert/strict';
 
@@ -30,4 +31,8 @@ if(step==='request') {
  assert.equal(read.status,200);
  const state=await read.json();
  console.log(`${state.state} ${state.version??''} ${state.button?'button-on':'button-off'}`);
-} else throw new Error(`usage: request | refused | read, not ${step}`);
+} else if(step==='use') {
+ const marked=await rpc('note_install_use');
+ assert.ok(marked.ok,`the Owner marks the install used (${marked.status})`);
+ console.log('used');
+} else throw new Error(`usage: request | refused | read | use, not ${step}`);

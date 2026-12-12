@@ -120,7 +120,7 @@ case "$*" in
   else
    printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
   fi; exit 0;;
- pull\\ *) echo "Digest: \${2##*@}"; exit 0;;
+ pull\\ *) [ -z "\${PULL_FAILS:-}" ] || exit 1; echo "Digest: \${2##*@}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
   [ -f "$FIXTURE/built/\${5##*sha256:}" ] || exit 1; cat "$FIXTURE/built/\${5##*sha256:}"; exit 0;;
@@ -151,21 +151,22 @@ case "$*" in
  *' ls /app/install/supabase/migrations') cat "$FIXTURE/migrations/\${3##*:}";;
  *' ls /addon/migrations') cat "$FIXTURE/addon-migrations/\${3##*:}";;
  *'exec -T db psql'*' -v step='*)
-  # The updater's row (#443): each step of get.sh is one fixed statement, played here on a file of four values.
+  # The updater's row (#443): each step of get.sh is one fixed statement, played here on a file of four values; used is
+  # the seconds since a person last acted in the app (#2889), empty for none.
   cat > /dev/null
   [ -z "\${UPDATES_MISSING:-}" ] || { echo 'ERROR:  relation "public.install_updates" does not exist' >&2; exit 3; }
   step= version=
   for arg; do case "$arg" in step=*) step=\${arg#step=};; version=*) version=\${arg#version=};; esac; done
   printf '%s %s\n' "$step" "$version" >> "$UPDATES_LOG"
-  button=t auto=f state=idle due=t
+  button=t auto=f state=idle used=
   [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
   case "$step" in
-   read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$due"; fi;;
+   read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$used"; fi;;
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
-   ignore) state=idle;; updating) state=updating due=f;; checked) due=f;; updated|failed|current) state=$step due=f;;
-   requested) [ "$state" != updating ] || state=requested;; due) due=t;;
+   ignore) state=idle;; updating) state=updating;; checked) ;; updated|failed|current) state=$step;;
+   requested) [ "$state" != updating ] || state=requested;;
   esac
-  printf 'button=%s auto=%s state=%s due=%s\n' "$button" "$auto" "$state" "$due" > "$UPDATES_FILE";;
+  printf 'button=%s auto=%s state=%s used=%s\n' "$button" "$auto" "$state" "$used" > "$UPDATES_FILE";;
  *'exec -T db psql'*' -v addon='*)
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
@@ -262,6 +263,8 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
  return {root,home,work,dir,env,
+  // The Engines watched idle for two hours (#2889): the updater's own record, as an hour of its runs leaves it.
+  idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-7200}\n`),
   line:(args=[],options)=>spawn([getScript,...args],options),
   piped:(args=[],options)=>spawn(['-s','--',...args],{...options,input:getText}),
   gtmworks:(args=[],options)=>spawn([join(home,'.local/bin/gtmworks'),...args],options),
@@ -1026,7 +1029,7 @@ test('an install made before the move, recorded under the owner it came from, up
  for(const build of [stale,newer]) writeFileSync(join(m.env.FIXTURE,'migrations',build),'001.sql\n002.sql\n003.sql\n004.sql\n');
  built(m,{[stale]:'2026-11-30T23:59:59Z',[mainHex]:'2026-12-01T10:00:00Z',[newer]:'2026-12-03T09:00:00Z'});
  // The updater reports it as the main build it is, by its digest, whichever owner's path it was installed from.
- m.setRow('button=t auto=f state=requested due=t');
+ m.setRow('button=t auto=f state=requested used=');
  m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{MAIN_HEX:mainHex}}));
  assert.deepEqual(m.updates().at(-1),`current main@sha256:${mainHex}`);
@@ -1550,7 +1553,7 @@ test('gtmworks updater: an Owner\'s request runs gtmworks update to the newest o
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ']);
  assert.deepEqual(m.installer(),[]);
- m.setRow('button=t auto=f state=requested due=t');
+ m.setRow('button=t auto=f state=requested used=');
  m.clearUpdates();
  const run=m.gtmworks(['updater']);
  ok(run);
@@ -1566,7 +1569,7 @@ test('gtmworks updater: an Owner\'s request runs gtmworks update to the newest o
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.installer(),[]);
  // Asked while already on the newest: nothing to update, and an Administrator is told so (#468).
- m.setRow('button=t auto=f state=requested due=f');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','updating ','current v1.10.0']);
@@ -1667,26 +1670,28 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
   assert.deepEqual(m.installer(),[],`${label}: the installer stopped at its lock`);
  };
  // An Administrator's request: the backup before the update meets the lock, so the request goes back to requested.
- m.setRow('button=t auto=f state=requested due=f');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  const asked=m.gtmworks(['updater'],{extra});
  ok(asked);
  assert.deepEqual(m.updates(),['read ','updating ','requested ']);
- assert.equal(m.row(),'button=t auto=f state=requested due=f');
+ assert.equal(m.row(),'button=t auto=f state=requested used=');
  assert.match(m.file('.gtmworks-updater.log'),/^Another install step held the install lock, so nothing was updated: gtmworks v1\.2\.3 keeps serving\./m);
  assert.doesNotMatch(m.file('.gtmworks-updater.log'),/The backup failed/);
  assert.match(asked.stdout,/^Another install step holds the install lock: the update waits for the next run of the updater\.$/m);
  unchanged('requested');
  // An automatic update stays due.
- m.setRow('button=t auto=t state=idle due=t');
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra}));
- assert.deepEqual(m.updates(),['read ','checked ','due ']);
- assert.equal(m.row(),'button=t auto=t state=idle due=t');
+ assert.deepEqual(m.updates(),['read ','checked ']);
+ assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'the automatic update stays due');
+ assert.equal(m.row(),'button=t auto=t state=idle used=');
  unchanged('automatic');
  // The next run with the lock free updates.
  await install.release();
- m.setRow('button=t auto=f state=requested due=f');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
@@ -1742,7 +1747,7 @@ test('an update whose installer meets an install lock held past its own wait lea
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {
  // The updater reads four values and passes none of them to the update: it runs `gtmworks update` with no option.
- assert.match(getText,/read\) sql="select button, auto, state, coalesce\(auto_checked_at < now\(\) - interval '1 hour', true\) from public\.install_updates;";;/);
+ assert.match(getText,/read\) sql="select button, auto, state, coalesce\(floor\(extract\(epoch from now\(\) - \(to_jsonb\(u\)->>'used_at'\)::timestamptz\)\)::bigint::text, ''\) from public\.install_updates u;";;/);
  assert.match(getText,/sh "\$dir\/gtmworks\.sh" --command --dir "\$dir" update >> "\$log" 2>&1/);
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -1762,132 +1767,235 @@ test('a request that names a version or anything else changes nothing beyond the
  }
 });
 
-test('with the button off a request is ignored; with automatic updates on the updater updates by itself, once an hour', t => {
+test('with the button off a request is ignored; with automatic updates on, a quiet install takes each newer version on the run after it', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- m.setRow('button=f auto=f state=requested due=t');
+ m.setRow('button=f auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  const ignored=m.gtmworks(['updater']);
  ok(ignored);
  assert.match(ignored.stdout,/Update now button is off .*: ignored\./);
  assert.deepEqual(m.updates(),['read ','ignore ']);
  assert.deepEqual(m.installer(),[]);
- m.setRow('button=t auto=t state=idle due=t');
+ // Nobody has used it for over an hour and no Agent works: the stable tag names a build this install does not run, so
+ // the update runs at once.
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
  assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup','update']);
- // Checked a moment ago: the next run waits for the hour.
- m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ']);
- // Due again with nothing newer: the update finds nothing and the state an Administrators read stays as it was.
- m.setRow('button=t auto=t state=updated due=t');
+ // The tag is read from the image, never from GitHub's API, which answers 60 times an hour.
+ assert.match(m.docker(),new RegExp(`^pull -q ghcr\\.io/${repo}:stable$`,'m'));
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
+ // Still quiet, the next run asks again, a minute later rather than an hour: the tag names nothing newer than the update
+ // found, so nothing is installed, and that tag is not asked about again.
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','checked ']);
- assert.equal(m.row(),'button=t auto=t state=updated due=f');
+ assert.equal(m.file('.gtmworks-auto-checked'),`sha256:${mainHex}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.equal(m.curl(),'','nothing newer behind the same tag: GitHub is not asked');
+ // The tag moves while it is still quiet: the next run asks the update again, with no hour between.
+ writeFileSync(join(m.dir,'.gtmworks-auto-checked'),`sha256:${'0'.repeat(64)}\n`);
+ m.setRow('button=t auto=t state=updated used=7300');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','checked ']);
+ assert.equal(m.row(),'button=t auto=t state=updated used=7300','an update that found nothing newer leaves the state an Administrator reads');
+ // A tag that cannot be read is no news: nothing runs and nothing waits.
+ m.clear(); m.clearUpdates(); rmSync(join(m.dir,'.gtmworks-auto-checked'));
+ ok(m.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
+ // An update already due keeps the time it fell due: a registry that does not answer for a minute does not put off the
+ // 24-hour fallback.
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),'1000\n');
+ ok(m.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}));
+ assert.equal(m.file('.gtmworks-auto-due'),'1000\n');
 });
 
-// #2119: an automatic update waits while an Agent is working, and goes on the first run after every Engine reports none.
-test('an automatic update waits while an Engine has an Agent working, then runs on the first run after it is idle', t => {
+// #2889: quiet means 60 minutes with no person's action and no Agent working.
+test('a person\'s action within the hour keeps a due automatic update waiting, and the log says why in one line', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
- m.setRow('button=t auto=t state=idle due=t');
- m.clear(); m.clearUpdates();
- const waited=m.gtmworks(['updater'],{extra:busy});
- ok(waited);
- assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
- assert.deepEqual(m.updates(),['read ']);
- assert.equal(m.row(),'button=t auto=t state=idle due=t','the automatic update stays due');
- assert.match(m.file('.gtmworks-auto-wait'),/^[0-9]+\n$/);
- assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a working Agent: Engine gtmworks-engine-first: 1 Agent working$/m);
- assert.deepEqual(m.installer(),[]);
- // The next run asks again, and still waits.
- m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater'],{extra:busy}));
- assert.deepEqual(m.updates(),['read ']);
- assert.deepEqual(m.installer(),[]);
- // Every Engine reports no Agent working: the same update runs on that run, and the wait goes.
+ m.setRow('button=t auto=t state=idle used=600');
+ m.idle();
+ for(const run of [1,2]) {
+  m.clear(); m.clearUpdates();
+  const waited=m.gtmworks(['updater']);
+  ok(waited,`run ${run}`);
+  assert.deepEqual(m.updates(),['read '],`run ${run}`);
+  assert.deepEqual(m.installer(),[],`run ${run}`);
+  assert.match(waited.stdout,/^The automatic update waits for a quiet hour: someone used gtmworks 10 minutes ago\.$/m);
+ }
+ assert.equal(m.file('.gtmworks-updater.log').split('\n').filter(line=>line.startsWith('The automatic update waits')).length,1,'one line, not one a run');
+ assert.match(m.file('.gtmworks-auto-due'),/^[0-9]+\n$/);
+ assert.match(m.gtmworks(['status']).stdout,/^Update now button: on\. Automatic updates: on, waiting for a quiet hour \(last use 10 minutes ago\)\.$/m);
+ // The hour passes with no one using it: the update runs, and the log keeps no wait line.
+ m.setRow('button=t auto=t state=idle used=3600');
+ m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
- assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
- assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+ assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a quiet hour/);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
+ assert.match(m.gtmworks(['status']).stdout,/^Update now button: on\. Automatic updates: on\.$/m);
+ // A shortened quiet hour, for tests.
+ m.setRow('button=t auto=t state=idle used=20');
+ m.idle();
+ rmSync(join(m.dir,'.gtmworks-auto-checked'),{force:true});
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{GTMWORKS_UPDATE_QUIET_WAIT:'10'}}));
+ assert.deepEqual(m.updates(),['read ','checked ']);
 });
 
-// #2119: a busy Engine does not hold the update back for ever; the shortened wait is the test's only help.
-test('after the wait, an Engine still working: the automatic update goes ahead, and the log says so', t => {
+test('an Engine with an Agent working keeps the automatic update waiting, with no limit but the fallback, and for an hour after', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
- m.setRow('button=t auto=t state=idle due=t');
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-6*3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:busy}));
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.deepEqual(m.updates(),['read ']);
- writeFileSync(join(m.dir,'.gtmworks-auto-wait'),`${Math.floor(Date.now()/1000)-120}\n`);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Agent is working \(Engine gtmworks-engine-first: 1 Agent working\)\.$/m);
+ assert.match(m.file('.gtmworks-busy-at'),/^[0-9]+\n$/);
+ // The Agent is done: the hour counts from when it was last seen working.
  m.clear(); m.clearUpdates();
- const over=m.gtmworks(['updater'],{extra:{...busy,GTMWORKS_UPDATE_BUSY_WAIT:'60'}});
- ok(over);
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes\.$/m);
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
- assert.match(m.file('.gtmworks-updater.log'),/^The automatic update goes ahead over a busy Engine after waiting \d+ seconds: Engine gtmworks-engine-first: 1 Agent working$/m);
- assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+ // No more going ahead over a busy Engine after 60 minutes.
+ assert.doesNotMatch(getText,/goes ahead over a busy Engine/);
 });
 
-// #2119: an update a held install lock stops deploys nothing, so it does not restart the 60 minutes.
-test('an update stopped at the install lock keeps the automatic wait, so the next free run goes ahead', async t => {
+// #2889: the Engines count as quiet only once the updater has watched them idle for the hour.
+test('with automatic updates just turned on, the Engines are watched idle for an hour before an update runs', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
- const wait={...busy,GTMWORKS_UPDATE_BUSY_WAIT:'60'};
- m.setRow('button=t auto=t state=idle due=t');
+ m.setRow('button=t auto=t state=idle used=');
  m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater'],{extra:busy}));
+ const waited=m.gtmworks(['updater']);
+ ok(waited);
+ assert.deepEqual(m.updates(),['read ']);
+ assert.match(waited.stdout,/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes\.$/m);
+ // Turned off and on again, the watch begins again.
+ m.idle();
+ m.setRow('button=t auto=f state=idle used=');
+ ok(m.gtmworks(['updater']));
+ assert.equal(existsSync(join(m.dir,'.gtmworks-busy-at')),false);
+});
+
+test('an update due for 24 hours with no quiet hour runs at 04:00, once no Agent works and no one acted in 5 minutes', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const hour=String(new Date().getHours()).padStart(2,'0');
+ // The hour as a person writes it, 4 rather than 04, is read the same.
+ const unpadded=String(new Date().getHours());
+ const other=String((new Date().getHours()+12)%24).padStart(2,'0');
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ const run=(row,extra={})=>{ m.setRow(row); m.clear(); m.clearUpdates(); ok(m.gtmworks(['updater'],{extra}),row); };
+ // Not the hour yet: it waits, and says when it will run.
+ run('button=t auto=t state=idle used=900',{GTMWORKS_UPDATE_FALLBACK_HOUR:other});
+ assert.deepEqual(m.updates(),['read ']);
+ assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The automatic update waits for a quiet hour: someone used gtmworks 15 minutes ago\\. It has waited 25 hours 0 minutes, so it runs at ${other}:00 once no Agent is working\\.$`,'m'));
+ // The hour, but an Agent is working: it waits for the turn to end.
+ run('button=t auto=t state=idle used=900',{GTMWORKS_UPDATE_FALLBACK_HOUR:hour,BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'});
+ assert.deepEqual(m.updates(),['read ']);
+ // The hour, no Agent working, but a person acted 2 minutes ago.
+ run('button=t auto=t state=idle used=120',{GTMWORKS_UPDATE_FALLBACK_HOUR:hour});
+ assert.deepEqual(m.updates(),['read ']);
+ // Less than the 24 hours (lengthened here): no fallback.
+ run('button=t auto=t state=idle used=900',{GTMWORKS_UPDATE_FALLBACK_HOUR:hour,GTMWORKS_UPDATE_FALLBACK_WAIT:'100000'});
+ assert.deepEqual(m.updates(),['read ']);
+ // The hour, every Engine idle (the one that worked an hour within the quiet hour), no one in the last 5 minutes: it
+ // runs, and the log says why.
+ run('button=t auto=t state=idle used=900',{GTMWORKS_UPDATE_FALLBACK_HOUR:unpadded});
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+ assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The automatic update runs at ${hour}:00: it waited 25 hours 0 minutes without a quiet hour, and no Agent is working\\.$`,'m'));
+});
+
+// #2889 (ADR 0020, one failure then a pause): a quiet install whose newest release fails is not updated again every minute.
+test('a failed automatic update is not run again on the next run, nor on the same build, until the hour has passed', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const failed=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}});
+ assert.equal(failed.status,1);
+ assert.deepEqual(m.updates(),['read ','checked ','failed v1.2.3']);
+ assert.equal(m.file('.gtmworks-auto-checked'),`sha256:${mainHex}\n`,'the build behind the tag is not tried again until the tag moves');
+ // The next run, still quiet: nothing is asked, and no backup is taken.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}}));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.deepEqual(m.installer(),[]);
+ // An hour on, the tag has moved: the update is asked again.
+ writeFileSync(join(m.dir,'.gtmworks-auto-failed'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ rmSync(join(m.dir,'.gtmworks-auto-checked'));
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+});
+
+// #1596: an update a held install lock stops deploys nothing, so it stays due with the time it has waited.
+test('an automatic update stopped at the install lock stays due, and the next free run goes ahead', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
  const start=Math.floor(Date.now()/1000)-120;
- writeFileSync(join(m.dir,'.gtmworks-auto-wait'),`${start}\n`);
- // A person's install holds the installer's lock: the update changed nothing, and the wait it reached stays.
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${start}\n`);
  const install=await holdLock(t,join(m.dir,'.install.lock'));
  m.clear(); m.clearUpdates();
- const refused=m.gtmworks(['updater'],{extra:{...wait,INSTALL_LOCK_WAIT:'1'}});
- ok(refused);
- assert.deepEqual(m.updates(),['read ','checked ','due ']);
- assert.equal(Number(m.file('.gtmworks-auto-wait').trim()),start,'the wait start is kept');
+ ok(m.gtmworks(['updater'],{extra:{INSTALL_LOCK_WAIT:'1'}}));
+ assert.deepEqual(m.updates(),['read ','checked ']);
+ assert.equal(Number(m.file('.gtmworks-auto-due').trim()),start,'the time it has been due is kept');
  assert.deepEqual(m.installer(),[],'the installer stopped at its lock');
- // The lock is free and the Engine still works: the same wait goes ahead, not a fresh 60 minutes.
  await install.release();
  m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater'],{extra:wait}));
+ ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
- assert.match(m.file('.gtmworks-updater.log'),/goes ahead over a busy Engine after waiting/);
- assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-due')),false);
 });
 
 test('an Engine that does not answer does not hold an automatic update, and Update now never waits', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  // The check itself gets no answer: nothing is known to be working, so the update runs.
- m.setRow('button=t auto=t state=idle due=t');
+ m.setRow('button=t auto=t state=idle used=');
+ m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{BUSY_FAIL:'1'}}));
  assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
- assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a working Agent/);
- // A person's Update now is their own moment: a working Agent is not even asked about.
+ assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a quiet hour/);
+ // A person's Update now is their own moment: neither a working Agent nor a person's use a minute ago is asked about.
  const asked=machine(t);
  ok(asked.line(['--version','v1.2.3']));
- asked.setRow('button=t auto=t state=requested due=t');
+ asked.setRow('button=t auto=t state=requested used=60');
  asked.clear(); asked.clearUpdates();
  ok(asked.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
  assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
  assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
- assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a working Agent/);
+ assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a quiet hour/);
 });
 
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  // Its migrations rolled back: the update put v1.2.3 back itself.
- m.setRow('button=t auto=f state=requested due=t');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  const rolled=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}});
  assert.equal(rolled.status,1);
@@ -1895,7 +2003,7 @@ test('a failed update shows the version still running: put back by the update, o
  assert.match(rolled.stderr,/The update failed; gtmworks v1\.2\.3 runs\./);
  assert.ok(!m.installer().some(line=>/ restore /.test(line)));
  // Its migrations ran before the new version failed to come up: the updater restores the update's backup with v1.2.3.
- m.setRow('button=t auto=f state=requested due=t');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  const restored=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1'}});
  assert.equal(restored.status,1,restored.stdout+restored.stderr);
@@ -1907,7 +2015,7 @@ test('a failed update shows the version still running: put back by the update, o
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
  // The new version came up healthy and recorded itself, then a later step failed: it stays, and no backup goes back.
- m.setRow('button=t auto=f state=requested due=t');
+ m.setRow('button=t auto=f state=requested used=');
  m.clear(); m.clearUpdates();
  const late=m.gtmworks(['updater'],{extra:{LATE_FAIL_REF:ref('v1.10.0')}});
  assert.equal(late.status,1);
@@ -1916,7 +2024,7 @@ test('a failed update shows the version still running: put back by the update, o
  assert.match(late.stderr,/came up healthy, then the update stopped on a later step/);
  ok(m.gtmworks(['restore',join(m.dir,'backups/gtmworks-test.tgz'),'--version','v1.2.3','--yes']),'back to v1.2.3 for the next case');
  // An update still marked running when an updater starts was stopped with the machine: it is failed, nothing runs.
- m.setRow('button=t auto=f state=updating due=f');
+ m.setRow('button=t auto=f state=updating used=');
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','failed v1.2.3']);
@@ -1932,8 +2040,8 @@ test('gtmworks update-button and auto-update write the switch, gtmworks status s
  const on=m.gtmworks(['auto-update','on']);
  ok(on);
  assert.match(on.stdout,/^Automatic updates are on:/m);
- assert.match(on.stdout,/waits while an Agent is working, up to 60 minutes, before an automatic update\.$/m);
- assert.equal(m.row(),'button=f auto=t state=idle due=t');
+ assert.match(on.stdout,/once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out\. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working\.$/m);
+ assert.equal(m.row(),'button=f auto=t state=idle used=');
  assert.match(m.gtmworks(['status']).stdout,/^Update now button: off\. Automatic updates: on\.$/m);
  ok(m.gtmworks(['update-button','on'])); ok(m.gtmworks(['auto-update','off']));
  assert.match(m.gtmworks(['status']).stdout,/^Update now button: on\. Automatic updates: off\.$/m);

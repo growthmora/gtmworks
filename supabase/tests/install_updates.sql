@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(21);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -45,5 +45,22 @@ select is((public.install_update()->>'button')::boolean,false,'and reads that th
 reset role;
 set local role service_role;
 select throws_ok($$update public.install_updates set button=true$$,'42501',null,'the service role cannot turn the button on');
+-- #2889: a signed-in member marks the install used, at most once a minute; a signed-out caller cannot, and none reads it.
+reset role;
+update public.install_updates set used_at=null;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select lives_ok($$select public.note_install_use()$$,'a Viewer marks the install used');
+select throws_ok($$select used_at from public.install_updates$$,'42501',null,'and cannot read when it was');
+reset role;
+select ok((select used_at > now() - interval '1 minute' from public.install_updates),'the time of the last use is recorded');
+update public.install_updates set used_at=now() - interval '30 seconds';
+set local role authenticated;
+select public.note_install_use();
+reset role;
+select ok((select used_at < now() - interval '20 seconds' from public.install_updates),'within a minute of the last mark the row is not written again');
+set local role anon;
+select throws_ok($$select public.note_install_use()$$,'42501',null,'a signed-out caller cannot mark the install used');
+reset role;
 select * from finish();
 rollback;

@@ -1,0 +1,6 @@
+{
+ "issue": 2889,
+ "date": "2026-12-12",
+ "en": { "title": "Automatic updates wait until no one is using gtmworks", "body": "With automatic updates on, a new version now goes in only after an hour in which no one used gtmworks and no agent was working, so an update no longer cuts off your work. While it stays quiet, each newer version goes in within a minute of coming out. An update that finds no quiet hour for a day runs at 4 in the morning, once the agents finish." },
+ "ar": { "title": "التحديثات التلقائية بتستنى لحد ما محدش يكون شغال على gtmworks", "body": "لو التحديثات التلقائية شغالة، النسخة الجديدة بقت بتنزل بس بعد ساعة محدش استخدم فيها gtmworks ومفيش وكيل كان شغال، فالتحديث مبقاش بيقطع شغلك. وطول ما الدنيا هادية، كل نسخة أحدث بتنزل في خلال دقيقة من نزولها. ولو التحديث ملقاش ساعة هادية طول يوم، بيتعمل الساعة ٤ الصبح بعد ما الوكلاء يخلصوا." }
+}
