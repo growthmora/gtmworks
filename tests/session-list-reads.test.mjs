@@ -34,6 +34,13 @@ test('a session started lately that the last read did not hold, or held with no 
  }
 });
 
+test('after a read that failed, a session without words waits for the 15 seconds, so an Engine that fails is not asked every 2 seconds', () => {
+ // The last good read is older than the last try: that try failed.
+ const list = kept({ at: t0 - 20_000, tried: t0, wanted: new Map([['s1', t0 - 20_000]]) });
+ assert.deepEqual(listRead(list, ['s1'], new Set(['s1']), t0 + 5000), { read: false, wait: false });
+ assert.deepEqual(listRead(list, ['s1'], new Set(['s1']), t0 + 15_000), { read: true, wait: true });
+});
+
 test('a session without words whose Conversation is not young, even one this server asks for the first time, or one the Engine answered missing, waits for the 15 seconds', () => {
  assert.deepEqual(listRead(kept({ wanted: new Map([['s1', t0]]) }), ['s1'], new Set(), t0 + 5000), { read: false, wait: false });
  assert.deepEqual(listRead(kept({ wanted: new Map([['s1', t0]]), missing: new Set(['s1']) }), ['s1'], new Set(['s1']), t0 + 5000), { read: false, wait: false });
