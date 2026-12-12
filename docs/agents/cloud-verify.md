@@ -100,6 +100,10 @@ journey's first message off the page for the 30 s it waits (#2738). So the journ
 (`journeyRequests`, for a Conversation and an Agent nobody has: each refuses, and none writes a row; the diagnostics route logs one refused line). A step that asks the app for
 a route of its own adds it there.
 
+A failed walk names each rebuild the dev server made and each client error the page sent to `/api/client-errors` on the
+way: a report's first request compiles that route mid-walk, and the next step waits behind the compile (#2906: a reload
+that cut off a server action was reported as a fault, and the press on Numbers that followed timed out).
+
 ## 3. Walk your own change
 
 The journey is the floor, not the ceiling. For a change a person can see or touch, sign in as the seeded person whose

@@ -563,7 +563,9 @@ a re-run of a published version builds and tags nothing. A gtmworks release pins
 the Add-on version gtmworks's catalogue offers (`lib/addons.mjs`) by digest, and
 fails before building anything while that version is not published, so a new
 Add-on version is tagged before the gtmworks release that offers it: until it is,
-`main` stops publishing too. Who may create a `plan-board-v*` tag is limited the same
+`main` stops publishing too. Once the tag's image is pushed, its run starts the newest
+refused `main` release again, so `main` publishes its newest checked commit without
+another push. Who may create a `plan-board-v*` tag is limited the same
 way as a `v*` tag: the tag ruleset `release tags: admins only` must include
 `refs/tags/plan-board-v*` beside `refs/tags/v*`.
 

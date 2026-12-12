@@ -317,6 +317,42 @@ test('Complete sends the person\'s completion summary, which the Engine keeps as
  } finally { await fake.close(); }
 });
 
+// #2660: a completion the Engine made but whose answer was lost is read back from the Engine, so it is told as made (and
+// its caller logs it once), never as a failure whose retry then finds the Task "already there". Only this request's own
+// completion counts: a Task another person completed meanwhile, or a column a status alone reaches, stays a failure.
+test('a move to Done whose answer is lost is read back and told as made only when the Engine holds this completion', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const done=kanban.task({title:'Course launch',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.loseAnswer=(id,body)=>id===done&&body.status==='done';
+  const ticks=kanban.ticks;
+  assert.deepEqual(await change(reader(),done,{column:'done',summary:'42 sign-ups.'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===done).status,'done');
+  // The Done that went through still frees the Cards waiting for it.
+  assert.ok(kanban.ticks>ticks);
+  // Sent again, it is where it was asked to go: no second move, and no act to log.
+  assert.deepEqual(await change(reader(),done,{column:'done',summary:'42 sign-ups.'}),{state:'changed',same:true});
+  // Another column has no line of who moved it: a lost answer there stays a failure.
+  const blocked=kanban.task({title:'Weekly report',status:'ready'}).id;
+  kanban.loseAnswer=(id,body)=>id===blocked&&body.status==='blocked';
+  assert.deepEqual(await change(reader(),blocked,{column:'blocked'}),{state:'unreachable'});
+  // A completion that did not reach the Engine, while another person completed the Task: not this request's act.
+  const raced=kanban.task({title:'Ads numbers',status:'ready'}).id;
+  fake.settings.managedFail=(method,path)=>{
+   if(method!=='PATCH'||!path.startsWith(`/api/plugins/kanban/tasks/${raced}`)) return null;
+   const task=kanban.tasks.find(found=>found.id===raced); task.status='done'; kanban.run(raced,{status:'done',outcome:'completed',summary:'Moved to Done by Mona',ended_at:9});
+   return 502;
+  };
+  assert.deepEqual(await change(reader(),raced,{column:'done'}),{state:'unreachable'});
+  // One that did not reach the Engine at all: the read back finds the Task where it was.
+  const stuck=kanban.task({title:'Course page',status:'ready'}).id;
+  fake.settings.managedFail=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${stuck}`)?502:null;
+  assert.deepEqual(await change(reader(),stuck,{column:'done'}),{state:'unreachable'});
+  assert.equal(kanban.tasks.find(task=>task.id===stuck).status,'ready');
+ } finally { await fake.close(); }
+});
+
 // #2158: a status the Task window's action row asks for names the person in the Task's comments; a board drop keeps its
 // own, as it did before the window's acts.
 test('a status the Task window moves is attributed to the person, and a board drop is not', async () => {

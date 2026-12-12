@@ -1,3 +1,5 @@
+import { companyNameOf, gateHeaders } from '../contract.mjs';
+
 // The routes of a person's own pages (#1395): My cards, filtered, and My activity, in pages. Both are the person's own, as
 // their settings are, so a Company Viewer and a Guest read theirs too.
 /** @typedef {import('./requests.mjs').Route} Route */
@@ -11,6 +13,10 @@ export const homeRoutes=[
   const before=Number(new URL(request.url??'/','http://plan-board').searchParams.get('before'));
   return [200,await store.myActivity(by,{before:Number.isSafeInteger(before)&&before>0?before:undefined})];
  }],
+ // Switch boards' Recent boards and Your Workspaces (#2598): the boards the person viewed lately that they still read, as
+ // Home reads them (store/home.mjs recent), and their Company's name as the gate names it, for its Workspace's heading.
+ ['GET',/^\/api\/me\/recent-boards$/,async(store,by,_,request)=>[200,{
+  company:companyNameOf(String(request.headers[gateHeaders.companyName]??'')),boards:await store.recent(by)}]],
  // The person's own name and username, for the header's account menu (#2451).
  ['GET',/^\/api\/me\/profile$/,async(store,by)=>[200,await store.myProfile(by)]],
 ];

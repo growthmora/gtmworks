@@ -28,7 +28,8 @@ import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionPr
 type KeyRow={provider:string,label:string,set:boolean};
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
-type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,noEngine:boolean};
+// keysOut: the providers whose key the Engine's pool found out of usage (#2702); null when unread.
+type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine:boolean};
 // Each Provider's models, by the Provider's id (lib/provider-models.mjs); null when unread.
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
@@ -45,7 +46,7 @@ type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|n
 // order, a signed-in subscription before a key (agent/credential_pool.py _normalize_pool_priorities, v0.23.0) and
 // accounts of one kind as the Engine lists them, so a Provider connected after the last ordering comes last. A second
 // account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2.
-function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>):Entry[] {
+function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:string[]|null=null):Entry[] {
  const signed=subscriptions.flatMap((provider):Entry[]=>{
   if(!signIns||signIns[provider].state==='notConnected') return [];
   const held=(accounts??[]).filter(row=>row.provider===provider);
@@ -53,7 +54,7 @@ function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],acco
   return held.map((row,at)=>{ const placed=at?`${t(subscriptionById[provider].message)} ${at+1}`:t(subscriptionById[provider].message);
    return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,on:providerOn(order,{provider,account:row.account})}; });
  });
- const held=(keys??[]).filter(row=>row.set).map(row=>({id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:false,on:providerOn(order,{provider:row.provider,account:keyAccount})}));
+ const held=(keys??[]).filter(row=>row.set).map(row=>({id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!keysOut?.includes(row.provider),on:providerOn(order,{provider:row.provider,account:keyAccount})}));
  return inOrder([...signed,...held],order);
 }
 const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
@@ -64,7 +65,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
  const order=read??{};
- const entries=entriesOf(t,subs.signIns,subs.accounts,keys?.keys??null,names,order);
+ const entries=entriesOf(t,subs.signIns,subs.accounts,keys?.keys??null,names,order,subs.keysOut??null);
  // The Providers that take a place: each the Engine lists by its own id (an older sign-in it lists no account for has none).
  const placed=entries.filter(entry=>entry.account);
  // A saved move waits for the page to read the new order before another is taken, from any Provider's details, so no
@@ -105,7 +106,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  }
  const open=(id:string)=>{ setChosen(id); setFocus({to:'detail',id}); };
  const back=()=>{ if(selected) setFocus({to:'row',id:selected}); setChosen(null); };
- const status=(entry:Entry)=>!entry.on?t('providersOff'):entry.kind==='key'?t('providersKeySaved'):partial(entry.state)?t('providersPartly'):entry.exhausted?t('providersExhausted'):t('signInConnected');
+ // A key the Engine's pool found out of usage says so before that it is saved (#2702): it is saved, and no Agent can answer on it.
+ const status=(entry:Entry)=>!entry.on?t('providersOff'):partial(entry.state)?t('providersPartly'):entry.exhausted?t('providersExhausted'):entry.kind==='key'?t('providersKeySaved'):t('signInConnected');
  const dot=(entry:Entry)=>!entry.on?' pv-dot--off':partial(entry.state)||entry.exhausted?' pv-dot--part':'';
  const backButton=<button type="button" className="link-btn sov-back pv-back" onClick={back}><SettingsIcon name="back" rtl={rtl}/><span>{t('providers')}</span></button>;
  const notes=owner?[...(keys?.waiting??[]).map(item=>['settingsModelsKeyWaiting',item.name||t('settingsModelsAnAgent')]),
@@ -197,7 +199,7 @@ function KeyDetail({company,owner,entry,placed,gate}:{company:string,owner:boole
   <div className="panel-card md-keys">
    <NameFact company={company} owner={owner} entry={entry}/>
    <Fact label={t('providersConnection')}>{t('providersKey')}</Fact>
-   <div className="md-key" id={`mdl-key-row-${row.provider}`}><KeyActions company={company} owner={owner} row={row}/></div>
+   <div className="md-key" id={`mdl-key-row-${row.provider}`}><KeyActions company={company} owner={owner} row={row} out={entry.exhausted}/></div>
   </div>
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
   <Advanced id={`pv-d-key-${row.provider}`} provider={row.provider}><p className="set-hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></Advanced>
@@ -426,7 +428,8 @@ const keyReason=(code:string)=>code==='keyNotAllowed'?'settingsModelsKeyRefused'
 // One provider's key (#124): whether it is set and, for the Owner, the one field that gives it and the control that
 // removes it. The value is never drawn back: the field starts empty every time and is cleared after it is sent. `rowed`
 // draws it as a row of the list of what is not connected yet, with the provider's mark.
-function KeyActions({company,owner,row,rowed=false}:{company:string,owner:boolean,row:KeyRow,rowed?:boolean}) {
+// `out`: the Engine's pool found the key out of usage (#2702), so its status says that, not only that it is set.
+function KeyActions({company,owner,row,rowed=false,out=false}:{company:string,owner:boolean,row:KeyRow,rowed?:boolean,out?:boolean}) {
  const {t}=useI18n(); const router=useRouter();
  const [open,setOpen]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const act=async(intent:'set'|'remove')=>{
@@ -446,7 +449,7 @@ function KeyActions({company,owner,row,rowed=false}:{company:string,owner:boolea
  return <>
   <div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
    <span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
-    <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>
+    <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>
    {owner&&row.set&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',row.label)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
    {owner&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={`${id}-form`} onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>}
   </div>

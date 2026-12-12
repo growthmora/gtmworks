@@ -74,5 +74,6 @@
   "closeBoardSaid": "Nobody can change a closed board. Its Admins can reopen it, or delete it for good. You can find it under Closed boards.",
   "closeBoardButton": "Close",
   "deleteBoardSaid": "All its lists, cards and activity will be deleted, and you can't reopen the board. There is no undo.",
-  "deleteBoardButton": "Delete for good"
+  "deleteBoardButton": "Delete for good",
+  "switchRecent": "Recent boards"
 }

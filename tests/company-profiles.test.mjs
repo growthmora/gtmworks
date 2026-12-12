@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
-import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
+import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readKeysOut, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
@@ -306,12 +306,12 @@ function sessions(fake,{owner,agents=[],logFails=false}) {
  return {db,service:{},asked,logged};
 }
 // The sign-in calls a test answers its own way, as the Engine handle names them.
-const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount'};
+const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut'};
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
  return {hermes:{address:fake.address,key:'test-only-key'},start:(target,provider)=>startSignIn(at(target),provider),poll:(target,provider,session)=>pollSignIn(at(target),provider,session),
   cancel:(target,session)=>cancelSignIn(at(target),session),disconnect:(target,provider)=>disconnectSignIn(at(target),provider),read:target=>readSignIns(at(target)),
-  accounts:target=>readSubscriptionAccounts(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
+  accounts:target=>readSubscriptionAccounts(at(target)),keysOut:target=>readKeysOut(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
 const ask=(person,driver,change)=>withDriver(SIGNINS,driver,()=>changeCompanySignIn(person.db,{company:two,provider:'openai-codex',...change}));
 const states=read=>read.signIns&&Object.fromEntries(Object.entries(read.signIns).map(([id,found])=>[id,found.state]));
 const signInPaths=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/providers/oauth/')).map(request=>`${request.method} ${request.path}`);
@@ -630,5 +630,29 @@ test('a new Agent profile starts with the main Agent\'s model, and learns by its
   assert.equal(read.state,'found');
   assert.deepEqual([read.config.memory?.write_approval,read.config.skills?.write_approval],[false,false],'the Engine reads both approvals off for it');
   assert.deepEqual(fake.settings.profiles.get(main).config,{memory:{write_approval:true},skills:{write_approval:true}},'the main Agent\'s profile is only read');
+ } finally { await fake.close(); }
+});
+
+// #2702, #2965: a key whose usage ran out is named by its provider, from the credential pool of the Company's shared space,
+// which holds the key, so Settings › Providers says it is out rather than "Key saved". Only a provider all of whose key
+// entries that pool marks exhausted is named; the root's pool, which holds no key of the Company's, is never read for it.
+test('the Providers list\'s sign-in read names each provider whose keys the shared space\'s pool found out of usage', async () => {
+ const fake=await fakeHermes({managementPort:0});
+ engineRecord(two,fake);
+ try {
+  const driver=pointedAt(fake);
+  const space=spaceOf(two);
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
+  await provideProfile(install(fake),{name:space,soul:'',config:{}});
+  const key=(id,last_status)=>({id,label:id,auth_type:'api_key',source:`env:${id}`,priority:0,access_token:`sk-test-${id}-0123456789`,last_status});
+  fake.settings.profilePools.set(space,{'opencode-go':[key('go1','exhausted')],openrouter:[key('or1','exhausted'),key('or2',null)],deepseek:[key('ds1',null)]});
+  // The root's pool marks another key of a provider out: it is not the Company's key, so it says nothing of it.
+  fake.settings.defaultPool.deepseek=[key('root-ds','exhausted')];
+  const owner=sessions(fake,{owner:true});
+  const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}));
+  assert.deepEqual(read.keysOut,['opencode-go'],'OpenRouter still has a key left, and DeepSeek\'s is out only in the root\'s pool');
+  assert.equal('keysOut' in await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two})),false,'a read that does not ask does not read the pool');
+  fake.settings.poolNamedFail=true;
+  assert.equal((await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,keysOut:true}))).keysOut,null,'an unread pool is unread, not none out');
  } finally { await fake.close(); }
 });

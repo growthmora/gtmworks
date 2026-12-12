@@ -12,6 +12,10 @@ promise; the issue of a test it quarantines is set to `priority:p0` and `ready-f
 promise; two tests of one issue get two branches, and a branch left with no pull request by a failed step is written again by the next run (#2772).
 promise; the pattern keeps a separator inside a title, and the open-pull-request lookup reads every page (#2774, #2777).
 promise; an open proposal that lacks its check or auto-merge is finished even when nothing is due, and a new proposal is built from `main` as it is, not from the list read before another one merged (#2781).
+promise; a test is also due when the flaky test ledger shows it passed on a retry within 14 days and it has no open issue: its closed issue is used, and `watch` opens one at `priority:p0` and `ready-for-agent` naming the ledger's recordings for a test that has none, its entry naming it; a closed issue, a recording older than 14 days and an open issue no run reached in 14 days show nothing (#2902).
+promise; an open issue shows a retry only by a recorder comment within 14 days, never by a person's comment or another update, and a hold takes the one-time move's marker out of the issue it reopens (#2960).
+promise; a recorder comment counts only when the workflows' bot made it, not edited it, within 14 days and it names this very test, so a person's copy of its words or a comment about another test of the issue shows nothing; a failed read of one issue's comments shows no retry of that test alone (#2978).
+promise; after one test's failed comment read, the watch still quarantines the next due test and holds its issue (#2999).
 promise; the run summary lists each skipped test with its issue; the workflows set the queue's variable on the browser shards and the chat's open time only on a `merge_group`, and hold only the permissions they need (#2747).
 runtime: 10 s
 also guarded by: `ci-verdict.test.mjs` for `check`
@@ -23,3 +27,7 @@ decision, extended (#2772)
 decision, extended (#2774)
 decision, extended (#2777)
 decision, extended (#2781)
+decision, extended (#2902)
+decision, extended (#2960)
+decision, extended (#2978)
+decision, extended (#2999)

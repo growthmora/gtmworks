@@ -3,7 +3,8 @@ import { test, expect, type Page } from '../offline-browser';
 import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
 
-// Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test.
+// Everything here runs against the production image behind a reverse proxy on https://app.gtmworks.test, an origin with
+// no port, as a public install's (#2921).
 // What the browser sees is printed ("[evidence] ...") so a failure shows the failing request or error, not a guess.
 function watch(page: Page) {
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) console.log(`[evidence] console ${message.type()}: ${message.text()}`); });

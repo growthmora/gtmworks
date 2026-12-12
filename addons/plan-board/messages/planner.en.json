@@ -29,5 +29,13 @@
   "plannerInList": "{0}: {1}",
   "plannerPickDay": "Jump to a day",
   "plannerPickDaySaid": "Pick the day to show.",
-  "plannerTomorrow": "Tomorrow"
+  "plannerTomorrow": "Tomorrow",
+  "plannerDays": "Next three weeks",
+  "plannerPreviousWeek": "Previous week",
+  "plannerNextWeek": "Next week",
+  "plannerNothingToday": "Nothing planned today",
+  "plannerNothing": "Nothing planned",
+  "plannerMore": "More Planner actions",
+  "plannerSettings": "Planner settings",
+  "plannerShowWeekends": "Show weekends"
 }

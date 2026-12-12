@@ -1,0 +1,6 @@
+{
+ "issue": 2878,
+ "date": "2026-12-12",
+ "en": { "title": "A ready-made agent is asked for once", "body": "Leaving the ready-made gallery while Add it is sending now tells you where you land that Lead was asked, with a way to the chat, and a role already asked for opens its chat instead of asking Lead again. When the answer is lost on the way, or the agent engine can’t be reached, the gallery says what happened to the ask." },
+ "ar": { "title": "الوكيل الجاهز بيتطلب مرة واحدة بس", "body": "لو قفلت معرض الوكلاء الجاهزين و«ضيفه» لسه بيبعت، هتلاقي في الصفحة اللي رحتلها إن ليد اتطلب منه، ومعاها طريق للمحادثة، والدور اللي اتطلب قبل كده بيفتح محادثته بدل ما يطلب من ليد تاني. ولو الرد ضاع في السكة أو محرك الوكلاء مش بيرد، المعرض بيقول اللي حصل للطلب." }
+}

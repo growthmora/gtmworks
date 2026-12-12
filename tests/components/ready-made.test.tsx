@@ -10,17 +10,21 @@ import type { Language } from '@/lib/i18n.mjs';
 import { untilDrawn, fakeClock } from './fake-clock';
 
 const replace = vi.fn<(href: string) => void>();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push, refresh: vi.fn(), prefetch: vi.fn() }) }));
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
+const { toast, push } = vi.hoisted(() => ({ toast: vi.fn<(text: string, options?: { icon?: string, action?: { label: string, run: () => void } }) => void>(), push: vi.fn<(href: string) => void>() }));
+vi.mock('@/app/toast', () => ({ toast }));
+
 let answer: (response: Response) => void = () => {};
-const sent = vi.fn<(body: { conversation: string, role?: string, message?: string }) => void>();
-afterEach(() => { vi.useRealTimers(); replace.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); });
-const gallery = async ({ language = 'en' }: { language?: Language } = {}) => {
- vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>(resolve => { answer = resolve; }); });
+let lose: () => void = () => {};
+const sent = vi.fn<(body: { conversation: string, role?: string, message?: string, sendKey?: string }) => void>();
+afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
+const gallery = async ({ language = 'en', person = 'p-1' }: { language?: Language, person?: string } = {}) => {
+ vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); }); });
  const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
+ return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -174,4 +178,233 @@ test('after Add the gallery leaves first and the new Conversation opens after it
  await vi.advanceTimersByTimeAsync(1);
  expect(replace.mock.calls.length).toBe(1);
  expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`);
+});
+
+// #2878: the ask outlives the gallery. A send the person left is told where they land, and a role asked for opens its
+// chat when the gallery is opened again instead of asking Lead a second time.
+test('a send that lands after the gallery was left says Lead was asked, with the way to the chat', async () => {
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Asking…');
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ answer(new Response('{}', { status: 200 }));
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+ const [text, options] = toast.mock.calls[0];
+ expect(text).toBe('Lead was asked to make “SEO content writer”.');
+ expect(options?.action?.label).toBe('Open the chat');
+ options!.action!.run();
+ expect(push.mock.calls).toEqual([[`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
+ expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/chat?new=agent']);
+});
+
+test('the gallery opened again after an ask opens its chat instead of asking again', async () => {
+ const first = await gallery();
+ await first.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(new Response('{}', { status: 200 }));
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ await first.unmount();
+ replace.mockReset();
+ const again = await gallery();
+ await expect.element(again.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toHaveTextContent('Open the chat');
+ expect(again.getByRole('button', { name: 'Add SEO content writer' }).query()).toBeNull();
+ await again.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).click();
+ await expect.poll(() => replace.mock.calls).toEqual([[`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
+ expect(sent).toHaveBeenCalledTimes(1);
+});
+
+test('a gallery opened again while its ask is on its way waits for it and asks nothing', async () => {
+ const first = await gallery();
+ await first.getByRole('button', { name: 'Add Ad critic' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ const pending = answer;
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ await first.unmount();
+ const again = await gallery();
+ await expect.element(again.getByRole('button', { name: 'Add Ad critic' })).toBeDisabled();
+ await expect.element(again.getByRole('button', { name: 'Add SEO content writer' })).toBeDisabled();
+ pending(new Response('{}', { status: 200 }));
+ await expect.element(again.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+ await expect.element(again.getByRole('button', { name: 'Add SEO content writer' })).not.toBeDisabled();
+ expect(sent).toHaveBeenCalledTimes(1);
+});
+
+test('a lost answer says Lead may have been asked, and Add it again, here or after a reload, asks with the same key', async () => {
+ const first = await gallery();
+ await first.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ lose();
+ await expect.element(first.getByRole('alert')).toHaveTextContent('No answer came back, so Lead may have been asked to make “SEO content writer”. Open the chat to see before you add it again.');
+ await expect.element(first.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toBeVisible();
+ await first.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(2);
+ expect(sent.mock.calls[1][0]).toEqual(sent.mock.calls[0][0]);
+ lose();
+ await expect.element(first.getByRole('button', { name: 'Add SEO content writer' })).not.toBeDisabled();
+ await first.unmount();
+ const again = await gallery();
+ await again.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(3);
+ expect(sent.mock.calls[2][0]).toEqual(sent.mock.calls[0][0]);
+ // Settled, so no send stays on its way into the next test.
+ lose();
+ await expect.element(again.getByRole('button', { name: 'Add SEO content writer' })).not.toBeDisabled();
+});
+
+test('an ask the page was reloaded during reads as maybe asked, with its chat and its key', async () => {
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() } }));
+ const screen = await gallery();
+ await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).toHaveTextContent('Add it');
+ await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ expect(sent.mock.calls[0][0]).toMatchObject({ conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', role: 'hook' });
+ lose();
+ await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
+});
+
+test('a send that fails after the gallery was left says so where the person is', async () => {
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add Numbers analyst' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ await screen.getByRole('button', { name: 'Close' }).click();
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ answer(new Response(JSON.stringify({ error: 'conversationHermesFailed' }), { status: 502 }));
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+ expect(toast.mock.calls[0]).toEqual(['The agent engine could not be reached, so Lead was not asked to make “Numbers analyst”. Press Add it again once it is back.', { icon: 'alert' }]);
+});
+
+// #2879: the gallery has no box and the person typed nothing, so its failures never point at one.
+test('a send the Engine could not take says Lead was not asked, never that a message is in a box, in English or in Arabic', async () => {
+ for (const [language, role, words] of [
+  ['en', 'Add Numbers analyst', 'The agent engine could not be reached, so Lead was not asked to make “Numbers analyst”. Press Add it again once it is back.'],
+  ['ar', 'ضيف محلل أرقام', 'محرك الوكلاء مش بيرد، فما اتطلبش من ليد يعمل «محلل أرقام». دوس «ضيفه» تاني لما يرجع.'],
+ ] as const) {
+  const screen = await gallery({ language });
+  await screen.getByRole('button', { name: role }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  sent.mockReset();
+  answer(new Response(JSON.stringify({ error: 'conversationHermesFailed' }), { status: 502 }));
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(words);
+  await screen.unmount();
+  localStorage.clear();
+ }
+ for (const error of ['conversationModelGone', 'conversationEngineBusy', 'conversationImageStray']) {
+  const screen = await gallery();
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  sent.mockReset();
+  answer(new Response(JSON.stringify({ error }), { status: 503 }));
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain('so Lead was not asked to make “Ad critic”');
+  expect(screen.getByRole('alert').element().textContent).not.toMatch(/box/i);
+  await screen.unmount();
+ }
+});
+
+test('an ask on its way from another tab stays on its way when this tab asks for another role', async () => {
+ const other = { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'sending', at: Date.now() };
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: other }));
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(new Response(JSON.stringify({ error: 'conversationEngineBusy' }), { status: 503 }));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1')!).hook).toEqual(other);
+});
+
+// #2946: the review of #2928, each finding proved here.
+test('another Owner in the same browser has none of the first one\'s asks', async () => {
+ const first = await gallery();
+ await first.getByRole('button', { name: 'Add SEO content writer' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(new Response('{}', { status: 200 }));
+ await expect.poll(() => replace.mock.calls.length).toBe(1);
+ await first.unmount();
+ const other = await gallery({ person: 'p-2' });
+ await expect.element(other.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
+ expect(other.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).query()).toBeNull();
+});
+
+test('a browser that will not take the write still asks once with the same key', async () => {
+ const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+ try {
+  const screen = await gallery({ person: 'p-full' });
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(2);
+  expect(sent.mock.calls[1][0]).toEqual(sent.mock.calls[0][0]);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
+ } finally { write.mockRestore(); }
+});
+
+test('a mark that ends while the page is open gives the role its Add it back', async () => {
+ // Timed on a fake clock (#2976): a wall-clock wait in the busy suite could miss the mark before it ends.
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+ const day = 24 * 60 * 60 * 1000;
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ writer: { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: Date.now() - day + 60_000 } }));
+ const screen = await gallery();
+ const open = () => document.querySelector('[aria-label="Open the chat that asked for SEO content writer"]');
+ await untilDrawn(() => !!open(), 'the mark');
+ expect(document.querySelector('[aria-label="Add SEO content writer"]')).toBeNull();
+ await vi.advanceTimersByTimeAsync(61_000);
+ await untilDrawn(() => !open(), 'the mark ending');
+ expect(screen.getByRole('button', { name: 'Add SEO content writer' }).element()).toHaveTextContent('Add it');
+});
+
+test('a lost answer never makes uncertain an ask another tab had taken with the same key', async () => {
+ const ask = { conversation: '11111111-1111-4111-8111-111111111111', sendKey: '22222222-2222-4222-8222-222222222222' };
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { ...ask, state: 'sending', at: Date.now() } }));
+ const screen = await gallery();
+ await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ // The other tab's send is answered first, and its mark written.
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { ...ask, state: 'asked', at: Date.now() } }));
+ lose();
+ await expect.poll(() => replace.mock.calls).toEqual([[`/c/rs-learning/conversations/${ask.conversation}`]]);
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1')!).hook.state).toBe('asked');
+});
+
+test('an answer that cannot be read says Lead may have been asked, whatever its status', async () => {
+ for (const response of [new Response('<html>ok</html>', { status: 200 }), new Response('<html>Bad gateway</html>', { status: 502 })]) {
+  const screen = await gallery();
+  await screen.getByRole('button', { name: 'Add Numbers analyst' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  answer(response);
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain('No answer came back, so Lead may have been asked to make “Numbers analyst”.');
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Numbers analyst' })).toBeVisible();
+  expect(replace).not.toHaveBeenCalled();
+  await screen.unmount();
+  localStorage.clear(); sent.mockReset();
+ }
+});
+
+test('a write taken after a refused one keeps what another tab wrote meanwhile', async () => {
+ const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); }).mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); });
+ try {
+  const screen = await gallery({ person: 'p-recover' });
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+  // The browser has room again, and another tab's ask of another role is taken and written.
+  const writer = { conversation: '33333333-3333-4333-8333-333333333333', sendKey: '44444444-4444-4444-8444-444444444444', state: 'asked', at: Date.now() };
+  localStorage.setItem('gw-ready-asks:c-1:p-recover', JSON.stringify({ writer }));
+  window.dispatchEvent(new StorageEvent('storage'));
+  await expect.element(screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Add Ad critic' }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(2);
+  expect(sent.mock.calls[1][0]).toEqual(sent.mock.calls[0][0]);
+  const kept = JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-recover')!);
+  expect(kept.writer).toEqual(writer);
+  expect(kept.hook).toMatchObject({ conversation: sent.mock.calls[0][0].conversation, state: 'sending' });
+  lose();
+  await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
+ } finally { write.mockRestore(); }
 });

@@ -181,6 +181,23 @@ body.split-on .split-bar { inset-block-end: 8px; }
 .planner-view-menu button:hover { background: var(--pb-hover); }
 .planner-view-menu button[aria-checked="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
 
+/* The Planner's ⋯ and its settings (#2598); the days ahead (#2597). */
+.planner-more-button { width: 32px; padding: 0; }
+.planner-more { position: absolute; z-index: 2; inset-block-start: 60px; inset-inline-end: 12px; width: min(304px, calc(100% - 24px)); box-sizing: border-box; padding: 0 12px 12px;
+  border-radius: var(--pb-r-8); background: var(--pb-surface); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.planner-more[hidden] { display: none; }
+.planner-more-head { height: 48px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; margin-inline: -4px; }
+.planner-more-head h3 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.planner-more-head .pane-icon:last-child { grid-column: 3; }
+.planner-more-body { display: grid; gap: 0; }
+.planner-setting { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.planner-setting input { width: 16px; height: 16px; accent-color: var(--pb-brand-bg); }
+.planner-ahead .planner-day + .planner-day { border-top: 1px solid var(--pb-divider); }
+/* An Inbox card carried over a list or a Planner day rings the place it lands (drawer.js). */
+.inbox-drop-target { outline: 2px solid var(--pb-focus-ring); outline-offset: 2px; border-radius: var(--pb-r-8); }
+.drawer-card.is-drag-src { opacity: .4; }
+.drawer-ghost { position: fixed; top: 0; left: 0; margin: 0; z-index: 50; pointer-events: none; list-style: none; box-shadow: var(--pb-shadow-overlay); }
+
 /* On a phone's width one panel is shown at a time, the whole width, and the split has no frame of its own. */
 @media (max-width: 640px) {
   .split-panel { flex-basis: 100%; min-width: 0; position: static; }

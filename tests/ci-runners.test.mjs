@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { ephemeralPorts, maxLanes, portOf, stackPortRange, stackPorts } from './lane.mjs';
+import { ephemeralPorts, maxLanes, portOf, proxyPort, proxyTunnelPort, stackPortRange, stackPorts } from './lane.mjs';
 import { portHolders } from '../scripts/ci-runner.mjs';
 
 // Every job runs on GitHub's free standard runners (#37, decision 0038): the PC runs no gtmworks job any more (#334).
@@ -110,6 +110,53 @@ test('every port the stack and each of its lanes binds lies below the kernel\'s 
  for (let n = 0; n < maxLanes; n++) {
   for (const base of lines) assert.ok(inside(base + 100 * n), `${base + 100 * n} (lane ${n}) in ${stackPortRange}`);
   for (const role of Object.keys(stackPorts)) assert.ok(inside(portOf(role, n)), `${role} of lane ${n} in ${stackPortRange}`);
+ }
+});
+
+// The production-shaped suite's proxy bound :443, and a listener the runner held on 443 failed the bind (#2921, run
+// 48948852146): Caddy serves on a port of the stacks' own range instead, on loopback, and names the holders when it fails.
+// The public origin keeps no port: the browser reaches app.gtmworks.test:443 through a tunnel to Caddy's port.
+test('the proxy suite binds ports of the stacks\' range that no lane binds, never 443, and keeps a portless origin (#2921)', () => {
+ const [low, high] = stackPortRange.split('-').map(Number);
+ for (const port of [proxyPort, proxyTunnelPort]) {
+  assert.ok(port >= low && port <= high, `${port} in ${stackPortRange}`);
+  for (let n = 0; n < maxLanes; n++) for (const role of Object.keys(stackPorts)) assert.notEqual(portOf(role, n), port, `${role} of lane ${n}`);
+ }
+ assert.notEqual(proxyPort, proxyTunnelPort);
+ const config = readFileSync('playwright.proxy.config.ts', 'utf8');
+ assert.match(config, /baseURL: `https:\/\/\$\{host\}`/);
+ assert.match(config, /proxy: \{ server: `http:\/\/127\.0\.0\.1:\$\{proxyTunnelPort\}`/);
+ assert.match(config, /env: \{ PROXY_PORT: String\(proxyPort\), PROXY_TUNNEL_PORT: String\(proxyTunnelPort\) \}/);
+ const stack = readFileSync('scripts/proxy-stack.sh', 'utf8');
+ assert.match(stack, /^\$host:\$port \{\n\tbind 127\.0\.0\.1\n/m);
+ assert.match(stack, /APP_ORIGIN="https:\/\/\$host"/);
+ assert.match(stack, /node scripts\/proxy-tunnel\.mjs "\$host" "\$tunnel_port" "\$port" &/);
+ // Nothing binds 443: Caddy's site names its own port, and every health check is sent on to it.
+ for (const line of stack.split('\n').filter(line => /^\s*curl\b/.test(line))) assert.match(line, /--connect-to "\$host:443:127\.0\.0\.1:\$port" "https:\/\/\$host\//, line);
+ assert.match(stack, /not_started\(\) \{[^\n]*node scripts\/ci-runner\.mjs holders/);
+});
+
+// The tunnel opens only the public origin's port 443, on Caddy's own port, and refuses any other address.
+test('the proxy tunnel carries CONNECT app.gtmworks.test:443 to its Caddy port and refuses anything else (#2921)', async () => {
+ const { createServer, connect } = await import('node:net');
+ const free = () => new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+ const caddy = createServer(socket => socket.end('caddy answered'));
+ await new Promise(done => caddy.listen(0, '127.0.0.1', done));
+ const listen = await free();
+ const { spawn } = await import('node:child_process');
+ const tunnel = spawn(process.execPath, ['scripts/proxy-tunnel.mjs', 'app.gtmworks.test', String(listen), String(caddy.address().port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+ try {
+  await new Promise(done => tunnel.stdout.once('data', done));
+  const ask = request => new Promise((done, fail) => {
+   let text = '';
+   const socket = connect(listen, '127.0.0.1', () => socket.write(request)).on('data', chunk => { text += chunk; }).on('end', () => done(text)).on('error', fail);
+  });
+  assert.match(await ask('CONNECT app.gtmworks.test:443 HTTP/1.1\r\n\r\n'), /^HTTP\/1\.1 200 Connection Established\r\n\r\ncaddy answered$/);
+  assert.match(await ask('CONNECT example.org:443 HTTP/1.1\r\n\r\n'), /^HTTP\/1\.1 403/);
+  assert.match(await ask('CONNECT app.gtmworks.test:80 HTTP/1.1\r\n\r\n'), /^HTTP\/1\.1 403/);
+ } finally {
+  tunnel.kill();
+  caddy.close();
  }
 });
 

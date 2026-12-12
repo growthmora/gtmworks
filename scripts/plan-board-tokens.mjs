@@ -119,7 +119,7 @@ export function planBoardTokens() {
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['settings-form-w',space('pb-settings-form-w')],['settings-control-h',space('pb-settings-control-h')],['settings-bio-h',space('pb-settings-bio-h')],['settings-keyword-w',space('pb-settings-keyword-w')],['settings-list-w',space('pb-settings-list-w')],['settings-art',space('pb-settings-art')],['settings-select-w',space('pb-settings-select-w')],['shortcuts-w',space('pb-shortcuts-w')],
   ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['view-add-menu-w',space('pb-view-add-menu-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
-  ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
+  ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],['switch-ws-tile',space('pb-switch-ws-tile')],
   ['feed-aside-w',space('pb-home-feed-aside-w')],['feed-gap',space('pb-home-feed-gap')],['home-ws-w',space('pb-home-ws-w')],['home-row-h',space('pb-home-row-h')],
   ['due-pill-h',space('pb-home-due-pill-h')],['chip-h',space('pb-home-chip-h')],['create-photos-h',space('pb-home-create-photos-h')],['mention-mark',space('pb-home-mention-mark')],
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],

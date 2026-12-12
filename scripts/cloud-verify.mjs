@@ -312,12 +312,27 @@ try {
  if(mode==='sign-in') console.log(await signInOnly(page));
  else {
   // A reload the dev server forces on the page drops what was being done there; the journey names it when it fails.
-  const reloads=[];
-  page.on('console',message=>{ if(message.text().startsWith('[Fast Refresh] performing full reload')) reloads.push(page.url()); });
+  // A rebuild and a client error the page reports are named too: a report's first request compiles its route in the
+  // middle of the walk, and a step behind that compile times out (#2906).
+  const reloads=[], rebuilds=[], reported=[];
+  page.on('console',message=>{
+   const text=message.text();
+   if(text.startsWith('[Fast Refresh] performing full reload')) reloads.push(page.url());
+   else if(text.startsWith('[Fast Refresh] rebuilding')) rebuilds.push(page.url());
+  });
+  // Only where the report came from and its message: never the body as sent, which the endpoint redacts in its own log.
+  page.on('request',request=>{
+   if(new URL(request.url()).pathname!=='/api/client-errors') return;
+   let sent={}; try { sent=JSON.parse(request.postData()||'{}'); } catch { /* an unreadable report is still counted */ }
+   reported.push(`${String(sent.source??'unknown')}: ${String(sent.message??'no message').slice(0,200)}`);
+  });
   try { await journey(page); }
   catch(error) {
    await screenshot(page,'failed').catch(()=>{});
-   if(reloads.length) error.message+=`\nThe dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`;
+   // Printed on their own: Node prints the error's stack, which an assertion wrote before the message could be added to (#2906).
+   if(reloads.length) console.error(`The dev server reloaded the page while it compiled (on ${reloads.join(', ')}): is a page the journey opens missing from journeyPages?`);
+   if(rebuilds.length) console.error(`The dev server rebuilt while the journey walked (on ${rebuilds.join(', ')}).`);
+   if(reported.length) console.error(`The page reported ${reported.length} client errors while the journey walked: ${reported.join('; ')}`);
    throw error;
   }
   // Passed or not, the journey ends on the seed as local-db.sh left it: no journey Owner, Company or Card stays behind.

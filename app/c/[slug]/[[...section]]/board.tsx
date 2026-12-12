@@ -54,8 +54,9 @@ const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 // on the bulk bar and in the Task window's More menu, each asking once and naming what goes with the Tasks; every other Role has none of them.
 //
 // The Engine's own page, above and on the columns (#2156): the attention strip of the Tasks the Engine flags, search by id,
-// title or description, the Agent and Business line filters, "Lanes by profile" (the Running column grouped by Agent),
-// Clear filters, Refresh and, for a Member who may write, "Nudge dispatcher" (one dispatcher tick now). A Task's face and
+// title, description, result, latest summary, Agent or Business line (#2941, app/board-filters.tsx matchesSearch), the Agent
+// and Business line filters, "Lanes by profile" (the Running column grouped by Agent), Clear filters, Refresh and, for a
+// Member who may write, "Nudge dispatcher" (one dispatcher tick now). A Task's face and
 // its amber or red border come from the Engine's own read (app/board-card.tsx).
 //
 // A Member who may write moves a Task (#837; design-reference-card: boardMove, dragEnd, the Shift and arrow keys): carried
@@ -68,6 +69,9 @@ const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 // line, whose last Task left) filters nothing.
 
 export type { BoardCard } from '@/app/board-read';
+// The Engine's own page carries its manifest's one line (plugins/kanban/dashboard/manifest.json `description`) and a `?` beside its
+// board switcher that opens its Kanban docs in a new tab (dist/index.js DOCS_URL, DocsLink); the board carries both (#2941).
+const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
 export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean}) {
@@ -223,10 +227,12 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
       drawn, this one does, to a screen reader only. The board has one row of tools (design-reference-card:
       renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
+  <p className="board-about" title={t('boardAbout')}>{t('boardAbout')}</p>
   <div className="board-tools">
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    <BoardSwitcher company={company} manage={reviewer} onChanged={()=>rereadBoard(company)}/>
+   <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocsHint')}>?</a>
    <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} onClear={clearAll} cleared={cleared}/>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}

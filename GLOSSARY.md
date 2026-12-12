@@ -133,7 +133,7 @@ The role that can do everything in its company; only an Administrator can make a
 _Avoid_: Owner (old name until 2026-11-26), super admin
 
 **Install owner / صاحب التثبيت**:
-The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code: only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915).
+The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code, or the Administrator it was handed to with `gtmworks install-owner --email` on the server (#2685): only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915).
 _Avoid_: admin, super admin, agency, instance admin
 
 **Updater / المحدّث**:
@@ -288,7 +288,7 @@ Work an Agent does again on a schedule: what to do, in a few words or a sentence
 _Avoid_: Recurring task, مهمة متكررة, cron job
 
 **Skill / مهارة**:
-Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. An Agent also learns, improves and removes its own Skills by itself (ADR 0046); each of those saves is in the Activity log under the Agent's name (#1568). A shared Skill's name (`company-knowledge`, `business-lines`, or any Business line's own `line-<slug>`) is never taken by an Agent's own skill written there, or it would hide the shared one from that Agent (#1206).
+Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. An Agent also learns, improves and removes its own Skills by itself (ADR 0046); each of those saves is in the Activity log under the Agent's name (#1568). A shared Skill's name (`company-knowledge`, `business-lines`, `task-drafts`, or any Business line's own `line-<slug>`) is never taken by an Agent's own skill written there, or it would hide the shared one from that Agent (#1206).
 
 **Skills hub / مكتبة المهارات**:
 The Engine's catalogue of Skills other people wrote: its own official ones and the online sources it searches. An Administrator alone searches it on the Skills screen, reads a Skill and the Engine's install check of it before installing, installs it for one Agent or for the Company (into the Company's shared Skills, so every Agent has it), takes its updates and removes it; each change is in the Activity log. A hub Skill, or the hub's update of one, that takes a shared Skill's name is refused before the Engine installs it, for one Agent and for the Company (#1301). An installed hub Skill is the Engine's: gtmworks keeps no list of them (#1259, docs/engine-probes/skills-hub.md).

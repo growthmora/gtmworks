@@ -133,7 +133,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
-  skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false,write_approval:false},
+  skills:{auto_load:['company-knowledge','business-lines','task-drafts'],inline_shell:false,write_approval:false},
   memory:{write_approval:false},
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
@@ -506,7 +506,7 @@ test('a Company names its Engine in one place: the record names no Company (#378
 
 test('the threat model names every service-role holder the Engine work added (#378, X5)', () => {
  const doc=readFileSync('docs/threat-model.md','utf8');
- for(const name of ['lib/company-engine.mjs','app/first-owner/submit/route.ts','scripts/company-add.mjs','scripts/company-list.mjs','scripts/company-password-link.mjs','scripts/install-engine.mjs']) {
+ for(const name of ['lib/company-engine.mjs','app/first-owner/submit/route.ts','scripts/company-add.mjs','scripts/company-list.mjs','scripts/company-password-link.mjs','scripts/install-owner.mjs','scripts/install-engine.mjs']) {
   assert.ok(doc.includes(name),name);
  }
  assert.match(doc,/service-role call site listed above/);

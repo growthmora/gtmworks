@@ -1,5 +1,5 @@
 file: `components/settings-lazy.test.tsx`
-promise: A lazy part of Settings whose server copy was moved into place before the interface language changed hydrates in the language it was drawn in, with no mismatch (React #418), then follows the new one (#2869).
+promise: A settings part loaded on demand whose code arrives after the interface language changed hydrates in the language the server drew it in, then takes the new one, with no mismatch reported (React #418, #3002).
 runtime: 1 s
-also guarded by: first-run.spec.ts "alone or with a team" (the language switched on Settings in the whole app)
-decision: new (#2869)
+also guarded by: first-run.spec.ts and every spec that chooses a language in Your account (tests/choose-language.ts)
+decision: new

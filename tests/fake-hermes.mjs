@@ -827,6 +827,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // install's `gtmworks sign-in claude`) puts a Claude subscription with no ~/.anthropic_oauth.json, so the Engine's own
   // sign-in status does not see it (#438).
   defaultPool:/** @type {Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null,place?:number,off?:boolean}[]>} */({}),
+  // A profile's own pool entries, by profile then provider: where a profile holds entries of a provider, its pool lists
+  // those instead of the root's (read_credential_pool), as the shared space's keys are its own (#2965).
+  profilePools:/** @type {Map<string,Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null}[]>>} */(new Map()),
   // The pinned Engine with scripts/engine-pool-order.sh (#621): PUT /api/credentials/pool/<provider>/order puts the root's
   // rows of a provider in the Owner's order and marks those switched off. A Run on a subscription takes the first account
   // of its provider switched on and not exhausted; an account in `outOfQuota` answers it with a usage limit, so the Engine
@@ -905,7 +908,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines'],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:[...sharedSkillNames],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -3099,7 +3102,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.poolFail) return send(response,500,{detail:'Internal Server Error'});
     // A read that names its profile (the accounts list, #618) failing alone, while the sign-in status still reads.
     if(settings.poolNamedFail&&url.searchParams.has('profile')) return send(response,500,{detail:'Internal Server Error'});
-    const pool={...settings.defaultPool};
+    const pool={...settings.defaultPool,...(scoped!=='default'?settings.profilePools.get(scoped):null)};
     const env=(scoped==='default'?settings.defaultEnv:settings.profiles.get(scoped)?.env)||{};
     if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
     return send(response,200,{providers:Object.entries(pool).filter(([,entries])=>entries.length).map(([provider,entries])=>({provider,
@@ -3801,5 +3804,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
   }
  };
- return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ const ports={api:server.address().port,management:management.address().port};
+ // An Engine that is not running (#387, #3006): `stop` closes both listeners, so every call is a refused connection, as
+ // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
+ const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); };
+ const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); };
+ return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }

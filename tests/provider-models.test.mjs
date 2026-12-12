@@ -259,6 +259,7 @@ test('an order that could not be read offers nothing, and an unlisted subscripti
   const broken=database(); const from=broken.db.from;
   broken.db.from=table=>table==='provider_order'?{select:()=>({eq:async()=>({data:null,error:{message:'down'}})})}:from(table);
   assert.equal(await access(broken.db,fake),null,'a switch that cannot be read never reads as on');
+  assert.equal((await readCompanyModels(broken.db,{company,owner:true})).models,null,'the Owner\'s choices are unread then, not none (#2965)');
   // The Engine answers whether Claude is signed in but does not list its accounts.
   fake.settings.poolNamedFail=true;
   const ids=async order=>(await access(database({order}).db,fake)).entries.map(entry=>entry.id).sort();
@@ -306,14 +307,46 @@ test('an OpenCode Go key offers only the models OpenCode serves it, in Settings 
  } finally { await go.close(); await fake.close(); }
 });
 
-test('an OpenCode Go list that cannot be read leaves the Engine\'s list', async () => {
+// #2698: the Engine's whole list holds models OpenCode refuses, so a served list that could not be read is a Settings read
+// that failed (asked again, the last good one kept), never the Engine's list offered as the Default and Fallback model.
+test('an OpenCode Go list that cannot be read is unread in Settings, never the Engine\'s whole list', async () => {
  const fake=await engineServing(company); const go=await fakeOpenCode({served:[],status:503});
  try {
   seedGo(fake,go.base);
   const {db}=database();
-  const lists=await readProviderModels(db,{company});
-  assert.deepEqual(lists['key-opencode-go'],['mimo-v2-omni','glm-5.3','kimi-k2.5','gemini-4-argon'].map(model=>({model})),'none marked as OpenCode\'s own');
+  assert.equal(await readProviderModels(db,{company}),null,'the Providers\' models are unread');
+  assert.equal((await readCompanyModels(db,{company,owner:true})).models,null,'the Default, Fallback and each Agent\'s choices are unread');
  } finally { await go.close(); await fake.close(); }
+});
+
+// #2965: an unread served list is unread only where Settings draws the lists. The access check the Agent model writer and
+// the Conversation's admission use keeps checking which Providers are switched on, with the Engine's list as before.
+test('an OpenCode Go list that cannot be read still refuses a model of a switched-off Provider', async () => {
+ const fake=await engineServing(company); const go=await fakeOpenCode({served:[],status:503});
+ try {
+  seedGo(fake,go.base);
+  const {db}=database({order:[{provider:'openrouter',account:'key',place:null,enabled:false}]});
+  const found=await readModelAccess(db,{company});
+  assert.ok(found,'the access check is read, though Settings\' lists are unread');
+  assert.equal(modelOffered(found,{provider:'openrouter',model:'openai/gpt-5.5'}),false,'the switched-off key offers nothing');
+  assert.equal(modelOffered(found,{provider:'anthropic',model:'claude-sonnet-4-6'}),true);
+  assert.deepEqual(await changeCompanySetting(db,{company,agent:'a1',setting:'model',value:'openrouter/openai/gpt-5.5'}),{state:'notEnabled'});
+  assert.equal(await readProviderModels(db,{company}),null,'Settings\' lists stay unread');
+ } finally { await go.close(); await fake.close(); }
+});
+
+// #2698: an embedding model cannot answer a chat, so no list offers one as an Agent's model.
+test('an embedding model the Engine lists is offered nowhere', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  fake.settings.providerModels.openrouter=[...fake.settings.providerModels.openrouter,'openai/text-embedding-3-large','qwen/qwen3-embedding-8b'];
+  const {db}=database();
+  const lists=await readProviderModels(db,{company});
+  assert.deepEqual(lists['key-openrouter'],[{model:'anthropic/claude-opus-4.6'},{model:'openai/gpt-5.5'}]);
+  const picks=await ownerPicks(db,fake);
+  assert.ok(![...picks.company,...picks.agent].some(pair=>/embed/i.test(pair)),'no embedding model is a choice');
+ } finally { await fake.close(); }
 });
 
 test('giving an OpenCode Go key sets the Company\'s model to one OpenCode serves, and to the Engine\'s first when OpenCode cannot say', async () => {
@@ -354,7 +387,26 @@ test('an OpenCode Go key served no model offers none, and an address the Engine 
  } finally { await go.close(); await fake.close(); }
 });
 
-test('an OpenCode Go address the Engine could not read keeps the Engine\'s list rather than asking OpenCode\'s own address', async () => {
+// #2965: an empty address the Engine read is the profile naming none, so OpenCode's own address is asked, as the Engine
+// itself would send the key there; only an address the Engine could not read is unread.
+test('an empty OpenCode Go address reads OpenCode\'s own address, not an unread list', async () => {
+ const fake=await engineServing(company);
+ const real=globalThis.fetch; const asked=[];
+ globalThis.fetch=async(url,init)=>{
+  if(String(url).startsWith('https://opencode.ai/')) { asked.push(String(url)); return new Response(JSON.stringify({object:'list',data:[{id:'kimi-k2.5',object:'model'}]}),{status:200,headers:{'Content-Type':'application/json'}}); }
+  return real(url,init);
+ };
+ try {
+  seedGo(fake,'');
+  const {db}=database();
+  const lists=await readProviderModels(db,{company});
+  assert.ok(lists,'not unread');
+  assert.deepEqual(lists['key-opencode-go'],[{model:'kimi-k2.5',served:true}]);
+  assert.deepEqual(asked,['https://opencode.ai/zen/go/v1/models']);
+ } finally { globalThis.fetch=real; await fake.close(); }
+});
+
+test('an OpenCode Go address the Engine could not read is unread rather than asking OpenCode\'s own address', async () => {
  const fake=await engineServing(company); const go=await fakeOpenCode({served:['glm-5.3']});
  try {
   seedGo(fake,go.base);
@@ -364,17 +416,17 @@ test('an OpenCode Go address the Engine could not read keeps the Engine\'s list 
   const real=globalThis.fetch; const asked=[];
   globalThis.fetch=(url,init)=>{ asked.push(String(url)); return real(url,init); };
   try {
-   assert.deepEqual((await readProviderModels(db,{company}))['key-opencode-go'].map(row=>row.model),['mimo-v2-omni','glm-5.3','kimi-k2.5','gemini-4-argon']);
+   assert.equal(await readProviderModels(db,{company}),null,'unread, not the Engine\'s list (#2698)');
   } finally { globalThis.fetch=real; }
   assert.deepEqual(asked.filter(url=>url.includes('/models')&&!url.includes('/api/model/options')),[],'neither OpenCode\'s own address nor the unread one is asked');
  } finally { await go.close(); await fake.close(); }
 });
 
-test('an OpenCode Go list whose rows name no model is not read as serving none, so the Engine\'s list stays', async () => {
+test('an OpenCode Go list whose rows name no model is not read as serving none: it is unread', async () => {
  const fake=await engineServing(company); const go=await fakeOpenCode({served:[],rows:[{},{id:''},{object:'model'}]});
  try {
   seedGo(fake,go.base);
   const {db}=database();
-  assert.deepEqual((await readProviderModels(db,{company}))['key-opencode-go'].map(row=>row.model),['mimo-v2-omni','glm-5.3','kimi-k2.5','gemini-4-argon']);
+  assert.equal(await readProviderModels(db,{company}),null);
  } finally { await go.close(); await fake.close(); }
 });

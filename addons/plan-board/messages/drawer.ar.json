@@ -17,5 +17,6 @@
   "drawerNoLists": "البورد ده مفيهوش قايمة لسه.",
   "inboxPrivate": "الدرج بتاعك محدش بيشوفه غيرك",
   "inboxHasDue": "ليه ميعاد",
-  "inboxNoDue": "من غير ميعاد"
+  "inboxNoDue": "من غير ميعاد",
+  "drawerDueSet": "«{0}» ميعاده بقى {1}."
 }

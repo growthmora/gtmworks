@@ -16,7 +16,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 /** What the database says when the person is a Company's last Administrator (guard_member). */
 const lastOwnerMessage = 'last owner cannot be removed or demoted';
-/** What the database says when the person is the install's owner, whom nothing yet hands the install-wide controls on from. */
+/** What the database says when the person is the install's owner: `gtmworks install-owner` on the server hands it on first (#2685). */
 const installOwnerMessage = 'install owner cannot be removed';
 
 /** The Companies the person belongs to, by name, as their session reads them. */

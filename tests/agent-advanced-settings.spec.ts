@@ -14,6 +14,9 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
+// The Company's shared space, which the worker records for every Company (shared_skills): it holds the Company's keys, so
+// without it the Providers' access is unread and an Owner's Models screen is too (#2965, #3020).
+const space=`cs-${hex}`;
 const lead='e9110000-0000-0000-0000-000000000001';
 const writer='e9110000-0000-0000-0000-000000000002';
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
@@ -41,6 +44,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:structuredClone(config),credentials:{}});
+ fake.settings.profiles.set(space,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.profiles.set(writerProfile,profile());
  fake.settings.configSchema=schema;
@@ -51,6 +55,7 @@ test.beforeAll(async({},testInfo)=>{
    ('${writer}','${company}','e9110000-0000-0000-0000-000000000012','Writer',false,'${writerProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');
  end $$;`);
 });

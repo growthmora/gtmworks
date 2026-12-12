@@ -3142,6 +3142,9 @@ CREATE FUNCTION public.claim_invitations() RETURNS void
     AS $$
 declare inv public.member_invitations; mail text; joined boolean;
 begin
+ if exists(select 1 from auth.users where id=auth.uid() and banned_until>now()) then
+  raise exception 'account closed' using errcode='42501';
+ end if;
  select email into mail from auth.users where id=auth.uid();
  if mail is null then return; end if;
  insert into public.people(id,name) values(auth.uid(),split_part(mail,'@',1)) on conflict(id) do nothing;
@@ -5871,6 +5874,19 @@ begin
 end $$;
 
 ALTER FUNCTION public.install_addon(c uuid, a text) OWNER TO postgres;
+
+--
+-- Name: install_owner_person(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.install_owner_person() RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select person_id from public.install_owner;
+$$;
+
+ALTER FUNCTION public.install_owner_person() OWNER TO postgres;
 
 --
 -- Name: install_update(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9302,20 +9318,22 @@ end $$;
 ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO postgres;
 
 --
--- Name: read_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: read_conversations(uuid, uuid[], boolean, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) RETURNS SETOF uuid
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) RETURNS SETOF uuid
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- update public.conversations v set read_at=case when read_conversations.seen then greatest(coalesce(v.read_at, now()), now()) end
+ update public.conversations v set read_at=case when read_conversations.seen
+   then greatest(coalesce(v.read_at, now()), now(),
+    least(coalesce(read_conversations.server_now, now()), now()+interval '1 hour')) end
   where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
    and public.can_see_agent(c, v.agent_id)
   returning v.id;
 $$;
 
-ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) OWNER TO postgres;
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11654,6 +11672,26 @@ end $$;
 ALTER FUNCTION public.set_conversation_model(c uuid, conversation uuid, choice jsonb) OWNER TO postgres;
 
 --
+-- Name: set_install_owner(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_install_owner(person uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ -- An Administrator is an active Administrator of a Company on this install; a closed (deleted) account is no longer one,
+ -- since deleting it removed every membership.
+ if person is null or not exists(select 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null) then
+  raise exception 'installOwnerNotAdministrator' using errcode='42501';
+ end if;
+ insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
+ return person;
+end $$;
+
+ALTER FUNCTION public.set_install_owner(person uuid) OWNER TO postgres;
+
+--
 -- Name: set_invitation_agent_visible(uuid, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12332,6 +12370,22 @@ CREATE FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) 
 $$;
 
 ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) OWNER TO postgres;
+
+--
+-- Name: team_chat_answers_since(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_since.agent and a.created_at>=team_chat_answers_since.since
+   and public.can_see_agent(c, team_chat_answers_since.agent)
+  order by a.created_at;
+$$;
+
+ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21115,6 +21169,13 @@ REVOKE ALL ON FUNCTION public.install_addon(c uuid, a text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.install_addon(c uuid, a text) TO authenticated;
 
 --
+-- Name: FUNCTION install_owner_person(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.install_owner_person() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.install_owner_person() TO service_role;
+
+--
 -- Name: FUNCTION install_update(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22194,11 +22255,11 @@ REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
 
 --
--- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres
@@ -22909,6 +22970,13 @@ REVOKE ALL ON FUNCTION public.set_conversation_model(c uuid, conversation uuid, 
 GRANT ALL ON FUNCTION public.set_conversation_model(c uuid, conversation uuid, choice jsonb) TO authenticated;
 
 --
+-- Name: FUNCTION set_install_owner(person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_install_owner(person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_install_owner(person uuid) TO service_role;
+
+--
 -- Name: FUNCTION set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23099,6 +23167,13 @@ GRANT ALL ON FUNCTION public.take_morning_lease(c uuid, holder uuid) TO authenti
 
 REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres

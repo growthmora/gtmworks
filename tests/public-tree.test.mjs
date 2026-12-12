@@ -79,7 +79,8 @@ test('CI keeps no tooling of its own around Playwright', () => {
 });
 
 // A test that passed only on its retry is recorded on main and in the merge queue, never from a pull request's own run,
-// and the recording cannot change the required check: `check` does not wait for it and its step may fail (#1220). It reads
+// and the recording cannot change the required check: `check` does not wait for it and its step may fail (#1220). It goes
+// to the flaky test ledger, and an issue opens only when the test is due (#2902). It reads
 // the browser shards and the queue's smoke set alike (#2800).
 test('a flaky browser test is recorded outside a pull request and outside the required check', () => {
  const ci = load(texts.get('.github/workflows/ci.yml'));
@@ -91,10 +92,9 @@ test('a flaky browser test is recorded outside a pull request and outside the re
  assert.deepEqual(ci.on.push.branches, ['main']);
  assert.ok(!ci.jobs.check.needs.includes('flaky-record'));
  assert.equal(job['continue-on-error'], true);
- const record = job.steps.find(step => step.name === 'open or comment on each flaky test\'s issue');
+ const record = job.steps.find(step => step.name === 'write each flaky test to the ledger, and open its issue when it is due');
  assert.equal(record['continue-on-error'], true);
- assert.match(record.run, /node scripts\/flaky-record\.mjs/);
- assert.match(record.run, /labels\[\]=flaky' -f 'labels\[\]=needs-triage'/);
+ assert.match(record.run, /node scripts\/flaky-record\.mjs record /);
  // The retry stays.
  assert.match(readFileSync('playwright.config.ts', 'utf8'), /retries: process\.env\.CI \? 1 : 0/);
 });

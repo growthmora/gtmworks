@@ -83,7 +83,9 @@ export type ApplyWords={all:string,differKey:string,unread:string,confirm:string
 export function ApplyBar({apply,id,owner,blocked=false,words,nameOf,textOf,ownerOnly,children}:{apply:CompanyApply,id:string,owner:boolean,blocked?:boolean,words:ApplyWords,
  nameOf:(value:string|null)=>ReactNode,textOf:(value:string|null)=>string,ownerOnly:string,children?:ReactNode}) {
  const {t}=useI18n();
- const status=apply.common===undefined?null:apply.differ===0?words.all:t(...counted(words.differKey,apply.read,apply.differ,apply.read,'{0}'));
+ // "Every agent" is said only of every Agent (#2610): while some were not read, the line speaks of the ones read, and the
+ // unread line below names the others.
+ const status=apply.common===undefined?null:apply.differ===0?apply.unread.length?t('settingsApplyAllRead','{0}'):words.all:t(...counted(words.differKey,apply.read,apply.differ,apply.read,'{0}'));
  const [before,after]=(status??'').split('{0}');
  return <>
   {status!==null&&<p className="set-hint" id={`${id}-held`} role="status">{before}{nameOf(apply.common??null)}{after}</p>}

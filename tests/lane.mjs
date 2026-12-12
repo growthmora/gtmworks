@@ -69,6 +69,14 @@ const ports = Object.values(stackPorts);
 // port, and Docker cannot bind a port a connected socket holds (run 47565798322 proved it on the runner's kernel). No
 // reservation helps there: net.ipv4.ip_local_reserved_ports moves nothing already bound (#225 reserved the old range).
 export const stackPortRange = `${Math.min(...ports)}-${Math.max(...ports) + 100 * (maxLanes - 1)}`;
+/**
+ * The ports of the production-shaped suite (scripts/proxy-stack.sh, playwright.proxy.config.ts), in the range above but
+ * on no lane's port (a lane's are x20-x29). Its Caddy serves https on proxyPort, never on 443 (#2921): a listener on 443
+ * on one of the hosted runner's addresses made Caddy's bind of :443 fail (run 48948852146). The browser still reaches
+ * the public origin with no port, through the tunnel on proxyTunnelPort (scripts/proxy-tunnel.mjs).
+ */
+export const proxyPort = 24443;
+export const proxyTunnelPort = 24444;
 /** Linux's default net.ipv4.ip_local_port_range, which the hosted runner keeps (run 47565798322 printed it). */
 export const ephemeralPorts = '32768-60999';
 /** The inbox of lane n's stack; cloud:up prints lane 0's whatever lane the shell names (#1651). */

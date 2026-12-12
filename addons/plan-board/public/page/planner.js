@@ -8,15 +8,22 @@ import { icon } from './plan-icons.js';
 // day holds the Plan cards they are a member of (and their Drawer's) and the checklist items given to them due that day,
 // each with its time and its board, and their focus time. Plan my day lays a half hour of focus time for each thing due
 // that has none, from 09:00 or, today, from the next quarter hour; a block of focus time is added for one of the day's
-// things or under a title of its own, and taken off. Every block is theirs alone (store/planner.mjs). Trello's parts with
-// no feature behind them here — a connected calendar, its banner, settings and multi-day list — are #2446, not drawn.
+// things or under a title of its own, and taken off. Every block is theirs alone (store/planner.mjs).
+// Trello's list of the days ahead (#2597) is a third shape: three weeks from the day shown, a day a section with its
+// cards, a week at a press, the weekends left out when the person's settings say so. The ⋯ opens the Planner's settings
+// (#2598), kept for the person. Trello's calendar banner and its connect-a-calendar panel are not drawn: gtmworks connects no
+// calendar (Omar, 2026-12-12, decision 0179).
 
 let panel = null;
 /** The day shown, as its local midnight, and the Planner as last read for it. */
 let day = midnight(new Date());
 let held = null;
-/** Trello's two shapes of the day: a list of its work, or its hours. */
+/** Trello's shapes: a list of the day's work, its hours, or the days ahead (#2597). */
 let view = 'list';
+/** How many days the days ahead show, and how far a press of the arrows moves them. */
+const ahead = 21, week = 7;
+/** The person's Planner settings (#2598), as they are until read. */
+let settings = { weekends: true };
 const time = at => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 const localDate = at => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 const monthShort = at => new Intl.DateTimeFormat(locale, { month: 'short' }).format(at);
@@ -28,21 +35,25 @@ function midnight(at) { const made = new Date(at); made.setHours(0, 0, 0, 0); re
 /** The midnight after a day's, by the calendar, so a day the clocks change on is as long as it is. */
 const nextDay = at => { const made = new Date(at); made.setDate(made.getDate() + 1); return midnight(made); };
 const previousDay = at => { const made = new Date(at); made.setDate(made.getDate() - 1); return midnight(made); };
-const stretch = () => `from=${encodeURIComponent(day.toISOString())}&to=${encodeURIComponent(nextDay(day).toISOString())}`;
+/** The midnight `count` days after a day's, by the calendar. */
+const addDays = (at, count) => { const made = new Date(at); made.setDate(made.getDate() + count); return midnight(made); };
+const stretch = () => `from=${encodeURIComponent(day.toISOString())}&to=${encodeURIComponent((view === 'days' ? addDays(day, ahead) : nextDay(day)).toISOString())}`;
 /** The day's time at hours and minutes (`HH:MM`), on the day shown. */
 const at = clock => { const [hours, minutes] = clock.split(':').map(Number); const made = new Date(day); made.setHours(hours, minutes, 0, 0); return made; };
 const isToday = () => day.getTime() === midnight(new Date()).getTime();
 
+/** Each read of the Planner and each Plan my day in turn: only the last one asked for is drawn, so a day's answer never lands over the days ahead (or the other way). */
+let asks = 0;
 /** The Planner of the day shown, read again and drawn. */
 export async function readPlanner() {
-  const asked = day.getTime();
+  const mine = ++asks;
   try {
     const read = await api('GET', `me/planner?${stretch()}`);
-    if (asked !== day.getTime()) return;
+    if (mine !== asks) return;
     held = read;
     draw();
   } catch (error) {
-    if (asked !== day.getTime()) return;
+    if (mine !== asks) return;
     panel.querySelector('.planner-days').replaceChildren(el('p', { class: 'planner-empty', text: t('loadFailed') }));
     say(failedWith(error));
   }
@@ -61,8 +72,10 @@ function drawHeader() {
   panel.querySelector('.planner-month span').textContent = monthShort(day);
   monthButton.setAttribute('aria-label', `${t('plannerPickDay')}: ${monthLong(day)}`);
   picker.querySelector('input').value = localDate(day);
-  viewButton.replaceChildren(icon(view === 'list' ? 'listCheck' : 'clock'), icon('chevDown'));
+  viewButton.replaceChildren(icon(view === 'day' ? 'clock' : view === 'days' ? 'calendar' : 'listCheck'), icon('chevDown'));
   viewButton.setAttribute('aria-label', t('plannerView'));
+  prevButton.setAttribute('aria-label', t(view === 'days' ? 'plannerPreviousWeek' : 'plannerPrevious'));
+  nextButton.setAttribute('aria-label', t(view === 'days' ? 'plannerNextWeek' : 'plannerNext'));
 }
 
 /** The things due that day, cards and items, in the order they are due. */
@@ -74,9 +87,10 @@ const whereOf = thing => thing.drawer ? t('drawer') : t('plannerInList', thing.b
 const stateOf = thing => thing.done ? 'done' : Date.parse(thing.due) < Date.now() ? 'over' : Date.parse(thing.due) - Date.now() < 86400000 ? 'soon' : '';
 
 /** The day's heading as Trello writes it: Today or Tomorrow and the weekday, another day by its weekday. */
-function heading() {
-  const strong = isToday() ? t('plannerToday') : day.getTime() === nextDay(midnight(new Date())).getTime() ? t('plannerTomorrow') : weekday(day, 'short');
-  const rest = isToday() || day.getTime() === nextDay(midnight(new Date())).getTime() ? `${weekday(day, 'short')} ${monthDay(day)}` : monthDay(day);
+function heading(of = day) {
+  const today = of.getTime() === midnight(new Date()).getTime(), tomorrow = of.getTime() === nextDay(midnight(new Date())).getTime();
+  const strong = today ? t('plannerToday') : tomorrow ? t('plannerTomorrow') : weekday(of, 'short');
+  const rest = today || tomorrow ? `${weekday(of, 'short')} ${monthDay(of)}` : monthDay(of);
   return el('h3', {}, el('strong', { text: strong }), rest);
 }
 
@@ -106,7 +120,7 @@ function draw() {
   const things = dueThings();
   const scroll = panel.querySelector('.planner-days');
   const keep = scroll.scrollTop;
-  const body = view === 'list' ? listOf(things) : hoursOf(things);
+  const body = view === 'list' ? listOf(things) : view === 'day' ? hoursOf(things) : daysOf(things);
   scroll.replaceChildren(body);
   if (view === 'day') placeNow(scroll);
   scroll.scrollTop = keep;
@@ -118,7 +132,7 @@ function listOf(things) {
     : el('p', { class: 'planner-empty', text: t('plannerNothingDue') });
   const blocks = held.blocks.length ? el('ol', { class: 'planner-blocks', 'aria-labelledby': 'planner-focus-title' }, held.blocks.map(plannerBlock))
     : el('p', { class: 'planner-empty', text: t('plannerNoFocus') });
-  return el('section', { class: 'planner-day' }, heading(),
+  return el('section', { class: 'planner-day', 'data-day': localDate(day) }, heading(),
     el('h4', { id: 'planner-due-title', class: 'planner-due-count', text: countOf(things.length) }), due,
     el('h4', { id: 'planner-focus-title', class: 'planner-focus', text: t('plannerFocus') }), blocks,
     actions(things));
@@ -139,8 +153,28 @@ function hoursOf(things) {
   }
   const nowHour = new Date().getHours() + new Date().getMinutes() / 60;
   const now = isToday() && nowHour >= 7 && nowHour <= 23 ? el('span', { class: 'planner-now', 'aria-hidden': 'true' }) : null;
-  return el('section', { class: 'planner-day' }, heading(),
+  return el('section', { class: 'planner-day', 'data-day': localDate(day) }, heading(),
     el('div', { class: 'planner-hours' }, rows, now), actions(things));
+}
+/**
+ * Trello's list of the days ahead (#2597): a section for each of the three weeks' days from the day shown, the weekends
+ * left out when the person's settings say so, each with its heading and its cards, or that nothing is planned. Each day
+ * is where an Inbox card dragged onto it is given that date (drawer.js).
+ */
+function daysOf(things) {
+  const sections = [];
+  for (let index = 0; index < ahead; index++) {
+    const of = addDays(day, index);
+    if (!settings.weekends && (of.getDay() === 0 || of.getDay() === 6)) continue;
+    const date = localDate(of), today = of.getTime() === midnight(new Date()).getTime();
+    const due = things.filter(thing => localDate(new Date(thing.due)) === date);
+    const titled = `planner-day-${date}`;
+    sections.push(el('section', { class: 'planner-day', 'data-day': date, 'aria-labelledby': titled },
+      Object.assign(heading(of), { id: titled }),
+      ...(due.length ? [el('h4', { class: 'planner-due-count', text: countOf(due.length) }), el('ul', { class: 'planner-due' }, due.map(plannerCard))]
+        : [el('p', { class: 'planner-empty', text: t(today ? 'plannerNothingToday' : 'plannerNothing') })])));
+  }
+  return el('div', { class: 'planner-ahead' }, sections);
 }
 /** An hour outside Trello's 7 to 22 grid is shown at its nearest edge, so nothing due is left out of the day. */
 const clamp = hour => Math.min(22, Math.max(7, hour));
@@ -166,7 +200,6 @@ function actions(things) {
 
 /** Plan my day: from 09:00, or today from the next quarter hour if that is later. */
 async function planDay() {
-  const asked = day.getTime();
   let start = at('09:00');
   if (isToday()) {
     const now = new Date();
@@ -174,14 +207,20 @@ async function planDay() {
     if (quarter > start) start = quarter;
   }
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
+  const mine = ++asks;
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
-    // Laid all the same; drawn only while its day is the one shown.
-    if (asked !== day.getTime()) return;
+    // Laid all the same; drawn only while its day is the one shown and nothing was read since. A read since may have
+    // come before these blocks were laid, so the stretch shown now is read again.
+    if (mine !== asks) { await readPlanner(); return; }
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
-  } catch (error) { say(failedWith(error)); }
+  } catch (error) {
+    // A read this plan overtook (an Inbox card dropped on a day, say) is asked again, so a change made before it still shows.
+    say(failedWith(error));
+    if (mine === asks) await readPlanner();
+  }
 }
 
 /** The form that adds a block of focus time: from, to, and one of the day's things or a title of its own. */
@@ -208,19 +247,93 @@ function addForm(things) {
 }
 
 /** The day picker and the view menu, closed by Escape or a press outside them. */
-let monthButton = null, viewButton = null, picker = null, viewMenu = null;
+let monthButton = null, viewButton = null, picker = null, viewMenu = null, prevButton = null, nextButton = null;
 function closeMenus() {
   if (!picker || !viewMenu) return;
   picker.hidden = true; viewMenu.hidden = true;
   monthButton?.setAttribute('aria-expanded', 'false');
   viewButton?.setAttribute('aria-expanded', 'false');
+  closeMore();
+}
+
+// ---------- the ⋯ and the Planner's settings (#2598) ----------
+let moreButton = null, moreBox = null;
+/** Whether the ⋯ popover, the Planner's settings, is open. */
+let moreOpen = false;
+/** The days ahead drawn again when they are shown: the weekends setting changes them. */
+const redrawAhead = () => { if (held && view === 'days') draw(); };
+/** The person's Planner settings read, and drawn where they show. */
+async function readSettings() {
+  const mine = settingsAsks;
+  let read;
+  try { read = await api('GET', 'me/planner/settings'); } catch { read = { weekends: true }; }
+  // A choice made while the read was on its way is newer than what it read.
+  if (mine !== settingsAsks) return;
+  settings = read;
+  redrawAhead();
+  if (moreOpen) drawMore();
+}
+/** The settings' saves, one after another in the order they were made, and how many were asked for: only the last one's answer is kept. */
+let settingsSaves = Promise.resolve(), settingsAsks = 0;
+/**
+ * One of the Planner's settings kept for the person; drawn at once. When the last save is refused, what is kept is read
+ * again: an earlier save may have been refused as well, so no value drawn before it can be trusted.
+ */
+async function saveSetting(change) {
+  const mine = ++settingsAsks;
+  settings = { ...settings, ...change };
+  redrawAhead();
+  const save = settingsSaves.then(() => api('PUT', 'me/planner/settings', change));
+  settingsSaves = save.catch(() => {});
+  let saved = null, failed = null;
+  try { saved = await save; } catch (error) { failed = error; }
+  if (mine !== settingsAsks) return;
+  if (failed) { say(failedWith(failed)); await readSettings(); return; }
+  settings = saved;
+  redrawAhead();
+  if (moreOpen) drawMore();
+}
+function closeMore(focus = false) {
+  if (!moreBox || !moreOpen) return;
+  moreOpen = false;
+  drawMore();
+  if (focus) moreButton?.focus();
+}
+/** The ⋯ pressed: its popover opened, or put away when it is open. */
+function toggleMore() {
+  picker.hidden = true; viewMenu.hidden = true;
+  monthButton.setAttribute('aria-expanded', 'false'); viewButton.setAttribute('aria-expanded', 'false');
+  if (moreOpen) { closeMore(); return; }
+  moreOpen = true;
+  drawMore();
+  moreBox.querySelector('input')?.focus();
+}
+/** The ⋯ popover: the Planner's settings. */
+function drawMore() {
+  moreBox.hidden = !moreOpen;
+  moreButton.setAttribute('aria-expanded', String(moreOpen));
+  if (!moreOpen) { moreBox.replaceChildren(); return; }
+  const weekends = el('input', { type: 'checkbox', id: 'planner-weekends', role: 'switch', checked: settings.weekends, onchange: () => saveSetting({ weekends: weekends.checked }) });
+  moreBox.setAttribute('aria-label', t('plannerSettings'));
+  const kept = moreBox.contains(document.activeElement) ? document.activeElement.id : '';
+  moreBox.replaceChildren(
+    el('div', { class: 'planner-more-head' },
+      el('h3', { text: t('plannerSettings') }),
+      el('button', { type: 'button', class: 'pane-icon', 'aria-label': t('close'), onclick: () => closeMore(true) }, icon('close'))),
+    el('div', { class: 'planner-more-body' }, el('label', { class: 'planner-setting', for: weekends.id }, el('span', { text: t('plannerShowWeekends') }), weekends)));
+  if (kept) moreBox.querySelector(`#${CSS.escape(kept)}`)?.focus();
 }
 /** The view menu: Trello's List and Day, the one shown marked. */
 function openView() {
   if (!viewMenu.hidden) { closeMenus(); return; }
   closeMenus();
-  viewMenu.replaceChildren(...[['list', t('plannerList')], ['day', t('plannerDay')]].map(([name, text]) =>
-    el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(view === name), text, onclick: () => { view = name; closeMenus(); drawHeader(); if (held) draw(); } })));
+  viewMenu.replaceChildren(...[['list', t('plannerList')], ['day', t('plannerDay')], ['days', t('plannerDays')]].map(([name, text]) =>
+    el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(view === name), text, onclick: () => {
+      // The days ahead read a longer stretch than one day: a change to or from them reads the Planner again.
+      const reread = (view === 'days') !== (name === 'days');
+      view = name; closeMenus();
+      if (reread) show(day); else { drawHeader(); if (held) draw(); }
+    } })));
   viewMenu.hidden = false;
   viewButton.setAttribute('aria-expanded', 'true');
   viewMenu.querySelector('button')?.focus();
@@ -236,8 +349,9 @@ export function startPlanner(into) {
     monthButton.setAttribute('aria-expanded', String(open));
     if (open) picker.querySelector('input')?.focus();
   } }, icon('calendar'), el('span', { text: monthShort(day) }), icon('chevDown'));
-  const prev = el('button', { type: 'button', class: 'planner-step', 'aria-label': t('plannerPrevious'), onclick: () => show(previousDay(day)) }, icon('chevLeft'));
-  const next = el('button', { type: 'button', class: 'planner-step', 'aria-label': t('plannerNext'), onclick: () => show(nextDay(day)) }, icon('chevRight'));
+  // A day at a press, or a week in the days ahead.
+  const prev = prevButton = el('button', { type: 'button', class: 'planner-step', 'aria-label': t('plannerPrevious'), onclick: () => show(view === 'days' ? addDays(day, -week) : previousDay(day)) }, icon('chevLeft'));
+  const next = nextButton = el('button', { type: 'button', class: 'planner-step', 'aria-label': t('plannerNext'), onclick: () => show(view === 'days' ? addDays(day, week) : nextDay(day)) }, icon('chevRight'));
   const today = el('button', { type: 'button', class: 'planner-today', text: t('plannerToday'), onclick: () => show(midnight(new Date())) });
   viewButton = el('button', { type: 'button', class: 'planner-view', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('plannerView'), onclick: openView }, icon('listCheck'), icon('chevDown'));
   picker = el('div', { class: 'planner-picker', role: 'dialog', 'aria-label': t('plannerPickDay'), hidden: true });
@@ -248,19 +362,24 @@ export function startPlanner(into) {
   picker.append(el('label', { for: 'planner-picked-day', text: t('plannerPickDaySaid') }), picked);
   picked.id = 'planner-picked-day';
   viewMenu = el('div', { class: 'planner-view-menu', role: 'menu', hidden: true });
+  moreButton = el('button', { type: 'button', class: 'planner-view planner-more-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('plannerMore'), title: t('plannerMore'),
+    onclick: event => { event.stopPropagation(); toggleMore(); } }, icon('more'));
+  moreBox = el('div', { class: 'planner-more', role: 'dialog', hidden: true });
   panel.append(
     el('div', { class: 'pane-head' }, monthButton,
-      el('div', { class: 'planner-nav' }, prev, today, next), el('span', { class: 'planner-grow' }), viewButton),
-    picker, viewMenu,
+      el('div', { class: 'planner-nav' }, prev, today, next), el('span', { class: 'planner-grow' }), viewButton, moreButton),
+    picker, viewMenu, moreBox,
     el('h2', { id: 'planner-title', class: 'visually-hidden', text: t('plannerTitle') }),
     el('div', { class: 'planner-days' }, el('p', { class: 'planner-empty', text: '…' })));
   document.addEventListener('pointerdown', event => {
     const outOfPicker = !picker.hidden && !picker.contains(event.target) && !monthButton.contains(event.target);
     const outOfView = !viewMenu.hidden && !viewMenu.contains(event.target) && !viewButton.contains(event.target);
     if (outOfPicker || outOfView) closeMenus();
+    if (moreOpen && !moreBox.contains(event.target) && !moreButton.contains(event.target)) closeMore();
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
+    if (moreOpen) { event.stopPropagation(); closeMore(true); return; }
     const wasPicker = !picker.hidden, wasView = !viewMenu.hidden;
     if (!wasPicker && !wasView) return;
     event.stopPropagation();
@@ -268,4 +387,5 @@ export function startPlanner(into) {
     (wasPicker ? monthButton : viewButton)?.focus();
   });
   drawHeader();
+  readSettings();
 }

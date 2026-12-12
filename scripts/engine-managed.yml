@@ -50,13 +50,14 @@ approvals:
 # (`bot_desktop.idle_stop_minutes`, 30 by default), which gtmworks does not write.
 bot_desktop:
   auto_start: true
-# The Company's locked shared Skills (lib/shared-skills.mjs lockedSkills): the Company knowledge (#344) and the Business
-# lines (#1155, spec #1050) load in every session of every profile (#1055). The folder they are read from is each
-# profile's own line (`skills.external_dirs`), written once when the profile is made (#1057): a managed `external_dirs` is
-# ignored by the Engine's skills scanner (probe, question 5), while a managed `auto_load` is honoured. A name the folder
-# does not hold is skipped with a warning and does no harm (docs/engine-probes/locked-skills.md).
+# The Company's locked shared Skills (lib/shared-skills.mjs lockedSkills): the Company knowledge (#344), the Business
+# lines (#1155, spec #1050) and the rule that a draft has one copy, its Task's description (#2959), load in every session
+# of every profile (#1055). The folder they are read from is each profile's own line (`skills.external_dirs`), written
+# once when the profile is made (#1057): a managed `external_dirs` is ignored by the Engine's skills scanner (probe,
+# question 5), while a managed `auto_load` is honoured. A name the folder does not hold is skipped with a warning and does
+# no harm (docs/engine-probes/locked-skills.md).
 skills:
-  auto_load: [company-knowledge, business-lines]
+  auto_load: [company-knowledge, business-lines, task-drafts]
   # A Skill never runs a command on the Engine itself (#1259, ADR 0018): the Engine's inline shell, which runs a SKILL.md's
   # !`command` on the Engine's own disk as the Skill is read, stays off for every profile, so a Skill from the hub, or any
   # other, runs a script only where an Agent's commands run, in the Work sandbox (docs/engine-probes/skills-hub.md).

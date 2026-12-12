@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
+import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
 import { MessageBox } from '@/app/conversation-composer';
@@ -41,6 +42,13 @@ const repliesIn=(messages:ConversationMessage[])=>messages.filter(message=>messa
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
+// The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
+const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
+ if(!asking.length) return record;
+ const live=new Set(asking.flatMap(({card})=>card.kind==='question'?(card.parts??[{text:card.text}]).map(part=>`question:${part.text}`):[`permission:${card.command}`]));
+ const drawnLive=(message:ConversationMessage)=>message.kind==='asked'&&!!message.cards?.some(each=>each.kind==='reply'&&live.has(each.card.kind==='question'?`question:${each.card.question}`:`permission:${each.card.command}`));
+ return record.messages.some(drawnLive)?{...record,messages:record.messages.filter(message=>!drawnLive(message))}:record;
+};
 
 export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
@@ -190,7 +198,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The transcript follows the newest message, as an open Conversation does.
  useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length]);
 
- const shown=useMemo(()=>withSent(record,sent),[record,sent]);
+ // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
+ // poll meanwhile, waits until the Turn's end lets the live one go.
+ const shown=useMemo(()=>withoutLive(withSent(record,sent),live.asking),[record,sent,live.asking]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{

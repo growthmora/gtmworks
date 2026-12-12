@@ -12,5 +12,6 @@
   "permissionWaitTeam": "Waiting for someone on the team to approve",
   "permissionClosed": "Closed with no answer",
   "permissionFailed": "Could not send it. Try again.",
-  "permissionRevokeBusy": "Not sent: this agent’s permissions are being changed right now. Try again in a moment."
+  "permissionRevokeBusy": "Not sent: this agent’s permissions are being changed right now. Try again in a moment.",
+  "permissionAllowed": "Allowed"
 }

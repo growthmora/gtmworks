@@ -17,7 +17,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }];
 const read = {
-  signIns: { profile: 'default', profiles: ['default'], signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [] },
+  signIns: { profile: 'default', profiles: ['default'], signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [], keysOut: [] },
   models: { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [] } },
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
@@ -50,6 +50,34 @@ test('a failed read with no good read shows its own line and the other parts sta
   await expect.element(screen.getByText(en.settingsPartReadAgain)).not.toBeInTheDocument();
 });
 
+// #2610: an Engine that is up but slow answers no sign-in. Providers says it cannot check the sign-in now and is reading it
+// again, never that the Engine is not running or to ask the install owner; once the Engine answers, the list fills in.
+test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine that is not running', async () => {
+  let slow = true;
+  stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);
+  const screen = await draw('co-slow-2610');
+  await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
+  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(en.signInUnknown);
+  expect(document.body.textContent).not.toContain(en.noEngine);
+  slow = false;
+  await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
+  await expect.poll(() => document.querySelector('#pv-no-profile'), { timeout: 8000 }).toBeNull();
+  expect(document.body.textContent).not.toContain(en.noEngine);
+});
+
+// #2965: a sign-in read whose key pool could not be read is not a finished read: it is asked again, and the key it
+// found out of quota is then said to be.
+test('a sign-in read whose key pool was unread is read again until the pool answers', async () => {
+  let pool: string[] | null = null;
+  stub(part => part === 'signIns' ? { ...read.signIns as object, keysOut: pool } : read[part] as object);
+  const screen = await draw('co-pool-2965');
+  await expect.element(screen.getByText(en.providersKeySaved).first()).toBeVisible();
+  await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
+  pool = ['anthropic'];
+  await expect.poll(() => document.body.textContent?.includes(en.providersKeyOut), { timeout: 8000 }).toBe(true);
+  await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
+});
+
 test('a failed read keeps the last good read and says it is read again', async () => {
   stub(part => read[part] as object);
   const first = await draw('co-kept');
@@ -60,3 +88,4 @@ test('a failed read keeps the last good read and says it is read again', async (
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
   await expect.element(again.getByText('claude-opus-4-6').first()).toBeVisible();
 });
+
