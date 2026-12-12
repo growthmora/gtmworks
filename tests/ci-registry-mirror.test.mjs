@@ -10,12 +10,15 @@ import { load } from 'js-yaml';
 
 const mirror = 'mirror.gcr.io';
 const mirrorPattern = mirror.replaceAll('.', '\\.');
-const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
-const steps = Object.entries(jobs).flatMap(([job, { steps: jobSteps = [] }]) => jobSteps.map(step => ({ job, step })));
+// The release reads them the same way (#2822): a release started while Docker Hub's token server is down would fail too.
+const workflows = ['.github/workflows/ci.yml', '.github/workflows/release.yml'];
+const steps = workflows.flatMap(file => Object.entries(load(readFileSync(file, 'utf8')).jobs)
+  .flatMap(([name, { steps: jobSteps = [] }]) => jobSteps.map(step => ({ file, job: `${file} ${name}`, step }))));
+const stepsByWorkflow = (uses) => workflows.map(file => [file, steps.filter(step => step.file === file && step.step.uses?.startsWith(uses))]);
 
-test('every builder CI sets up boots from the mirror, pinned by digest, and reads Docker Hub through it', () => {
+test('every builder CI and the release set up boots from the mirror, pinned by digest, and reads Docker Hub through it', () => {
+  for (const [file, found] of stepsByWorkflow('docker/setup-buildx-action@')) assert.ok(found.length > 0, `${file} sets a builder up`);
   const builders = steps.filter(({ step }) => step.uses?.startsWith('docker/setup-buildx-action@'));
-  assert.ok(builders.length > 0, 'CI sets a builder up');
   for (const { job, step } of builders) {
     assert.match(step.with?.['driver-opts'] ?? '', new RegExp(`^image=${mirrorPattern}/moby/buildkit:[\\w.-]+@sha256:[a-f0-9]{64}$`, 'm'), `${job}'s builder image comes from the mirror, pinned by digest`);
     const config = step.with?.['buildkitd-config-inline'] ?? '';
@@ -24,8 +27,8 @@ test('every builder CI sets up boots from the mirror, pinned by digest, and read
   }
 });
 
-test('the arm64 emulator CI sets up comes from the mirror, pinned by digest', () => {
+test('the arm64 emulator CI and the release set up comes from the mirror, pinned by digest', () => {
+  for (const [file, found] of stepsByWorkflow('docker/setup-qemu-action@')) assert.ok(found.length > 0, `${file} sets an emulator up`);
   const emulators = steps.filter(({ step }) => step.uses?.startsWith('docker/setup-qemu-action@'));
-  assert.ok(emulators.length > 0, 'CI sets an emulator up');
   for (const { job, step } of emulators) assert.match(step.with?.image ?? '', new RegExp(`^${mirrorPattern}/tonistiigi/binfmt:[\\w.-]+@sha256:[a-f0-9]{64}$`), `${job}'s emulator image comes from the mirror, pinned by digest`);
 });

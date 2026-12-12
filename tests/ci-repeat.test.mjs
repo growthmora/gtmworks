@@ -7,7 +7,7 @@ import { BUDGET_SECONDS, DEFAULT_EACH, LANES, SHARDS, UNMEASURED_SECONDS, UNSHAR
 
 // A manual CI run repeats chosen browser tests (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<file>[:<grep>] ...'
 // -f repeat_each=<n>` proves a flaky fix with no change to a CI file. The script turns the input into each shard's
-// Playwright arguments; ci.sh passes them on, and the workflow gives each entry a shard.
+// Playwright arguments; ci.sh passes them on, and the workflow gives each entry the shards the planner gives it (#2865).
 const workflow = () => load(readFileSync('.github/workflows/ci.yml', 'utf8'));
 const args = (repeat, shard, each) => execFileSync('node', ['scripts/ci-repeat.mjs', 'args', repeat, String(shard), String(each)], { encoding: 'utf8' }).trimEnd().split('\n');
 

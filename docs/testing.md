@@ -444,8 +444,8 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   target is one group run in under 10 minutes, start to `check`.
 - **`boot`** builds the app image from the layer cache the whole suite's `image` job writes, while a stack starts
   (`./ci.sh boot --start`), then runs `scripts/ci-image.sh`: the app and its worker start from the image and answer their
-  health check with the database reached. It is the proof shard 1 of the whole suite runs first, and one area, not the
-  install matrix.
+  health check with the database reached, and the worker logs its first finished poll within 90 seconds (#2807). It is
+  the proof shard 1 of the whole suite runs first, and one area, not the install matrix.
 - **The smoke set** is `tests/smoke.json`, one entry per spec file with the promise it covers, read and checked by
   `scripts/smoke.mjs` and run by `./ci.sh smoke` on two lanes, with no image and no proxy suite. Its files cover sign-in
   (`password.spec.ts`), a Conversation where the Agent replies (`reply-files.spec.ts`), and the day's main flow

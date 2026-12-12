@@ -35,7 +35,11 @@ for(let tries=60;tries>0&&!stopping;tries--) { const {error}=await db.rpc('setup
 // Each pass reads a Company's Engine record once (lib/company-engine.mjs enginePass, #781).
 // Each pass ended is a line in the browser suite's lane log, which its tests wait on (#2753, lib/test-hooks.mjs); nothing on an install.
 const passed=workerPassLine();
-const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await enginePass(work); clearWorkerError(name); } catch(error) { console.error(`${name} worker:`,error.message); reportWorkerError(name,error); } passed(name); await pause(every); } };
+// The first pass any loop ends without an error is said once, on every install: the image's boot proof waits for this line
+// (scripts/ci-image.sh, #2807), since the health check can answer while the worker still waits on the database.
+let polled=false;
+const firstPass=name=>{ if(polled) return; polled=true; console.log(`worker: first pass finished (${name})`); };
+const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await enginePass(work); clearWorkerError(name); firstPass(name); } catch(error) { console.error(`${name} worker:`,error.message); reportWorkerError(name,error); } passed(name); await pause(every); } };
 // A self-hosted install gives each Company its own profile in the bundled Hermes and one shared Skills folder, holding its
 // Company knowledge (#122, #344), each made once with what is the main Agent's own (its Run key, its start folder, the
 // line that reads the shared folder and its lock on the shared Skill) and nothing in either checked again (#1057, ADR
