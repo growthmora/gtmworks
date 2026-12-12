@@ -32,11 +32,12 @@ const nextConfig = {
   experimental: { reactCompiler: true, staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
   // React's own fix for an element replayed while the page hydrates, given to the React Next 15 bundles for the browser
   // (#2813, scripts/react-replay-fix-loader.mjs): without it a long page, the Activity log first, could report its own
-  // HTML as a mismatch (React #418) and be drawn again in the browser.
+  // HTML as a mismatch (React #418) and be drawn again in the browser. It is webpack's: a build moved to Turbopack must
+  // carry it there, or move to a Next that has the fix (#2886).
   webpack(config) {
-   config.module.rules.push({ test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom(-experimental)?[\\/]cjs[\\/]react-dom-(client|profiling)\.[a-z]+\.js$/, use: [{ loader: fileURLToPath(new URL('./scripts/react-replay-fix-loader.mjs', import.meta.url)) }] });
-   return config;
+    config.module.rules.push({ test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom(-experimental)?[\\/]cjs[\\/]react-dom-(client|profiling)\.[a-z]+\.js$/, use: [{ loader: fileURLToPath(new URL('./scripts/react-replay-fix-loader.mjs', import.meta.url)) }] });
+    return config;
   },
-  ...(skipChecks ?{ eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
+  ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

@@ -6,21 +6,21 @@
 // element from its own place again. A React that already has it is left as it is; one with neither text stops the build,
 // so an update of Next is looked at, and this loader goes once Next bundles a React with the fix (#2886).
 const broken = /(case 5:\n(\s*)resetHooksOnUnwind\((next|unitOfWork)\);\n)(\s*default:)/;
-const fixedMark = 'nextHydratableInstance = fiber.stateNode';
+const fixed = /case 5:\n\s*resetHooksOnUnwind\((next|unitOfWork)\);\n\s*var fiber = \1;\n\s*fiber === hydrationParentFiber &&/;
 
 export default function reactReplayFix(source) {
- if (source.includes(fixedMark)) return source;
+ if (fixed.test(source)) return source;
  const found = source.match(new RegExp(broken.source, 'g')) ?? [];
  if (found.length !== 1) throw new Error(`${this.resourcePath}: the React hydration replay fix (#2813, scripts/react-replay-fix-loader.mjs) found ${found.length} places to fix, not 1: look at the React this Next bundles`);
  return source.replace(broken, (_, head, indent, fiber, tail) => {
-  const at = indent, more = `${indent}  `;
-  return `${head}${at}var fiber = ${fiber};
-${at}fiber === hydrationParentFiber &&
+  const more = `${indent}  `;
+  return `${head}${indent}var fiber = ${fiber};
+${indent}fiber === hydrationParentFiber &&
 ${more}(isHydrating
 ${more}  ? (popToNextHostParent(fiber),
 ${more}    5 === fiber.tag &&
 ${more}      null != fiber.stateNode &&
-${more}      (${fixedMark}))
+${more}      (nextHydratableInstance = fiber.stateNode))
 ${more}  : (popToNextHostParent(fiber), (isHydrating = !0)));
 ${tail}`;
  });
