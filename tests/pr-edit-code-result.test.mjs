@@ -20,6 +20,8 @@ const green = [
   job(3, 'integration (light)', 'completed', 'success'),
   job(4, 'database', 'completed', 'skipped'),
   own(5, 'integration', 'completed', 'skipped'),
+  // The code run's own verdict job, registered once every job it needs has finished (#2648).
+  job(100, 'check', 'completed', 'success'),
 ];
 const decide = checks => judge(checks, '99');
 const errors = (verdict, waitSeconds) => report(verdict, waitSeconds).filter(([stream]) => stream === 'error').map(([, line]) => line);
@@ -119,7 +121,7 @@ const runJob = (run, id, name, status, conclusion) => ({ id, name, status, concl
 test('a cancelled edit run beside a running push run waits for the push run, and passes on its green', async () => {
   const cancelledEdit = [runJob(50, 30, 'changes', 'completed', 'cancelled'), runJob(50, 31, 'check', 'completed', 'failure')];
   const running = [...cancelledEdit, runJob(60, 40, 'changes', 'completed', 'success'), runJob(60, 41, 'fast', 'in_progress', null)];
-  const done = [...running.filter(check => check.id !== 41), runJob(60, 41, 'fast', 'completed', 'success')];
+  const done = [...running.filter(check => check.id !== 41), runJob(60, 41, 'fast', 'completed', 'success'), runJob(60, 42, 'check', 'completed', 'success')];
   const states = [];
   let calls = 0;
   const answers = [cancelledEdit, running, done];
@@ -139,7 +141,7 @@ test('a cancelled run counts only when no other code run exists for the head, an
   assert.equal(decide([...green, runJob(70, 80, 'fast', 'completed', 'cancelled')]).state, 'green');
   assert.equal(decide([job(2, 'fast', 'completed', 'failure'), runJob(70, 80, 'fast', 'completed', 'success'), runJob(70, 81, 'database', 'completed', 'cancelled')]).state, 'red', 'the cancelled run\'s green hides no red');
   // A re-run of a cancelled job inside the same run makes that run whole again.
-  assert.equal(decide([runJob(70, 80, 'fast', 'completed', 'cancelled'), runJob(70, 90, 'fast', 'completed', 'success')]).state, 'green');
+  assert.equal(decide([runJob(70, 80, 'fast', 'completed', 'cancelled'), runJob(70, 90, 'fast', 'completed', 'success'), runJob(70, 91, 'check', 'completed', 'success')]).state, 'green');
   // The cancelled run alone: the edit waits for a code run to come, and at the bound names the cancel.
   const alone = [runJob(70, 80, 'fast', 'completed', 'cancelled'), runJob(70, 81, 'changes', 'completed', 'success')];
   assert.equal(decide(alone).state, 'cancelled');
@@ -160,6 +162,63 @@ test('an edit run is never the code result, and a failure beside a cancelled job
   const failed = decide([runJob(60, 600, 'fast', 'completed', 'failure'), runJob(60, 601, 'database', 'completed', 'cancelled'), runJob(80, 800, 'fast', 'completed', 'success')]);
   assert.equal(failed.state, 'red');
   assert.ok(errors(failed).some(line => line.includes('newest fast result is failure') || line.includes('newest database result is cancelled')));
+});
+
+// #2648: `changes` passing is not the code run finishing. The jobs that need it register only once it has passed, and
+// integration and the install areas only once the image has, so a snapshot can hold every job registered so far green
+// while one the run still owes is missing. The code run's own `check` needs every judged job and runs always, so it
+// registers only when they have all finished: a code run is final once its `check` is newer than each of its judged results.
+test('a code run whose dependent jobs have not registered yet is waited for, and passes once they register and finish', async () => {
+  const changes = [runJob(60, 600, 'changes', 'completed', 'success')];
+  const imageGreen = [...changes, runJob(60, 601, 'fast', 'completed', 'success'), runJob(60, 602, 'image', 'completed', 'success')];
+  const integrating = [...imageGreen, runJob(60, 603, 'integration (light)', 'in_progress', null)];
+  const integrated = [...imageGreen, runJob(60, 603, 'integration (light)', 'completed', 'success')];
+  const done = [...integrated, runJob(60, 604, 'check', 'completed', 'success')];
+  for (const [snapshot, name] of [[changes, 'changes alone'], [imageGreen, 'integration not yet registered'], [integrated, 'every job finished, check not yet registered']]) {
+    assert.equal(decide(snapshot).state, 'open', name);
+  }
+  const states = [];
+  let calls = 0;
+  const fetch = () => {
+    const checks = [changes, imageGreen, integrating, integrated, done][Math.min(calls++, 4)];
+    states.push(decide(checks).state);
+    return checks;
+  };
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 600, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'green');
+  assert.deepEqual(states, ['open', 'open', 'open', 'open', 'green']);
+  assert.deepEqual([...verdict.latest.keys()].sort(), ['changes', 'fast', 'image', 'integration (light)']);
+});
+
+test('a code run that has not finished its jobs when the bound runs out fails the edit and is named', async () => {
+  const { fetch } = snapshots([runJob(60, 600, 'changes', 'completed', 'success'), runJob(60, 601, 'fast', 'completed', 'success')]);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: 30, everySeconds: 10, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(verdict.waitedOut, true);
+  assert.deepEqual(errors(verdict, 30), [
+    'The edit waited its whole 1 minute for the commit\'s code run, which is still running.',
+    'The commit\'s code run 60 had not finished its jobs when the wait ran out: it has registered changes, fast so far.',
+  ]);
+});
+
+test('a re-run job newer than the run\'s verdict waits for the verdict to register again', () => {
+  const rerun = [...green.filter(check => check.name !== 'fast'), job(120, 'fast', 'completed', 'success')];
+  assert.equal(decide(rerun).state, 'open', 'the re-run\'s check has not registered yet');
+  assert.equal(decide([...rerun, job(121, 'check', 'in_progress', null)]).state, 'green', 'a check registered after every job it needs');
+});
+
+// #2881: an edit run is told apart without its `edit-code-result` conclusion. `fast` runs in every code run whose `changes`
+// passed, and skips only on an edit or a cancel, so a run whose `changes` passed and whose `fast` skipped tested no code;
+// an edit run a later edit cancelled leaves its `edit-code-result` skipped or never registered, and is no code result either.
+test('a cancelled edit run whose edit-code-result skipped or never registered is no code result', () => {
+  const cancelledPush = [runJob(60, 600, 'changes', 'completed', 'success'), runJob(60, 601, 'fast', 'completed', 'cancelled'), runJob(60, 602, 'check', 'completed', 'failure')];
+  const cancelledEdit = [runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 701, 'fast', 'completed', 'skipped'), runJob(70, 703, 'check', 'completed', 'failure')];
+  const skipped = runJob(70, 702, 'edit-code-result', 'completed', 'skipped');
+  assert.equal(decide([...cancelledPush, ...cancelledEdit, skipped]).state, 'cancelled', 'edit-code-result skipped');
+  assert.equal(decide([...cancelledPush, ...cancelledEdit]).state, 'cancelled', 'edit-code-result never registered');
+  assert.equal(decide([...cancelledEdit, skipped]).state, 'none', 'alone, it is no result at all');
+  // The edit run still running is no code result either, by its own job.
+  assert.equal(decide([...cancelledPush, runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 702, 'edit-code-result', 'in_progress', null)]).state, 'cancelled');
 });
 
 test('a failed suite fails at once, even while another is still running', async () => {

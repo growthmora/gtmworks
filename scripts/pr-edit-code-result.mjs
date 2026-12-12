@@ -8,6 +8,9 @@
 // no judged job yet is waited for the same way (#2567); only a commit still empty at the bound has no finished result.
 // A cancelled run is no code result while another run tested the head (#2866), an edit run a later edit cancelled
 // included; a head whose only runs were cancelled is waited for the same way, and the bound reads "cancelled, rerun the code".
+// A code run counts only once it has finished (#2648): `changes` passing registers the jobs that need it, and the image
+// passing registers integration and the install areas, so the jobs visible so far can all be green while the run still
+// owes one. The code run's own `check` needs every judged job, so it registering after them is the run's finish.
 // The code run's own title and body steps are not evidence either way: re-reading them is what this edit does.
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -35,7 +38,8 @@ const newest = checks => {
  * while one is still queued or running, so the code run has not decided yet. A snapshot with no judged result is `none`:
  * the code run may not have registered a job yet (`waitFor` waits on it).
  * The result is chosen from the runs that tested the code on that head (#2866). An edit run tested none — it runs
- * `edit-code-result` and its suites skip — so it is never read, finished or cancelled. A code run whose newest result for a
+ * `edit-code-result` and its `fast` skips — so it is never read, finished or cancelled (#2881). A code run whose `check`
+ * has not registered after its judged jobs is `open`, its green so far not yet its result (#2648). A code run whose newest result for a
  * job is cancelled, with no failure beside it, is left out while another code run exists; a snapshot holding such runs
  * alone is `cancelled`, waited for like `none`, and names the cancel at the bound: no code run has decided the head.
  */
@@ -45,21 +49,31 @@ export function judge(checks, runId) {
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
     byRun.set(runOf(check), [...(byRun.get(runOf(check)) ?? []), check]);
   }
-  // An edit's run is told by its own `edit-code-result` job, which only an edit runs; a code run skips it.
-  const isEdit = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped');
-  const runs = [...byRun.values()].filter(run => !isEdit(run))
-    .map(run => newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')))
-    .filter(run => run.size);
-  const results = run => [...run.values()];
-  const isCancelled = run => results(run).some(check => check.conclusion === 'cancelled')
-    && !results(run).some(check => check.status === 'completed' && !['success', 'cancelled'].includes(check.conclusion));
+  // An edit's run tested no code (#2881): it registers `edit-code-result`, which a code run skips, or its `changes` passed
+  // and its `fast` skipped, which `fast` does only on an edit or a cancel. A run an edit cancelled can leave its
+  // `edit-code-result` skipped or unregistered, so `fast` tells it apart, whatever that job's state.
+  const isEdit = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
+    || (newest(run).get('changes')?.conclusion === 'success'
+      && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped'));
+  // A code run is final once its own `check` registered after each of its judged results (#2648): `check` needs every
+  // judged job and runs always, so it registers only when they have all finished, a re-run's included.
+  const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
+    > Math.max(...run.filter(check => judged(check.name)).map(check => check.id));
+  const runs = [...byRun].filter(([, run]) => !isEdit(run))
+    .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
+    .filter(run => run.jobs.size);
+  const results = jobs => [...jobs.values()];
+  const isCancelled = ({ jobs }) => results(jobs).some(check => check.conclusion === 'cancelled')
+    && !results(jobs).some(check => check.status === 'completed' && !['success', 'cancelled'].includes(check.conclusion));
   const code = runs.filter(run => !isCancelled(run));
-  const latest = newest(code.flatMap(results));
-  const cancelled = code.length ? [] : results(newest(runs.flatMap(results))).filter(check => check.conclusion === 'cancelled');
+  const latest = newest(code.flatMap(run => results(run.jobs)));
+  const cancelled = code.length ? [] : results(newest(runs.flatMap(run => results(run.jobs)))).filter(check => check.conclusion === 'cancelled');
   const open = results(latest).filter(check => check.status !== 'completed');
   const red = results(latest).filter(check => check.status === 'completed' && check.conclusion !== 'success');
-  const state = red.length ? 'red' : open.length ? 'open' : latest.size ? 'green' : cancelled.length ? 'cancelled' : 'none';
-  return { state, latest, open, red, cancelled };
+  // The code runs that still owe jobs: what they registered so far may all be green, but it is not their result yet.
+  const unfinished = code.filter(run => !run.finished).map(run => ({ run: run.id, names: [...run.jobs.keys()].sort() }));
+  const state = red.length ? 'red' : open.length || unfinished.length ? 'open' : latest.size ? 'green' : cancelled.length ? 'cancelled' : 'none';
+  return { state, latest, open, red, cancelled, unfinished };
 }
 
 /** What a verdict prints, as [stream, line] pairs: the job's log reads as the edit's reason. */
@@ -70,12 +84,15 @@ export function report(verdict, waitSeconds = 0) {
   }
   if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
-  if (verdict.waitedOut && verdict.open.length) {
+  if (verdict.waitedOut && (verdict.open.length || verdict.unfinished?.length)) {
     const minutes = Math.round(waitSeconds / 60);
     lines.push(['error', `The edit waited its whole ${minutes} minute${minutes === 1 ? '' : 's'} for the commit's code run, which is still running.`]);
   }
   const result = check => check.status === 'completed' ? check.conclusion : check.status;
   for (const check of verdict.red) lines.push(['error', `The commit's newest ${check.name} result is ${result(check)}, not a green suite; an edit alone cannot pass over it.`]);
+  if (verdict.waitedOut) {
+    for (const { run, names } of verdict.unfinished ?? []) lines.push(['error', `The commit's code run ${run} had not finished its jobs when the wait ran out: it has registered ${names.join(', ')} so far.`]);
+  }
   return lines;
 }
 
@@ -94,9 +111,12 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
   let verdict = judge(fetchChecks(), runId);
   let shown = null;
   while (verdict.state === 'open' || verdict.state === 'none' || verdict.state === 'cancelled') {
-    const waitingOn = verdict.open.map(check => check.name).sort().join(', ');
+    const running = verdict.open.map(check => check.name).sort().join(', ');
+    const owing = verdict.unfinished.map(({ run }) => run).join(', ');
+    const waitingOn = `${verdict.state} ${running} ${owing}`;
     if (waitingOn !== shown) {
-      console.log(waitingOn ? `Waiting for the commit's code run: ${waitingOn} still running.`
+      console.log(running ? `Waiting for the commit's code run: ${running} still running.`
+        : owing ? `Waiting for the commit's code run: run ${owing} has not registered all its jobs yet.`
         : verdict.state === 'cancelled' ? "Waiting for the commit's code run: the only one on the head was cancelled."
           : "Waiting for the commit's code run: no suite has registered yet.");
       shown = waitingOn;

@@ -596,6 +596,20 @@ test('a run a newer run for the pull request superseded is told apart from any o
   assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', runs: [{ id: 100, head_sha: 'aaaaaaa1', head_repo: 'o/r' }] }), /run 100/);
 });
 
+// #2881: two pull requests opened from one branch share its runs list, and the concurrency group is the pull request's
+// (refs/pull/<n>/merge), so the other one's newer run cancelled nothing here. Only a run GitHub lists this pull request on
+// supersedes it; a fork's run lists none, so its cancel is judged, and the head repository check stays.
+test('a newer run of another pull request on the same branch supersedes nothing', async () => {
+  const { superseded } = await import('../scripts/ci-verdict.mjs');
+  const other = { id: 100, head_sha: 'aaaaaaa1', head_repo: 'o/r', prs: [8] };
+  assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [other] }), '');
+  assert.equal(superseded({ runId: '90', headSha: 'aaaaaaa1', headRepo: 'o/r', prNumber: '7', edit: true, runs: [other] }), '', 'nor an edit of it');
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [other, { ...other, id: 95, prs: [7] }] }), /run 95 on head aaaaaaa/);
+  assert.match(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, prs: [8, 7] }] }), /run 100/, 'a run listing both pull requests');
+  assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, prs: [] }] }), '', 'a run that lists no pull request');
+  assert.equal(superseded({ runId: '90', headSha: 'bbbbbbb1', headRepo: 'o/r', prNumber: '7', runs: [{ ...other, head_repo: 'fork/r', prs: [7] }] }), '', 'the head repository still answers');
+});
+
 test('a superseded cancelled run passes naming the newer run, and a cancel on the current head is still red', () => {
   const cancelled = { FAST_RESULT: 'cancelled', DATABASE_RESULT: 'cancelled' };
   assert.equal(verdict(cancelled), 1, 'cancelled with no newer run');
@@ -625,9 +639,14 @@ test('the superseded step reads the newer runs for the branch and writes its ans
   assert.equal(newer.status, 0, newer.stderr);
   assert.match(newer.output, /^by=run 100 on head aaaaaaa/m);
   assert.match(newer.args, /actions\/workflows\/ci\.yml\/runs\?event=pull_request&branch=feature/);
+  assert.match(newer.args, /prs: \[\.pull_requests\[\]\?\.number\]/, 'the runs are read with their pull requests');
   const alone = supersededCommand([{ id: 90, head_sha: 'bbbbbbb1' }]);
   assert.equal(alone.status, 0);
   assert.match(alone.output, /^by=$/m);
+  const another = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', prs: [8] }, { id: 90, head_sha: 'bbbbbbb1', prs: [7] }], { PR_NUMBER: '7' });
+  assert.match(another.output, /^by=$/m, 'another pull request\'s newer run on the branch');
+  const ours = supersededCommand([{ id: 100, head_sha: 'aaaaaaa1', prs: [7] }, { id: 90, head_sha: 'bbbbbbb1', prs: [7] }], { PR_NUMBER: '7' });
+  assert.match(ours.output, /^by=run 100 on head aaaaaaa/m);
 });
 
 test('check asks whether a newer run superseded it before any step can fail, and only when a stage was cancelled', async () => {
@@ -641,6 +660,7 @@ test('check asks whether a newer run superseded it before any step can fail, and
   assert.equal(first.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(first.env.HEAD_REF, '${{ github.head_ref }}');
   assert.equal(first.env.HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}');
+  assert.equal(first.env.PR_NUMBER, '${{ github.event.pull_request.number }}');
   // An edit's run is in a group of its own, as ci.yml's concurrency says.
   assert.equal(first.env.EDIT_RUN, "${{ github.event.action == 'edited' && github.event.changes.base == null }}");
   assert.equal(check.permissions.actions, 'read');
