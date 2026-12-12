@@ -26,6 +26,9 @@ export function keepPlaced(shown, trigger = null, narrow = false) {
   resized?.disconnect();
   kept = shown && (() => { if (shown.isConnected) placePopover(shown, trigger, narrow); });
   if (!kept) return;
+  // Placed now, not at the observer's first call a frame later: the redraw focuses a control inside it next, and an
+  // unplaced popover would have the card scrolled to show it, moving the button it stands under.
+  kept();
   resized ??= new ResizeObserver(() => kept?.());
   resized.observe(shown);
 }
