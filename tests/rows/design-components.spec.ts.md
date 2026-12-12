@@ -3,11 +3,12 @@ promise: Every component `DESIGN.md` names is drawn with its values: background,
 runtime: —
 also guarded by: design-values.test.mjs (the tokens and the stylesheets)
 decision: new (#808)
+decision, extended (#2920)
 
 ## Cases
 
 | `design-components.spec.ts` "every component DESIGN.md names has a place on a screen, and only those" | stays | A component added to `DESIGN.md` is checked from the day it is named (#808). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, light" | stays | A card has the design system's values, read from the page, never a picture (#805, #808); a test per language and theme, timed per component (#2920). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, dark" | stays | The same in the dark theme (#808, #2920). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, light" | stays | The same in Arabic, where the English sans stack is Vazirmatn's (#808, #2920). |
-| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, dark" | stays | The same in Arabic and the dark theme (#808, #2920). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, light" | stays | A card has the design system's values, read from the page, never a picture (#805, #808). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in en, dark" | stays | Each language and theme is a test of its own, with time for each component it measures, so a component DESIGN.md adds never runs it out of a fixed total (#2920). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, light" | stays | The same in Arabic, where the English sans stack is Vazirmatn's (#808). |
+| `design-components.spec.ts` "every component is drawn with DESIGN.md's values in ar, dark" | stays | The same in Arabic and the dark theme (#2920). |

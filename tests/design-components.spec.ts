@@ -52,15 +52,16 @@ test('every component DESIGN.md names has a place on a screen, and only those', 
   expect(Object.keys(placements).sort()).toEqual(Object.keys(design.components).sort());
 });
 
-// Each component costs a page load, an idle network and a read: about 2 s on a busy shard (#2920). One test per language
-// and theme, with this much time for each component it measures, so a component DESIGN.md adds never runs a test
-// out of a fixed total.
-const perComponent = 5000;
+// Each component costs a page load, an idle network and a read (#2920): about 2 s on a busy shard, its slowest 2.7 s,
+// and a screen's first visit up to 12 s. One test per language and theme, with this much time for each component it
+// measures, so a component DESIGN.md adds never runs a test out of a fixed total; signing in has time of its own.
+const perComponentMs = 5000;
+const signInMs = 30000;
 
 for (const language of languages) {
   for (const theme of themes) {
     test(`every component is drawn with DESIGN.md's values in ${language}, ${theme}`, async ({ page }) => {
-      test.setTimeout(30000 + Object.keys(placements).length * perComponent);
+      test.setTimeout(signInMs + Object.keys(placements).length * perComponentMs);
       asAdmin(`update public.people set language='${language}' where id='${omar}'`);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
