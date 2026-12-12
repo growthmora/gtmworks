@@ -10,18 +10,18 @@
 .templates-hidden { display: flex; align-items: center; gap: var(--pb-space-sm); flex-wrap: wrap; color: var(--pb-page-text-subtle); margin-bottom: var(--pb-space-lg); }
 .templates-gallery h1 { font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); margin: 0; }
 .templates-gallery ul.chips { list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); }
-.templates-gallery .chip { height: var(--pb-chip-h); padding: 0 var(--pb-space-md); border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-page-text-subtle); font-weight: var(--pb-fw-500); display: inline-flex; align-items: center; text-decoration: none; }
+.templates-gallery .chip { height: var(--pb-home-chip-h); padding: 0 var(--pb-space-md); border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-page-text-subtle); font-weight: var(--pb-fw-500); display: inline-flex; align-items: center; text-decoration: none; }
 .templates-gallery .chip:hover { background: var(--pb-btn2-hover); }
 .templates-gallery .chip[aria-pressed="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
 
-.hm-feed { display: grid; grid-template-columns: minmax(0, 1fr) var(--pb-feed-aside-w); gap: var(--pb-feed-gap); align-items: start; }
+.hm-feed { display: grid; grid-template-columns: minmax(0, 1fr) var(--pb-home-feed-aside-w); gap: var(--pb-home-feed-gap); align-items: start; }
 .hm-feed h2 { font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); margin: 0; }
-.hm-upnext, .hm-recent, .exports { list-style: none; margin: 0 0 var(--pb-feed-gap); padding: 0; display: grid; gap: var(--pb-space-sm); }
+.hm-upnext, .hm-recent, .exports { list-style: none; margin: 0 0 var(--pb-home-feed-gap); padding: 0; display: grid; gap: var(--pb-space-sm); }
 .hm-upnext a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pb-space-md); align-items: center; padding: var(--pb-space-md); border-radius: var(--pb-r-8); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); color: var(--pb-page-text); text-decoration: none; }
 .hm-upnext a:hover { background: var(--pb-surface-hovered); }
 .hm-upnext .od-field { display: grid; min-width: 0; }
 .hm-upnext .where { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.due-pill { height: var(--pb-due-pill-h); padding: 0 var(--pb-space-sm); border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); line-height: var(--pb-due-pill-h); font-weight: var(--pb-fw-500); white-space: nowrap; background: var(--pb-btn2); color: var(--pb-page-text-subtle); display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
+.due-pill { height: var(--pb-home-due-pill-h); padding: 0 var(--pb-space-sm); border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); line-height: var(--pb-home-due-pill-h); font-weight: var(--pb-fw-500); white-space: nowrap; background: var(--pb-btn2); color: var(--pb-page-text-subtle); display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
 .due-pill svg { width: 12px; height: 12px; }
 .due-pill.over { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }
 .due-pill.soon { background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
@@ -48,7 +48,7 @@
 .create-ws-pop .pop-body p { margin: 0 0 var(--pb-space-sm); }
 .ws-command { margin: 0 0 var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-r-4); background: var(--pb-surface-sunken); color: var(--pb-page-text); font-size: var(--pb-fs-12); white-space: pre-wrap; word-break: break-word; text-align: start; }
 
-.create-photos .photos { list-style: none; padding: 0; margin: var(--pb-space-sm) 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pb-space-xs); max-height: var(--pb-create-photos-h); overflow-y: auto; }
+.create-photos .photos { list-style: none; padding: 0; margin: var(--pb-space-sm) 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pb-space-xs); max-height: var(--pb-home-create-photos-h); overflow-y: auto; }
 .create-photos .photo button { width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: var(--pb-r-3); overflow: hidden; cursor: pointer; }
 .create-photos .photo button[aria-checked="true"] { outline: 2px solid var(--pb-border-selected); outline-offset: 1px; }
 .create-photos .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
