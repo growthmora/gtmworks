@@ -7,8 +7,10 @@ import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
-// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held ten seconds: the section
-// opens at once with speech-to-text, and the Providers list and the model choices say they are being read until it lands.
+// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held until the test lets it go:
+// the section opens at once with speech-to-text, and the Providers list and the model choices say they are being read
+// until it lands. It is held by a promise, never for a fixed time: ten seconds outlasted the read's own five (wire.mjs),
+// so it never landed, and the model choices drew only while unread Providers still offered nothing (#3016, #2965).
 // A part whose read then fails keeps its last good read and says it is read again; with none it shows its own line.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -51,7 +53,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
-  fake.settings.managedDelay=(method,path)=>signInRead(method,path)?10000:null;
+  let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let held=0;
+  fake.settings.managedDelay=(method,path)=>{ if(!signInRead(method,path)) return null; held++; return gate; };
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
@@ -59,11 +62,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await expect(section(page,'md-h-stt')).toBeVisible({timeout:6000});
   const reading=page.locator('.sov .panel-empty',{hasText:t('settingsPartReading')});
   await expect(reading).toHaveCount(2);
+  expect(held,'the sign-in read is asked for and held').toBeGreaterThan(0);
   expect(Date.now()-opened,'the section did not wait for the held read').toBeLessThan(9000);
   await reading.first().scrollIntoViewIfNeeded();
   // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
   // The held read lands and each part takes its line's place.
+  release();
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
   await expect(section(page,'md-h-default')).toBeVisible();
