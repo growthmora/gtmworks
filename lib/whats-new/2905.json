@@ -1,0 +1,6 @@
+{
+ "issue": 2905,
+ "date": "2026-12-12",
+ "en": { "title": "A card's Attachment popover stays inside the window", "body": "When your recent cards, boards and links fill in, the Attachment popover moves up so none of it runs past the bottom of the window." },
+ "ar": { "title": "نافذة المرفقات في الكارت بقت جوّه الشاشة", "body": "لما الكروت والبوردات واللينكات اللي فتحتها قريب تظهر، نافذة المرفقات بتطلع لفوق عشان مفيش حاجة منها تخرج من تحت الشاشة." }
+}
