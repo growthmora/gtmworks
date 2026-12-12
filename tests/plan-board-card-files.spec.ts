@@ -122,7 +122,11 @@ test('through the gate, a card\'s files are read, copied and written as its card
   await expect.poll(()=>stored().includes(copiedFiles[0]),{timeout:20000}).toBe(true);
   // A card copied alone copies the same way.
   const one=(await call(request,'POST',`cards/${card}/copy`,{name:'Launch again',list,position:2**52,keep:[]})).body.id as string;
-  expect(filesOf(one)).toHaveLength(1);
+  const oneFiles=filesOf(one);
+  expect(oneFiles).toHaveLength(1);
+  // Its file is written by the worker after the copy commits, as the list's was: waited for here, so the stored files
+  // that steps 4 and 5 hold still are not changed under them by this write landing late (#3087).
+  await expect.poll(()=>stored().includes(oneFiles[0]),{timeout:20000}).toBe(true);
 
   // 4. An upload is refused before the gate reads any of it when the person may not write that card: a board's Observer,
   // whom the gate passes, keeps nothing even for a moment (no upload listed, nothing stored); a card that is not theirs
