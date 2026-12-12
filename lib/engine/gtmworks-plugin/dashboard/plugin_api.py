@@ -3,7 +3,8 @@ Engine's key: gtmworks says, for the main Agent's profile (?profile=), which ses
 marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
 profile, that its MCP servers reload from their saved entries, a server added, removed or changed included, once no Run
 of it is in progress (#2253, #1108, servers.py); a Card's Business line changed by a person, with the comment that counts
-it (#1156, lines.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
+it (#1156, lines.py), a Card's title or description edited by a person with an event naming them
+(#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
 Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
@@ -46,6 +47,7 @@ marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
 lines = _beside("lines")
+edits = _beside("edits")
 hub = _beside("hub")
 library = _beside("library")
 plan = _beside("plan")
@@ -173,6 +175,30 @@ def card_line(body: CardLine):
         raise HTTPException(status_code=404, detail=f"Card {body.card} not found")
     except lines.Archived:
         raise HTTPException(status_code=409, detail=f"Card {body.card} is archived and keeps its line")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+class CardEdit(BaseModel):
+    card: str = Field(min_length=1, max_length=200)
+    person: str = Field(min_length=1, max_length=edits.PERSON_MAX)
+    # Exactly one of the two, and the text the person read of it.
+    title: Optional[str] = Field(default=None, max_length=edits.TITLE_MAX * 2)
+    body: Optional[str] = Field(default=None, max_length=edits.BODY_MAX)
+    was: str = Field(max_length=edits.BODY_MAX)
+    board: Optional[str] = Field(default=None, max_length=64)
+
+
+# A Card's title or description edited by a person, with an `edited` event that names them, in one write (#2977). The
+# Engine's own PATCH records no one.
+@router.post("/card-edits")
+def card_edit(body: CardEdit):
+    try:
+        return {"ok": True, **edits.edit(body.card, body.person, title=body.title, body=body.body, was=body.was, board=body.board)}
+    except edits.Unknown:
+        raise HTTPException(status_code=404, detail=f"Card {body.card} not found")
+    except edits.Stale:
+        raise HTTPException(status_code=409, detail=f"Card {body.card} changed since it was read")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 

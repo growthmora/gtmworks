@@ -33,6 +33,8 @@ test.beforeAll(async ({ browser }, testInfo) => {
  test.setTimeout(150000);
  freshSeed(testInfo);
  fake = await laneHermes();
+ // A title or description is written through gtmworks's plugin, as every install has it (#2977).
+ fake.settings.bundledPlugin = true;
  query(`insert into public.agent_profiles(agent_id,company_id) values ('${nour}','${company}'),('${hidden}','${company}');
   insert into public.hermes_agents(id,company_id,name,is_default,profile) values
    ('${nour}','${company}','Nour',false,'${profileOf(nour)}'),

@@ -2241,6 +2241,24 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.kanban.comment(task.id,'gtmworks',text);
     return send(response,200,{ok:true,card:task.id,old,new:line,changed:true,comment:{id:settings.kanban.comments.length,author:'gtmworks',body:text}});
    }
+   // #2977: a Card's title or body edited by a person, as the plugin's route does it (gtmworks-plugin/edits.py): over the
+   // text the person read, with one `edited` event naming the field and the person, never the text.
+   if(url.pathname==='/api/plugins/gtmworks/card-edits') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    const person=typeof body?.person==='string'?body.person.split(/\s+/).filter(Boolean).join(' ').slice(0,200):'';
+    const field=typeof body?.title==='string'&&body.body==null?'title':typeof body?.body==='string'&&body.title==null?'body':null;
+    if(typeof body?.card!=='string'||!body.card||!person||!field||typeof body.was!=='string') return send(response,422,{detail:'card, person, one of title or body, was'});
+    const value=field==='title'?body.title.trim():body.body;
+    if(field==='title'&&(!value||value.length>500)) return send(response,422,{detail:'title cannot be empty'});
+    const task=settings.kanban.tasks.find(found=>found.id===body.card);
+    if(!task) return send(response,404,{detail:`Card ${body.card} not found`});
+    if((task[field]??'')!==(field==='title'?body.was.trim():body.was)) return send(response,409,{detail:`Card ${body.card} changed since it was read`});
+    task[field]=value;
+    settings.kanban.event(task.id,'edited',{fields:[field],by:person});
+    return send(response,200,{ok:true,card:task.id,fields:[field],by:person});
+   }
    // #1160: a removed line's own Skill, deleted from the Company's shared space as the plugin's route deletes it
    // (gtmworks-plugin/lines.py remove_skill): only `line-<slug>` of a `cs-…` space; one the space lacks is left.
    if(url.pathname==='/api/plugins/gtmworks/line-skills') {

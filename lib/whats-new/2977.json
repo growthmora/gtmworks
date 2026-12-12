@@ -1,0 +1,6 @@
+{
+ "issue": 2977,
+ "date": "2026-12-12",
+ "en": { "title": "A task’s Activity names who edited it", "body": "When someone renames a task or edits its description, the task’s Activity now says who made the edit, a person or an agent, and which of the two they changed." },
+ "ar": { "title": "نشاط المهمة بيقول مين عدّلها", "body": "لما حد يغيّر اسم مهمة أو يعدّل وصفها، نشاط المهمة بقى بيقول مين اللي عدّل، شخص ولا وكيل، وغيّر أنهي واحد فيهم." }
+}

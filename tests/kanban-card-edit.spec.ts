@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { chooseLanguageInSettings } from './choose-language';
 
 // Spec #831 (#837, #2155): a person changes a Task after it is made, on the Company's fake Engine: its title and
 // description, one to-do ticked in place, the Task it waits for and its column, carried on the board or chosen in the
@@ -23,6 +24,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // A title or description is written through gtmworks's plugin, as every install has it (#2977).
+ fake.settings.bundledPlugin=true;
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
@@ -106,6 +109,43 @@ test('a Member renames a Task, edits its description and ticks one to-do: each c
  await page.setViewportSize({width:1280,height:720});
  // The Engine's delete is never asked for.
  expect(fake.settings.managementRequests.some(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toBe(false);
+});
+
+// #2977: the Activity names who edited a Task's title or description: the person, from the event gtmworks's plugin wrote,
+// and an Agent, from its Run open when the Engine's edit_task ran; in English and in Egyptian Arabic.
+test('the Activity names who edited the title and the description, a person or an Agent, in both languages',async({page})=>{
+ const id=put({title:'Webinar outline',status:'running',assignee:adsProfile,body:'Three parts.'});
+ kanban().run(id,{profile:adsProfile});
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ const sheet=windowOf(page);
+ await sheet.getByRole('button',{name:'Webinar outline'}).click();
+ const field=sheet.getByRole('textbox',{name:'Task title'});
+ await field.fill('Webinar outline, final');
+ await field.press('Enter');
+ await expect(sheet.getByRole('heading',{level:2})).toHaveText('Webinar outline, final');
+ await sheet.getByRole('button',{name:'Edit the description'}).click();
+ await sheet.getByRole('textbox',{name:'Description'}).fill('Four parts.');
+ await sheet.getByRole('button',{name:'Done',exact:true}).click();
+ await expect.poll(()=>task(id).body).toBe('Four parts.');
+ // The Agent edits the description in its Run, as `hermes kanban edit` writes it: field names, no author.
+ kanban().event(id,'edited',{fields:['body']});
+ const edits=()=>sheet.getByRole('tabpanel').locator('[data-event="edited"]');
+ await page.reload();
+ await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
+ await expect(edits().locator('.lg-line')).toHaveText(['Edited the title','Edited the description','Edited the description']);
+ await expect(edits().locator('.lg-meta')).toContainText([/عمر/,/عمر/,/Ads/]);
+ // No text of the edit is in the Activity: no old title, no old description.
+ await expect(sheet.getByRole('tabpanel')).not.toContainText('Three parts.');
+ await mkdir('test-results/screenshots',{recursive:true});
+ await page.screenshot({path:'test-results/screenshots/card-edit-activity-en.png'});
+ await chooseLanguageInSettings(page,'ar');
+ try {
+  await page.goto(`${board}?card=${id}`);
+  await sheet.getByRole('tab',{name:/^النشاط \d+$/}).click();
+  await expect(edits().locator('.lg-line')).toHaveText(['غيّر اسم المهمة','عدّل الوصف','عدّل الوصف']);
+  await expect(edits().locator('.lg-meta')).toContainText([/عمر/,/عمر/,/Ads/]);
+  await page.screenshot({path:'test-results/screenshots/card-edit-activity-ar.png'});
+ } finally { await chooseLanguageInSettings(page,'en'); }
 });
 
 test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since is refused once with the words kept, and the next one lands over the Card as it is now',async({page,browser})=>{

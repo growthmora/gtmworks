@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
+import { engineServingWithTaskWindow } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -40,6 +40,9 @@ function reader({role='owner'}={}) {
  return db;
 }
 const change=(db,card,what)=>changeCompanyCard(db,{company,person:omar,card,change:what});
+// The Engine with gtmworks's plugin, as every install runs it: a title or description is written through it (#2977).
+/** @param {string} id */
+const engineServing=async id=>{ const fake=await engineServingWithTaskWindow(id); fake.settings.bundledPlugin=true; return fake; };
 
 test('a new title or description changes the Card on the Engine and nothing else of it', async () => {
  const fake=await engineServing(company);
@@ -54,8 +57,9 @@ test('a new title or description changes the Card on the Engine and nothing else
   assert.equal(kanban.tasks[0].body,'- [ ] Draft the copy\n- [ ] Send it');
   assert.equal(kanban.tasks[0].title,'December ad copy');
   // Only the field changed is sent: a rename never writes the body, a description never the title.
-  const patches=fake.settings.managementRequests.filter(request=>request.method==='PATCH').map(request=>Object.keys(request.body).sort());
-  assert.deepEqual(patches,[['title'],['body']]);
+  const edits=fake.settings.managementRequests.filter(request=>request.method==='POST'&&String(request.path).startsWith('/api/plugins/gtmworks/card-edits'))
+   .map(request=>Object.keys(request.body).filter(key=>key==='title'||key==='body'));
+  assert.deepEqual(edits,[['title'],['body']]);
   // A title must have words.
   assert.deepEqual(await change(db,id,{title:'   ',was:'December ad copy'}),{state:'invalid'});
  } finally { await fake.close(); }

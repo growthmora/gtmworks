@@ -106,6 +106,8 @@ const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',co
  review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
  timed_out:'evTimedOut',gave_up:'evGaveUp',rate_limited:'evRateLimited',promoted:'evPromoted',promoted_manual:'evPromoted',edited:'evEdited',reprioritized:'evReprioritized',linked:'evLinked',unlinked:'evUnlinked',
  attached:'evAttached',attachment_removed:'evAttachmentRemoved',scheduled:'evScheduled',decomposed:'evDecomposed',status:'evStatus'};
+// Which text an edit changed (#2977); the Activity's meta line names who made it.
+const editedKey={title:'evEditedTitle',description:'evEditedDescription',both:'evEditedBoth'} as const;
 // The window's leave (card-window.css, gw-modal-out).
 const leaveMs=190;
 
@@ -325,7 +327,8 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  }):empty('cwNoComments');
  const activity=(list:CompanyCard['activity'])=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;
-  const phrase=event.kind==='assigned'?event.to?c('evAssigned',event.to.agent?.name??c('cwAnAgent')):c('evUnassigned'):c(eventKey[event.kind]??'evStatus');
+  const phrase=event.kind==='assigned'?event.to?c('evAssigned',event.to.agent?.name??c('cwAnAgent')):c('evUnassigned')
+   :event.kind==='edited'&&event.what?c(editedKey[event.what]):c(eventKey[event.kind]??'evStatus');
   return <li key={event.id} className="lg-row lg-row--quiet" data-event={event.kind}>{event.agent?<AgentFace agent={event.agent.id} size={20}/>:event.by?<Letter name={event.by} size={20}/>:<NoOne size={20}/>}
    <div className="lg-body"><p className="lg-line">{phrase}</p><p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
  }):empty('cwNoActivity');
