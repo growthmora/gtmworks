@@ -101,6 +101,8 @@ test('each change is saved as it is made, and the description is written by hand
  const readLanded=page.waitForEvent('requestfinished',request=>request.method()==='GET'&&request.url().includes('/api/board/orchestration?company='));
  letReadLand.resolve();
  await readLanded;
+ // The read's answer is drawn, if at all, in the tasks right after it is read: two frames later it has been, so the box
+ // is read once, as nothing on the page marks a read it dropped.
  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  expect(await decompose.isChecked()).toBe(false);
  await expect(dialog(page).getByText('Triage tasks wait until someone breaks one up.')).toBeVisible();

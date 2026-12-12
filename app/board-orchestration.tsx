@@ -25,18 +25,19 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
  const [busy,setBusy]=useState('');
  const [drafts,setDrafts]=useState<Record<string,string>>({});
  const [version,setVersion]=useState(0);
- // Each change begun so far. A read that was on its way when a change began answers from before it, so it is dropped:
- // the read after that change draws it (#2474). Drawn, it would put back the tick a person had just taken off.
- const writes=useRef(0);
+ // How many changes have begun. A read that was on its way when a change began answers from before it, so it is
+ // dropped: the read every change ends with draws it instead (#2474). Drawn, it would put back the tick a person had just
+ // taken off.
+ const changesBegun=useRef(0);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  // The settings and the roster are read each time the dialog opens and after each change. A read is not awaited before
  // the dialog draws: it says it is reading meanwhile.
  useEffect(()=>{
-  let live=true; const since=writes.current;
+  let live=true; const changesAtRead=changesBegun.current;
   void fetch(`/api/board/orchestration?company=${encodeURIComponent(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Data:null,()=>null)
    .then(body=>{
-    if(!live||writes.current!==since) return;
+    if(!live||changesBegun.current!==changesAtRead) return;
     if(!body||!body.settings||!Array.isArray(body.agents)) { setFailed(t('orchestrationLoadFailed')); return; }
     setFailed(''); setData(body);
     // An Agent's field is filled the first time it is drawn; a reload after a setting keeps what a person is writing in
@@ -46,6 +47,8 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   return ()=>{ live=false; };
  },[company,version,t]);
  const reload=()=>setVersion(now=>now+1);
+ // A change begins: none while another is open, and every one ends in a read (saved, or reload where it failed).
+ const begin=(kind:string)=>{ if(busy) return false; changesBegun.current+=1; setBusy(kind); setNotice(null); return true; };
  const answer=async(response:Response|null)=>{
   const body=await response?.json().catch(()=>null) as {error?:unknown,logged?:unknown,described?:unknown,description?:unknown,reason?:unknown,saved?:{description?:unknown}}|null;
   return {ok:!!response?.ok,body};
@@ -54,7 +57,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   setBusy(''); setNotice(logged===false?{ok:false,text:t('orchestrationNotLogged')}:{ok:true,text:t('orchestrationSaved')}); reload();
  };
  const save=async(change:Record<string,string|boolean>)=>{
-  if(busy) return; writes.current+=1; setBusy('settings'); setNotice(null);
+  if(!begin('settings')) return;
   // The choice is drawn at once; the Engine's answer is read back after it (and puts it back when it refused).
   setData(now=>now?{...now,settings:{...now.settings,...typeof change.orchestrator==='string'?{orchestrator:change.orchestrator}:{},
    ...typeof change.defaultAssignee==='string'?{defaultAssignee:change.defaultAssignee}:{},
@@ -66,7 +69,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   setBusy(''); reload(); setNotice({ok:false,text:t('orchestrationSaveFailed')});
  };
  const saveDescription=async(agent:Agent)=>{
-  if(busy) return; writes.current+=1; setBusy(`save:${agent.id}`); setNotice(null);
+  if(!begin(`save:${agent.id}`)) return;
   const response=await fetch('/api/board/orchestration/description',{method:'PATCH',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({company,agent:agent.id,description:drafts[agent.id]??''})}).catch(()=>null);
   const result=await answer(response);
@@ -78,7 +81,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   setBusy(''); reload(); setNotice({ok:false,text:t('orchestrationSaveFailed')});
  };
  const describe=async(agent:Agent)=>{
-  if(busy) return; writes.current+=1; setBusy(`auto:${agent.id}`); setNotice(null);
+  if(!begin(`auto:${agent.id}`)) return;
   const response=await fetch('/api/board/orchestration/description',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({company,agent:agent.id,overwrite:true})}).catch(()=>null);
   const result=await answer(response);
