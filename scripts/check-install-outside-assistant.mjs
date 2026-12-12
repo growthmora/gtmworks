@@ -1,0 +1,190 @@
+// An Outside assistant's first connection to an install (#3065, ADR 0051), as a standard MCP client makes it, starting
+// at the install's own /mcp and with no endpoint typed in: the 401 names the protected resource metadata (RFC 9728),
+// that names Supabase Auth's public address as the authorization server, and the authorization server's metadata
+// (RFC 8414, at the well-known path built from that address) has that same address as its issuer and absolute endpoints
+// under it. A blank or other issuer, or a relative endpoint, fails here: an MCP SDK refuses such metadata and the client
+// never reaches consent. Then, through those discovered endpoints only: the client registers itself, the authorization
+// request reaches gtmworks's sign-in and its real consent page, Approve gives a code whose token lists the person's
+// Companies through /mcp, Deny gives a client access_denied and no code, and a revoked grant is refused at /mcp and
+// cannot renew. An ordinary sign-in opens the Company, and a session made before the install was updated
+// (EARLIER_ACCESS_TOKEN and EARLIER_REFRESH_TOKEN, when the caller kept one) still reads and renews.
+// CI runs this on stdin in a Node container on the install machine's network (scripts/ci-install-check.sh): the proxy
+// area's fresh install behind HTTPS and the release-update area's install updated from the published release.
+// No token, code, client id or cookie is printed: an assertion names a status, a path or a field, never a value.
+//   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SIGN_IN_EMAIL, SIGN_IN_PASSWORD, COMPANY (a Company name the person is in)
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+
+const origin=process.env.APP_ORIGIN, anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const email=process.env.SIGN_IN_EMAIL, password=process.env.SIGN_IN_PASSWORD, companyName=process.env.COMPANY;
+assert.ok(origin&&anon&&email&&password&&companyName,'APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SIGN_IN_EMAIL, SIGN_IN_PASSWORD and COMPANY are set');
+// The install runs self-hosted, where the app's sign-in keeps the session in this cookie (lib/supabase-settings.mjs).
+const cookieName='sb-gtmworks-auth-token';
+// A desktop client's loopback address: the client listens there for the redirect; here the redirect is only read.
+const redirectUri='http://127.0.0.1:47123/callback';
+const onOrigin=url=>url===origin||url.startsWith(`${origin}/`);
+const pathOf=url=>{ try { return new URL(url,origin).pathname; } catch { return '(not a URL)'; } };
+
+async function readJson(answer,what) {
+ const text=await answer.text();
+ try { return JSON.parse(text); } catch { assert.fail(`${what} answers JSON (HTTP ${answer.status})`); }
+}
+
+// 1. Discovery, as a client does it from /mcp alone.
+const unsigned=await fetch(`${origin}/mcp`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},
+ body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'check',version:'1'}}})});
+assert.equal(unsigned.status,401,`/mcp without a token is refused with 401 (HTTP ${unsigned.status})`);
+const resourceMetadata=/resource_metadata="([^"]+)"/.exec(unsigned.headers.get('www-authenticate')||'')?.[1];
+assert.ok(resourceMetadata,'the 401 names the protected resource metadata');
+assert.ok(onOrigin(resourceMetadata),`the protected resource metadata is on ${origin}: ${resourceMetadata}`);
+const resourceAnswer=await fetch(resourceMetadata);
+assert.equal(resourceAnswer.status,200,`the protected resource metadata answers (HTTP ${resourceAnswer.status})`);
+const resource=await readJson(resourceAnswer,'the protected resource metadata');
+assert.equal(resource.resource,`${origin}/mcp`,'the protected resource is the install\'s /mcp');
+const issuer=resource.authorization_servers?.[0];
+assert.equal(issuer,`${origin}/auth/v1`,'the protected resource names the install\'s own Supabase Auth address, with no trailing slash');
+const issuerUrl=new URL(issuer);
+const metadataUrl=`${issuerUrl.origin}/.well-known/oauth-authorization-server${issuerUrl.pathname}`;
+const metadataAnswer=await fetch(metadataUrl);
+assert.equal(metadataAnswer.status,200,`the authorization server metadata answers at ${pathOf(metadataUrl)} (HTTP ${metadataAnswer.status})`);
+const metadata=await readJson(metadataAnswer,'the authorization server metadata');
+const absoluteUnder=(field,suffix,value=metadata[field])=>{
+ assert.equal(typeof value,'string',`${field} is given`);
+ assert.ok(/^https?:\/\/[^/]/.test(value),`${field} is an absolute URL, not "${value}"`);
+ assert.equal(value,`${issuer}${suffix}`,`${field} is under the issuer`);
+};
+assert.equal(metadata.issuer,issuer,`the issuer is the protected resource's authorization server, not "${metadata.issuer}"`);
+absoluteUnder('authorization_endpoint','/oauth/authorize');
+absoluteUnder('token_endpoint','/oauth/token');
+absoluteUnder('registration_endpoint','/oauth/clients/register');
+absoluteUnder('jwks_uri','/.well-known/jwks.json');
+assert.ok(metadata.code_challenge_methods_supported?.includes('S256'),'the authorization server takes PKCE with S256');
+// A client that reads OpenID Connect discovery instead finds the same issuer and endpoints.
+const openIdAnswer=await fetch(`${issuer}/.well-known/openid-configuration`);
+assert.equal(openIdAnswer.status,200,`OpenID Connect discovery answers (HTTP ${openIdAnswer.status})`);
+const openId=await readJson(openIdAnswer,'OpenID Connect discovery');
+assert.equal(openId.issuer,issuer,`OpenID Connect discovery names the same issuer, not "${openId.issuer}"`);
+for(const field of ['authorization_endpoint','token_endpoint','registration_endpoint','jwks_uri']) assert.equal(openId[field],metadata[field],`OpenID Connect discovery gives the same ${field}`);
+assert.equal((await fetch(metadata.jwks_uri)).status,200,'the key set answers');
+console.log(`Discovery: /mcp names ${issuer}, whose metadata has it as issuer and absolute endpoints under it`);
+
+// 2. Sign-in and consent, through the discovered endpoints only.
+async function sessionOf(who,secret) {
+ const answer=await fetch(`${origin}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:who,password:secret})});
+ assert.equal(answer.status,200,`the person signs in with their password (HTTP ${answer.status})`);
+ return await answer.json();
+}
+const cookieOf=session=>`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+const session=await sessionOf(email,password);
+const cookie=cookieOf(session);
+
+async function register(name) {
+ const answer=await fetch(metadata.registration_endpoint,{method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({client_name:name,redirect_uris:[redirectUri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']})});
+ assert.equal(answer.status,201,`${name} registers itself at the registration endpoint (HTTP ${answer.status})`);
+ const client=await answer.json();
+ assert.ok(client.client_id,`${name} is given a client id`);
+ return client.client_id;
+}
+function pkce() {
+ const verifier=randomBytes(32).toString('base64url');
+ return {verifier,challenge:createHash('sha256').update(verifier).digest('base64url')};
+}
+// The authorization request, then the consent page it leads to: first signed out (gtmworks's sign-in, coming back to it),
+// then signed in (the page names the client and holds Approve and Deny).
+async function consentPage(clientId,name,challenge,state) {
+ const query=new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:redirectUri,code_challenge:challenge,code_challenge_method:'S256',state,scope:'email',resource:`${origin}/mcp`});
+ const asked=await fetch(`${metadata.authorization_endpoint}?${query}`,{redirect:'manual'});
+ assert.ok(asked.status>=300&&asked.status<400,`the authorization request redirects (HTTP ${asked.status})`);
+ const consent=new URL(asked.headers.get('location')||'',metadata.authorization_endpoint);
+ assert.ok(onOrigin(consent.href)&&consent.pathname==='/oauth/consent'&&consent.searchParams.get('authorization_id'),`the authorization request reaches gtmworks's consent page, not ${consent.origin}${consent.pathname}`);
+ const signedOut=await fetch(consent,{redirect:'manual'});
+ const signIn=new URL(signedOut.headers.get('location')||'/',consent);
+ assert.ok(signedOut.status>=300&&signedOut.status<400&&signIn.pathname==='/sign-in'&&signIn.searchParams.get('next')===`${consent.pathname}${consent.search}`,
+  `a signed-out person is sent to sign in and back to the consent page (HTTP ${signedOut.status} to ${signIn.pathname})`);
+ const page=await fetch(consent,{headers:{cookie},redirect:'manual'});
+ assert.equal(page.status,200,`the signed-in person sees the consent page (HTTP ${page.status})`);
+ const html=await page.text();
+ assert.ok(html.includes(name),`the consent page names ${name}`);
+ assert.ok(/name="decision" value="approve"/.test(html)&&/name="decision" value="deny"/.test(html),'the consent page holds Approve and Deny');
+ return {consent,html};
+}
+// Presses Approve or Deny as a browser without script submits the form: its hidden fields (the server action's own
+// and the authorization id) and the button pressed. The answer is the redirect to the client's address.
+async function decide({consent,html},decision) {
+ const form=/<form[^>]*>([\s\S]*?)<\/form>/.exec(html)?.[1]||'';
+ const body=new FormData();
+ for(const [input] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
+  const name=/name="([^"]*)"/.exec(input)?.[1];
+  if(name) body.append(name.replaceAll('&amp;','&'),(/value="([^"]*)"/.exec(input)?.[1]||'').replaceAll('&amp;','&'));
+ }
+ body.append('decision',decision);
+ const answer=await fetch(consent,{method:'POST',headers:{cookie,origin},body,redirect:'manual'});
+ assert.ok(answer.status>=300&&answer.status<400,`${decision} answers with a redirect (HTTP ${answer.status})`);
+ const back=new URL(answer.headers.get('location')||'',consent);
+ assert.equal(`${back.origin}${back.pathname}`,redirectUri,`${decision} sends the browser back to the client's address, not ${back.origin}${back.pathname}`);
+ return back.searchParams;
+}
+async function token(form) {
+ return await fetch(metadata.token_endpoint,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form)});
+}
+// A JSON-RPC call to /mcp with the assistant's token, as the Streamable HTTP transport sends it.
+async function mcp(accessToken,id,method,params={}) {
+ const answer=await fetch(`${origin}/mcp`,{method:'POST',headers:{authorization:`Bearer ${accessToken}`,'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'},
+  body:JSON.stringify({jsonrpc:'2.0',id,method,params})});
+ return {status:answer.status,body:answer.status===200?await readJson(answer,`/mcp ${method}`):null,challenge:answer.headers.get('www-authenticate')||''};
+}
+
+const approved=await register('Check Assistant');
+const {verifier,challenge}=pkce();
+const approvedState=randomBytes(8).toString('hex');
+const given=await decide(await consentPage(approved,'Check Assistant',challenge,approvedState),'approve');
+assert.equal(given.get('state'),approvedState,'Approve hands back the client\'s state');
+assert.ok(given.get('code')&&!given.get('error'),'Approve gives the client a code');
+const exchanged=await token({grant_type:'authorization_code',code:given.get('code'),client_id:approved,redirect_uri:redirectUri,code_verifier:verifier});
+assert.equal(exchanged.status,200,`the code is exchanged at the token endpoint (HTTP ${exchanged.status})`);
+const tokens=await exchanged.json();
+assert.ok(tokens.access_token&&tokens.refresh_token,'the client is given an access token and a refresh token');
+const started=await mcp(tokens.access_token,1,'initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'check',version:'1'}});
+assert.equal(started.status,200,`the client starts its MCP session (HTTP ${started.status})`);
+const listed=await mcp(tokens.access_token,2,'tools/call',{name:'list_companies',arguments:{}});
+assert.equal(listed.status,200,`list_companies answers (HTTP ${listed.status})`);
+const companies=JSON.parse(listed.body?.result?.content?.[0]?.text||'{}').companies||[];
+const company=companies.find(row=>row.name===companyName);
+assert.ok(company?.slug,`list_companies names ${companyName}`);
+console.log(`Consent: registered, signed in, approved, and list_companies names ${companies.length} Company(ies)`);
+
+const denied=await register('Denied Assistant');
+const deniedState=randomBytes(8).toString('hex');
+const refusal=await decide(await consentPage(denied,'Denied Assistant',pkce().challenge,deniedState),'deny');
+assert.equal(refusal.get('error'),'access_denied','Deny gives the client access_denied');
+assert.equal(refusal.get('state'),deniedState,'Deny hands back the client\'s state');
+assert.equal(refusal.get('code'),null,'Deny gives the client no code');
+console.log('Denial: the client is told access_denied and given no code');
+
+const revoked=await fetch(`${origin}/api/account/assistants/${approved}`,{method:'DELETE',headers:{cookie,origin}});
+assert.equal(revoked.status,200,`the person revokes the assistant (HTTP ${revoked.status})`);
+const afterRevoke=await mcp(tokens.access_token,3,'tools/call',{name:'list_companies',arguments:{}});
+assert.equal(afterRevoke.status,401,`a revoked assistant is refused at /mcp (HTTP ${afterRevoke.status})`);
+assert.match(afterRevoke.challenge,/error="invalid_token"/,'the refusal tells the client to sign in again');
+const renewed=await token({grant_type:'refresh_token',refresh_token:tokens.refresh_token,client_id:approved});
+assert.notEqual(renewed.status,200,'a revoked assistant cannot renew its token');
+console.log('Revocation: the assistant is refused at /mcp and cannot renew');
+
+// 3. Ordinary sign-in, and a session made before the update.
+const opens=async (who,label)=>{
+ const home=await fetch(`${origin}/c/${company.slug}/home`,{headers:{cookie:who},redirect:'manual'});
+ assert.equal(home.status,200,`${label} opens the Company home (HTTP ${home.status}${home.headers.get('location')?` to ${pathOf(home.headers.get('location'))}`:''})`);
+};
+await opens(cookie,'an ordinary sign-in');
+console.log('Ordinary sign-in: the Company home opens');
+const earlierAccess=process.env.EARLIER_ACCESS_TOKEN, earlierRefresh=process.env.EARLIER_REFRESH_TOKEN;
+if(earlierAccess&&earlierRefresh) {
+ const user=await fetch(`${origin}/auth/v1/user`,{headers:{apikey:anon,authorization:`Bearer ${earlierAccess}`}});
+ assert.equal(user.status,200,`the access token made before the update still reads its person (HTTP ${user.status})`);
+ const fresh=await fetch(`${origin}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({refresh_token:earlierRefresh})});
+ assert.equal(fresh.status,200,`the session made before the update renews (HTTP ${fresh.status})`);
+ const next=await fresh.json();
+ await opens(cookieOf(next),'the session made before the update, renewed,');
+ console.log('Earlier session: it still reads, renews and opens the Company home');
+}
