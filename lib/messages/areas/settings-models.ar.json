@@ -110,5 +110,6 @@
   "settingsDefaultConfirm": "تطبّق {0} على كل الوكلاء؟",
   "settingsDefaultApplied": "الموديل الافتراضي اتطبّق على كل الوكلاء.",
   "settingsDefaultError": "مقدرناش نطبّق الموديل الافتراضي. جرّب تاني.",
-  "settingsSubagentSameModel": "زي الوكيل"
+  "settingsSubagentSameModel": "زي الوكيل",
+  "settingsApplyAllRead": "كل الوكلاء اللي اتقروا: {0}."
 }

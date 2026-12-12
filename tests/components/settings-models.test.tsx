@@ -34,6 +34,8 @@ const stub = (body: object = { ok: true }) => {
   return sent;
 };
 const opus = 'anthropic/claude-opus-4-6';
+// What a person reads for a model (#2700): its own name, as the choice rows show it, never the Engine's provider/model id.
+const opusName = 'claude-opus-4-6';
 const renderNode = (node: React.ReactNode, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>{node}</LanguageProvider>);
 
 // #430: the Company's speech-to-text provider. Deepgram is first; the Owner picks one and pastes its key, which is sent
@@ -107,16 +109,17 @@ test('a speech-to-text change that misses an Agent names it and says to try agai
 // #938: the default model is applied to every Agent like the Fallback model, and no Agent follows the Company.
 const defaultLine = () => document.querySelector('#md-default-held')?.textContent;
 const gpt = 'openrouter/openai/gpt-5.5';
+const gptName = 'openai/gpt-5.5';
 const crew = (models: (string | null)[]) => models.map((model, at) => agent({ id: `dm-${at}`, name: ['Lead', 'Writer', 'Ads'][at], model }));
 test('the default model says what every Agent runs on, and a member reads it with no control', async () => {
   const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000941" owner={false} agents={crew([gpt, gpt])} options={options}/>);
-  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gpt));
+  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gptName));
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   expect(document.querySelector('#md-default-apply')).toBeNull();
   await expect.element(screen.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await screen.unmount();
   await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>, 'ar');
-  await expect.poll(defaultLine).toBe(ar.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  await expect.poll(defaultLine).toBe(ar.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gptName));
   expect(document.body.textContent).not.toContain('Follows');
 });
 
@@ -126,10 +129,10 @@ test('an Administrator applies a default model after a confirmation naming the A
   const agents = crew([gpt, gpt, opus]);
   const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={applied} owner agents={agents} options={options}/><EachAgent readAt={Date.now()} company={applied} owner models={{ default: { options }, agents }}/></>);
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(defaultLine).toBe(en.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  await expect.poll(defaultLine).toBe(en.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gptName));
   // Picking sends nothing; the apply does, after a confirmation that names the Agent that runs on another model.
   await screen.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsDefaultConfirm.replace('{0}', gpt) });
+  const dialog = screen.getByRole('dialog', { name: en.settingsDefaultConfirm.replace('{0}', gptName) });
   await expect.element(dialog.getByText(en.settingsDefaultConfirmOverOne.replace('{0}', '1'))).toBeVisible();
   expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Ads']);
   expect(engine.sent).toEqual([]);
@@ -138,9 +141,9 @@ test('an Administrator applies a default model after a confirmation naming the A
   expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company: applied, setting: 'model', value: gpt } });
   engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'dm-1', name: 'Writer', outcome: 'unchanged' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
   await expect.element(screen.getByText(en.settingsDefaultApplied)).toBeVisible();
-  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gpt));
+  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gptName));
   // The Agent written over shows the model on its own row too, with no read of the page.
-  await expect.poll(() => document.getElementById('mdl-agent-dm-2-model')?.textContent).toBe(`${gpt} · ${en.settingsEffortMedium}`);
+  await expect.poll(() => document.getElementById('mdl-agent-dm-2-model')?.textContent).toBe(`${gptName} · ${en.settingsEffortMedium}`);
   // An Agent not written is named, and the picker keeps the value so applying again retries it.
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await screen.getByRole('button', { name: en.settingsApply }).click();
@@ -329,8 +332,8 @@ test('a group with no model marked still gives its first choice the Tab stop and
 test('each Agent in "Each agent" reads the model its profile holds and its own thinking level', async () => {
  const agents = [agent({ effort: 'high' }), agent({ id: 'a-2', name: 'Critic', model: 'anthropic/claude-opus-4-6', effort: 'low' })];
  await renderNode(<EachAgent readAt={Date.now()} company={company} owner={false} models={{ default: { options }, agents }}/>);
- expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toBe(`openrouter/openai/gpt-5.5 · ${en.settingsEffortHigh}`);
- expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`anthropic/claude-opus-4-6 · ${en.settingsEffortLow}`);
+ expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toBe(`openai/gpt-5.5 · ${en.settingsEffortHigh}`);
+ expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`claude-opus-4-6 · ${en.settingsEffortLow}`);
 });
 
 test('the default thinking level is the reference\'s read-only Medium with its line, for every Role', async () => {
@@ -500,14 +503,23 @@ const heldLine = () => document.querySelector('#md-fallback-held')?.textContent;
 const team = (held: ({ model: string | null } | null)[]) => held.map((fallback, at) => agent({ id: `fb-${at}`, name: ['Lead', 'Writer', 'Ads', 'Notes'][at], fallback }));
 test('the section says every Agent holds one Fallback model, or how many hold another, for every Role', async () => {
   const one = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000937" owner={false} agents={team([{ model: opus }, { model: opus }])} options={options}/>);
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   expect(document.querySelector('#md-fallback-apply')).toBeNull();
   await expect.element(one.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await one.unmount();
   const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>, 'ar');
-  await expect.poll(heldLine).toBe(ar.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  await expect.poll(heldLine).toBe(ar.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opusName));
   await expect.element(differ.getByText(ar.settingsFallbackUnread.replace('{0}', 'Notes'))).toBeVisible();
+});
+
+// #2610: on a slow Engine some Agents are not read; "Every agent holds None" was said of the few read.
+test('while some Agents were not read, no line says "every agent", and the unread ones are named', async () => {
+  const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000002610" owner={false} agents={team([{ model: null }, null, null, { model: null }])} options={options}/>);
+  await expect.poll(heldLine).toBe(en.settingsApplyAllRead.replace('{0}', en.settingsFallbackNone));
+  expect(heldLine()).not.toBe(en.settingsFallbackAll.replace('{0}', en.settingsFallbackNone));
+  await expect.element(screen.getByText(en.settingsFallbackUnread.replace('{0}', 'Writer, Ads'))).toBeVisible();
+  await screen.unmount();
 });
 
 test('an Administrator applies a Fallback model after a confirmation that names each Agent written over, and is told who was not written', async () => {
@@ -521,7 +533,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   expect(engine.sent).toEqual([]);
   await screen.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opus) });
+  const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opusName) });
   await expect.element(dialog).toBeVisible();
   await expect.element(dialog.getByText(en.settingsFallbackConfirmOverTwo.replace('{0}', '2'))).toBeVisible();
   expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead', 'Writer']);
@@ -535,7 +547,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   // The Agents written hold it now; the one not written still holds its own, so one differs.
-  await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opusName));
   // Applying again asks first, naming the one Agent that still holds another.
   await screen.getByRole('button', { name: en.settingsApply }).click();
   await expect.element(screen.getByRole('dialog').getByText('Writer')).toBeVisible();
@@ -543,7 +555,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   await expect.poll(() => engine.sent.length).toBe(2);
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'fb-1', name: 'Writer', outcome: 'written' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByText(en.settingsFallbackApplied)).toBeVisible();
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
   // A refusal says why and keeps what the Agents hold.
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
   await screen.getByRole('button', { name: en.settingsApply }).click();
@@ -551,7 +563,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   await expect.poll(() => engine.sent.length).toBe(3);
   engine.answer(400, { error: 'settingModelNotEnabled' });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsNotEnabled);
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opus));
+  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -645,13 +657,15 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   const company = '20000000-0000-0000-0000-000000001262';
   const none = { vision: null, title_generation: null, made_up_job: null };
   const screen = await renderNode(<><ToastHost/><SideJobs readAt={Date.now()} company={company} owner agents={jobTeam([none, { ...none, vision: opus }])} jobs={jobs} options={options}/></>);
-  // Every job the description names is listed, a made-up one too, and one nobody picked says the Engine chooses.
-  for (const job of jobs) await expect.element(screen.getByRole('group', { name: job.name })).toBeVisible();
+  // Every job the description names is listed, a made-up one too, and one nobody picked says the Engine chooses. Each is
+  // named in words by what it does, never by the Engine's key (#2700); one gtmworks has no words for keeps the Engine's name.
+  for (const name of [en.settingsSideJob_vision, en.settingsSideJob_title_generation, 'Made Up Job']) await expect.element(screen.getByRole('group', { name })).toBeVisible();
+  expect(document.querySelector('#md-jobs')?.textContent).not.toMatch(/Title Generation|Vision/);
   await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
   await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsSideJobsEngineChoice));
   // Picking sends nothing; the apply does, for that one job, once confirmed.
-  const title = screen.getByRole('group', { name: 'Title Generation' });
-  await title.getByRole('combobox', { name: en.settingsSideJobsModelField.replace('{0}', 'Title Generation') }).selectOptions(opus);
+  const title = screen.getByRole('group', { name: en.settingsSideJob_title_generation });
+  await title.getByRole('combobox', { name: en.settingsSideJobsModelField.replace('{0}', en.settingsSideJob_title_generation) }).selectOptions(opus);
   expect(engine.sent).toEqual([]);
   await title.getByRole('button', { name: en.settingsApply }).click();
   await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
@@ -660,17 +674,17 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'refused' }] });
   // The Agent whose write was not kept is named; the others hold it.
   await expect.element(title.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
-  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', opus));
+  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', opusName));
   // Leaving one to the Engine asks first, naming the Agent that holds another, and sends no model.
-  const vision = screen.getByRole('group', { name: 'Vision' });
+  const vision = screen.getByRole('group', { name: en.settingsSideJob_vision });
   await vision.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsSideJobsConfirm.replace('{0}', en.settingsSideJobsEngineChoice).replace('{1}', 'Vision') });
+  const dialog = screen.getByRole('dialog', { name: en.settingsSideJobsConfirm.replace('{0}', en.settingsSideJobsEngineChoice).replace('{1}', en.settingsSideJob_vision) });
   await expect.element(dialog.getByText('Writer')).toBeVisible();
   await dialog.getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   expect(engine.sent[1]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
   engine.answer(200, { value: null, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
-  await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', 'Vision'))).toBeVisible();
+  await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', en.settingsSideJob_vision))).toBeVisible();
   await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
   // A side job the Engine no longer has says so.
   await screen.getByRole('group', { name: 'Made Up Job' }).getByRole('button', { name: en.settingsApply }).click();
@@ -684,7 +698,7 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
 test('a member reads every side job with no control, and a read that failed or found none says so, in both languages', async () => {
   const member = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001263" owner={false}
     agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>, 'ar');
-  await expect.poll(() => jobLine('vision')).toBe(ar.settingsSideJobsAll.replace('{0}', opus));
+  await expect.poll(() => jobLine('vision')).toBe(ar.settingsSideJobsAll.replace('{0}', opusName));
   expect(document.querySelectorAll('#md-jobs select, #md-jobs .set-actions button')).toHaveLength(0);
   await expect.element(member.getByText(ar.settingsSideJobsOwnerOnly)).toBeVisible();
   await member.unmount();
@@ -697,7 +711,8 @@ test('a member reads every side job with no control, and a read that failed or f
   // One Agent's profile not read now is named under each side job, never counted as holding the Engine's choice.
   const partly = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001266" owner agents={jobTeam([{ vision: null }, null])} jobs={jobs.slice(0, 1)} options={options}/>);
   await expect.element(partly.getByText(en.settingsSideJobsUnread.replace('{0}', 'Writer'))).toBeVisible();
-  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
+  // #2610: "Every agent" is said only of every Agent; with one unread, the line speaks of the ones read.
+  await expect.poll(() => jobLine('vision')).toBe(en.settingsApplyAllRead.replace('{0}', en.settingsSideJobsEngineChoice));
 });
 
 test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
@@ -719,7 +734,7 @@ test('after an apply most Agents did not take, the picker keeps the value applie
 
 test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
   const held = await renderNode(<AgentFallbackModel company={company} agent="fb-page" fallback={{ model: opus }} readAt={Date.now()}/>);
-  await expect.element(held.getByText(opus)).toBeVisible();
+  await expect.element(held.getByText(opusName)).toBeVisible();
   await expect.element(held.getByText(en.settingsAgentFallbackHint)).toBeVisible();
   expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
   await held.unmount();
