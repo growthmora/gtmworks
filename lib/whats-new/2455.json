@@ -1,0 +1,6 @@
+{
+ "issue": 2455,
+ "date": "2026-12-12",
+ "en": { "title": "A Plan card's comment or description mentions another card or a board", "body": "Typing @ in a comment or a description now offers the cards and boards you may see by name, and the mention opens them; a reader who may not see one reads it without its title." },
+ "ar": { "title": "تعليق الكارت أو وصفه بيقدر يذكر كارت تاني أو بورد", "body": "لما تكتب @ في تعليق أو وصف بيظهرلك بالاسم الكارتات والبوردات اللي تقدر تشوفها، والإشارة بتفتحها؛ واللي مايقدرش يشوفها بيقراها من غير عنوانها." }
+}

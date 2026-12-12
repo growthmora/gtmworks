@@ -316,8 +316,9 @@ export const actsStore=({inCompany})=>({
    }
    if(act.act==='summary') {
     const locked=await lockedCard(db,by,act.card,{may:'comment'});
-    // Written as the person's comment, mentioning no Agent: adding a summary asks no one anything.
-    const said=await commentBody(db,null,locked.board,asked.text);
+    // Written as the person's comment, mentioning no Agent: adding a summary asks no one anything. A card or a board it
+    // mentions is one the person reads, as in a comment they write (#2455).
+    const said=await commentBody(db,null,locked.board,asked.text,{},by);
     const [made]=await db.query('insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions) values ($1,$2,$3,$4,$5,$6) returning id',
      [by.company,locked.board,locked.id,by.person,said.body,said.mentions]);
     await recordActivity(db,by,{...aboutCard(locked),kind:'comment.added',after:{comment:made.id}});

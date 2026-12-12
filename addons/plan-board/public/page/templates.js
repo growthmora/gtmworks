@@ -21,7 +21,22 @@ function drawBanner() {
   banner.hidden = !template;
   if (!template) return;
   banner.replaceChildren(el('span', { class: 'badge template', text: t('templateBadge') }), el('p', { text: t('templateBanner') }),
+    isAdmin && !closed ? categoryChoice() : null,
     makesBoards ? el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null);
+}
+/** The template's categories (#2458), in the reference's order, as store/templates.mjs keeps them. */
+const categories = ['business', 'design', 'education', 'engineering', 'marketing', 'projects', 'remote'];
+const categoryWord = category => t(`templateCategory${category[0].toUpperCase()}${category.slice(1)}`);
+/** Its Admins file a template under a category, or none: the Company's gallery filters by it (#2458). */
+function categoryChoice() {
+  const choice = el('select', { id: 'template-category', onchange: async () => {
+    const before = held.board.templateCategory ?? null, category = choice.value || null;
+    held.board.templateCategory = category;
+    const made = await write('PUT', `boards/${boardId}/template-category`, { category });
+    if (!made) { held.board.templateCategory = before; drawBanner(); held.menuSaid = t('saveFailed'); }
+  } }, el('option', { value: '', text: t('templateNoCategory') }),
+  categories.map(one => el('option', { value: one, text: categoryWord(one), selected: held.board.templateCategory === one })));
+  return el('label', { class: 'template-category' }, el('span', { text: t('templateCategoryLabel') }), choice);
 }
 /** A board made a template, or turned back, by one of its Admins. */
 async function setTemplate(template) {

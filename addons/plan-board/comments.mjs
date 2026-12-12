@@ -27,3 +27,28 @@ const agentsOf=(piece,into)=>{
  * @param {string} body
  */
 export const agentMentionsIn=body=>[...new Set(agentsOf(/** @type {any} */(globalThis).planBoardMarkdown.read(body),[]))];
+/** A Plan card or a board as a comment or a description mentions it (#2455), [@Anything](card:<id>) or [@Anything](board:<id>). */
+const linkPattern=/\[@[^\]\n]*\]\((card|board):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
+/**
+ * A text with each mention of a Plan card or a board kept as `[@card](card:<id>)` or `[@board](board:<id>)` (#2455):
+ * a card's or a board's title is never kept in the text, since one who may not read it may read the comment. The page
+ * names it as its reader may see it. @param {string} body
+ */
+export const neutralLinks=body=>body.replace(linkPattern,(_,kind,id)=>`[@${kind.toLowerCase()}](${kind.toLowerCase()}:${id.toLowerCase()})`);
+/** Each piece of a read text whose kind is `kind`, its id under that same name. @param {unknown} piece @param {string} kind @param {string[]} into */
+const piecesOf=(piece,kind,into)=>{
+ if(Array.isArray(piece)) for(const one of piece) piecesOf(one,kind,into);
+ else if(piece&&typeof piece==='object') {
+  if(/** @type {any} */(piece).kind===kind) into.push(/** @type {any} */(piece)[kind]);
+  else for(const value of Object.values(piece)) piecesOf(value,kind,into);
+ }
+ return into;
+};
+/**
+ * The Plan cards and boards a text mentions (#2455), each once, in the order first mentioned: read as public/markdown.js
+ * reads it for the page, so one written in code mentions nothing. @param {string} body
+ */
+export function linksIn(body) {
+ const read=/** @type {any} */(globalThis).planBoardMarkdown.read(body);
+ return {cards:[...new Set(piecesOf(read,'card',[]))],boards:[...new Set(piecesOf(read,'board',[]))]};
+}

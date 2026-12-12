@@ -36,6 +36,9 @@ export const gateHeaders=Object.freeze({
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
+ // Whether the person may make a Company (#2458): 'on' for the install owner, who makes one on the server with
+ // `gtmworks company add`. Sent on the boards home's pages alone, where Create Workspace says how; the Add-on makes no Company.
+ makesCompanies:'x-gtmworks-makes-companies',
  // The hosts the install lets an import send its key and token to (#1398, PLAN_BOARD_IMPORT_HOSTS), comma-separated, so
  // the import page says when a board's files can only come in as links. The gate alone sends the key, and checks again.
  importHosts:'x-gtmworks-import-hosts',
@@ -430,7 +433,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -446,7 +449,7 @@ export function cameThroughGate(headers,key) {
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
+  photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }
 /**

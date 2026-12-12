@@ -532,3 +532,141 @@ test('no more than 20 cards are selected together, and the 21st is refused with 
   await expect(inner.getByRole('region',{name:fill(en.selectedCount,'20')})).toBeVisible();
  } finally { await context.close(); }
 });
+
+// #2536: right-click is a second door, never a door of its own. On a card front it opens the quick editor (what E and
+// the edit button open), on a list's head the list's actions at the pointer, on a card of the selection the acts on the
+// selection; the browser keeps its menu on selected text, in a text field, with Shift held, on the board's background,
+// and for an Observer, who has no edit button; a finger's long press still carries the card.
+/** Whether the page let the browser's menu open for the last right-click: read after the page's own listeners. */
+const browserMenu=(inner:FrameLocator)=>inner.locator('html').evaluate(()=>(window as unknown as {lastMenu?:boolean}).lastMenu);
+const watchMenus=(inner:FrameLocator)=>inner.locator('html').evaluate(()=>{ window.addEventListener('contextmenu',event=>{ (window as unknown as {lastMenu?:boolean}).lastMenu=!event.defaultPrevented; event.preventDefault(); }); });
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`right-click opens a card's quick editor, a list's actions at the pointer and the selection's acts, and leaves the browser's menu elsewhere, in ${language==='en'?'English':'Arabic'} (#2536)`,async({browser})=>{
+  test.setTimeout(150_000);
+  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  const observer=await signedIn(browser,'manager@example.com');
+  try {
+   const board=(await call(request,'POST','boards',{name:`Right ${language}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const cards:Record<string,string>={};
+   for(const name of ['First','Second','Third']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   await expect(frontOf(inner,cards.First)).toBeVisible();
+   await watchMenus(inner);
+
+   // On a card front: its quick editor, over the card, its name ready to type over.
+   await frontOf(inner,cards.Second).click({button:'right'});
+   const quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Second')});
+   await expect(quick).toBeVisible();
+   expect(await browserMenu(inner)).toBe(false);
+   await expect(quick.getByRole('textbox',{name:t.cardTitle})).toBeFocused();
+   const front=(await frontOf(inner,cards.Second).boundingBox())!, editor=(await quick.locator('.quick-card').boundingBox())!;
+   expect(Math.abs(editor.y-front.y)).toBeLessThanOrEqual(2);
+   if(language==='ar') expect(Math.abs(editor.x+editor.width-(front.x+front.width))).toBeLessThanOrEqual(2);
+   else expect(Math.abs(editor.x-front.x)).toBeLessThanOrEqual(2);
+   await page.screenshot({path:test.info().outputPath(`plan-board-right-click-card-${language}.png`)});
+   // In the editor's own field the browser's menu stays.
+   await quick.getByRole('textbox',{name:t.cardTitle}).click({button:'right'});
+   expect(await browserMenu(inner)).toBe(true);
+   await page.keyboard.press('Escape');
+   await expect(quick).toBeHidden();
+
+   // On a list's head: its actions, the menu's start corner at the pointer.
+   const head=inner.locator(`[data-list="${ideas}"] .list-head`);
+   const headBox=(await head.boundingBox())!;
+   const pointer={x:headBox.width/2,y:headBox.height/2};
+   await head.click({button:'right',position:pointer});
+   const menu=inner.getByRole('menu',{name:fill(t.listActions,'Ideas')});
+   await expect(menu).toBeVisible();
+   expect(await browserMenu(inner)).toBe(false);
+   const menuBox=(await menu.boundingBox())!, at={x:headBox.x+pointer.x,y:headBox.y+pointer.y};
+   expect(Math.abs(menuBox.y-at.y)).toBeLessThanOrEqual(2);
+   if(language==='ar') expect(Math.abs(menuBox.x+menuBox.width-at.x)).toBeLessThanOrEqual(2);
+   else expect(Math.abs(menuBox.x-at.x)).toBeLessThanOrEqual(2);
+   await expect(menu.getByRole('menuitem',{name:t.menuAddCard})).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`plan-board-right-click-list-${language}.png`)});
+   await page.keyboard.press('Escape');
+   await expect(menu).toBeHidden();
+   // Its ⋯ still opens the menu under itself.
+   await head.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
+   const button=(await head.getByRole('button',{name:fill(t.listActions,'Ideas')}).boundingBox())!;
+   expect(Math.abs((await menu.boundingBox())!.y-(button.y+button.height+8))).toBeLessThanOrEqual(2);
+   await page.keyboard.press('Escape');
+
+   // With Shift held, on selected text, and on the board's background: the browser's menu.
+   await frontOf(inner,cards.First).click({button:'right',modifiers:['Shift']});
+   expect(await browserMenu(inner)).toBe(true);
+   await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'First')})).toHaveCount(0);
+   // A card's text cannot be selected (user-select: none); a list's can, and its head then gives the browser's menu.
+   await inner.locator(`[data-list="${ideas}"]`).evaluate(node=>{ const range=document.createRange(); range.selectNodeContents(node); getSelection()!.removeAllRanges(); getSelection()!.addRange(range); });
+   await head.click({button:'right',position:pointer});
+   expect(await browserMenu(inner)).toBe(true);
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
+   await inner.locator('html').evaluate(()=>getSelection()!.removeAllRanges());
+   const canvasBox=(await inner.locator('#canvas').boundingBox())!;
+   await page.mouse.click(language==='ar'?canvasBox.x+40:canvasBox.x+canvasBox.width-40,canvasBox.y+canvasBox.height-40,{button:'right'});
+   expect(await browserMenu(inner)).toBe(true);
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
+   // In the composer's field too.
+   await inner.locator(`[data-list="${ideas}"]`).getByRole('button',{name:`+ ${t.addCard}`}).click();
+   await inner.locator(`[data-list="${ideas}"] .composer textarea`).click({button:'right'});
+   expect(await browserMenu(inner)).toBe(true);
+   await inner.locator(`[data-list="${ideas}"] .composer textarea`).press('Escape');
+
+   // On a card of the selection: the acts on the selection, as before.
+   for(const id of [cards.First,cards.Third]) await frontOf(inner,id).click({modifiers:['Shift']});
+   const bar=inner.getByRole('region',{name:fill(t.selectedCount,'2')});
+   await expect(bar).toBeVisible();
+   await frontOf(inner,cards.Third).click({button:'right'});
+   expect(await browserMenu(inner)).toBe(false);
+   await expect(bar.getByRole('button').first()).toBeFocused();
+   await expect(inner.getByRole('dialog',{name:fill(t.quickEditor,'Third')})).toHaveCount(0);
+   await page.keyboard.press('Escape');
+
+   // An Observer has no edit button and no ⋯: the browser's menu, on a card and on a list's head.
+   await observer.page.goto(`${frame}/b/${board}`);
+   const seen=inside(observer.page);
+   await expect(frontOf(seen,cards.First)).toBeVisible();
+   await expect(frontOf(seen,cards.First).locator('.front-edit')).toHaveCount(0);
+   await watchMenus(seen);
+   await frontOf(seen,cards.First).click({button:'right'});
+   expect(await browserMenu(seen)).toBe(true);
+   await seen.locator(`[data-list="${ideas}"] .list-head`).click({button:'right'});
+   expect(await browserMenu(seen)).toBe(true);
+   await expect(seen.locator('.quick-editor, .list-menu')).toHaveCount(0);
+  } finally { await Promise.all([context.close(),observer.context.close()]); }
+ });
+}
+
+test('on a phone a long press still carries a card, and opens no quick editor (#2536)',async({browser})=>{
+ test.setTimeout(120_000);
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ const page=await context.newPage();
+ try {
+  await signIn(page,'reviewer@example.com',frame);
+  const request=page.request;
+  const board=(await call(request,'POST','boards',{name:'Right phone'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const held=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Held'})).body.id as string;
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'Under'});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(frontOf(inner,held)).toBeVisible();
+  const cdp=await context.newCDPSession(page);
+  const box=(await frontOf(inner,held).boundingBox())!;
+  const under=(await inner.locator('#canvas li.card',{hasText:'Under'}).boundingBox())!;
+  const touch=(type:'touchStart'|'touchMove'|'touchEnd',x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  await touch('touchStart',box.x+box.width/2,box.y+10);
+  await expect(inner.locator('body.dragging')).toHaveCount(1);
+  for(let step=1;step<=10;step++) await touch('touchMove',box.x+box.width/2,box.y+10+(under.y+under.height-4-box.y-10)*step/10);
+  await touch('touchEnd');
+  await expect.poll(async()=>(await contents(request,board)).lists[0].cards.map(card=>card.name)).toEqual(['Under','Held']);
+  await expect(inner.locator('.quick-editor')).toHaveCount(0);
+ } finally { await context.close(); }
+});

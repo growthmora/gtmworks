@@ -12,11 +12,13 @@ promise: In the browser, in English and in Arabic right to left: a Member attach
 promise: A Viewer sees them, opens the viewer, and is offered nothing that changes them.
 promise: A copied list keeps its cards' attachments (each file copied in the storage as the copy's own, and its source's while the worker has not written it yet)
 promise, their covers and their stickers; the source card deleted from the archive leaves every copy's file in place.
+promise: In the browser, in English light and Arabic right to left dark: a Member attaches a card, board or link from Attachment › Recent (newest first, only what they still read), opens the card's Power-Ups popover with each built-in feature on or off and Stickers a step of it, and its Automation popover with its button run and only the rules that act on it; a Viewer has neither bar button (#2551).
 runtime: 180 s
 also guarded by: plan-board-files.test.mjs (the storage calls with a fake storage)
 also guarded by, plan-board-board.spec.ts (the open card)
 decision: new (#1375)
 decision, extended (#1655)
+decision, extended (#2551)
 
 ## Cases
 | `plan-board-attachments.spec.ts` "through the gate, files go to the install's storage under the Company, are read only by people who may see the board, and attachments are renamed, deleted and made the cover" | stays | The gate stores and sends each file in the real storage with the server's key, and who may read it is the Role and the board's visibility in the real database: only the running stack shows both. |
@@ -30,3 +32,4 @@ decision, extended (#1655)
 | `plan-board-attachments.spec.ts` "a Member attaches by choosing, dragging and pasting, adds a link, views an image and a PDF, sets a cover and places stickers, in English" | stays | Choosing, dropping and pasting files, the viewer's image and PDF, and a sticker dragged with the pointer are the browser's. |
 | `plan-board-attachments.spec.ts` "a Member attaches by choosing, dragging and pasting, adds a link, views an image and a PDF, sets a cover and places stickers, in Arabic" | stays | As above, right to left: a sticker stands where it was put whichever way the page reads, which is the browser's layout. |
 | `plan-board-attachments.spec.ts` "a Viewer sees a card's attachments, cover and stickers, opens the viewer, and is offered nothing that changes them" | stays | The Role reaches the page through the gate from the real database. |
+| `plan-board-attachments.spec.ts` "a Member attaches a recent card, board or link, opens the card's Power-Ups and Automation popovers, and a Viewer is offered neither, in ${language} (#2551)" | stays | Popovers placed over the open card, a press that attaches and runs a button, and the colour scheme are the browser's; who reads what comes through the gate. |

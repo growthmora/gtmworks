@@ -12,6 +12,8 @@ export function placePopover(shown, trigger, narrow = false) {
     const width = shown.offsetWidth, left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
     shown.style.left = `${Math.min(Math.max(4, left), document.documentElement.clientWidth - width - 4)}px`;
   }
+  // A popover of the card's floating bar (#2551) stands 8 px above it, as the reference draws it.
+  if (trigger.closest('.card-nav')) { shown.style.top = `${Math.max(4, at.top - 8 - height)}px`; return; }
   const top = at.bottom + 8;
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
@@ -22,7 +24,7 @@ export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 's
 export const fromMenu = () => Boolean(held.fromMenu) && menuPanels.includes(held.popover);
 
 /** The button a popover of the open card stands under: the part it is about, the button that opened it, or else Add. */
-const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu' };
+const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu', cardPowerUps: 'nav-pu', cardAutomation: 'nav-auto' };
 export function popoverTrigger(box) {
   const focus = name => box.querySelector(`[data-focus="${name}"]`);
   // The actions menu stands under the band's ⋯, and so does each panel it opens, Move too (which stands under the list chip when the chip opened it).

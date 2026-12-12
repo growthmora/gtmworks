@@ -405,3 +405,128 @@ test('an Observer reads a card\'s comments and watches it, and is offered no box
   await expect.poll(()=>laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
  } finally { await admin.context.close(); await observer.context.close(); }
 });
+
+// #2455: a comment or a description mentions a Plan card or a board, kept by its id and never by its title, offered and
+// opened only where its reader reads it; it starts no Run and notifies no one.
+test('through the gate, a card or board mention is kept with no title, written only by one who reads it, and named only to a reader who reads it (#2455)',async({browser})=>{
+ const author=await signedIn(browser,'reviewer@example.com');
+ const reader=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(author.request,'POST','boards',{name:'Mentions'})).body.id as string;
+  expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Talking'})).body.id as string;
+  const shown=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch plan'})).body.id as string;
+  const secret=(await call(author.request,'POST','boards',{name:'Secret plans',visibility:'private'})).body.id as string;
+  const secretList=(await call(author.request,'POST',`boards/${secret}/lists`,{name:'Hidden'})).body.id as string;
+  const hidden=(await call(author.request,'POST',`lists/${secretList}/cards`,{name:'Merger'})).body.id as string;
+  const mentionsBefore=laneRows('select count(*)::int as n from public.plan_board_mentions')[0].n;
+  const notesBefore=laneRows('select count(*)::int as n from plan_board.notifications')[0].n;
+
+  // Written with titles, kept with none.
+  const said=`See [@Launch plan](card:${shown}), [@Merger](card:${hidden}) and [@Secret plans](board:${secret})`;
+  const made=await call(author.request,'POST',`cards/${card}/comments`,{body:said});
+  expect(made.status).toBe(201);
+  const kept=`See [@card](card:${shown}), [@card](card:${hidden}) and [@board](board:${secret})`;
+  expect(made.body.body).toBe(kept);
+  expect(laneRows(`select body from plan_board.comments where id='${made.body.id}'`)).toEqual([{body:kept}]);
+  // The reader who is not on the private board may not mention its card or the board, nor a card of no board at all.
+  for(const body of [`[@x](card:${hidden})`,`[@x](board:${secret})`,'[@x](card:72000000-0000-4000-8000-000000000999)'])
+   expect(await call(reader.request,'POST',`cards/${card}/comments`,{body})).toEqual({status:400,body:{error:'mentionLinkInvalid'}});
+  // Each is named to its reader alone: the author reads all three, the Member the open card only.
+  const ask=`mentioned?cards=${shown},${hidden}&boards=${secret},${board}`;
+  expect((await call(author.request,'GET',ask)).body).toEqual({cards:[{id:shown,name:'Launch plan',board:{id:board,name:'Mentions'}},{id:hidden,name:'Merger',board:{id:secret,name:'Secret plans'}}].sort((one,other)=>one.id<other.id?-1:1),
+   boards:[{id:board,name:'Mentions'},{id:secret,name:'Secret plans'}].sort((one,other)=>one.id<other.id?-1:1)});
+  expect((await call(reader.request,'GET',ask)).body).toEqual({cards:[{id:shown,name:'Launch plan',board:{id:board,name:'Mentions'}}],boards:[{id:board,name:'Mentions'}]});
+  // The history the Member reads holds no title of what they may not read.
+  expect(JSON.stringify((await call(reader.request,'GET',`cards/${card}/history`)).body)).not.toMatch(/Merger|Secret plans/);
+  // An edit keeps a mention it had though its writer no longer reads it; a description is kept the same way.
+  expect((await call(reader.request,'POST',`cards/${card}/comments`,{body:`Also [@Launch plan](card:${shown})`})).body.body).toBe(`Also [@card](card:${shown})`);
+  expect((await call(author.request,'PATCH',`cards/${card}`,{description:`Read [@Merger](card:${hidden}) first`})).body.description).toBe(`Read [@card](card:${hidden}) first`);
+  expect((await call(reader.request,'PATCH',`cards/${card}`,{description:`Read [@card](card:${hidden}) first, then [@Launch plan](card:${shown})`})).body.description).toBe(`Read [@card](card:${hidden}) first, then [@card](card:${shown})`);
+  expect(await call(reader.request,'PATCH',`cards/${card}`,{description:`[@x](board:${secret})`})).toEqual({status:400,body:{error:'mentionLinkInvalid'}});
+  // Archived, it is named to nobody.
+  await call(author.request,'PATCH',`cards/${shown}`,{archived:true});
+  expect((await call(author.request,'GET',`mentioned?cards=${shown}`)).body).toEqual({cards:[],boards:[]});
+  expect((await call(author.request,'GET','mentioned?cards=nope')).body).toEqual({error:'mentionLinkInvalid'});
+  // No Run, no notification.
+  expect(laneRows('select count(*)::int as n from public.plan_board_mentions')[0].n).toBe(mentionsBefore);
+  expect(laneRows('select count(*)::int as n from plan_board.notifications')[0].n).toBe(notesBefore);
+ } finally { await Promise.all([author.context.close(),reader.context.close()]); }
+});
+
+for(const language of ['en','ar'] as const) {
+ const t=language==='en'?en:ar;
+ test(`a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title, in ${language==='en'?'English':'Arabic'} (#2455)`,async({browser})=>{
+  test.setTimeout(150_000);
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
+  const author=await signedIn(browser,'reviewer@example.com');
+  const reader=await signedIn(browser,'manager@example.com');
+  try {
+   const board=(await call(author.request,'POST','boards',{name:`Mentions ${language}`})).body.id as string;
+   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+   const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Talking'})).body.id as string;
+   const target=(await call(author.request,'POST',`lists/${list}/cards`,{name:`Zebra launch ${language}`})).body.id as string;
+   const secret=(await call(author.request,'POST','boards',{name:`Zebra secrets ${language}`,visibility:'private'})).body.id as string;
+   await author.page.goto(`${frame}/c/${card}`);
+   const open=inside(author.page).getByRole('dialog',{name:'Talking'});
+   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
+
+   // The comment box's @ offers the card and the board beside the people, and keeps each picked.
+   await open.getByRole('button',{name:t.writeComment}).click();
+   const box=open.getByRole('textbox',{name:t.writeComment});
+   await box.click();
+   await author.page.keyboard.type('Read @Zebra la');
+   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
+   const cardOption=offered.locator(`[data-card="${target}"]`);
+   await expect(cardOption).toContainText(`Zebra launch ${language}`);
+   await expect(cardOption).toContainText(fill(t.mentionCardOn,`Mentions ${language}`));
+   await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-card-${language}.png`)});
+   await cardOption.click();
+   await expect(box).toHaveValue(`Read @Zebra launch ${language} `);
+   await author.page.keyboard.type('and @Zebra se');
+   await offered.locator(`[data-board="${secret}"]`).click();
+   await box.press('Control+Enter');
+   await expect(box).toHaveValue('');
+   const comment=open.locator('.history-item.comment').first();
+   await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
+   await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
+   await expect.poll(()=>laneRows(`select body from plan_board.comments where card_id='${card}'`)).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
+   await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-drawn-${language}.png`)});
+
+   // The description's @ offers them too.
+   await open.getByRole('button',{name:t.addDescription}).click();
+   const area=open.getByRole('textbox',{name:t.description});
+   await author.page.keyboard.type('Before @Zebra se');
+   await open.locator('#description-suggestions').getByText(`Zebra secrets ${language}`).click();
+   await expect(area).toHaveValue(`Before [@Zebra secrets ${language}](board:${secret}) `);
+   await open.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
+   await expect.poll(()=>laneRows(`select description from plan_board.cards where id='${card}'`)).toEqual([{description:`Before [@board](board:${secret}) `}]);
+
+   // The Member, not on the private board, reads the card's name and no title of the board.
+   await reader.page.goto(`${frame}/c/${card}`);
+   const seen=inside(reader.page).getByRole('dialog',{name:'Talking'});
+   const theirs=seen.locator('.history-item.comment').first();
+   await expect(theirs.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
+   await expect(theirs.locator(`[data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
+   await expect(theirs.locator(`[data-mention-board="${secret}"] a`)).toHaveCount(0);
+   await expect(seen.locator(`.card-description [data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
+   await expect(seen).not.toContainText(`Zebra secrets ${language}`);
+   await reader.page.screenshot({path:test.info().outputPath(`plan-board-mention-hidden-${language}.png`)});
+   // Their @ offers no board they may not read.
+   await seen.getByRole('button',{name:t.writeComment}).click();
+   await seen.getByRole('textbox',{name:t.writeComment}).click();
+   await reader.page.keyboard.type('@Zebra');
+   await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-card="${target}"]`)).toBeVisible();
+   await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-board="${secret}"]`)).toHaveCount(0);
+   await reader.page.keyboard.press('Escape');
+
+   // The card's mention opens it.
+   await theirs.locator(`[data-mention-card="${target}"] a`).click();
+   await expect(reader.page).toHaveURL(new RegExp(`/c/${target}$`));
+   await expect(inside(reader.page).getByRole('dialog',{name:`Zebra launch ${language}`})).toBeVisible();
+  } finally { await Promise.all([author.context.close(),reader.context.close()]); }
+ });
+}

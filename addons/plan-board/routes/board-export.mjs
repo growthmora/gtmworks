@@ -10,32 +10,40 @@ import { id } from './requests.mjs';
 /** The most activity entries a JSON export holds, newest first. */
 const exportedActivity=1000;
 /** How a file is answered: saved, by a name made of the board's. @param {string} name @param {string} type */
-const saved=(name,type)=>({'Content-Type':type,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`});
+export const saved=(name,type)=>({'Content-Type':type,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`});
 
 /**
  * A board as an export holds it: its read, with each archived list's Plan cards, which the read leaves out.
  * @param {any} store @param {any} by @param {string} board
  */
-async function exportedRead(store,by,board) {
+export async function exportedRead(store,by,board) {
  const read=await store.contents(by,board);
  const cards=await store.archivedListCards(by,board);
  return {...read,archivedLists:read.archivedLists.map((/** @type {any} */ list)=>({...list,cards:cards.filter((/** @type {any} */ card)=>card.list===list.id)}))};
+}
+
+/**
+ * A board's activity as its JSON export holds it: a page at a time, as its Activity panel reads it, up to the most an
+ * export holds, newest first. @param {any} store @param {any} by @param {string} board
+ */
+export async function exportedActivityOf(store,by,board) {
+ /** @type {any[]} */
+ const activity=[];
+ for(let before;activity.length<exportedActivity;) {
+  const page=await store.activity(by,board,{before,limit:200});
+  activity.push(...page);
+  if(page.length<200) break;
+  before=page.at(-1).id;
+ }
+ return activity.slice(0,exportedActivity);
 }
 
 /** @type {Route[]} */
 export const boardExportRoutes=[
  ['GET',new RegExp(`^/api/boards/${id}/export\\.json$`,'i'),async(store,by,[board])=>{
   const read=await exportedRead(store,by,board);
-  /** @type {any[]} */
-  const activity=[];
-  // The board's activity a page at a time, as its Activity panel reads it, up to the most an export holds.
-  for(let before;activity.length<exportedActivity;) {
-   const page=await store.activity(by,board,{before,limit:200});
-   activity.push(...page);
-   if(page.length<200) break;
-   before=page.at(-1).id;
-  }
-  return [200,boardJson(read,activity.slice(0,exportedActivity),new Date()),saved(`${fileNameOf(read.name)}.json`,'application/json; charset=utf-8')];
+  const activity=await exportedActivityOf(store,by,board);
+  return [200,boardJson(read,activity,new Date()),saved(`${fileNameOf(read.name)}.json`,'application/json; charset=utf-8')];
  }],
  ['GET',new RegExp(`^/api/boards/${id}/export\\.csv$`,'i'),async(store,by,[board],request)=>{
   const read=await exportedRead(store,by,board);

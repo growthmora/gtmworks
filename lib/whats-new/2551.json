@@ -1,0 +1,6 @@
+{
+ "issue": 2551,
+ "date": "2026-12-12",
+ "en": { "title": "A Plan card attaches what you opened recently, and opens its Power-Ups and Automation", "body": "A card's Attachment popover lists your recent cards, boards and links to attach, and the card's Power-Ups and Automation popovers turn its features on and off and run its buttons." },
+ "ar": { "title": "الكارت بيرفق اللي فتحته قريب، وبيفتح الإضافات والأتمتة بتاعته", "body": "نافذة المرفقات في الكارت بتعرض الكارتات والبوردات واللينكات اللي فتحتها قريب علشان ترفقها، ونوافذ الإضافات والأتمتة بتشغّل وتقفل مميزاته وبتشغّل أزراره." }
+}

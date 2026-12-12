@@ -7,6 +7,7 @@ import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 import { icon } from '../card-icons.js';
+import { linkName, linkOption, linksFound } from './mention-links.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -264,7 +265,8 @@ function drawComment(comment) {
  * an edit, or closes the list of people.
  */
 function commentEditor({ body = '', label, save, saved, cancel }) {
-  const mentioned = mentionsBox(key => key.startsWith('agent:') ? agentsOffered.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent') : personOf(key).name);
+  const mentioned = mentionsBox(key => key.startsWith('agent:') ? agentsOffered.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
+    : /^(card|board):/.test(key) ? linkName(key) : personOf(key).name);
   const handle = mentioned.handle;
   const typed = mentioned.written(body);
   const listId = `mentions-${Math.random().toString(36).slice(2)}`;
@@ -272,15 +274,24 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' });
   area.value = typed;
   const people = el('ul', { class: 'mention-list', id: listId, role: 'listbox', 'aria-label': t('mentionSomeone'), hidden: true });
-  let offered = [], active = 0, asked = null;
-  /** The @ being typed before the caret, and the board's members whose names hold what follows it. */
+  let offered = [], active = 0, asked = null, links = { query: null, found: [] };
+  /**
+   * The @ being typed before the caret, and the board's members, the person's Agents and, once the search has answered,
+   * the Plan cards and boards they read (#2455) whose names hold what follows it.
+   */
   const offer = () => {
     const before = area.value.slice(0, area.selectionStart);
     const at = /(?:^|\s)@([^@\n]{0,40})$/.exec(before);
     const query = at?.[1].toLocaleLowerCase() ?? null;
     const named = one => one.name !== '?' && one.name.toLocaleLowerCase().includes(query.trim());
+    if (query !== null && query.trim() && links.query !== query.trim()) {
+      links = { query: query.trim(), found: [] };
+      const asking = links;
+      linksFound(query).then(found => { if (found && links === asking) { asking.found = found; if (document.activeElement === area) offer(); } });
+    }
     offered = query === null ? [] : [...held.board.members.map(id => personOf(id)).filter(named).slice(0, 8),
-      ...agentsOffered.filter(named).slice(0, 4).map(agent => ({ ...agent, agent: true }))];
+      ...agentsOffered.filter(named).slice(0, 4).map(agent => ({ ...agent, agent: true })),
+      ...links.query === query.trim() ? links.found.filter(named) : []];
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
     if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
     asked = query === null ? null : before.length - query.length - 1;
@@ -288,9 +299,9 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     people.hidden = !offered.length;
     area.setAttribute('aria-expanded', String(offered.length > 0));
     people.replaceChildren(...offered.map((one, index) => el('li', { role: 'option', id: `${listId}-${index}`, 'aria-selected': String(index === active),
-      [one.agent ? 'data-agent' : 'data-person']: one.id, onpointerdown: event => { event.preventDefault(); pick(one); } },
-    one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
-    one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null)));
+      [one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, onpointerdown: event => { event.preventDefault(); pick(one); } },
+    one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
+      one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
     if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
   };
   const pick = person => {

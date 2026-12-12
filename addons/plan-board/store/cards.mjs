@@ -9,6 +9,7 @@ import { neighbours, origin, positionOf, spreadAfter, step } from './positions.m
 import { aboutCard, cardColumns, cardRead, dateOf, iso, linked, nameOf, sameDate, locationColumns } from './rows.mjs';
 import { refuseOff } from './features.mjs';
 import { locationOf } from './map.mjs';
+import { linksChecked } from './mention-links.mjs';
 
 // A list's Plan cards (#1368, #1372, #1374, #1379, #1701): adding one, every change of an open card (its name, place,
 // dates, description, cover, completion, archive and template), and its members.
@@ -148,7 +149,8 @@ export async function changeOne(db,by,cardId,body) {
   return cardRead(db,card.id);
  }
  if(body.description!==undefined) {
-  const description=descriptionOf(body.description);
+  // A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title.
+  const description=await linksChecked(db,by,descriptionOf(body.description),card.description);
   if(description!==card.description) {
    await db.query('update plan_board.cards set description=$2 where id=$1',[card.id,description]);
    await recordActivity(db,by,{...about,kind:'card.described',before:{description:card.description},after:{description}});

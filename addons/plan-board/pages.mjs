@@ -9,6 +9,7 @@ import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
+import { createWorkspace, homeFeed, popularTemplates, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
 // light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
@@ -73,6 +74,8 @@ const homeIcons={
  gear:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.8v1.7M10 15.5v1.7M2.8 10h1.7M15.5 10h1.7M4.9 4.9l1.2 1.2M13.9 13.9l1.2 1.2M15.1 4.9l-1.2 1.2M6.1 13.9l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  chevron:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5.5 8 4.5 4.5L14.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  plus:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ download:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3.5v9M6 9l4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ home:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
 const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
@@ -173,9 +176,12 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  * boards they viewed lately and those they starred, each a tile that opens it; and the way to My cards and My activity.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
- * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>}} [more]
+ * Its own states (#2458, workspace-pages.mjs) are its other `view`s: Home's feed (`home`, with `upNext`), the full gallery of
+ * templates (`templates`, in one `category` or all) and, for a Company Administrator, the workspace's Export (`export`,
+ * with its past `exports`); on the boards, Most popular templates unless the person `dismissed` it.
+ * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>,view?:'boards'|'home'|'templates'|'export',upNext?:any[],dismissed?:boolean,category?:string|null,exports?:any[]}} [more]
  */
-export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,shortcuts=true,recent=[]}={}) {
+export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,shortcuts=true,recent=[],view='boards',upNext=[],dismissed=false,category=null,exports=[]}={}) {
  const t=wordsOf(at.language);
  const makes=makesBoards(at.role), manages=writes(at.role);
  const workspace=at.companyName||t('workspaceWord');
@@ -219,16 +225,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   :listed.length||makes?`<ul class="boards btiles">${listed.map(link).join('')}${!collection&&createTile?`<li class="btile-create-item">${createTile}</li>`:''}</ul>`
   :`<p class="empty">${escape(t(at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
  const error=said?`<p class="error" role="alert">${escape(said)}</p>`:'';
- // The templates' gallery (#1383): each opened to see it, and made into a board here.
- const gallery=templates.length?`<section class="templates hm-sec" id="templates" aria-labelledby="templates-title"><div class="hm-sec-h">${icon('template')}<h2 id="templates-title">${escape(t('templates'))}</h2></div><ul class="template-tiles tpl-grid">`
-  +templates.map(one=>`<li class="tpl-tile" data-template="${escape(one.id)}"><a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`
-   +`<div class="bd"><a href="b/${escape(one.id)}"><strong><bdi>${escape(one.name)}</bdi></strong></a>`
-   +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
-    +`<label for="from-${escape(one.id)}-name">${escape(t('boardName'))}</label><input id="from-${escape(one.id)}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
-    +`<label for="from-${escape(one.id)}-visibility">${escape(t('visibility'))}</label>${visibilityChoice(`from-${escape(one.id)}-visibility`)}`
-    +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`
-    +`<p class="note">${escape(t('fromTemplateSaid'))}</p><button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</div></li>').join('')
-  +'</ul></section>':'';
+ // The templates' gallery (#1383): Most popular templates on the boards, with its category and Close (#2458).
+ const gallery=popularTemplates(t,templates,{makes,visibilityChoice,icon,dismissed});
  // The boards page filtered by one collection, or showing them all.
  const filter=at.role!==guest&&collections.length?`<form class="collection-filter" method="get" action="./"><label for="collection-filter">${escape(t('collection'))}</label>`
   +`<select id="collection-filter" name="collection"><option value="">${escape(t('allCollections'))}</option>`
@@ -264,15 +262,21 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  // The left navigation Trello draws (#2360): Boards and Templates, the Company with its pages, and the person's own pages
  // (Trello's account menu is not built yet; its tickets #2353 and #2362 add it, and these links stay until then).
  const nav=`<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
-  +navLink('./','navBoards',true,'board')+navLink('#templates','templates',false,'template')+'</ul></nav>'
+  +navLink('./','navBoards',view==='boards','board')+navLink('templates','templates',view==='templates','template')+navLink('home','homeTab',view==='home','home')+'</ul></nav>'
   +(at.role===guest?'':`<div class="hm-sep"></div><h2 class="hm-wsh">${escape(t('workspaces'))}</h2><details class="hm-ws"><summary>`
    +`<span class="ws-logo" aria-hidden="true">${escape(initial)}</span><span class="od-truncate"><bdi>${escape(workspace)}</bdi></span>${icon('chevron')}</summary><ul>`
-   +navLink('./','navBoards',true,'board')+navLink('views','views',false,'card')
-   +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')+'</ul></details>')
+   +navLink('./','navBoards',view==='boards','board')+navLink('views','views',false,'card')
+   +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')
+   +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):'')+'</ul></details>'
+   // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
+   +(at.makesCompanies?createWorkspace(t,{icon}):''))
   +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
   +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+navLink('settings','settingsTab',false,'gear')+'</ul></nav></aside>';
- return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main">${nav}<div class="hm-content">`
-  +`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`
+ return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
+  +(view==='home'?homeFeed(t,upNext,recent,{icon,language:at.language})
+   :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})
+   :view==='export'?workspaceExport(t,exports,{icon})
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
   +'</div></main>',writes(at.role),'home',{layout},shortcuts);
 }
 /**

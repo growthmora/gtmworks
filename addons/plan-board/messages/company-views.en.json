@@ -13,5 +13,13 @@
   "companyViewsSaved": "Showing {0} cards.",
   "companyViewsMore": "Showing the first {0} cards by due date. Pick fewer boards to see the rest.",
   "filter": "Filter",
-  "companyViewsCount": "{0} cards"
+  "companyViewsCount": "{0} cards",
+  "companyDueTitle": "Due date",
+  "companyDueAny": "Any due date",
+  "companyDueOverdue": "Overdue",
+  "companyDueWeek": "Due in the next week",
+  "companyDueNone": "No due date",
+  "companyShowCompleted": "Show completed cards",
+  "dueInvalid": "That due date filter isn’t one of the choices.",
+  "completedInvalid": "Show completed cards is on or off."
 }

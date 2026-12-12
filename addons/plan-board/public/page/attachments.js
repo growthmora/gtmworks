@@ -7,6 +7,7 @@ import { imageTypes } from './description.js';
 import { photoLibrary } from './photo-library.js';
 import { held } from './state.js';
 import { icon } from '../card-icons.js';
+import { drawRecentAttach } from './card-bar.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
 // The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
@@ -146,7 +147,9 @@ export function drawAttachPopover(card, shell) {
     el('label', { class: 'field' }, t('linkAddress'), address),
     el('label', { class: 'field' }, t('linkDisplay'), text),
     preview, error,
-    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('insert'), onclick: insert })));
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('insert'), onclick: insert })),
+    // What the person opened or attached lately, to attach in one press (#2551).
+    drawRecentAttach(card));
 }
 
 /** An attachment renamed, or deleted once the person confirms. */

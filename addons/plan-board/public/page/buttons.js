@@ -94,7 +94,7 @@ editorHeads.push(draft => draft.trigger.kind === 'button' && !draft.id && choose
   }));
 
 /** A press of a button: on the open card for a card button. What it did, or that it could not run and where to read why. */
-async function press(button, card = null) {
+export async function press(button, card = null) {
   if (held.pressing) return;
   held.pressing = button.id;
   drawBoardButtons();
@@ -119,11 +119,11 @@ async function press(button, card = null) {
 const toLog = () => { closeCard(); held.ruleDraft = null; openAutomation('activity'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
 const pressedSaid = at => held.pressSaid && held.pressSaid.at === at && el('p', { class: 'button-said', role: 'status', 'data-failed': String(held.pressSaid.failed) },
   held.pressSaid.said, held.pressSaid.failed ? el('button', { type: 'button', class: 'link', id: `button-log-${at ?? 'board'}`, text: t('buttonGoToLog'), onclick: toLog }) : null);
-const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, 'data-focus': `button-${button.id}`, dir: 'auto',
+export const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, 'data-focus': `button-${button.id}`, dir: 'auto',
   disabled: Boolean(held.pressing), 'aria-busy': String(held.pressing === button.id), onclick }, iconOf(button.trigger.icon), el('span', { text: button.name }));
 
 /** A new card button, from the open card: the card closed, so the editor in the Automation panel behind it takes the keyboard. */
-const addButton = () => {
+export const addButton = () => {
   closeCard();
   editRule({ name: '', trigger: moreTriggers.find(one => one.kind === 'cardButton').fresh(), actions: [{ do: 'complete', on: true }] });
 };

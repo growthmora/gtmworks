@@ -157,7 +157,7 @@ const createPanel = () => ({
   kind: 'create', title: null, label: t('createBtn'),
   render: () => el('div', {},
     mayAskBoard() ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-ai', onclick: () => push(aiPanel()) }, icon('sparkle'), stackOf(t('createBoardAI'), t('createBoardAISub'))) : null,
-    link('./#board-name', 'board', t('createBoard'), t('createBoardSub')), link('./#templates', 'template', t('startTemplate'), t('startTemplateSub'))),
+    link('./#board-name', 'board', t('createBoard'), t('createBoardSub')), link('./templates', 'template', t('startTemplate'), t('startTemplateSub'))),
 });
 const aiPanel = () => {
   const made = createAiPanel({
@@ -180,7 +180,7 @@ const infoPanel = () => ({
       el('button', { type: 'button', class: 'menu-link-button', id: 'menu-new-tip', onclick: () => { tip = (tip + 1) % tips.length; draw(); document.getElementById('menu-new-tip')?.focus(); } }, t('newTip')),
       separator(),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, icon('keyboard'), stackOf(t('shortcutsTitle'))),
-      link('./#templates', 'template', t('templates')),
+      link('./templates', 'template', t('templates')),
       el('div', { class: 'menu-footer-links' }, el('a', { href: 'help', id: 'menu-help', text: t('helpLink') }), el('a', { href: 'privacy', id: 'menu-privacy', text: t('privacyLink') }),
         el('a', { href: '/support', target: '_top', id: 'menu-more', text: t('moreLink') })));
     return body;

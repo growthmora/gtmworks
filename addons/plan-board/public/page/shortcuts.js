@@ -262,12 +262,7 @@ export function start() {
   document.addEventListener('copy', copied);
   document.addEventListener('cut', copied);
   document.addEventListener('paste', pasted);
-  // Right-click on a card of the selection goes to what is done with the cards selected, as E does.
-  canvas.addEventListener('contextmenu', event => {
-    const id = event.target.closest?.('[data-card]')?.dataset.card;
-    const together = id && held.selected?.includes(id) ? document.querySelector('.bulk-bar button') : null;
-    if (together) { event.preventDefault(); together.focus(); }
-  });
+  // Right-click on a card of the selection goes to what is done with the cards selected, as E does (right-click.js).
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target) || !shortcutsOn()) return;
     const key = keyOf(event);

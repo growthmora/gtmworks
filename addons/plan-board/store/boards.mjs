@@ -49,7 +49,7 @@ export const boardsStore=({inCompany,watchers})=>({
    * the boards in that collection of the Company (#1383).
    * @param {Asker} by @param {{closed?:boolean,collection?:string|null}} [options] @returns {Promise<Board[]>}
    */
-  boards:(by,{closed=false,collection=null}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,b.template,
+  boards:(by,{closed=false,collection=null}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,b.template,b.template_category as "templateCategory",
    b.background_colour as "groundColour",b.background_file as "groundFile",b.background_photo as "groundPhoto",
    b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
@@ -60,7 +60,8 @@ export const boardsStore=({inCompany,watchers})=>({
    order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
   [by.company,by.role==='owner',by.person||null,closed,by.role===guest,collection&&uuid.test(collection)?collection.toLowerCase():null]))
    // Each with its background, for its tile on Home (#1395).
-   .map(row=>({...boardOf(row,roleWith(by,row.member,row)),background:backgroundOf({colour:row.groundColour,file:row.groundFile,photo:row.groundPhoto})}))),
+   // A template with its category (#2458), for the gallery's filter.
+   .map(row=>({...boardOf(row,roleWith(by,row.member,row)),templateCategory:row.templateCategory??null,background:backgroundOf({colour:row.groundColour,file:row.groundFile,photo:row.groundPhoto})}))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
@@ -181,7 +182,7 @@ export const boardsStore=({inCompany,watchers})=>({
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
-   return {...board,drawer:access.drawer,visibility,features,fields,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
+   return {...board,drawer:access.drawer,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),

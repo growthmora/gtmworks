@@ -12,9 +12,11 @@ promise: A board is exported as JSON (its lists, cards and activity, nothing of 
 promise: In the browser, in English and in Arabic right to left: from the board menu a Member gives the board a colour and a gradient (reaching a second page as it happens)
 promise, uploads an image, picks a library photo after a search, its credit at the board's foot for everyone and after a reload, sees each change in the Activity panel, copies the board's link with its QR code, downloads its JSON and CSV, prints the board alone, and takes the background off.
 promise: A Viewer sees the background and its credit, has Print and export, and is offered no change.
+promise: In the browser, in English and in Arabic right to left, a Member makes a board in Create new board with a library photo as its background, read from the library by the gate (#2458).
 runtime: 80 s
 also guarded by: plan-board-backgrounds.test.mjs (the library's calls, the photo kept, the CSV and JSON, with no database; the library not offered without the key)
 decision: new (#1382)
+decision, extended (#2458)
 
 ## Cases
 | `plan-board-backgrounds.spec.ts` "through the gate, a board's background is a colour, an uploaded image or a library photo with its credit, changed by its Members alone (#1382)" | stays | The gate's key, its storage and its photo library calls are the real web server's; the background and its files are the Add-on's own schema on the real database. |
@@ -26,3 +28,4 @@ decision: new (#1382)
 | `plan-board-backgrounds.spec.ts` "a Member sets a Plan card's cover from the photo library, with its credit on the open card, in English (#1775)" | stays | The Cover popover, the library search and the photo credit are the browser's, and a reload reads the stored photo back. |
 | `plan-board-backgrounds.spec.ts` "a Member sets a Plan card's cover from the photo library, with its credit on the open card, in Arabic (#1775)" | stays | As above, right to left. |
 | `plan-board-backgrounds.spec.ts` "a Viewer reads a board's background and its credit, prints and exports it, and is offered no change of it (#1382)" | stays | A Viewer's Role comes through the gate from the real database. |
+| `plan-board-backgrounds.spec.ts` "a Member makes a board in Create new board with a library photo as its background, in ${language} (#2458)" | stays | The photo library is the lane's fake behind the gate's key, and the popover is the browser's. |
