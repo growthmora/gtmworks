@@ -110,5 +110,6 @@
   "settingsDefaultConfirm": "Apply {0} to every agent?",
   "settingsDefaultApplied": "Default model applied to every agent.",
   "settingsDefaultError": "Couldn’t apply the default model. Try again.",
-  "settingsSubagentSameModel": "Same as the agent"
+  "settingsSubagentSameModel": "Same as the agent",
+  "settingsApplyAllRead": "Every agent that could be read: {0}."
 }
