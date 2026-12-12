@@ -1,0 +1,6 @@
+{
+ "issue": 2854,
+ "date": "2026-12-12",
+ "en": { "title": "A rate limit near midnight no longer reads as a spent allowance", "body": "When an agent hits its provider's rate limit and the reset is minutes away, the conversation shows the time and the countdown, even past midnight; only a reset a day or more away says the allowance ran out and names the day." },
+ "ar": { "title": "حد الطلبات قبل نص الليل مبقاش بيتقري إن الحصة خلصت", "body": "لما وكيلك يوصل لحد الطلبات عند مزوّد النموذج والحد هيتجدّد بعد دقايق، المحادثة بتوريك الساعة والعدّ التنازلي حتى بعد نص الليل؛ وبس لما التجديد يبقى بعد يوم أو أكتر بتقول إن الحصة خلصت وبتسمّي اليوم." }
+}
