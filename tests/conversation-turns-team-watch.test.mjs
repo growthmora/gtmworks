@@ -465,3 +465,57 @@ test('a Stop reaches a Turn that replaced the one followed and was followed from
  await until(ended,'the Turn to end');
  reader.leave();
 });
+
+// #2838: the Engine counts the watch's viewer before the watch has read the state it attached with. A Stop asked then waits for
+// that attach, the one that says whether a Turn runs, rather than telling a chat it cannot ask yet as unreachable.
+test('a Stop asked while the watch is still attaching waits for the attach and is told the chat is idle',async()=>{
+ const reader=watchTeamChat(connection,{agent,company});
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'none'},'asked at once, before the route answered the attach');
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the route');
+ reader.leave();
+});
+
+test('a Stop asked while the watch cannot attach is told unreachable once the attach fails, never left waiting',async()=>{
+ fake.settings.chatRefused=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ assert.deepEqual(await stopTeamChatTurn(agent),{state:'unreachable'});
+ reader.leave();
+});
+
+// #2844: the watch is held on the profile the Agent had when its first reader came. An Agent moved to another profile or Engine
+// while its chat is open has its watch opened again where it is now: its readers, a Stop and an answer follow it there.
+const MOVED='moved';
+async function movedChat() {
+ fake.settings.profiles.set(MOVED,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const made=await fetch(`${fake.address}/p/${MOVED}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
+ const id=(await made.json()).session.id;
+ fake.settings.botChats.set(MOVED,{id,title:'Bot Chat'});
+ fake.settings.chat.watch.trim(id,false); fake.settings.chat.watch.keep(id,false);
+ return id;
+}
+
+test('an Agent moved while its chat is open has its watch opened again on its profile now, its readers kept, and a Stop reaches that chat, never the old one',async()=>{
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const old=await start('Message from Mona: a held one on the old profile.\nREPLY held');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the old chat\'s Turn to be followed');
+ const now=await movedChat();
+ const moved={...connection,profile:MOVED};
+ // A Stop after the move asks the Agent's chat now, which is idle: the old chat's Turn is not the Agent's any more.
+ assert.deepEqual(await stopTeamChatTurn(agent,moved),{state:'none'},'the chat the Agent has now runs no Turn');
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the old chat');
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the old chat to be let go');
+ assert.equal(fake.settings.chat.watch.watchers(now),1,'the chat the Agent has now is watched');
+ assert.ok(reading().some(event=>event.kind==='end')||!reading().some(event=>event.kind==='turn'),'the old Turn is no longer followed');
+ const run=await fetch(`${fake.address}/p/${MOVED}/v1/runs`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({input:'Message from Mona: a held one where it is now.\nREPLY held',session_id:now})});
+ assert.equal(run.status,202);
+ await until(()=>reading().some(event=>event.kind==='turn'),'the new chat\'s Turn to be followed');
+ const generation=fake.settings.chat.watch.frames(now).at(-1).execution_generation;
+ assert.deepEqual(await stopTeamChatTurn(agent,moved),{state:'stopped',generation});
+ assert.deepEqual(fake.settings.teamCalls.map(call=>[call.profile,call.method]),[[MOVED,'interrupt']],'the Stop reached the chat the Agent has now');
+ // The reader that came before the move holds the watch where it is now: it is let go when that reader leaves.
+ reader.leave();
+ await until(()=>fake.settings.chat.watch.watchers(now)===0,'the watch to be let go after its last reader');
+ fake.settings.release(old);
+});

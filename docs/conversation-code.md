@@ -38,6 +38,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
 | A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
 | A Team chat's question and Permission request: the prompt the watch reads from the stream or the attach, drawn as the Conversation's card, and answered with the watch's `clarify` or `approve` call on the plugin's route (`answerTeamChatPrompt`), the first answer counting; the route that checks the Member and keeps who answered (`app/api/team-chat-answer/route.ts`, `lib/team-chat.ts`) (#2083) | `turns/watch.mjs` |
+| A Team chat's past question and Permission request: drawn from the Bot Chat's session as settled cards once the Turn moved on (`lib/team-chat-cards.ts`), each named for who answered it, joined by the moment to the rows kept (`lib/team-chat-answers.mjs`, the join a stop's name shares in `lib/team-chat-moments.mjs`) (#2834) | `lib/team-chat-cards.ts` |
+| A Team chat's watch where the Agent is now: one held on a profile or Engine the Agent left opened again there, its readers with it (#2844), and a call made while the watch attaches waiting for its attach (#2838) | `turns/watch.mjs` |
 | A Team chat message's files: written with the Engine's `file.attach` on a socket session that resumed the Bot Chat, their `@file:` lines opening the Run's words (`attachTeamChatFiles`), sent from the page as a form (`app/api/team-chat/route.ts`), a send tried again staging them once (`lib/team-chat-sends.mjs`), and the Engine's blocks taken off the words drawn (`lib/team-chat-words.mjs`) (#2084) | `turns/team-files.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
@@ -113,6 +115,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | A Team chat's watch: Steps live to every Member, a late joiner, no watch with nobody on the chat (#2081) | `conversation-turns-team-watch.test.mjs` |
 | A Team chat's question and Permission request: the card, the first answer counting, a later one told taken (#2083) | `conversation-turns-team-answers.test.mjs` |
+| A Team chat's past question and Permission request drawn settled with who answered (#2834) | `team-chat-past-cards.test.mjs` |
 | A Team chat message's files on the Engine (#2084) | `conversation-turns-team-files.test.mjs` |
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |

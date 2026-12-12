@@ -52,6 +52,8 @@ export async function GET(request:NextRequest) {
     // Only a refusal ends the reader: a read that failed (the database did not answer) keeps it until the next check.
     if(await routePermission(db,'app/api/team-chat-live/route.ts','GET',company,user.id)==='refused') return false;
     const again=await agentEngine(db,{company,agent});
+    // An Agent moved to another profile or Engine has its watch opened again where it is now (#2844), its readers with it.
+    if(again.state==='found') again.engine.teamChat.follow(agent);
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
    lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)))),allowed,{refused:finish})[Symbol.asyncIterator]();
