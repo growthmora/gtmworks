@@ -19,13 +19,19 @@ const REASON = [
 ].join(' ');
 
 // One time budget for every call, inside the 60 seconds `.claude/settings.json` gives the hook; a call past it throws, and the stop passes.
-const deadline = Date.now() + 45000;
+// CLOUD_STOP_HOOK_BUDGET_MS shortens it for tests/cloud-stop-hook.test.mjs only (#2577).
+const deadline = Date.now() + (Number(process.env.CLOUD_STOP_HOOK_BUDGET_MS) || 45000);
 const run = (command, args) => {
   const timeout = Math.min(15000, deadline - Date.now());
   if (timeout <= 0) throw new Error('out of time');
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout });
 };
-const gh = (endpoint) => JSON.parse(run('gh', ['api', endpoint]));
+// A list GitHub answers; anything but a JSON list is a state the hook cannot read, so it throws and the stop passes (#2577).
+const ghList = (endpoint) => {
+  const answer = JSON.parse(run('gh', ['api', endpoint]));
+  if (!Array.isArray(answer)) throw new Error(`${endpoint} answered no list`);
+  return answer;
+};
 
 // The commits of this branch that origin/main lacks, and the branch's name; null when git cannot say.
 function branchState() {
@@ -37,10 +43,12 @@ function branchState() {
 }
 
 // Is the pull request waiting in the merge queue? The newest queue event on its timeline says (oldest first, 100 a page).
+// The timeline is read to its last page, however long (#2577): a partial read is never taken for the whole one, and a read
+// the time budget cannot finish throws, so the stop passes.
 function inMergeQueue(number) {
   let last = null;
-  for (let page = 1; page <= 10; page++) {
-    const events = gh(`repos/{owner}/{repo}/issues/${number}/timeline?per_page=100&page=${page}`);
+  for (let page = 1; ; page++) {
+    const events = ghList(`repos/{owner}/{repo}/issues/${number}/timeline?per_page=100&page=${page}`);
     for (const event of events) if (event.event === 'added_to_merge_queue' || event.event === 'removed_from_merge_queue') last = event.event;
     if (events.length < 100) break;
   }
@@ -49,7 +57,7 @@ function inMergeQueue(number) {
 
 // True when the branch's work is where AGENTS.md wants it: merged, or a ready pull request that auto-merge or the queue holds.
 function workIsHandedOff({ branch, head }) {
-  const pulls = gh(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(branch)}&state=all&per_page=30`);
+  const pulls = ghList(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(branch)}&state=all&per_page=30`);
   for (const pull of pulls) {
     if (pull.state === 'open') {
       if (pull.draft) continue;

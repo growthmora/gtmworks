@@ -13,6 +13,8 @@ const BLOCK_REASON=/Closes #<n>.*ready for review.*auto-merge is armed/;
 
 // A repo of its own on branch `feature` with `ahead` commits that origin/main lacks, and a stand-in `gh` that answers
 // the pull-request list from pulls.json and a pull request's timeline from timeline.json, or fails when `gh-fails` exists.
+// A timeline page n is timeline-<n>.json when it exists, else timeline-every.json when that exists (a timeline with no
+// end), else timeline.json for the first page and an empty list after it; `gh-sleep` holds the seconds each call takes.
 function session({ahead=1,branch='feature'}={}) {
  const dir=mkdtempSync(join(tmpdir(),'cloud-stop-hook-'));
  const git=(...args)=>execFileSync('git',args,{cwd:dir,encoding:'utf8',stdio:['ignore','pipe','pipe']});
@@ -25,8 +27,14 @@ function session({ahead=1,branch='feature'}={}) {
  writeFileSync(join(dir,'bin/gh'),`#!/usr/bin/env bash
 [[ -f "${dir}/gh-fails" ]] && exit 1
 echo "gh $*" >> "${dir}/gh.log"
+[[ -f "${dir}/gh-sleep" ]] && sleep "$(cat "${dir}/gh-sleep")"
 case "$*" in
- *timeline*) cat "${dir}/timeline.json" ;;
+ *timeline*)
+  call="$*"; page=\${call##*page=}; page=\${page%%[!0-9]*}
+  if [[ -f "${dir}/timeline-$page.json" ]]; then cat "${dir}/timeline-$page.json"
+  elif [[ -f "${dir}/timeline-every.json" ]]; then cat "${dir}/timeline-every.json"
+  elif [[ "$page" == 1 ]]; then cat "${dir}/timeline.json"
+  else echo '[]'; fi ;;
  *pulls*) cat "${dir}/pulls.json" ;;
  *) exit 1 ;;
 esac
@@ -125,16 +133,69 @@ test('a stop the hook already blocked (stop_hook_active) passes, so it blocks at
  } finally { s.done(); }
 });
 
-test('when the state cannot be read, the stop passes: gh failing, gh missing, no origin/main, no input',()=>{
+test('a timeline of more than 1000 events is read to its last page: a removal there blocks, a queue addition there passes (#2577)',()=>{
+ const s=session();
+ try {
+  s.pull({});
+  const filler=Array.from({length:100},()=>({event:'commented'}));
+  // Twelve pages: the queue addition early on the first, the removal on the twelfth, past the old ten-page stop.
+  s.set('timeline-1.json',[{event:'added_to_merge_queue'},...filler.slice(1)]);
+  for(let page=2;page<=11;page++) s.set(`timeline-${page}.json`,filler);
+  s.set('timeline-12.json',[{event:'commented'},{event:'removed_from_merge_queue'}]);
+  assert.equal(s.run().decision,'block');
+  assert.match(readFileSync(join(s.dir,'gh.log'),'utf8'),/page=12\b/,'the last page was read');
+  s.set('timeline-12.json',[{event:'removed_from_merge_queue'},{event:'added_to_merge_queue'}]);
+  passes(s.run());
+ } finally { s.done(); }
+});
+
+test('a timeline the time budget cannot finish reading passes the stop, never taking the pages read for the whole (#2577)',()=>{
+ const s=session();
+ try {
+  s.pull({});
+  // Every page full and ending outside the queue, with no last page: a partial read would block.
+  s.set('timeline-every.json',[...Array.from({length:99},()=>({event:'commented'})),{event:'removed_from_merge_queue'}]);
+  writeFileSync(join(s.dir,'gh-sleep'),'0.2');
+  const started=Date.now();
+  passes(s.run({},{CLOUD_STOP_HOOK_BUDGET_MS:'1500'}));
+  assert.ok(Date.now()-started<10000,'the hook stops at its budget');
+  assert.ok(readFileSync(join(s.dir,'gh.log'),'utf8').split('\n').filter(line=>line.includes('timeline')).length>1,'more than one page was read');
+ } finally { s.done(); }
+});
+
+test('a pull-request answer that is not JSON passes the stop, with gh and origin/main in place (#2577)',()=>{
+ const s=session();
+ try {
+  assert.equal(s.run().decision,'block','with a readable answer the same branch blocks');
+  writeFileSync(join(s.dir,'pulls.json'),'not json');
+  passes(s.run());
+  // JSON that is not a list is not an answer the hook can read either.
+  s.set('pulls.json','not a list');
+  passes(s.run());
+ } finally { s.done(); }
+});
+
+test('gh failing or missing passes the stop',()=>{
  const s=session();
  try {
   writeFileSync(join(s.dir,'gh-fails'),'');
   passes(s.run());
   rmSync(join(s.dir,'bin/gh')); rmSync(join(s.dir,'gh-fails'));
   passes(s.run());
-  s.set('pulls.json','not json');
+ } finally { s.done(); }
+});
+
+test('no origin/main passes the stop, with gh answering (#2577)',()=>{
+ const s=session();
+ try {
   s.git('update-ref','-d','refs/remotes/origin/main');
   passes(s.run());
+ } finally { s.done(); }
+});
+
+test('no input passes the stop',()=>{
+ const s=session();
+ try {
   const bare=spawnSync(process.execPath,[script],{cwd:s.dir,encoding:'utf8',input:'',env:{PATH:'/usr/bin:/bin',HOME:s.dir,CLAUDE_CODE_REMOTE:'true'}});
   assert.equal(bare.status,0); assert.equal(bare.stdout,'');
  } finally { s.done(); }
