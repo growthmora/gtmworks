@@ -318,6 +318,9 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   await expect(messages.last()).toBeInViewport();
   expect(placeholders.seen()).toEqual(['Loading the chat']);
  } finally {
+  // The page leaves first: open while its Agent and Conversation are deleted, the sidebar's poll would redraw it onto a
+  // Conversation that is gone (#2886).
+  await page.goto('about:blank').catch(()=>{});
   fake.settings.sessionDelay=0; await fake.close();
   query(`do $$ begin delete from public.conversations where id='${conversation}'; delete from public.hermes_agents where id='${agent}'; end $$;`);
  }
