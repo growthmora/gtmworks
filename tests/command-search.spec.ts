@@ -19,7 +19,9 @@ test.beforeAll(async({},testInfo)=>{
  // Its second message holds words its title does not (#1551), Arabic among them.
  fake.settings.sessions.set(`session-${conversation}`,{profile,messages:[
   {role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60},
-  {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30}]});
+  {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30},
+  // A tool's output, which the Engine indexes too (#2943): its words are found by no one's search.
+  {role:'tool',tool_name:'write_file',content:'{"bytes_written": 539, "dirs_created": true, "path": "/work/briefing.md"}',timestamp:Math.floor(Date.now()/1000)-20}]});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -129,6 +131,20 @@ test('a word inside a message is found under "In messages" and opens the Convers
   await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
   await pressSearchKey(page);
  }
+});
+
+// #2943: the Engine finds a word inside a tool's output too, its snippet the tool's raw JSON. The box lists no such match:
+// the search ends with nothing found, and no raw output is drawn.
+test('a word found only inside a tool\'s output shows no raw JSON under "In messages"',async({page})=>{
+ await asPerson(page,'reviewer@example.com',contributor);
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ await field.fill('briefing');
+ await expect(page.getByRole('dialog',{name:'Search'}).getByRole('strong')).toHaveText('Nothing matches “briefing”');
+ expect(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/sessions/search')&&new URL(request.path,'http://engine').searchParams.get('q')==='briefing'),
+  'the Engine was asked, and its match was inside the tool\'s output').toBe(true);
+ await expect(page.getByRole('group',{name:'In messages'})).toHaveCount(0);
+ await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('bytes_written');
 });
 
 // #1551: a profile whose Engine does not answer leaves everything else working, with the note the box gives.
