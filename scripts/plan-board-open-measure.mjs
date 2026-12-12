@@ -29,7 +29,7 @@ assertLocalTarget(origin);
 // Set in every frame before its own scripts run: when the board socket's hello came, and when a card's name was first
 // drawn with a width (looked for at each animation frame, so the time is the frame's that showed it).
 const probe=()=>{
- if(!location.pathname.includes('/addon/')) return;
+ if(!/\/addon(\/|$)/.test(location.pathname)) return;
  const seen={hello:null,visible:null};
  Object.defineProperty(window,'__opened',{value:seen});
  const Socket=window.WebSocket;
@@ -75,16 +75,16 @@ const boardOf=async(page,name,lists,cards)=>{
  return board;
 };
 
-const frameOf=page=>page.frames().find(frame=>new URL(frame.url()).pathname.includes('/addon/'));
+const frameOf=page=>page.frames().find(frame=>/\/addon(\/|$)/.test(new URL(frame.url()).pathname));
 // One open, read from the board's frame once it showed a card: its times are from the frame's own navigation.
-const reading=async(page,board)=>{
+const reading=async(page,board,within=60000)=>{
  let frame;
- const until=Date.now()+60000;
+ const until=Date.now()+within;
  for(;;) {
   frame=frameOf(page);
   const seen=frame&&await frame.evaluate(()=>window.__opened?.visible??null).catch(()=>null);
   if(seen!==null&&seen!==undefined) break;
-  if(Date.now()>until) throw new Error('no Plan card was shown within a minute');
+  if(Date.now()>until) throw new Error(`no Plan card was shown within ${within} ms`);
   await page.waitForTimeout(30);
  }
  return frame.evaluate(({board})=>{
@@ -116,6 +116,9 @@ const results={};
 try {
  const {context,page}=await signedIn();
  const boards={small:await boardOf(page,'Measured small board',3,[1,1,0]),large:await boardOf(page,'Measured larger board',8,Array(8).fill(15))};
+ // One open first, not counted: a dev server compiles each page the first time it is asked for.
+ await page.goto(`${origin}${shell}/b/${boards.small}`);
+ await reading(page,boards.small,180000);
  for(const [size,board] of Object.entries(boards)) {
   // Cold: a context with nothing cached opens the board's address.
   const cold=[];
@@ -130,7 +133,7 @@ try {
   for(let i=0;i<Math.min(10,runs);i++) {
    await page.goto(`${origin}${shell}`);
    const frame=await (async()=>{ for(;;) { const found=frameOf(page); if(found) return found; await page.waitForTimeout(30); } })();
-   await frame.locator(`a[href*="/b/${board}"]`).first().click();
+   await frame.locator(`a[href$="b/${board}"]`).first().click();
    await frame.waitForURL(url=>url.pathname.includes(`/b/${board}`));
    tile.push(await reading(page,board));
   }
