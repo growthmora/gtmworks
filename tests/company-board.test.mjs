@@ -310,6 +310,14 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   assert.equal(again[filed].result,'Cut.');
   assert.equal(again[filed].summary,'Saved in final.mp4 today.');
   assert.ok(!JSON.stringify(again[filed]).includes(profileOf(ads)),'no profile in the board\'s Task');
+  // A path an earlier Agent wrote before the Task was given to another is out too, and a long result is cut after its paths
+  // are out, so no half of one is left at the cut.
+  const handed=card({title:'Reassigned',status:'done',assignee:profileOf(ads),latest_summary:`Draft in /work/${profileOf(seo)}/draft.docx now.`});
+  const long=card({title:'Long hand-off',status:'done',assignee:profileOf(ads),result:`${'x'.repeat(19990)} /work/${profileOf(ads)}/reel/final.mp4 end.`});
+  const third=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found]));
+  assert.equal(third[handed].summary,'Draft in draft.docx now.');
+  assert.equal(third[long].result,`${'x'.repeat(19990)} final.mp4 end.`.slice(0,20000));
+  assert.ok(!third[long].result.includes('/work/'),'no part of a path at the cut');
   // A Running Task's border counts from its current Run's start (10 minutes: amber); a Ready one from when it was made.
   assert.equal(shown[parent].stale,'amber');
   assert.equal(shown[loose].stale,'red');
