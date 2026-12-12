@@ -18,6 +18,18 @@ export function placePopover(shown, trigger, narrow = false) {
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
+// A popover whose content comes after it is drawn (Attachment's Recent, read when it opens, #2905) grows where it stood:
+// it is placed again at each change of its size, so its foot never runs past the window's. One popover is watched at a time.
+const resized = new ResizeObserver(entries => { for (const { target } of entries) if (target.isConnected && watched.get(target)) placePopover(target, ...watched.get(target)); });
+const watched = new WeakMap();
+/** Puts `shown` under `trigger` as placePopover does, and again whenever its size changes while it is open. */
+export function keepPlaced(shown, trigger, narrow = false) {
+  resized.disconnect();
+  watched.set(shown, [trigger, narrow]);
+  placePopover(shown, trigger, narrow);
+  resized.observe(shown);
+}
+
 /** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
 export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];
 /** Whether the popover open is a panel the actions menu opened: `held.fromMenu` is only read for these, so a stale one never moves another popover. */

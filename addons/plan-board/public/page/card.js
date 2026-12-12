@@ -20,7 +20,7 @@ import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
-import { placePopover, popoverTrigger, sideOf } from './popover-place.js';
+import { keepPlaced, popoverTrigger, sideOf } from './popover-place.js';
 import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
@@ -264,7 +264,7 @@ export function drawCard() {
     // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
     const trigger = shown && popoverTrigger(box);
-    if (shown && trigger && box.classList.contains('card-back')) placePopover(shown, trigger, matchMedia('(max-width: 749px)').matches);
+    if (shown && trigger && box.classList.contains('card-back')) keepPlaced(shown, trigger, matchMedia('(max-width: 749px)').matches);
     else if (shown && trigger && !held.popoverFor && !matchMedia('(max-width: 749px)').matches) sideOf(shown, trigger, cardWindow);
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
