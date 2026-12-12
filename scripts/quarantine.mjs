@@ -23,8 +23,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedIssues } from './flaky-repeat.mjs';
 import { caseDecisions, readRows } from './testing-doc.mjs';
-import { dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue, withoutMovedMarker } from './flaky-record.mjs';
-import { READ_DAYS, readLedger } from './flaky-ledger.mjs';
+import { dueIssue, isOpen, issueTitle, openTestIssue, recordingIssue, retriedTitle, withoutMovedMarker } from './flaky-record.mjs';
+import { COMMENT_JQ, READ_DAYS, byRecorder, readLedger } from './flaky-ledger.mjs';
 import { FILE, LIMIT, MAX_DAYS, MIN_PULL_REQUESTS, SEPARATOR, WINDOW_HOURS, isProtected, parseList, parseTest } from './quarantine-list.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -95,7 +95,8 @@ export function pullRequestOf(branch) {
 /** The tests to quarantine, from the failed groups of the last 4 hours (`runs`: id, createdAt, the pull request, the tests that
  * failed in it), the `flaky` issues (open and closed) and the ledger's recordings. A test is due when groups of 2 or more
  * different pull requests failed on it and it is not listed yet (`protectedNames`: the cases whose rows protect them, #2763),
- * and it passed on a retry: the ledger holds a recording of it within 14 days, or it has an open `flaky` issue (#2902). Its
+ * and it passed on a retry: the ledger holds a recording of it within 14 days, or the recorder commented on its open `flaky`
+ * issue about it within 14 days (`retried`, #2902, #2960). Its
  * `issue` is the one it has, open or closed, or undefined when it has none and needs one. One that did neither is `unfiled`:
  * it never passed on a retry, so it is more likely a fault a change made than a flake, and the queue keeps running it. A
  * sign-in or Company-isolation test is never due. */
@@ -117,9 +118,9 @@ export function dueTests({ runs, entries, issues, ledger = [], now, protectedNam
     const title = issueTitle(test);
     const issue = recordingIssue(title, issues);
     const recordings = ledger.filter(entry => entry.title === title && now - entry.at <= READ_DAYS * DAY);
-    // An open issue shows a retry only when the recorder commented on it within 14 days (`retried`, which reads its
-    // comments); a person's comment or edit shows nothing (#2960).
-    const open = recordings.length === 0 && issues.some(item => item.number === issue && isOpen(item)) && retried(issue);
+    // An open issue shows a retry only when the recorder commented on it about this test within 14 days (`retried`, which
+    // reads its comments); a person's comment or edit shows nothing (#2960).
+    const open = recordings.length === 0 && issues.some(item => item.number === issue && isOpen(item)) && retried(issue, title);
     if (!open && recordings.length === 0) unfiled.push({ test, prs });
     else due.push({ test, issue, prs, recordings });
   }
@@ -238,7 +239,7 @@ function watch(env) {
   // not add the others (#2767).
   const waiting = new Map(open.flatMap(pull => [...(pull.body ?? '').matchAll(/<!-- quarantines:(\d+):(\S+) -->/g)].map(match => [decodeURIComponent(match[2]), pull])));
   for (const pull of open) resume(repo, pull);
-  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, ledger, now, protectedNames: rowProtectedNames(caseDecisions(readRows())), retried: number => recentlyRecorded(repo, number, now) });
+  const { due, unfiled, protectedTests } = dueTests({ runs: failedGroups(repo, now), entries, issues, ledger, now, protectedNames: rowProtectedNames(caseDecisions(readRows())), retried: (number, title) => recentlyRecorded(repo, number, title, now) });
   for (const { test, prs } of protectedTests) console.log(`::notice::${test} failed the groups of ${refs(prs)}, but a sign-in or Company isolation test is never quarantined: it stays in the queue's run.`);
   for (const { test, prs } of unfiled) console.log(`::notice::${test} failed the groups of ${refs(prs)}, and neither the flaky test ledger within ${READ_DAYS} days nor an open flaky issue shows it passed on a retry: it stays in the queue's run.`);
   if (due.length === 0) { console.log('No test failed the groups of 2 different pull requests within 4 hours and is not quarantined yet.'); return; }
@@ -318,12 +319,23 @@ function resume(repo, pull) {
   try { armAutoMerge(repo, pull.number); } catch (error) { console.log(`::notice::#${pull.number}: auto-merge is not armed again (${error.message.split('\n')[0]}).`); }
 }
 
-/** Whether the recorder commented on an issue within 14 days: a comment of a run, `Passed only on its retry at …`. */
+/** Whether a comment shows that the recorder saw a test pass on its retry since `since` (#2960): a run's comment, `Passed
+ * only on its retry at …`, written by the workflows' bot (a person's look-alike is none), made since then (an old comment
+ * edited lately is not new), and naming this test by its retry marker (an issue may record several tests). */
 export const RECORDER_COMMENT = /^Passed only on its retry at \S+ \(\[run\]\(/;
-function recentlyRecorded(repo, number, now) {
-  const since = new Date(now - READ_DAYS * DAY).toISOString();
-  const bodies = ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${number}/comments`, '-f', `since=${since}`, '-f', 'per_page=100', '--paginate', '--jq', '.[] | {body}']);
-  return bodies.some(comment => RECORDER_COMMENT.test(String(comment.body ?? '')));
+export const showsRetry = (comment, title, since) => byRecorder(comment) && Date.parse(comment.created_at) >= since
+  && RECORDER_COMMENT.test(String(comment.body ?? '')) && retriedTitle(comment.body) === title;
+/** Whether the recorder commented on an issue about a test within 14 days. A read that fails shows nothing for this test
+ * alone, so the other due tests are still handled. */
+function recentlyRecorded(repo, number, title, now) {
+  const since = now - READ_DAYS * DAY;
+  try {
+    const comments = ghLines(['api', '-X', 'GET', `repos/${repo}/issues/${number}/comments`, '-f', `since=${new Date(since).toISOString()}`, '-f', 'per_page=100', '--paginate', '--jq', COMMENT_JQ]);
+    return comments.some(comment => showsRetry(comment, title, since));
+  } catch (error) {
+    console.log(`::warning::#${number}: its comments could not be read, so they show no retry of ${title} this run (${String(error.message).split('\n')[0]}).`);
+    return false;
+  }
 }
 
 /** Opens the issue of a test the quarantine takes that has none, at `priority:p0` and `ready-for-agent`, naming the ledger's
