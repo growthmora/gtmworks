@@ -47,6 +47,11 @@ export const percentile=(values,p)=>{ const sorted=[...values].sort((a,b)=>a-b);
 export const ms=seconds=>`${Math.round(seconds*1000)} ms`;
 export async function timed(fn) { const start=performance.now(); const value=await fn(); return {seconds:(performance.now()-start)/1000,value}; }
 export const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Workers that share a queue: `width` at once, each taking the next item until none is left.
+export async function pool(items,width,work) {
+ const queue=[...items];
+ await Promise.all(Array.from({length:width},async()=>{ for(let item;(item=queue.shift())!==undefined;) await work(item); }));
+}
 export const imageLine=()=>`${engine.image}`;
 
 // A probe's main: a step that fails prints what the Engine said and exits non-zero.
