@@ -224,6 +224,10 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
   const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
   await call(request,'POST',`boards/${made.id}/labels`,{name:'Video',colour:'green'});
+  // Links the reviewer attached elsewhere, as many as Recent shows, so Attachment's Recent fills after the popover opens and
+  // makes it taller than the room under its button, whichever tests ran before (#2905).
+  const other=(await call(request,'POST',`lists/${list.id}/cards`,{name:'Another card'})).body as {id:string};
+  for(let n=1;n<=8;n++) await call(request,'POST',`cards/${other.id}/attachments`,{url:`https://example.com/recent-${n}`,name:`A recent link ${n}`});
   const open=page.locator('.card-window.card-back');
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
   const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
@@ -293,6 +297,7 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    near(person.width,280,'a member row is 280 wide'); near(person.height,40,'a member row is 40 high');
    await closePopover();
    await page.locator('.card-actrow [data-focus="attach-action"]').click();
+   await expect(page.locator('.card-back .popover .recent-attach')).toBeVisible();
    await stands('.card-back .popover','.card-actrow [data-focus="attach-action"]','Attachment');
    const link=await box('.card-back .popover input[type="url"]');
    near(link.width,278,'the link box is 278 wide'); near(link.height,36,'the link box is 36 high');

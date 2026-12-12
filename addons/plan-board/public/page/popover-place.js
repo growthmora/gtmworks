@@ -21,6 +21,19 @@ export function placePopover(shown, trigger, narrow = false) {
   shown.style.top = `${top + height > innerHeight - 4 ? Math.max(4, innerHeight - 4 - height) : Math.max(4, top)}px`;
 }
 
+/**
+ * Stands the open card's popover under its button (`box` the open card's window), when it is the card's back. Called as
+ * the card is drawn, and again when a popover's content grows after it was placed, as Attachment's Recent does once it is
+ * read (#2905), so a taller popover is moved up rather than running past the window's foot. Answers whether it stood one.
+ * @param {Element} box
+ */
+export function placeCardPopover(box) {
+  const shown = box.querySelector('.popover'), trigger = shown && popoverTrigger(box);
+  if (!shown || !trigger || !box.classList.contains('card-back')) return false;
+  placePopover(shown, trigger, matchMedia('(max-width: 749px)').matches);
+  return true;
+}
+
 /** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
 export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];
 /** Whether the popover open is a panel the actions menu opened: `held.fromMenu` is only read for these, so a stale one never moves another popover. */
