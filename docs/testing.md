@@ -359,7 +359,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   disorderly mode (`tests/fake-hermes-disorder.mjs`): each HTTP answer and each frame of its chat socket may come up to
   250 ms late, so the answers of two calls and the frames of two sessions reach the page in either order, while the events
   of one session keep theirs, as the real Engine's do. A delay is drawn from the seed, what is delayed and how many of it
-  came before in that spec file, so `FAKE_ENGINE_DISORDER=<seed> npx playwright test <spec> --retries=0` replays a failure (the page keeps its own speed, so a race that also hangs on it may need a second run).
+  came before in that spec file, so `FAKE_ENGINE_DISORDER=<seed> npx playwright test <spec> --retries=0` replays a failure
+  (the page keeps its own speed, so a race that also hangs on it may need a second run).
   On `main` each failing test opens one issue (`bug`, `needs-triage`) naming the spec, the seeds and that command, or
   comments on the open one; a run by hand takes its own seeds. It blocks nothing. A change to the mode or its run runs it on
   its own pull request.

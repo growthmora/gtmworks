@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localQuery, resetFirstRun } from '../scripts/first-run-db.mjs';
 import { signIn } from './sign-in';
+import { pageRequests } from './page-quiet';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 import { inbox, serverLogOf } from './lane.mjs';
 import { expectDarkContrast } from './contrast';
@@ -380,10 +381,12 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  localQuery(`update public.companies set work_mode='alone' where slug='${slug}' returning id`,baseURL);
  await recordLeave(page);
  await dialog.getByRole('radio',{name:'Alone'}).check();
+ const requests=pageRequests(page);
  await dialog.getByRole('button',{name:'Open the workspace'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Your answer wasn’t saved. Try again.');
- // A leave would begin as the answer's failure is drawn: two frames on, none began.
- await page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
+ // A leave would begin as the answer's failure is drawn: once every request the press began has ended and two frames
+ // were drawn, none began.
+ await requests.quiet('the failed answer');
  await expect(page.locator('.fr.is-closing')).toHaveCount(0);
  expect(await dialogRecords(page)).toEqual([]);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`));

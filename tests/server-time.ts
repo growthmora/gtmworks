@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { appOrigin, serverLogOf } from './lane.mjs';
+import { testClockPath } from '../lib/test-hooks.mjs';
 
 // The lane's server time, moved or waited on by events, never by real time going by (#2753, spec #2749). The lane's web
 // server runs on a clock a test moves on (lib/test-hooks.mjs `testClock`), and its worker prints a line after each pass of
@@ -8,7 +9,7 @@ import { appOrigin, serverLogOf } from './lane.mjs';
 
 /** Moves the lane's web server clock on by `ms`: a read fresh for 15 seconds is stale once the clock moved 15 seconds. */
 export async function moveServerClockOn(ms: number) {
- const moved = await fetch(`${appOrigin}/__test/clock`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ by: ms }) });
+ const moved = await fetch(`${appOrigin}${testClockPath}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ by: ms }) });
  if (moved.status !== 200) throw new Error(`the lane's server clock did not move: ${moved.status} ${await moved.text()}`);
 }
 

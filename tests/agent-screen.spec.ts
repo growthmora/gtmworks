@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { framesDrawn, pageRequests } from './page-quiet';
 
 // #712: the "Agent's screen" card in an Agent's details shows its real Screen, read through gtmworks from the fake
 // Engine: Asleep with "Wake it", Waking up while the start is on its way, then Awake with its picture and "Watch", which
@@ -219,8 +220,6 @@ async function stream(page:Page,{agent=ads,origin}:{agent?:string,origin?:string
 }
 // The fake Engine's open sockets: each viewer of a Screen holds one, closed when gtmworks is done with that viewer.
 const engineSockets=()=>fake.settings.chat.sockets.size;
-// Two frames drawn: what the page does on a socket's word or a read's answer is drawn by then.
-const framesDrawn=(page:Page)=>page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
 const released=()=>fake.settings.screenCalls.filter(call=>call.method==='display.lease.release'&&call.params.profile===adsProfile).length;
 const controlRows=(action:string)=>rows(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`).map(row=>row.actor_id);
 const owner='20000000-0000-0000-0000-000000000001';
@@ -407,11 +406,12 @@ test(`a view torn down while its page is regaining control says control went bac
    .observe(document.body,{subtree:true,childList:true});
  });
  const stateRead=/\/api\/agent-screen\?/;
+ const requests=pageRequests(page);
  await page.route(stateRead,route=>route.fulfill(answer));
  await expect(wentBack).toHaveText('Control went back to Ads',{timeout:15000});
  await expect(done).toBeHidden();
- // The view's teardown has run its course once the page drew past it.
- await framesDrawn(page);
+ // The view's teardown has run its course once every read it began has ended and the page drew past them.
+ await requests.quiet('the torn-down view');
  expect(await page.evaluate(()=>(window as unknown as {wentBack:number}).wentBack)).toBe(1);
  await page.unroute(stateRead);
 });
@@ -433,8 +433,8 @@ test('a state read that fails while the view is open keeps the view and the cont
 
  const stateRead=/\/api\/agent-screen\?/;
  await page.route(stateRead,route=>route.fulfill({status:503,json:{error:'agentScreenUnreachable'}}));
- await page.waitForResponse(response=>stateRead.test(response.url())&&response.status()===503,{timeout:15000});
- // The failed read is taken once the page drew past it.
+ // The failed read is taken once its answer has come whole and the page drew past it.
+ await page.waitForEvent('requestfinished',{predicate:async request=>stateRead.test(request.url())&&(await request.response())?.status()===503,timeout:15000});
  await framesDrawn(page);
  await expect(done).toBeVisible();
  await expect(view.getByText('You have control').first()).toBeVisible();

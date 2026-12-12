@@ -12,7 +12,8 @@ test('the run takes every Conversation spec and every Settings › Apps spec, an
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
   const taken = disorderSpecs(names);
   for (const file of ['tests/conversations.spec.ts', 'tests/conversation-send.spec.ts', 'tests/conversation-queue.spec.ts', 'tests/settings-apps.spec.ts', 'tests/settings-apps-kept.spec.ts']) assert.ok(taken.includes(file), file);
-  for (const file of ['tests/team-chat.spec.ts', 'tests/chat-steps.spec.ts', 'tests/all-conversations.spec.ts', 'tests/settings-memory.spec.ts']) assert.ok(!taken.includes(file), file);
+  for (const file of ['tests/message-sending.spec.ts', 'tests/chat-motion.spec.ts', 'tests/empty-chat-picker.spec.ts']) assert.ok(taken.includes(file), file);
+  for (const file of ['tests/team-chat.spec.ts', 'tests/chat-steps.spec.ts', 'tests/message-drawn.spec.ts', 'tests/all-conversations.spec.ts', 'tests/settings-memory.spec.ts']) assert.ok(!taken.includes(file), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
 });
 

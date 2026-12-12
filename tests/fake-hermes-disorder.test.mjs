@@ -97,16 +97,17 @@ test('answers of two calls may pass each other, and a close waits for the frames
  assert.ok(passed,'some seed answers the second call first');
 });
 
-test('an HTTP answer ends late by its delay, and the same request draws the same delay whatever its ids', () => {
+test('an HTTP answer, a streamed one too, goes out late by its delay with its chunks in order, and the same request draws the same delay whatever its ids', () => {
  assert.equal(kindOfPath('/api/profiles/ads-1f2e3d4c5b6a/sessions/20000000-0000-0000-0000-000000000001?limit=5'),'/api/profiles/ads-#/sessions/#');
  let held=null;
  for(let seed=1;seed<=20&&held===null;seed++) {
   const time=clock(); const mode=disorder(seed,time);
   const ended=[];
-  const response={end:(...args)=>{ ended.push(args); return response; }};
+  const response={write:(...args)=>{ ended.push(['write',...args]); return true; },end:(...args)=>{ ended.push(['end',...args]); return response; }};
   mode.answer({method:'GET',url:'/api/apps'},response);
-  response.end('{"apps":[]}');
-  if(ended.length===0) { time.runAll(); assert.deepEqual(ended,[['{"apps":[]}']]); held=time.now(); }
+  // A streamed answer: its chunks and its end are held together, and keep their order.
+  response.write('data: 1\n\n'); response.write('data: 2\n\n'); response.end();
+  if(ended.length===0) { time.runAll(); assert.deepEqual(ended,[['write','data: 1\n\n'],['write','data: 2\n\n'],['end']]); held=time.now(); }
  }
  assert.ok(held!==null&&held>0&&held<=MOST,'some seed holds the answer, within the most');
 });

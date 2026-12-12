@@ -21,8 +21,10 @@ import { recordingIssue } from './flaky-record.mjs';
 /** How many seeds a night runs: each is one run of every spec the list takes. */
 export const SEEDS = 5;
 
-// What the run takes: every Conversation spec and every Settings › Apps spec. The chat's open time runs alone, in its own job.
-const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/];
+// What the run takes: every Conversation spec and every Settings › Apps spec. A Conversation spec named otherwise is named
+// here. The ones that measure a budget with the machine to themselves (chat-steps, message-drawn: playwright.config.ts's
+// `alone`) are left out: a delay of the Engine's would only fail their budget. The team chat is not a Conversation (GLOSSARY.md).
+const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/, /^(message-sending|chat-motion|empty-chat-picker)\.spec\.ts$/];
 
 /** The spec files of the run, from the names of the files under tests/. */
 export function disorderSpecs(names) {

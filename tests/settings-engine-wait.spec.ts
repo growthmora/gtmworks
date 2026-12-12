@@ -48,15 +48,15 @@ test.afterAll(async()=>{ await fake?.close(); });
 // pass (#971). The page is loaded again while its first byte was slow, for at most half a minute.
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
- const until=Date.now()+30000;
- do {
+ await expect.poll(async()=>{
   await settled(page);
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
   const timing=response!.request().timing();
   quickest=Math.min(quickest,timing.responseStart-timing.requestStart);
- } while(quickest>=500&&Date.now()<until);
+  return quickest;
+ },{message:`${address}: a first byte within half a second`,timeout:30000,intervals:[0]}).toBeLessThan(500);
  return {ms:quickest,began};
 }
 // The page a load leaves has started and ended no request for half a second (#1565): a page that has just drawn starts

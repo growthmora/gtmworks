@@ -98,13 +98,16 @@ export function disorder(seed,{most=MOST,timer=setTimeout,now=Date.now}={}) {
   return ws;
  }
 
- /** Holds an HTTP answer's end by its delay; what was written before it goes as it was. */
+ /** Holds an HTTP answer by its delay: what it writes and its end go out at that moment, in their order, and as they come
+  * after it, so a streamed answer starts late and none of its chunks passes another. */
  function answer(/** @type {import('node:http').IncomingMessage} */ request,/** @type {import('node:http').ServerResponse} */ response) {
-  const end=response.end.bind(response);
+  const end=response.end.bind(response), write=response.write.bind(response);
   const wait=delay(`${request.method??'GET'} ${kindOfPath(request.url)}`);
   if(wait===0) return;
-  // The same arguments, a moment later.
-  response.end=/** @type {any} */((/** @type {any[]} */ ...args)=>{ timer(()=>end(...args),wait); return response; });
+  let due=false; const held=/** @type {['write'|'end',any[]][]} */([]);
+  timer(()=>{ due=true; for(const [what,args] of held.splice(0)) (what==='end'?end:write)(...args); },wait);
+  response.write=/** @type {any} */((/** @type {any[]} */ ...args)=>{ if(due) return write(...args); held.push(['write',args]); return true; });
+  response.end=/** @type {any} */((/** @type {any[]} */ ...args)=>{ if(due) return end(...args); held.push(['end',args]); return response; });
  }
  return {seed,delay,socket,answer};
 }

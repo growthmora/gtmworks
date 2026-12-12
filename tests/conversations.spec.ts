@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
+import { framesDrawn } from './page-quiet';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
 
@@ -117,11 +118,14 @@ test('The Owner starts a private conversation from the board and from Home, and 
   expect(fake.settings.runs).toHaveLength(0);
   // A chat that arrives whole shows no placeholder (#172): opened, or reached from the sidebar. Opened again, its
   // messages are this browser's last read, drawn once the page's code runs (#875): until then the server's placeholder
-  // waits unseen however late that code arrives (#1072), here held until the server's document has come.
-  let served!:()=>void; const documentCame=new Promise<void>(resolve=>{ served=resolve; });
-  const late=async(route:Route)=>{ await documentCame; await route.continue().catch(()=>{}); };
+  // waits unseen however late that code arrives (#1072), here held until the page has drawn two frames without it.
+  let served!:()=>void; const codeLet=new Promise<void>(resolve=>{ served=resolve; });
+  let heldChunks=0;
+  const late=async(route:Route)=>{ heldChunks++; await codeLet; await route.continue().catch(()=>{}); };
   await page.route('**/_next/static/chunks/**',late);
   await page.reload({waitUntil:'commit'});
+  await expect.poll(()=>heldChunks,{message:'the page\'s code is held'}).toBeGreaterThan(0);
+  await framesDrawn(page);
   served();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute('**/_next/static/chunks/**',late);

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
+import { framesDrawn } from './page-quiet';
 
 // #1028 (spec #1017, ADR 0037): the team chat for a whole team. Who reads and writes in it follows the Role and whether
 // the Member is shown the Agent; two people's messages sent at the same moment are answered one after the other, each
@@ -153,7 +154,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  page.on('requestfinished',ended); page.on('requestfailed',ended);
  await entry(page,'Mona').hover();
  await entry(page,'Mona').focus();
- await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await framesDrawn(page);
  await expect.poll(()=>chatRequests.started-chatRequests.ended,{message:'the pointing\'s requests ended'}).toBe(0);
  expect(openedOf()).toBe(before);
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1);

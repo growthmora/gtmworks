@@ -8,6 +8,7 @@ import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
 import { hydrated } from './hydrated';
+import { framesDrawn } from './page-quiet';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
@@ -271,7 +272,7 @@ test('an account menu opened while the next page is still arriving stays open wh
   expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(menu).toBeVisible();
   // Every animation the landed page started has run its course, so a second rise would have been counted.
-  await page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
+  await framesDrawn(page);
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(animation=>animation.effect?.getComputedTiming().endTime!==Infinity).map(animation=>animation.finished.catch(()=>null))));
   expect(await page.evaluate(()=>(window as unknown as {rises:number}).rises),'rises from opening to the page that landed').toBe(1);
   // It does not rise again: the same menu stays open, its rise long over.
