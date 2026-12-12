@@ -28,6 +28,8 @@ const lead=randomUUID(); const critic=randomUUID();
 const criticProfile=`ag-${critic.replaceAll('-','')}`;
 const idOf=(made:string)=>made.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
 const sonnet='anthropic/claude-sonnet-4-6'; const gpt='openai-codex/gpt-5.5';
+// The page names a model by its own name, never the Engine's provider/model id (#2700).
+const sonnetName='claude-sonnet-4-6'; const gptName='gpt-5.5';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -99,7 +101,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  // the file began, so each pass that ends from here ran over it whole: one of each is enough.
  await workerPasses(frequentLoops,1);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${gpt}.`,{timeout:30000});
+ await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${gptName}.`,{timeout:30000});
  for(const agent of [lead,critic]) {
   const shown=await agentPage(page,agent);
   await expect(shown.model.getByRole('radio',{name:/^gpt-5\.5/})).toHaveAttribute('aria-checked','true');
@@ -125,7 +127,7 @@ test('an Administrator applies a default model, and each Agent\'s page shows it;
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await apply(page,{choice:'mdl-def-anthropic-claude-sonnet-4-6',button:'md-default-apply',over:['Lead','Critic']});
  await expect(page.getByText('Default model applied to every agent.')).toBeVisible();
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnet}.`);
+ await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`);
  await testInfo.attach('default-model-applied',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  for(const profile of [co,criticProfile]) expect(modelAt(profile),profile).toBe(sonnet);
  expect(modelAt(space),'the shared space holds no model for Agents to follow').toBe(gpt);
@@ -155,7 +157,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  expect(modelAt(criticProfile)).toBe(gpt);
  expect(modelAt(co)).toBe(sonnet);
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnet} on 1 of the two agents.`,{timeout:30000});
+ await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnetName} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Cancel writes nothing; an apply confirmed writes over it.
  await hydrated(page.locator('#md-default-apply'));
@@ -167,7 +169,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await expect(dialog).toHaveCount(0);
  expect(modelAt(criticProfile)).toBe(gpt);
  await apply(page,{choice:'mdl-def-anthropic-claude-sonnet-4-6',button:'md-default-apply',over:['Critic']});
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnet}.`);
+ await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`);
  expect(modelAt(criticProfile)).toBe(sonnet);
 });
 
@@ -196,7 +198,7 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
 test('a Manager reads the default model with no control, and cannot apply it', async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-default');
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnet}.`,{timeout:30000});
+ await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`,{timeout:30000});
  await expect(section.getByRole('radio')).toHaveCount(0);
  await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  const from=fake.settings.managementRequests.length;
