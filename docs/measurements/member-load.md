@@ -73,7 +73,8 @@ too. Each marker and its reply must be drawn exactly once, only where its reader
 **Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
 `--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start
 the next level. A stop is reported with its reason. A round that has started runs to its end, so a level can run a little
-past its time (1003 s against 900 s below).
+past its time (1003 s against 900 s below). The spec's fault check proves the measure, not capacity, so the load average
+does not stop it; its other stops still apply.
 
 **Open to Send pressable** is reported beside the ticket's stages, with no target. It is the time from opening the
 Member's Conversation until Send was pressed (the box hydrated and Send enabled), because the pinned run showed it is

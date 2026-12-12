@@ -276,7 +276,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    host:`${cores} cores, ${Math.round(Number(readFileSync('/proc/meminfo','utf8').match(/MemTotal:\s+(\d+)/)?.[1]??0)/1048576)} GB, ${process.platform}, Node ${process.version}`,
    ramp:`${options.levels.join(', ')} Members at once; ${options.samples} measured samples asked per stage and level; model hold ${options.modelMs} ms`,
    fault:Object.keys(options.fault).length?JSON.stringify(options.fault):'none',
-   guard:`stops past ${options.maxErrors} errors, a load average past ${options.maxLoad??2*cores}${options.maxLoad===undefined?' (twice the cores)':' (chosen for the run)'}, under 10% memory free, or ${Math.round(options.levelLimitMs/1000)} s a level`,
+   guard:`stops past ${options.maxErrors} errors, ${options.maxLoad===Infinity?'':`a load average past ${options.maxLoad??2*cores}${options.maxLoad===undefined?' (twice the cores)':' (chosen for the run)'}, `}under 10% memory free, or ${Math.round(options.levelLimitMs/1000)} s a level`,
    agents:'2 (Lead, the main Agent, and Mona), each on a profile of its own; each Member\'s Conversation with one of them in turn',
    shared:'Lead\'s Team chat, every Member a reader, busy with a Turn held running the whole run',
   };

@@ -44,10 +44,11 @@ test('Members at once: every message and reply drawn once, to its readers, in or
 // The workload's own check: a fault put in on purpose fails the stage it belongs to, and the stages it does not touch stay
 // clean. A held message read also holds the reply's final row, which comes from that read, so it fails both its stages.
 // Always on the deterministic fake Engine: the pinned run (scripts/member-load.mjs) runs the first test alone, and puts a
-// fault in with MEMBER_LOAD_FAULT.
+// fault in with MEMBER_LOAD_FAULT. It proves the measure, not capacity, so the machine's load average does not stop it:
+// on a shared CI runner that hard stop ended it after one of its two rounds (the error, memory and time stops remain).
 test('a deliberately delayed or missing event fails the right measure',async({browser})=>{
  test.setTimeout(300000);
- const once=(name:string,given:Fault)=>{ freshSeed(test.info(),true); return runWorkload(browser,{...base,engine:'fake',levels:[1],samples:2,fault:given,recovery:false,name:`member-load-fault-${name}`}); };
+ const once=(name:string,given:Fault)=>{ freshSeed(test.info(),true); return runWorkload(browser,{...base,engine:'fake',maxLoad:Infinity,levels:[1],samples:2,fault:given,recovery:false,name:`member-load-fault-${name}`}); };
  // The end of each Turn held 1.5 s on its way to the page: Turn end to reply drawn takes at least that, and fails.
  const late=(await once('delay-end',{delayEndMs:1500})).levels[0].stages;
  expect(late.replyDrawn.measured).toBe(2);
