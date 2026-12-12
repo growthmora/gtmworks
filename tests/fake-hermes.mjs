@@ -11,8 +11,12 @@ import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { originOf } from './lane.mjs';
+// The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
+const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention'};
+export const kanbanWake=(task,kind,summary)=>`[kanban] Task ${task.id} ${kanbanWakeStatus[kind]??kind}.\nTitle: ${task.title}\nAssignee: @${task.assignee}\nBoard: default\n\nCheck the result or decide the next step.${summary?`\nResult: ${summary}`:''}\n\nThis is an automatic task-status notification, not a request to decompose the task again. Inspect the current board before creating follow-up tasks; do not recreate tasks or graphs that already exist.`;
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
+
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
 // A Run that failed before its turn began names that failure in its record with this plain line only
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
@@ -1645,10 +1649,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  };
  // The Engine's notifier (#844): a Card made from a session wakes that session with a user turn naming the Card and its
  // result, which the session's Agent answers; the session's next Run holds it.
+ // Its words are the pinned Engine's own (locales/en.yaml gateway.kanban.wake: the message, the handoff, the guidance).
  settings.kanban.told=(task,session,summary)=>{
   const found=settings.sessions.get(session); if(!found) return;
   const at=Date.now()/1000;
-  found.messages.push({role:'user',content:`[kanban] Task ${task.id} completed. Title: ${task.title} Assignee: @${task.assignee} Result: ${summary??''}`,timestamp:at},
+  found.messages.push({role:'user',content:kanbanWake(task,'completed',summary),timestamp:at,display_kind:'internal_notification'},
    {role:'assistant',content:'Noted.',timestamp:at+0.5});
  };
  // A cron job as the pinned release stores and lists it (cron/jobs.py create_job, web_server_cron.py

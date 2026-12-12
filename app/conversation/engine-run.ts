@@ -380,3 +380,14 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  },[]);
  return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }
+// The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none
+// for null, undefined while the poll does not list this Conversation): a change is told to the live read (`heldLimit`), so
+// a tab left idle while another tab's Turn ended on a far limit offers Retry, and takes the offer back once that limit goes.
+export function useLimitElsewhere(limit:number|null|undefined,heldLimit:(at:number|null,was:number|null)=>void) {
+ const seen=useRef<number|null|undefined>(undefined);
+ useEffect(()=>{
+  const before=seen.current; seen.current=limit;
+  if(limit===undefined||limit===before) return;
+  heldLimit(limit,before??null);
+ },[limit,heldLimit]);
+}

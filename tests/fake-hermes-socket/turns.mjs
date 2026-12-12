@@ -394,7 +394,7 @@ export function turnsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function turnCalls(ctx) {
- const {state,store,push,play}=ctx;
+ const {state,store,push,play,forward}=ctx;
  return [
   [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
    const holding=state.beforeSubmit; state.beforeSubmit=null;
@@ -424,6 +424,8 @@ export function turnCalls(ctx) {
    state.submitted.push({live:chat.live,text,params});
    // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
    const read=sent;
+   // The gateway runs a Turn of its own in the session (a Kanban wake, owner.mjs): the message goes to its queue (#2882).
+   if(!cut&&forward(chat,text,ok)) return true;
    if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
    let survivors=null;
    if(cut) {

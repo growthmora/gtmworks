@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
+import { kanbanWake } from './fake-hermes.mjs';
 
 // Spec #831 (#844, covering #470): an Agent in a Conversation makes Cards with the Engine's own Kanban tool, for another
 // Agent of its Company. Since #883 a Conversation is its Agent's Engine session, and since #1511 its message is a Turn on
@@ -125,10 +126,55 @@ test('when the Card is done, the Engine tells the session that made it, and the 
  expect(told).toBeGreaterThanOrEqual(0);
  expect(said.indexOf('What came of the March plan?')).toBeGreaterThan(told);
  // The Engine's own turn is not the person's: the Conversation draws their two messages only, also read again whole.
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
- await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
+ // Its message is the Engine's line (#2882): the Task, what happened to it and that the board told Lead, the title opening
+ // the Task on the board, with Lead's answer to it under it, so that answer has its cause on the screen.
+ const drawsNotice=async()=>{
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+  await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
+  const notice=page.locator('li[data-kind=notice]');
+  await expect(notice).toHaveText(/The task “Plan the March ads” is done · The Kanban board told Lead/);
+  await expect(notice.getByRole('link',{name:'Plan the March ads'})).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${made.id}`);
+  await expect(page.locator('li[data-kind=notice] + .msg[data-author=agent]')).toContainText('Noted.');
+ };
+ await drawsNotice();
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Reply to: What came of the March plan?',{timeout:30000});
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+ await drawsNotice();
+});
+
+// #2882: while the Engine's gateway answers a Task's notice in the Conversation (its own Turn, which this socket is not told
+// of), a message the person sends is forwarded to the gateway's queue under an id of the forward's own. The page draws the
+// notice over the Agent working on it, the message as waiting its turn, Lead's answer under the notice, and the message once,
+// also after a reload.
+test('a message sent while the Engine answers a Task\'s notice waits behind it under the notice, and is drawn once',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
+ await send(page,giveAds('Give Ads the April plan'));
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ const stored=storedOf(page.url().split('/').at(-1)!);
+ const made=madeBy('Plan the March ads').at(-1)!;
+ // The Task's worker stops; the Engine writes its notice and runs Lead's answer in its gateway, not on the socket.
+ fake.settings.chat.wake(stored,kanbanWake(made,'crashed'));
+ const asked='Is the file updated yet?';
+ await send(page,asked);
+ // The notice is drawn over the Agent working on it, and the message waits its turn under them.
+ await expect(page.locator('li[data-kind=notice]')).toHaveText(/The task “Plan the March ads” stopped unexpectedly and will be tried again · The Kanban board told Lead/,{timeout:20000});
+ const mine=page.locator('.msg[data-author=person]',{hasText:asked});
+ await expect(mine).toHaveCount(1);
+ await expect(mine.locator('.queued')).toHaveText('It’ll read this after the current reply');
+ await expect(page.locator('.activity')).toContainText('Thinking');
+ await page.screenshot({path:test.info().outputPath('waits-behind-the-notice.png')});
+ // The gateway's Turn ends with Lead's answer, then the forwarded message runs and is answered: one message, two answers in order.
+ fake.settings.chat.wakeEnd(stored,'The task is being tried again; nothing is needed from you.');
+ const replies=page.locator('.msg[data-author=agent]:not([data-live])');
+ await expect(replies.last()).toContainText(`Reply to: ${asked}`,{timeout:30000});
+ await expect(page.locator('li[data-kind=notice] + .msg[data-author=agent]')).toContainText('nothing is needed from you');
+ await expect(mine).toHaveCount(1);
+ await expect(mine.locator('.queued')).toHaveCount(0);
+ await page.reload();
+ await expect(replies.last()).toContainText(`Reply to: ${asked}`,{timeout:30000});
+ await expect(mine).toHaveCount(1);
  await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
 });

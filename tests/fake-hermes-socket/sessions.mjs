@@ -79,6 +79,10 @@ export function sessionsOf(ctx) {
   // The Bot Chat's watch (#2079, tests/fake-hermes-socket/watch.mjs): who is attached to a chat, the frames of its latest turn,
   // and the turn a Run of it plays. Set by the socket's parts.
   watch:/** @type {any} */(null),
+  // The gateway's own Turn in a session (#2882, tests/fake-hermes-socket/owner.mjs): a test's Kanban wake, with its notice's
+  // words, and its end, with the Agent's answer. Set by the socket's parts.
+  wake:/** @type {(stored:string,notice:string)=>void} */(()=>{}),
+  wakeEnd:/** @type {(stored:string,answer:string)=>void} */(()=>{}),
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),

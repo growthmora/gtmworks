@@ -1,5 +1,6 @@
 import type { PermissionChoice } from './engine.mjs';
 import type { Reaction } from './message-reactions.mjs';
+import type { KanbanNotice } from './kanban-notice.mjs';
 export type { PermissionChoice };
 // The conversation record as the page shows it: run ids stay on the server. A note is a person's message addressed to
 // another Member (`to`, no run); a queued message waits for the Agent to finish the current reply (`queued`), or was
@@ -74,7 +75,7 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null}
 // message sent here whose answer was lost and whose Turn never began, which no read of the session holds. `answeredBy` (#2834):
 // who answered a Team chat's past question or Permission request, read through the row kept for the answer. `stoppedBy` (#2082):
 // in a Team chat, the Member who stopped the Turn this line closes, read through the row gtmworks keeps (lib/team-chat-stops.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted'|'stoppedBy',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,via?:string,stoppedBy?:string,answeredBy?:string};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted'|'stoppedBy'|'notice',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,via?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

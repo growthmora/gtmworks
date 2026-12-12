@@ -39,7 +39,7 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
 import { CommandLine } from '@/app/conversation/command-line';
-import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, StoppedByNote, SummaryNote } from '@/app/conversation/notes';
+import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, StoppedByNote, SummaryNote, NoticeNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
@@ -261,6 +261,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // turns, the words it kept of the turns it compacted, opening to its text (#2142).
    // Where the Engine compacted a message it can no longer show (#1488): one plain line, in its place.
    :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
+   // The Engine's Kanban notice (#2882): the Task and what happened to it, over the Agent's answer to it.
+   :message.kind==='notice'&&message.notice?<li key={`notice${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="notice"><NoticeNote notice={message.notice} at={message.created_at} agent={conversation.agent_name} slug={slug}/></li>
    :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}

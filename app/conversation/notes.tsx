@@ -7,6 +7,8 @@ import { counted, localeFor } from '@/lib/i18n.mjs';
 import { dateFormatter } from '@/lib/activity-log.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { named } from '@/lib/bidi';
+import Link from '@/lib/link';
+import type { KanbanNotice, KanbanState } from '@/lib/kanban-notice.mjs';
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
 // Try again sends the person's message again. Under the transcript while the Run's end is seen live (`status`), and in
@@ -86,6 +88,18 @@ export function SummaryNote({at,text}:{at:string,text:string}) {
    {!!body&&<ShellIcon name="chevronDown" className="chev sumfold__chev"/>}</button>
   {!!body&&open&&<p className="sumfold__body" id={id} dir="auto">{body}</p>}
  </div>;
+}
+
+// The Engine's Kanban notice (#2882, lib/kanban-notice.mjs): one line saying what happened to which Task, its title opening
+// the Task on the Kanban board, and that the board told the Agent, whose answer comes under it.
+const noticeWords:Record<KanbanState,string>={completed:'conversationKanbanCompleted',gaveUp:'conversationKanbanGaveUp',crashed:'conversationKanbanCrashed',
+ timedOut:'conversationKanbanTimedOut',blocked:'conversationKanbanBlocked',review:'conversationKanbanReview',changes:'conversationKanbanChanges',
+ triage:'conversationKanbanTriage',changed:'conversationKanbanChanged'};
+export function NoticeNote({notice,at,agent,slug}:{notice:KanbanNotice,at:string,agent:string,slug:string}) {
+ const {cb}=useConversationText();
+ const task=<Link className="link-btn" href={`/c/${slug}/work/kanban?card=${encodeURIComponent(notice.task)}`} dir="auto">{notice.title||notice.task}</Link>;
+ return <p className="note note--icon" data-notice={notice.state}><ShellIcon name="board" className="note__icon"/>
+  <span>{cb(noticeWords[notice.state],task)} <span className="muted">· {cb('conversationKanbanTold',agent)} <ReaderTime at={at}/></span></span></p>;
 }
 
 // A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again

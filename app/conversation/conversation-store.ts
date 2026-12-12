@@ -36,6 +36,9 @@ export type ConversationStore={
  leave:()=>void,
  /** A cut was asked and its read has not landed. */
  owed:()=>boolean,
+ /** A read numbered at or after this one has landed with the session and is drawn (#2857): a Turn's end waits for the
+  * first read asked after it to land, its own or another's, so a slow answer never keeps the live turn beside the reply. */
+ drawnSince:(order:number)=>boolean,
  /** The page this browser kept, drawn at once when nothing is drawn yet. */
  seed:(held:Page)=>void,
  newest:(order:number,read:EngineRead)=>Landed,
@@ -57,6 +60,8 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
  let title:string|null=null; let titleOrder=0;
  // The reads numbered up to `fenced` were asked before a cut or a leave: their answers are dropped.
  let last=0; let fenced=0; let owedCut=false;
+ // The newest read that landed with the session and was drawn.
+ let drawnRead=0;
  const listeners=new Set<()=>void>();
  let rawPage:Page|null|undefined; let drawnPage:Page|null=null;
  const build=():View=>{
@@ -78,6 +83,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
   cut:()=>{ fenced=last; owedCut=true; keep.forget(); return next(); },
   leave:()=>{ fenced=last; owedCut=false; },
   owed:()=>owedCut,
+  drawnSince:asked=>drawnRead>=asked,
   seed:held=>{ if(page) return; page=held; mode='engine'; publish(); },
   newest:(asked,read)=>{
    if(asked<=fenced) return {outcome:'stale'};
@@ -99,7 +105,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
    if(read.state==='none') {
     order.draw(asked);
     if(!page||cut) { page=empty; if(cut) keep.remember(empty); }
-    mode='engine'; failed=false; publish(); return {outcome:'read'};
+    mode='engine'; failed=false; drawnRead=asked; publish(); return {outcome:'read'};
    }
    if(read.state==='found') {
     order.draw(asked);
@@ -112,7 +118,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
      if(read.messages.length||cut) keep.remember({messages:read.messages,nextOffset:read.nextOffset,hasMore:read.hasMore});
     } else if(mode==='engine'&&page&&!cut) failed=false;
     else { page=empty; mode='engine'; failed=false; if(cut) keep.remember(empty); }
-    publish(); return {outcome:'read'};
+    drawnRead=asked; publish(); return {outcome:'read'};
    }
    const again=read.state==='unread'||read.state==='unreachable';
    if(page||mode==='engine') failed=true; else { mode='unread'; unreadAgain=again; }
