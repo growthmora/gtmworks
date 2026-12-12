@@ -16,7 +16,6 @@ const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); 
 export const kanbanWake=(task,kind,summary)=>`[kanban] Task ${task.id} ${kanbanWakeStatus[kind]??kind}.\nTitle: ${task.title}\nAssignee: @${task.assignee}\nBoard: default\n\nCheck the result or decide the next step.${summary?`\nResult: ${summary}`:''}\n\nThis is an automatic task-status notification, not a request to decompose the task again. Inspect the current board before creating follow-up tasks; do not recreate tasks or graphs that already exist.`;
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
-
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
 // A Run that failed before its turn began names that failure in its record with this plain line only
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own

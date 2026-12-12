@@ -38,13 +38,19 @@ function useMoment(when:Date,at?:number) {
  return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,language,zone,'2-digit'),zone};
 }
 
+// The time now, drawn again every `every` ms while the line is shown (the retry's count each second, the limit's day each
+// minute, #2669).
+function useClock(every:number) {
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),every); return ()=>clearInterval(tick); },[every]);
+ return now;
+}
 // A retry at a rate limit's reset (#1493; Hermes Desktop's "Retrying at HH:mm — in 12m 03s" with Cancel): when it is sent,
 // in the reader's own clock, and a count of the time left, drawn again each second. Cancel lets the retry go: the person's
 // message stays, to send again.
 export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>void}) {
  const {c,cb}=useConversationText();
- const [now,setNow]=useState(()=>Date.now());
- useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(tick); },[]);
+ const now=useClock(1000);
  const left=Math.max(0,Math.ceil((at-now)/1000)); const minutes=Math.floor(left/60); const seconds=left%60;
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
@@ -63,8 +69,7 @@ export function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>
 // midnight) reads as one drawn now would (#2669).
 export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
  const {c,cb}=useConversationText();
- const [now,setNow]=useState(()=>Date.now());
- useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),60_000); return ()=>clearInterval(tick); },[]);
+ const now=useClock(60_000);
  const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date(now),now);
  const known=!!when&&!Number.isNaN(when.getTime());
  const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;

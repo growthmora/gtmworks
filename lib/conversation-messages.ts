@@ -173,11 +173,11 @@ const thoughtOf=(turn:SessionMessage[],thoughtMsOf:(row:number)=>number|null):{t
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
 // (`display_metadata.submission_id`, docs/engine-probes/conversation-read.md), which the page uses to hide a retry's own
 // copy of the message it already shows. Null for a row the Engine did not stamp.
-/** @param {SessionMessage} [message] */
 // A message the socket forwarded to the session's owner while the gateway ran a Turn of its own there (a Kanban wake,
 // #2882) is stamped with the id the forward gave it (tui_gateway/owner_forward.py: "desktop-forward-<hex>"): the socket's
 // own send, no Run, so it is matched as a socket send's row is, by its row and its words, and drawn once.
 const forwarded=/^desktop-forward-/;
+/** @param {SessionMessage} [message] */
 const runOf=(message?:SessionMessage)=>{
  const meta=message?.display_metadata;
  const id=meta&&typeof meta==='object'&&'submission_id' in meta?(meta as {submission_id?:unknown}).submission_id:undefined;
