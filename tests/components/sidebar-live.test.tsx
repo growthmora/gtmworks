@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive, AgentTile } from '@/app/sidebar-live';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -154,4 +154,38 @@ test('a draw that did not show the Agents answered is asked for again a minute l
  expect(refresh).toHaveBeenCalledTimes(1);
  await vi.advanceTimersByTimeAsync(5000);
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+});
+
+// #2856: a part of the page that streams in late (the Agent details panel in its own Suspense boundary) is put together
+// in the browser only after the page around it is. When the sidebar's store moved meanwhile (a Turn ended and the sidebar
+// asked at once), that part must first be put together with the state the server drew it with, then follow the store,
+// never read the moved state while matching the server's copy, which React refuses (#418) and draws again from nothing.
+test('a part streamed in late is put together with the state the server drew, then follows the store that moved meanwhile', async () => {
+ const { hydrateRoot } = await import('react-dom/client');
+ const { renderToReadableStream } = await import('react-dom/server');
+ const { Suspense, lazy, act } = await import('react');
+ const { useAgentState } = await import('@/app/sidebar-live');
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => answer({ reach: 'idle' }));
+ const State = () => <p data-testid="state">{useAgentState('reach')}</p>;
+ let release = () => {};
+ const Late = lazy(() => new Promise<{ default: typeof State }>(done => { release = () => done({ default: State }); }));
+ const page = (Part: ComponentType) => <LanguageProvider language="en">
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'working' }}>
+   <Suspense fallback={<p>Loading</p>}><Part/></Suspense>
+  </SidebarLive>
+ </LanguageProvider>;
+ const stream = await renderToReadableStream(page(State));
+ await stream.allReady;
+ const container = document.createElement('div'); document.body.append(container);
+ container.innerHTML = await new Response(stream).text();
+ expect(container.querySelector('[data-testid=state]')?.textContent).toBe('working');
+ const refused: unknown[] = [];
+ const root = await act(async () => hydrateRoot(container, page(Late), { onRecoverableError: error => { refused.push(error); } }));
+ try {
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  await act(async () => { release(); });
+  await expect.poll(() => container.querySelector('[data-testid=state]')?.textContent).toBe('idle');
+  expect(refused).toEqual([]);
+ } finally { act(() => root.unmount()); container.remove(); }
 });
