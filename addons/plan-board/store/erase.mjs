@@ -168,6 +168,11 @@ export const eraseStore=({pool})=>{
    const unplaced=(await client.query(`delete from plan_board.sticker_uploads u where u.company_id=$1 and u.person_id=$2
     and not exists(select 1 from plan_board.card_stickers s where s.upload=u.id) returning u.file`,[company,person])).rows;
    await listDropped(client,company,unplaced.map(one=>one.file));
+   // The AI acts they asked, offered to them alone (#1385): the Run's row first, then the act's, the order every act
+   // path locks them in. A Run under way then hands its result to no act; the act's files are listed by its row's
+   // trigger as it goes (0024_agent_acts.sql).
+   await client.query('delete from public.plan_board_acts where company_id=$1 and person_id=$2',[company,person]);
+   await client.query('delete from plan_board.agent_acts where company_id=$1 and person_id=$2',[company,person]);
    await client.query('commit');
   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
   finally { client.release(); }

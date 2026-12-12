@@ -259,7 +259,14 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
   expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer}]);
-  expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
+  // A subscription made again on a page load (the install's push key changed) names the address it had: the browser stays
+  // theirs at its new address, given anew, only when the old one was theirs; the Member naming the Viewer's moves nothing.
+  const remade=`${shared}-remade`;
+  expect((await call(member.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:false});
+  expect(laneRows('select person_id,endpoint from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer,endpoint:shared}]);
+  expect((await call(viewer.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:true});
+  expect(laneRows('select person_id,endpoint from plan_board.push_subscriptions')).toEqual([{person_id:people.viewer,endpoint:remade}]);
+  expect((await call(viewer.request,'DELETE','push',{endpoint:remade})).body).toEqual({subscribed:false});
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
 

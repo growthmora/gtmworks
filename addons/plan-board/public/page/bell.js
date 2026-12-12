@@ -229,10 +229,13 @@ async function subscribe(refresh = false) {
   await activated(registration);
   const { key } = await api('GET', 'push');
   let made = await registration.pushManager.getSubscription();
+  /** The address of one made again, so a page load keeps the browser the person's at its new address. */
+  let previous = null;
   // One made with another key (the install's gate key changed) is no longer reached: it is made again.
-  if (made && made.options?.applicationServerKey && base64(made.options.applicationServerKey) !== key) { await made.unsubscribe(); made = null; }
+  if (made && made.options?.applicationServerKey && base64(made.options.applicationServerKey) !== key) { previous = made.endpoint; await made.unsubscribe(); made = null; }
   made ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  return (await api('PUT', 'push', { ...made.toJSON(), ...refresh ? { refresh: true } : {} })).subscribed === true;
+  const renewal = refresh ? { refresh: true, ...previous ? { previous } : {} } : {};
+  return (await api('PUT', 'push', { ...made.toJSON(), ...renewal })).subscribed === true;
 }
 async function turnDesktop() {
   desktop.disabled = true;

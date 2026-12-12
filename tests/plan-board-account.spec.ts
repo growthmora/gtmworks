@@ -404,6 +404,12 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
    insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;
    insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ('${rsLearning}','${multi}',gen_random_uuid(),'image/png');`);
+  // An AI act each asked on the shared card, the person's still offered to them with its cover (#1385).
+  const actOf=(who:string)=>scalar(`with run as (insert into public.plan_board_acts(company_id,board_id,card_id,act,person_id) values ('${rsLearning}','${board}','${card}','cover','${who}') returning id)
+   insert into plan_board.agent_acts(id,company_id,board_id,card_id,person_id,act,suggestion,suggestion_file,suggestion_type,suggestion_size,suggested_at)
+   select id,'${rsLearning}','${board}','${card}','${who}','cover','{"words":"A cover"}',gen_random_uuid(),'image/png',1,now() from run`);
+  actOf(multi);
+  actOf(manager);
   expect(scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
   query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
    `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
@@ -433,6 +439,11 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   expect(scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
   // A sticker they uploaded and placed on no card goes too, its file listed for the worker.
   expect(scalar(`select count(*) from plan_board.sticker_uploads where person_id='${multi}'`)).toBe('0');
+  // So do the AI acts they asked, the Run's row and the act's (the act's row lists its cover for the worker as it goes,
+  // 0024_agent_acts.sql); the Manager's stays.
+  expect(scalar(`select count(*) from public.plan_board_acts where person_id='${multi}'`)).toBe('0');
+  expect(scalar(`select count(*) from plan_board.agent_acts where person_id='${multi}'`)).toBe('0');
+  expect(scalar(`select count(*) from plan_board.agent_acts where person_id='${manager}'`)).toBe('1');
   expect(ownCounts(manager)).toEqual(managers);
   expect(scalar(`select count(*) from plan_board.boards where drawer_of='${multi}'`)).toBe('0');
   expect(scalar(`select count(*) from plan_board.cards where name='Mine alone'`)).toBe('0');
