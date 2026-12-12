@@ -106,7 +106,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const open=(id:string)=>{ setChosen(id); setFocus({to:'detail',id}); };
  const back=()=>{ if(selected) setFocus({to:'row',id:selected}); setChosen(null); };
  // A key the Engine's pool found out of usage says so before that it is saved (#2702): it is saved, and no Agent can answer on it.
- const status=(entry:Entry)=>!entry.on?t('providersOff'):entry.exhausted?t('providersExhausted'):entry.kind==='key'?t('providersKeySaved'):partial(entry.state)?t('providersPartly'):t('signInConnected');
+ const status=(entry:Entry)=>!entry.on?t('providersOff'):partial(entry.state)?t('providersPartly'):entry.exhausted?t('providersExhausted'):entry.kind==='key'?t('providersKeySaved'):t('signInConnected');
  const dot=(entry:Entry)=>!entry.on?' pv-dot--off':partial(entry.state)||entry.exhausted?' pv-dot--part':'';
  const backButton=<button type="button" className="link-btn sov-back pv-back" onClick={back}><SettingsIcon name="back" rtl={rtl}/><span>{t('providers')}</span></button>;
  const notes=owner?[...(keys?.waiting??[]).map(item=>['settingsModelsKeyWaiting',item.name||t('settingsModelsAnAgent')]),

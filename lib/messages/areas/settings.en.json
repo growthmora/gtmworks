@@ -67,6 +67,5 @@
   "settingsDefaultConfirmOverOne": "One agent runs on another model. Applying writes over it:",
   "settingsDefaultConfirmOverTwo": "Two agents run on another model. Applying writes over it:",
   "settingsDefaultConfirmOverFew": "{0} agents run on another model. Applying writes over it:",
-  "settingsDefaultConfirmOverMany": "{0} agents run on another model. Applying writes over it:",
-  "settingsApplyAllRead": "Every agent that could be read: {0}."
+  "settingsDefaultConfirmOverMany": "{0} agents run on another model. Applying writes over it:"
 }
