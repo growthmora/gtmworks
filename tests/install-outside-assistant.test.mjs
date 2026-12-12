@@ -52,7 +52,7 @@ function install(fault='') {
    const id=url.searchParams.get('authorization_id');
    if(!signedIn) return send(307,{location:`/sign-in?next=${encodeURIComponent(`/oauth/consent?authorization_id=${id}`)}`});
    const name=authorizations.get(id).client_id===clientIds[0]?'Check Assistant':'Denied Assistant';
-   return send(200,{'content-type':'text/html'},`<h1>${name} wants to act as you</h1><form action="" encType="multipart/form-data" method="POST"><input type="hidden" name="$ACTION_ID_abc"/><input type="hidden" name="authorization_id" value="${id}"/><button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>`);
+   return send(200,{'content-type':'text/html'},`<h1>${name} wants to act as you</h1><form action="" encType="multipart/form-data" method="POST"><input type="hidden" name="$ACTION_ID_abc"/><input type="hidden" name="authorization_id" value="${id}"/><button class="btn btn--primary" value="approve" name="decision">Approve</button><button class="btn btn--secondary" value="deny" name="decision">Deny</button></form>`);
   }
   if(url.pathname==='/oauth/consent'&&request.method==='POST') {
    assert.ok(signedIn&&request.headers.origin===origin&&body.includes('$ACTION_ID_abc'),'the decision is the signed-in form, sent from the origin');

@@ -116,7 +116,9 @@ async function consentPage(clientId,name,challenge,state) {
  assert.equal(page.status,200,`the signed-in person sees the consent page (HTTP ${page.status})`);
  const html=await page.text();
  assert.ok(html.includes(name),`the consent page names ${name}`);
- assert.ok(/name="decision" value="approve"/.test(html)&&/name="decision" value="deny"/.test(html),'the consent page holds Approve and Deny');
+ // React writes a button's attributes in its own order (value before name), so each is read on its own.
+ const decisions=[...html.matchAll(/<button\b[^>]*>/g)].filter(([button])=>/\bname="decision"/.test(button)).map(([button])=>/\bvalue="([^"]*)"/.exec(button)?.[1]);
+ assert.ok(decisions.includes('approve')&&decisions.includes('deny'),`the consent page holds Approve and Deny, not ${JSON.stringify(decisions)}`);
  return {consent,html};
 }
 // Presses Approve or Deny as a browser without script submits the form: its hidden fields (the server action's own
