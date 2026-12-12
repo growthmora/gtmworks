@@ -3335,12 +3335,12 @@ held_before=$(docker image ls --all --quiet --no-trunc | sort -u)
 gtmworks updater || { cat .gtmworks-updater.log .gtmworks-images.log; fail 'the updater after pulls of the moving tag'; }
 grep -Eqx 'Removed 2 gtmworks downloads a newer one replaced, freeing about [0-9]+ MiB\.' .gtmworks-images.log \
   || { cat .gtmworks-images.log; fail 'the updater removes the two downloads nothing needs and says so'; }
-[[ ! -f .gtmworks-pulled-new ]] || fail 'the clean-up that ran whole is not asked for again'
+[[ -f .gtmworks-pulled-new ]] || fail 'a download a stopped container holds is looked at again on the next run'
 held_after=$(docker image ls --all --quiet --no-trunc | sort -u)
 [[ $(comm -23 <(printf '%s\n' "$held_before") <(printf '%s\n' "$held_after")) == "$(printf '%s\n' "$download_1" "$lost" | sort)" ]] \
   || fail 'only the first download and the one with no tag or digest go'
 # The image the install runs and the release before it, for a go-back with no pull, are what the record names.
-[[ $(cat .install-images) == "installed $(image_id "$fourth")"$'\n'"previous $(image_id "$later")" ]] || { cat .install-images; fail 'the install records the image it runs and the one before it'; }
+[[ $(cat .install-images) == "release $fourth"$'\n'"installed $(image_id "$fourth")"$'\n'"previous $(image_id "$later")" ]] || { cat .install-images; fail 'the install records the image it runs and the one before it'; }
 image_ids_of "$fourth" "$later" > /dev/null || fail 'the running and the previous release images stay'
 # Again with nothing new: nothing goes and nothing is said.
 sh install.sh images > "$RUNNER_TEMP/images-again.log" 2>&1 || { cat "$RUNNER_TEMP/images-again.log"; fail 'the clean-up run again'; }
@@ -3353,8 +3353,9 @@ grep -Eqx 'Removed 1 gtmworks download a newer one replaced, freeing about [0-9]
 [[ -z $(image_id "$download_2") && -n $(image_id "$download_3") && -n $(image_id "$untracked") && -n $(image_id "$unrelated") ]] \
   || fail 'the pending download, the untracked image and the unrelated one stay'
 [[ $(cat .gtmworks-pulled) == "$download_3" ]] || fail 'the list keeps only the download still held'
+[[ ! -f .gtmworks-pulled-new ]] || fail 'with nothing left that may go, the updater is not asked again'
 docker image rm "$download_3" "$untracked" ci-unrelated/gtmworks:latest > /dev/null || fail 'remove the images this check made'
-rm -f .gtmworks-pulled
+rm -f .gtmworks-pulled .gtmworks-pulled.lock
 }
 
 # staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing

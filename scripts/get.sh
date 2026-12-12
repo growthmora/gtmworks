@@ -338,7 +338,7 @@ pull_moving() {
   pm_id=$(docker image inspect --format '{{.Id}}' "$pm_ref" 2> /dev/null) || return 0
   printf '%s\n' "$pm_id" | grep -Eqx 'sha256:[a-f0-9]{64}' && [ "$pm_listed" = yes ] && [ -d "$dir" ] || return 0
   ! printf '%s\n' "$pm_before" | grep -qxF "$pm_id" || return 0
-  ( umask 077; flock -w 30 5 && printf '%s\n' "$pm_id" >&5 && : > "$dir/.gtmworks-pulled-new" ) 5>> "$dir/.gtmworks-pulled" || true
+  ( umask 077; flock -w 30 5 && printf '%s\n' "$pm_id" >> "$dir/.gtmworks-pulled" && : > "$dir/.gtmworks-pulled-new" ) 5>> "$dir/.gtmworks-pulled.lock" || true
 }
 # The digest a tag names now, read from the registry without downloading the image (#3064), or nothing when it cannot be
 # read (no buildx on the machine, or a registry that does not answer it): Docker records the same digest for a pull.
@@ -1212,9 +1212,11 @@ op_updater() {
   # and only from the folder that owns the install Docker runs, as an install, update or restore checks first.
   ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0; drop_gone_addons ) 9>> "$update_lock"
   # A pull of a moving tag was recorded (#3064, pull_moving): the downloads a newer one replaced go, under the install
-  # lock and never during a person's update or go-back, which hold the update lock. Until it runs whole it runs again.
+  # lock and never during a person's update or go-back, which hold the update lock, and only from the folder that owns
+  # the install Docker runs, as drop_gone_addons above. Until it runs whole it runs again.
   if [ -f "$dir/.gtmworks-pulled-new" ]; then
-    ( flock -n 9 || exit 0; run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
+    ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0
+      run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
   fi
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0

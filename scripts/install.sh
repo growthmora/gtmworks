@@ -273,12 +273,19 @@ record_install_images() {
   ri_installed=$(image_id_of "$release_image") || { rm -f .install-images; return 0; }
   ri_was=$(sed -n 's/^installed //p' .install-images 2> /dev/null || true)
   ri_previous=$(sed -n 's/^previous //p' .install-images 2> /dev/null || true)
-  if [ -n "$ri_was" ] && [ "$ri_was" != "$ri_installed" ]; then ri_previous=$ri_was
-  elif [ -z "$ri_previous" ] && [ -n "$previous_release_image" ] && [ "$previous_release_image" != "$release_image" ]; then
-    ri_previous=$(image_id_of "$previous_release_image" || true)
+  # The release this update replaced, as it read it before it began, names the release before; the record's own image
+  # does only when that cannot be read (a run that failed late since may have moved what served without recording it).
+  ri_from=
+  if [ -n "$previous_release_image" ] && [ "$previous_release_image" != "$release_image" ]; then
+    ri_from=$(image_id_of "$previous_release_image" || true)
   fi
-  { echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } > .install-images.tmp \
-    && mv .install-images.tmp .install-images
+  if [ -n "$ri_from" ] && [ "$ri_from" != "$ri_installed" ]; then ri_previous=$ri_from
+  elif [ -n "$ri_was" ] && [ "$ri_was" != "$ri_installed" ]; then ri_previous=$ri_was
+  fi
+  # The release line is this run's proof that it finished whole: the clean-up the updater runs between updates trusts no
+  # .install-release that a run wrote before failing later.
+  { echo "release $release_image"; echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } \
+    > .install-images.tmp && mv .install-images.tmp .install-images
 }
 # The app images this install downloaded through a tag that moves (#3064): gtmworks.sh writes into .gtmworks-pulled the
 # exact ID each pull of main or stable brought, read right after the pull and only when Docker held no image of that ID
@@ -289,17 +296,20 @@ record_install_images() {
 # work sandbox image, and every image a container uses, running or stopped; an image another repository also names is
 # shared, and stays. An ID Docker no longer holds leaves the list; nothing is forced and nothing is pruned by filter. When
 # Docker cannot say what it holds or what a container uses, the install has not recorded what it runs, or the install is
-# not whole (an update failed or was stopped, so .install-release does not name this release), nothing goes.
-# The list is held while it is read and written again, so a pull gtmworks.sh records meanwhile waits and is never lost.
+# not whole (an update failed or was stopped, so neither .install-release nor the record of a run that finished whole names
+# this release), nothing goes. The list's own lock (.gtmworks-pulled.lock) is held while it is read and written again,
+# and the list is replaced whole, so a pull gtmworks.sh records meanwhile waits and is never lost, nor is the list cut
+# short by a run that stops half way.
 prune_pulled_images() {
   [ -n "$release_image" ] && [ -f .gtmworks-pulled ] || return 0
-  [ "$(cat .install-release 2> /dev/null || true)" = "$release_image" ] \
+  { [ "$(cat .install-release 2> /dev/null || true)" = "$release_image" ] \
+    && [ "$(sed -n 's/^release //p' .install-images 2> /dev/null || true)" = "$release_image" ]; } \
     || { echo 'The downloads a newer one replaced were not removed: this install does not run this release whole yet.' >&2; return 1; }
-  ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled
+  ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled.lock
 }
 prune_pulled_held() {
   pp_listed=$(grep -E '^sha256:[a-f0-9]{64}$' .gtmworks-pulled | sort -u || true)
-  if [ -z "$pp_listed" ]; then : > .gtmworks-pulled; rm -f .gtmworks-pulled-new; return 0; fi
+  if [ -z "$pp_listed" ]; then rm -f .gtmworks-pulled-new; return 0; fi
   pp_held=$(docker image ls --all --quiet --no-trunc) \
     || { echo 'The downloads a newer one replaced were not removed: Docker did not list its images.' >&2; return 1; }
   pp_installed=$(sed -n 's/^installed //p' .install-images 2> /dev/null || true)
@@ -315,6 +325,8 @@ prune_pulled_held() {
     pp_id=$(image_id_of "$pp_ref" || true)
     [ -z "$pp_id" ] || pp_keep="$pp_keep$pp_id "
   done
+  # What a container uses is kept only while it does: those downloads are looked at again on the updater's next run.
+  pp_used=' '
   pp_containers=$(docker ps -aq --no-trunc) \
     || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
   for pp_container in $pp_containers; do
@@ -323,35 +335,40 @@ prune_pulled_held() {
       ! docker inspect "$pp_container" > /dev/null 2>&1 || {
         echo 'The downloads a newer one replaced were not removed: Docker did not say which image a container uses.' >&2; return 1; }
       continue; }
-    pp_keep="$pp_keep$pp_id "
+    pp_used="$pp_used$pp_id "
   done
   pp_left=
+  pp_again=no
   pp_removed=0
   pp_freed=0
   for pp_id in $pp_listed; do
     printf '%s\n' "$pp_held" | grep -qxF "$pp_id" || continue
+    case "$pp_used" in *" $pp_id "*) case "$pp_keep" in *" $pp_id "*) ;; *) pp_again=yes;; esac;; esac
     if pulled_image_removable "$pp_id"; then
       pp_size=$(docker image inspect --format '{{.Size}}' "$pp_id" 2> /dev/null || echo 0)
       docker image rm "$pp_id" > /dev/null 2>&1 || true
-      if ! docker image inspect "$pp_id" > /dev/null 2>&1; then
+      # Gone only when Docker lists its images without it: a Docker that stopped answering removed nothing it can show.
+      if pp_now=$(docker image ls --all --quiet --no-trunc 2> /dev/null) && ! printf '%s\n' "$pp_now" | grep -qxF "$pp_id"; then
         pp_removed=$((pp_removed + 1))
         pp_freed=$((pp_freed + ${pp_size:-0}))
         continue
       fi
+      pp_again=yes
     fi
     pp_left="$pp_left$pp_id
 "
   done
-  printf '%s' "$pp_left" > .gtmworks-pulled
-  rm -f .gtmworks-pulled-new
+  printf '%s' "$pp_left" > .gtmworks-pulled.tmp && mv .gtmworks-pulled.tmp .gtmworks-pulled
+  # A download still held by a container, or one Docker did not remove, is asked about again on the next run.
+  [ "$pp_again" = yes ] || rm -f .gtmworks-pulled-new
   [ "$pp_removed" -gt 0 ] || return 0
   if [ "$pp_removed" = 1 ]; then pp_noun=download; else pp_noun=downloads; fi
   echo "Removed $pp_removed gtmworks $pp_noun a newer one replaced, freeing about $((pp_freed / 1048576)) MiB."
 }
-# Whether a downloaded image may go (prune_pulled_held's $pp_keep and $pp_app): none of the kept ones, named by no other
+# Whether a downloaded image may go (prune_pulled_held's $pp_keep, $pp_used and $pp_app): none of the kept ones, named by no other
 # repository, and by no tag of the app's but the moving ones: an image someone tagged again is theirs to keep.
 pulled_image_removable() {
-  case "$pp_keep" in *" $1 "*) return 1;; esac
+  case "$pp_keep$pp_used" in *" $1 "*) return 1;; esac
   pr_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 1
   for pr_ref in $pr_refs; do
     case "$pr_ref" in "$pp_app@sha256:"*|"$pp_app:main"|"$pp_app:stable") ;; *) return 1;; esac

@@ -2633,7 +2633,7 @@ esac
    `${app}:keep ${images.retagged}`].join('\n')+'\n');
   // The app and the worker run the installed image; an Agent's stopped container still uses one stale download.
   writeFileSync(join(fixture,'container-images'),`web ${images.installed}\nworker ${images.installed}\nstopped ${images.stopped}\n`);
-  writeFileSync(join(directory,'.install-images'),`installed ${images.installed}\nprevious ${images.previous}\n`);
+  writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'1'.repeat(64)}\ninstalled ${images.installed}\nprevious ${images.previous}\n`);
   writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'1'.repeat(64)}\n`);
   writeFileSync(join(directory,'.work-sandbox-image'),`${app}-sandbox:main@sha256:${'a'.repeat(64)}\n`);
   writeFileSync(join(directory,'.gtmworks-pending'),`main@sha256:${'c'.repeat(64)}\n`);
@@ -2664,7 +2664,7 @@ ${body}
  assert.doesNotMatch(readFileSync(commands,'utf8'),/prune|rm -f|--force|--filter/,'no global prune, filter or force');
  for(const kept of ['installed','previous','pending','stopped','shared','untracked','hermes','sandbox','updatePending','retagged']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
  assert.deepEqual(pulled(),['installed','previous','pending','stopped','shared','updatePending','retagged'].map(name=>images[name]).sort(),'the list keeps what stays and drops what is gone');
- assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),false,'the updater is not asked again');
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),true,'a download a stopped container holds is looked at again on the next run');
  // Run again with nothing new: nothing is removed, nothing is said.
  const again=run('prune_pulled_images');
  assert.equal(again.status,0,again.stderr);
@@ -2675,13 +2675,16 @@ ${body}
  assert.equal(run('prune_pulled_images').stdout.trim(),'Removed 1 gtmworks download a newer one replaced, freeing about 1 MiB.');
  assert.equal(existsSync(join(fixture,'images',images.stopped)),false);
  assert.equal(existsSync(join(fixture,'images',images.previous)),true);
+ assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),false,'with nothing left that may go, the updater is not asked again');
  // Whenever what a recovery needs cannot be known, nothing goes and the list and the updater's mark stay for the next run:
  // Docker not answering, a container whose image it cannot say, an install that has not recorded the image it runs.
  for(const [label,env,before] of [['Docker does not answer',{DOCKER_DOWN:'1'},()=>{}],['a container cannot be read',{CONTAINER_UNREADABLE:'1'},()=>{}],
   ['nothing recorded',{},()=>rmSync(join(directory,'.install-images'))],
   // An update that failed or was stopped: .install-release does not name the release whole.
   ['the install not whole',{},()=>rmSync(join(directory,'.install-release'))],
-  ['another release recorded',{},()=>writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'d'.repeat(64)}\n`)]]) {
+  ['another release recorded',{},()=>writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'d'.repeat(64)}\n`)],
+  // A run that wrote .install-release and then failed: no run finished whole on this release.
+  ['no run finished whole',{},()=>writeFileSync(join(directory,'.install-images'),`release ${app}:main@sha256:${'d'.repeat(64)}\ninstalled ${images.installed}\n`)]]) {
   rmSync(join(directory,'.gtmworks-pulled'),{force:true});
   reset(); before();
   const list=readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),images0=held();
@@ -2698,14 +2701,21 @@ ${body}
  writeFileSync(join(fixture,'refs'),`${app}@sha256:${'1'.repeat(64)} ${images.installed}\n${app}@sha256:${'d'.repeat(64)} ${id('d')}\n`);
  writeFileSync(join(fixture,'images',id('d')),'');
  writeFileSync(join(fixture,'images',images.installed),'');
+ const release=hex=>`${app}:main@sha256:${hex.repeat(64)}`;
  assert.equal(run('record_install_images').status,0);
- assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`installed ${images.installed}\n`);
- assert.equal(run(`release_image=${app}:main@sha256:${'d'.repeat(64)}\nrecord_install_images`).status,0);
- assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`installed ${id('d')}\nprevious ${images.installed}\n`);
- assert.equal(run(`release_image=${app}:main@sha256:${'d'.repeat(64)}\nrecord_install_images`).status,0);
- assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`installed ${id('d')}\nprevious ${images.installed}\n`);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('1')}\ninstalled ${images.installed}\n`);
+ assert.equal(run(`release_image=${release('d')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('d')}\ninstalled ${id('d')}\nprevious ${images.installed}\n`);
+ assert.equal(run(`release_image=${release('d')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('d')}\ninstalled ${id('d')}\nprevious ${images.installed}\n`);
+ // The release an update replaced is the one it read before it began, not the record's: a run that failed after it put
+ // another release in service left the record behind.
+ writeFileSync(join(fixture,'refs'),readFileSync(join(fixture,'refs'),'utf8')+`${app}@sha256:${'5'.repeat(64)} ${id('5')}\n`);
+ writeFileSync(join(fixture,'images',id('5')),'');
+ assert.equal(run(`release_image=${release('1')}\nprevious_release_image=${release('5')}\nrecord_install_images`).status,0);
+ assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`release ${release('1')}\ninstalled ${images.installed}\nprevious ${id('5')}\n`);
  // Docker cannot say which image runs: the record goes rather than name another build, so the clean-up refuses.
- assert.equal(run(`release_image=${app}:main@sha256:${'f'.repeat(64)}\nrecord_install_images`).status,0);
+ assert.equal(run(`release_image=${release('f')}\nrecord_install_images`).status,0);
  assert.equal(existsSync(join(directory,'.install-images')),false);
  // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
  assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
