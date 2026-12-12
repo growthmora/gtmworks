@@ -25,7 +25,9 @@ const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const contributor='20000000-0000-0000-0000-000000000003';
-const profile=`co-${company.replaceAll('-','')}`;
+const hex=company.replaceAll('-','');
+const profile=`co-${hex}`;
+const space=`cs-${hex}`;
 const lead=randomUUID();
 const faye=randomUUID();
 const fallback={provider:'anthropic',model:'claude-sonnet-4-6'};
@@ -42,10 +44,14 @@ test.beforeAll(async({},testInfo)=>{
  // The main Agent's profile holds gtmworks's plugin, loaded (the worker places it on a self-hosted install, #884).
  fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
+ // The Company's shared space, which the worker makes and records before the Company's profile (lib/company-profiles.mjs):
+ // the Providers' access is read through it, and an Owner's model choices are unread without it (#2965).
+ fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
  query(`do $$ begin
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
    ('${faye}','${company}','${randomUUID()}','Faye',false,'${profile}');
@@ -92,10 +98,11 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
 
  await page.goto('/c/rs-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${agent}`)).toContainText('SEO');
- // #937: it starts with the main Agent's Fallback model, which its page shows as its profile holds it.
+ // #937: it starts with the main Agent's Fallback model, which its page shows as its profile holds it, by the model's
+ // own name, never the Engine's provider/model id (#2700).
  expect(fake.settings.profiles.get(made)?.config?.fallback_providers).toEqual([fallback]);
  await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
- await expect(page.locator('#set-fallback-val')).toHaveText('anthropic/claude-sonnet-4-6',{timeout:30000});
+ await expect(page.locator('#set-fallback-val')).toHaveText(fallback.model,{timeout:30000});
 
  // The new Agent answers at once.
  await page.goto(`/c/rs-learning/chat/${agent}`);

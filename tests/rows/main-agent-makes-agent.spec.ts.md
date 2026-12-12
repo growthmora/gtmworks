@@ -4,11 +4,13 @@ promise, and answers its first message on its own profile; the Activity log says
 promise; a Member sees the new Agent only once it is picked for them.
 promise: #2517: the made card names the Apps the new Agent starts with, as the main Agent's profile gives them, and their state, in English and Arabic; Undo takes one from that Agent alone (the main Agent keeps it), writes the Activity log row for the person who pressed, and the card and the App's page read it taken away after a reload.
 promise: #886: a Manager's and a Contributor's ask makes no Agent, adds no row to anyone's Waiting on you and marks nothing, and the main Agent says only an Administrator makes Agents; a name already taken and an Engine that cannot make the profile are refused with their reason, and no Agent appears; an Administrator whose Role is changed in Settings by another has the mark taken off and is refused on their next ask in the same Conversation.
+promise: #3005: the made Agent's page names its Fallback model by the model's own name (#2700), and the Company's shared space is recorded first, as the worker records it before the Company's profile, so an Owner's model part is read (#2965).
 runtime: 90 s
 also guarded by: made-agents.test.mjs (the tool, the adoption and the slow check on the wire fake)
 also guarded by, owner-refused.test.mjs (the refusals on the wire fake)
 also guarded by, supabase/tests/main_agent_makes_agents.sql
 decision: new
+decision, extended (#3005)
 
 ## Cases
 
