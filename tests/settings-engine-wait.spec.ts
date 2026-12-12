@@ -73,8 +73,10 @@ async function settled(page:Page) {
  const seen=lastActivity.get(page)!;
  await expect.poll(()=>Date.now()-seen.at,{timeout:15000,intervals:[50]}).toBeGreaterThanOrEqual(500);
 }
-// Every management read held until `release` (#971); a read after the release answers at once. `count` is how many reads
-// the hold has taken.
+// Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine, as a
+// slow Engine answers at last: a page that waits for it still misses the budget, and the reads of the loads before the
+// measured one do not pile up on the server. The limit is a deadline the runtime keeps (`AbortSignal.timeout`), not a
+// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken.
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
@@ -82,7 +84,8 @@ function holdReads() {
  fake.settings.managedDelay=method=>{
   if(method!=='GET') return null;
   held.count++;
-  return gate;
+  const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
+  return Promise.race([gate,answeredAtLast]);
  };
  return held;
 }

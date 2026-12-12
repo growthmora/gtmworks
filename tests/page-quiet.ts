@@ -12,7 +12,12 @@ export const framesDrawn = (page: Page) => page.evaluate(() => new Promise(drawn
  * picture): `quiet()` waits until every one that began has ended, then for two frames. */
 export function pageRequests(page: Page, which: (url: URL) => boolean = () => true) {
   const open = new Set<Request>();
-  page.on('request', request => { if (which(new URL(request.url()))) open.add(request); });
+  page.on('request', request => {
+    // A request of a document the page is leaving never ends: the new document asks again for what it needs. A move inside
+    // the document (a route of its own) starts no navigation request, and leaves what is open alone.
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) open.clear();
+    if (which(new URL(request.url()))) open.add(request);
+  });
   const ended = (request: Request) => { open.delete(request); };
   page.on('requestfinished', ended);
   page.on('requestfailed', ended);
