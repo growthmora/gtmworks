@@ -3292,12 +3292,14 @@ probe 'after the update that cleans the images'
 eval "$(sed -n '/^pull_moving() {$/,/^}$/p' "$workspace/scripts/get.sh")"
 declare -F pull_moving > /dev/null || fail 'get.sh holds the pull of a moving tag'
 moving=localhost:5000/gtmworks:main
+# The app's own source label, as its images carry it, from the owner lib/repository.json names (#1217).
+app_source=https://github.com/$(node -p "require('$workspace/lib/repository.json').owner")/gtmworks
 # A build moves the tag the way a pull does, with docker tag: a build under the tag would delete the image it moved past on
 # the containerd image store, where a pull or a tag keeps it with no reference.
 moving_build() {
   docker build -q -t "ci-moving:$1" - > /dev/null <<DOCKERFILE || return 1
 FROM $fourth
-LABEL org.opencontainers.image.source=https://github.com/growthmora/gtmworks ci.moving-download="$1"
+LABEL org.opencontainers.image.source=$app_source ci.moving-download="$1"
 DOCKERFILE
   docker tag "ci-moving:$1" "$moving" && docker image rm "ci-moving:$1" > /dev/null
 }
@@ -3321,7 +3323,7 @@ moving_build untracked || fail 'an untracked image of the same build'
 untracked=$(image_id "$moving")
 docker build -q -t ci-unrelated/gtmworks:latest - > /dev/null <<DOCKERFILE || fail 'an unrelated image with the app source label'
 FROM $fourth
-LABEL org.opencontainers.image.source=https://github.com/growthmora/gtmworks ci.unrelated=yes
+LABEL org.opencontainers.image.source=$app_source ci.unrelated=yes
 DOCKERFILE
 unrelated=$(image_id ci-unrelated/gtmworks:latest)
 download_3=$(moving_pull 3) || fail 'the third pull of the moving tag'
