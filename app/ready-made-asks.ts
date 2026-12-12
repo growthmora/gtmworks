@@ -28,13 +28,20 @@ const cache=new Map<string,{raw:string|null,version:number,until:number,asks:Rea
 const expiries=new Map<string,ReturnType<typeof setTimeout>>();
 const empty:ReadyAsks={};
 
-// Memory stands in when the browser keeps nothing (blocked storage), or would not take the last write (full, #2946): the
-// gallery still asks once while the page is open, and reads the browser's again once a write is taken.
+// Memory stands in when the browser keeps nothing (blocked storage). The marks it would not take (full, #2946) are kept
+// by role and read over what it holds, so the gallery still asks once while the page is open, and what another tab wrote
+// meanwhile is kept too when a write is taken again (#2976).
 const memory=new Map<string,string>();
-const unwritten=new Set<string>();
-function raw(scope:string):string|null {
- if(unwritten.has(scope)) return memory.get(scope)??null;
+const unsaved=new Map<string,ReadyAsks>();
+function stored(scope:string):string|null {
  try { return localStorage.getItem(storeKey(scope)); } catch { return memory.get(scope)??null; }
+}
+function parsed(text:string|null):ReadyAsks {
+ try { return JSON.parse(text??'{}') as ReadyAsks; } catch { return {}; }
+}
+function raw(scope:string):string|null {
+ const kept=stored(scope); const mine=unsaved.get(scope);
+ return mine?JSON.stringify({...parsed(kept),...mine}):kept;
 }
 function changed() { version++; listeners.forEach(listener=>listener()); }
 
@@ -64,11 +71,9 @@ export const askSending=(asks:ReadyAsks)=>Object.values(asks).some(ask=>ask?.sta
 export function setReadyAsk(scope:string,role:string,ask:ReadyAsk) {
  if(ask.state==='sending') live.add(liveKey(scope,role)); else live.delete(liveKey(scope,role));
  // The other roles' marks are written back as stored, never as read here: another tab's send on its way stays "sending".
- let kept:ReadyAsks={};
- try { kept=JSON.parse(raw(scope)??'{}') as ReadyAsks; } catch { /* A mark that cannot be read is no mark. */ }
- const next=JSON.stringify({...kept,[role]:ask});
+ const next=JSON.stringify({...parsed(raw(scope)),[role]:ask});
  memory.set(scope,next);
- try { localStorage.setItem(storeKey(scope),next); unwritten.delete(scope); } catch { unwritten.add(scope); }
+ try { localStorage.setItem(storeKey(scope),next); unsaved.delete(scope); } catch { unsaved.set(scope,{...unsaved.get(scope),[role]:ask}); }
  changed();
 }
 
