@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 // #1388: a board's Timeline and Dashboard views. Through gtmworks's gate, a board's Dashboard starts with its four tiles,
@@ -164,7 +165,17 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await wizard.getByLabel(t.tileChart_line).check();
    await wizard.getByRole('button',{name:t.tileNext}).click();
    await expect(wizard.getByRole('button',{name:t.tileEdit_line})).toBeVisible();
+   // The change is sent, and the Dashboard is busy until its answer is drawn, which draws every tile anew: a point
+   // measured before then may be drawn over as it is read (#3088).
+   let answer!:()=>void;
+   const answered=new Promise<void>(go=>{ answer=go; });
+   await admin.page.route('**/dashboard/tiles/*',async route=>{ await answered; await route.continue(); });
    await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+   const dashboard=inner.locator('.dashboard');
+   await expect(dashboard).toHaveAttribute('aria-busy','true');
+   answer();
+   await settled(dashboard,'the Dashboard');
+   await admin.page.unroute('**/dashboard/tiles/*');
    // The list tile is a line graph: a point per list at its count (Ideas 2, Writing 1), one line through them.
    const list=tile(t.tileTitle_list);
    await expect(list).toHaveAttribute('data-chart','line');

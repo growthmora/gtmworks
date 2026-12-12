@@ -40,14 +40,16 @@ function readTiles() {
 }
 /**
  * A change of the tiles, one at a time: its controls wait while one is sent. The answer is the board's tiles; a change
- * refused, or whose answer is lost, reads them again rather than putting back what the page had.
+ * refused, or whose answer is lost, reads them again rather than putting back what the page had. The view is busy until
+ * the answer is drawn, as while its tiles are read, since drawing it draws every tile anew (#3088).
  */
 function changeTiles(request) {
   const dashboard = held.dashboard, opened = dashboard.opened;
+  const done = hold('dashboard');
   dashboard.changing = true;
   draw();
   request.then(read => { if (opened === dashboard.opened) dashboard.tiles = read.tiles; }, error => { if (opened === dashboard.opened) { dashboard.tiles = null; say(failedWith(error)); } })
-    .finally(() => { if (opened !== dashboard.opened) return; dashboard.changing = false; draw(); });
+    .finally(() => { if (opened === dashboard.opened) { dashboard.changing = false; draw(); } done(); });
 }
 /** Each part of a tile's counts with its name and colour, in its order; a pie's parts past eight fold into Other. */
 function partsOf(tile) {
