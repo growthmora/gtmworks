@@ -8,7 +8,7 @@ import { listRead } from '../lib/session-list-reads.ts';
 // Conversation's row in the sidebar takes its first words with the next poll instead of showing its Agent's name. How
 // young a session is is its Conversation's, from the row's creation (`young`), never when this server first asked for it.
 const t0 = 1_000_000;
-const kept = (change = {}) => ({ at: t0, tried: t0, reading: false, sessions: new Map(), wanted: new Map(), missing: new Set(), ...change });
+const kept = (change = {}) => ({ at: t0, began: t0, tried: t0, reading: false, sessions: new Map(), wanted: new Map(), missing: new Set(), ...change });
 const said = { title: '', preview: 'Said in private' };
 
 test('a fresh list whose sessions all have their words is not read again', () => {
@@ -51,4 +51,15 @@ test('while a read is out none is begun, and a list that never read well waits f
  assert.deepEqual(listRead(out, ['s1'], new Set(['s1']), t0 + 20_000), { read: false, wait: true });
  assert.deepEqual(listRead(kept({ at: 0, tried: 0, reading: true }), [], new Set(), t0), { read: false, wait: true });
  assert.deepEqual(listRead(kept({ reading: true, sessions: new Map([['s1', said]]), wanted: new Map([['s1', t0]]) }), ['s1'], new Set(['s1']), t0 + 20_000), { read: false, wait: false });
+});
+
+test('a session first asked for while a read begun before it was out is read again once that read ends, not 15 seconds later', () => {
+ // Asked at t0 + 100 while the read begun at t0 was out: that read may not hold it, and its row is not young.
+ const asked = new Map([['s1', t0 + 100]]);
+ assert.deepEqual(listRead(kept({ tried: t0, at: t0 - 20_000, began: t0 - 20_000, reading: true, wanted: asked }), ['s1'], new Set(), t0 + 500), { read: false, wait: true });
+ assert.deepEqual(listRead(kept({ tried: t0, at: t0 + 1000, began: t0, wanted: asked }), ['s1'], new Set(), t0 + 5000), { read: true, wait: true });
+ // Once a read begun after it was asked has answered, it is held as any other.
+ assert.deepEqual(listRead(kept({ tried: t0 + 5000, at: t0 + 6000, began: t0 + 5000, wanted: asked }), ['s1'], new Set(), t0 + 9000), { read: false, wait: false });
+ // After a read that failed, it waits for the 15 seconds like every session.
+ assert.deepEqual(listRead(kept({ tried: t0 + 5000, at: t0 + 1000, began: t0, wanted: asked }), ['s1'], new Set(), t0 + 9000), { read: false, wait: false });
 });
