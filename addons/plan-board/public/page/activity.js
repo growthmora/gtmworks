@@ -4,10 +4,13 @@ import { drawBoardMenu } from './board-menu.js';
 import { faceColour, initials } from './card.js';
 import { sentenceOf } from './activity-words.js';
 import { held } from './state.js';
+import { busyOf, hold, region } from './settled.js';
 
 // The board's Activity panel (#1381, #1376, #1701): its entries read in pages, each told as a sentence.
+// Its list is busy while a page of it is read (#2890).
+region('activity', () => document.getElementById('activity-list'));
 export async function readActivity(more = false) {
-  const turn = ++held.activityTurn;
+  const turn = ++held.activityTurn, done = hold('activity');
   const before = more && held.activity?.length ? held.activity[held.activity.length - 1].id : null;
   try {
     const read = await api('GET', `boards/${boardId}/activity?${held.activityTab === 'comments' ? 'only=comments&' : ''}${before ? `before=${before}` : ''}`);
@@ -15,6 +18,7 @@ export async function readActivity(more = false) {
     held.activity = more ? [...(held.activity ?? []), ...read] : read;
     held.activityMore = read.length === 50;
   } catch { if (turn === held.activityTurn) held.menuSaid = t('loadFailed'); }
+  done();
   if (held.menuPanel === 'activity') drawBoardMenu();
 }
 export function drawActivity(body) {
@@ -22,7 +26,7 @@ export function drawActivity(body) {
     'aria-selected': String(held.activityTab === one), 'aria-controls': 'activity-list', text: t(one === 'all' ? 'activityAll' : 'activityComments'),
     onclick: () => { if (held.activityTab === one) return; held.activityTab = one; held.activity = null; readActivity(); drawBoardMenu(); document.getElementById(`activity-${one}`)?.focus(); } }))));
   const time = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
-  const list = el('ol', { class: 'activity', id: 'activity-list', role: 'tabpanel', 'aria-labelledby': `activity-${held.activityTab}` });
+  const list = el('ol', { class: 'activity', id: 'activity-list', role: 'tabpanel', 'aria-labelledby': `activity-${held.activityTab}`, 'aria-busy': busyOf('activity') });
   // The person's face at the row's start; the sentence names them anyway.
   if (!held.activity) list.append(el('li', { class: 'empty', text: '…' }));
   else if (!held.activity.length) list.append(el('li', { class: 'empty', text: t(held.activityTab === 'comments' ? 'noComments' : 'noActivity') }));

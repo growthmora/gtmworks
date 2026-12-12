@@ -1,0 +1,6 @@
+{
+ "issue": 2670,
+ "date": "2026-12-12",
+ "en": { "title": "A card button that closes its card leaves your typing alone", "body": "A Plan board card button that closes its card no longer closes it when you opened the card again while it ran, or began typing its name, a comment or a checklist item: the card stays open for you to finish." },
+ "ar": { "title": "زرار الكارت اللي بيقفله مش بيضيّع اللي بتكتبه", "body": "زرار الكارت في لوحة الخطة اللي بيقفل الكارت بقى مش بيقفله لو فتحت الكارت تاني وهو شغال، أو بدأت تكتب اسمه أو تعليق أو بند في قائمة: الكارت بيفضل مفتوح لحد ما تخلّص." }
+}

@@ -1,0 +1,6 @@
+{
+ "issue": 2692,
+ "date": "2026-12-12",
+ "en": { "title": "Administrators read the Plan board's Automation feedback", "body": "The feedback people send from a board's Automation panel now shows in the Administrators' screen beside the report queue, newest first and a page at a time, with who sent it and from which board." },
+ "ar": { "title": "المسؤولين بيقروا آراء الأتمتة في لوحة الخطة", "body": "الآراء اللي الناس بتبعتها من لوحة الأتمتة في أي بورد بقت بتظهر في شاشة المسؤولين جنب طابور البلاغات، الأحدث الأول وصفحة ورا صفحة، ومعاها مين بعتها ومن أنهي بورد." }
+}

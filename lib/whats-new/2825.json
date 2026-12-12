@@ -1,0 +1,6 @@
+{
+ "issue": 2825,
+ "date": "2026-12-12",
+ "en": { "title": "Hidden votes stay hidden", "body": "When a Plan board hides its votes, who voted for a card is kept from everyone who has not voted on it, in what the board sends and not only on the screen; once you vote you see the votes as before." },
+ "ar": { "title": "الأصوات المخفية بتفضل مخفية", "body": "لما لوحة الخطة تخفي الأصوات، مين صوّت لكارت بيتخبى عن كل اللي ما صوّتوش عليه، في اللي البورد بيبعته مش على الشاشة بس؛ وأول ما تصوّت بتشوف الأصوات زي الأول." }
+}

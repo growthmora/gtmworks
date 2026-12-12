@@ -7,10 +7,12 @@ promise: The database keeps each Company to its own notifications and browsers (
 promise: In the browser, in English and in Arabic right to left: the bell counts the unread, groups them by card, a new one arrives as it is made, filters, marks read and unread, shows only the unread, marks a card's group read; allowing desktop notifications asks the browser, subscribes, and a push is shown by the service worker in the person's language, then turned off; a push is shown as written only while its person is signed in to the browser, otherwise as the neutral line, and another person signed in there has the Add-on forget the first one's subscription row, while one the person signed in now made theirs at that address stays (#1799)
 promise; forgetting another person's browser takes the mark only a push to them at that registration carries; a notification opens its card and is read; and all are marked read.
 promise: A browser's push registration re-sent as a page loads only refreshes a row already the signed-in person's and moves none between people (one made again at a new address keeps the row only when the old address was theirs); another person signed in to that browser sees desktop notifications off and gets none until they turn them on, which makes the registration theirs alone (#2078).
+promise: In the browser the bell is checked only once its panel has said it settled (`aria-busy="false"`, `tests/settled.ts`), on the page's first read, its opening, a filter and Only show unread, so a read never races the check (#2890, #2374).
 runtime: 100 s
 also guarded by: plan-board-notifications.test.mjs (wording, filters, the push's encryption and signature, the push address checks, the service worker, the bell's socket)
 decision: new (#1377)
 decision, extended (#2078)
+decision, extended (#2890)
 
 ## Cases
 | `plan-board-notifications.spec.ts` "through the gate, each notification reaches the people it is about and no one else, and each person reads and marks their own" | stays | The gate passes who the person is and their Role from the real sign-in; who is told is the Add-on's reading of board members, watchers and readers in its schema of the real database. |

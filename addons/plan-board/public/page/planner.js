@@ -1,5 +1,6 @@
 import { api, el, failedWith, locale, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
+import { hold, region } from './settled.js';
 
 // The Planner (#1394, spec #1365 story 84; #2359 draws it as Trello's Planner): the person's own day, a panel of the split
 // screen (split.js). One day of their own time zone at a time, the day before and after a press away, today's at another,
@@ -46,7 +47,8 @@ const isToday = () => day.getTime() === midnight(new Date()).getTime();
 let asks = 0;
 /** The Planner of the day shown, read again and drawn. */
 export async function readPlanner() {
-  const mine = ++asks;
+  // The panel is busy while it is open (#2890).
+  const mine = ++asks, done = hold('planner');
   try {
     const read = await api('GET', `me/planner?${stretch()}`);
     if (mine !== asks) return;
@@ -56,7 +58,7 @@ export async function readPlanner() {
     if (mine !== asks) return;
     panel.querySelector('.planner-days').replaceChildren(el('p', { class: 'planner-empty', text: t('loadFailed') }));
     say(failedWith(error));
-  }
+  } finally { done(); }
 }
 /** Another day shown: what was drawn for the day before goes at once, so nothing of it is pressed under the new day's name. */
 const show = to => {
@@ -207,7 +209,7 @@ async function planDay() {
     if (quarter > start) start = quarter;
   }
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
-  const mine = ++asks;
+  const mine = ++asks, done = hold('planner');
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
     // Laid all the same; drawn only while its day is the one shown and nothing was read since. A read since may have
@@ -220,7 +222,7 @@ async function planDay() {
     // A read this plan overtook (an Inbox card dropped on a day, say) is asked again, so a change made before it still shows.
     say(failedWith(error));
     if (mine === asks) await readPlanner();
-  }
+  } finally { done(); }
 }
 
 /** The form that adds a block of focus time: from, to, and one of the day's things or a title of its own. */
@@ -342,6 +344,7 @@ function openView() {
 /** The Planner's panel, drawn into `into`, and read whenever the panel is opened. */
 export function startPlanner(into) {
   panel = into;
+  region('planner', () => panel);
   monthButton = el('button', { type: 'button', class: 'planner-month', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${t('plannerPickDay')}: ${monthLong(day)}`, onclick: () => {
     const open = picker.hidden;
     closeMenus();

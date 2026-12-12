@@ -3,9 +3,22 @@ import { boardId } from './board.js';
 import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
-import { closeCard, editingCard, redraw as redrawCard } from './card.js';
+import { cardWindow, closeCard, redraw as redrawCard } from './card.js';
 import { iconPaths } from '../button-icons.mjs';
 
+/**
+ * Whether the person has begun changing the open card and not finished (#2670): its title typed and not yet saved, a
+ * comment written and not sent, its description's editor, a popover's form, or a checklist's item or name being written.
+ * Something that would close the card on its own (a card button's close) leaves it open instead, so nothing
+ * typed is dropped.
+ */
+function editingCard() {
+  if (!held.opened) return false;
+  if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
+  const title = cardWindow.querySelector('#card-title');
+  if (title && 'drawn' in title.dataset && title.value !== title.dataset.drawn) return true;
+  return [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
+}
 /** When this area starts: its parts of the Automation panel are added once the panel is (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels', after: ['automation'] };
 

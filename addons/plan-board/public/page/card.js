@@ -16,6 +16,7 @@ import { drawQuick } from './quick-editor.js';
 import { drawCardFields, fieldsShown } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
+import { busyOf, region } from './settled.js';
 import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
@@ -90,19 +91,6 @@ export function openCard(id, { push = true, replace = false } = {}) {
   if (push) address(`c/${id}`, replace);
   drawCard();
   cardWindow.querySelector('.card-window').focus();
-}
-/**
- * Whether the person has begun changing the open card and not finished (#2670): its title typed and not yet saved, a
- * comment written and not sent, its description's editor, a popover's form, or a checklist's item or name being written.
- * Something that would close the card on its own (a card button's close, buttons.js) leaves it open instead, so nothing
- * typed is dropped.
- */
-export function editingCard() {
-  if (!held.opened) return false;
-  if (held.describing || held.popover || held.editing || held.addingItem?.text.trim() || held.editingItem || held.renamingChecklist) return true;
-  const title = cardWindow.querySelector('#card-title');
-  if (title && 'drawn' in title.dataset && title.value !== title.dataset.drawn) return true;
-  return [...cardWindow.querySelectorAll('.comment-input')].some(box => box.value.trim() !== '');
 }
 export function closeCard(push = true) {
   if (!held.opened) return;
@@ -235,6 +223,9 @@ export function toggleLabel(card, label) {
 export let hovered = null;
 
 export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
+// The open card is a region that reads (#2890, settled.js): its history, read as it opens (comments.js), and each read of
+// it after; its window says so as it is drawn.
+region('card', () => cardWindow.querySelector('.card-window'));
 
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
 export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
@@ -406,7 +397,7 @@ export function drawCard() {
     drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
-  const box = el('section', { class: `card-window card-back${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
+  const box = el('section', { class: `card-window card-back${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id, 'aria-busy': busyOf('card'),
     onkeydown: event => cardKeys(event, card, list, found.archived) },
   head, el('div', { class: 'card-body' }, mainBox, side));
   if (held.popover === 'add') box.append(addMenu);

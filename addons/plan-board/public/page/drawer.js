@@ -4,6 +4,7 @@ import { icon } from './plan-icons.js';
 import { nameOf, sourcesRing, startMore } from './inbox.js';
 import { held as page } from './state.js';
 import { readPlanner } from './planner.js';
+import { hold, region } from './settled.js';
 
 // The Drawer (#1394, spec #1365 story 83; #2359 draws it as Trello's Inbox): the person's own private place for Plan cards
 // that have no board yet, a panel of the split screen (split.js). A card is added from the "Add a card" composer, Enter
@@ -44,10 +45,12 @@ const matches = card => {
 /** The Drawer read again and drawn. */
 export function readDrawer() {
   // Only the last read asked for is drawn: one that set out earlier and comes back later is not drawn over it.
-  const mine = ++reads;
+  // The panel is busy while it is open (#2890).
+  const mine = ++reads, done = hold('drawer');
   reading = (async () => {
     try { const read = await api('GET', 'me/drawer'); if (mine === reads) { held = read; draw(); } }
     catch (error) { if (mine === reads) { panel.querySelector('.drawer-cards').replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); say(failedWith(error)); } }
+    finally { done(); }
   })();
   return reading;
 }
@@ -358,6 +361,7 @@ function startFilter() {
 /** The Drawer's panel, drawn into `into`, and read whenever the panel is opened. */
 export function startDrawer(into) {
   panel = into;
+  region('drawer', () => panel);
   filterButton = el('button', { type: 'button', class: 'pane-icon', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': t('filterTitle'), title: t('filterTitle') }, icon('filter'));
   filterBox = el('div', { class: 'inbox-filter', role: 'dialog', 'aria-label': t('filterTitle'), hidden: true });
   const cards = el('div', { class: 'drawer-cards' }, el('p', { class: 'empty', text: '…' }));

@@ -5,6 +5,7 @@ import { closeCard, foundOf, openCard } from './card.js';
 import { readHistory } from './comments.js';
 import { closed, readArchived } from './board-menu.js';
 import { held } from './state.js';
+import { hold, region } from './settled.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -30,6 +31,10 @@ Object.assign(held, { loading: false, loadAgain: false, lastChange: 0, since: un
 // shown may be missing some made before them).
 export let readTries = 0, readAgain = 0, behind = false;
 export const busy = () => held.dragging || held.renaming !== null;
+// The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
+// read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
+region('board', () => canvas);
+let firstRead = hold('board');
 export const load = () => {
   clearTimeout(readAgain);
   if (held.loading) { held.loadAgain = true; return; }
@@ -38,6 +43,7 @@ export const load = () => {
   if (busy() || held.waiting > 0) { held.stale = true; return; }
   held.loading = true;
   const writesBefore = held.writesMade;
+  const done = hold('board');
   api('GET', `boards/${boardId}`).then(read => {
     if (busy()) { held.stale = true; return; }
     // A write made on the page while the board was read may be missing from what was read: the page keeps its own
@@ -76,6 +82,8 @@ export const load = () => {
   }).finally(() => {
     held.loading = false;
     if (held.loadAgain) { held.loadAgain = false; load(); } else drain();
+    done();
+    firstRead?.(); firstRead = null;
   });
 };
 /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
