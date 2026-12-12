@@ -1,0 +1,6 @@
+{
+ "issue": 2911,
+ "date": "2026-12-12",
+ "en": { "title": "A team chat keeps who answered an agent’s question", "body": "An agent’s question or approval request in a team chat now stays in the chat after its turn ends, saying who answered it, also after a reload and for someone who opens the chat later. Stop works right after the chat opens, and an agent moved to another profile keeps its chat live." },
+ "ar": { "title": "شات الفريق بيفتكر مين ردّ على سؤال الوكيل", "body": "سؤال الوكيل أو طلب الموافقة في شات الفريق بقى بيفضل في الشات بعد ما دوره يخلص، ومكتوب مين ردّ عليه، حتى بعد ما تعمل ريفريش ولحد بيفتح الشات بعدين. زرار الإيقاف بقى شغال على طول بعد ما الشات يفتح، والوكيل اللي اتنقل لبروفايل تاني شاته بيفضل شغال لايف." }
+}

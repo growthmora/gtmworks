@@ -36,5 +36,14 @@
   "hand.writer": "It leaves the article as a draft, and you publish it.",
   "hand.coder": "It opens the pull request and stops; someone on the team reviews and merges.",
   "handAlone.coder": "It opens the pull request and stops; you review and merge.",
-  "exampleGeneral": "Tell me how you’ll help me, and which tools you need"
+  "exampleGeneral": "Tell me how you’ll help me, and which tools you need",
+  "adding": "Asking…",
+  "open": "Open the chat",
+  "openLabel": "Open the chat that asked for {0}",
+  "askedToast": "{0} was asked to make “{1}”.",
+  "maybe": "No answer came back, so {0} may have been asked to make “{1}”. Open the chat to see before you add it again.",
+  "failEngine": "The agent engine could not be reached, so {0} was not asked to make “{1}”. Press Add it again once it is back.",
+  "failModel": "No connected provider serves {0}’s model, so {0} was not asked to make “{1}”. Ask an Administrator to choose a model the provider offers in Providers.",
+  "failBusy": "The agent engine is already working on as many replies as it takes, so {0} was not asked to make “{1}”. Press Add it again in a moment.",
+  "failStray": "An image from an earlier message may still be waiting with {0}, so {0} was not asked to make “{1}”. Press Add it again."
 }

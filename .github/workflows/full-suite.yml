@@ -5,7 +5,7 @@
 # with `full`, so each job is defined once, in ci.yml. It blocks nothing: no ruleset requires it, and Hermes's dispatcher
 # skips it by this exact name when it reads main's reds. Each of its failures opens a `priority:p0`, `ready-for-agent`
 # ticket by itself (scripts/full-suite-tickets.mjs), one per failing test or job, or comments on the open one; a test that
-# passed only on its retry goes to its `flaky` issue instead (flaky-record, inside the suite). Which check runs when:
+# passed only on its retry goes to the flaky test ledger instead (flaky-record, inside the suite, #2902). Which check runs when:
 # docs/testing.md, "What runs when". The full gate returns to the queue when gtmworks has its first outside user.
 name: Full suite after merge
 

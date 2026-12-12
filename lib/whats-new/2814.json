@@ -1,0 +1,6 @@
+{
+ "issue": 2814,
+ "date": "2026-12-12",
+ "en": { "title": "Sign in keeps your password out of the address bar", "body": "On a slow phone, Sign in now waits until the page is ready before it can be pressed, so a press too early no longer puts your password in the address bar and no longer empties what you typed." },
+ "ar": { "title": "تسجيل الدخول مبقاش بيحط كلمة السر في شريط العنوان", "body": "على موبايل بطيء، زرار تسجيل الدخول بقى بيستنى لحد ما الصفحة تجهز قبل ما يندس، فلو دوست بدري كلمة السر مبقتش بتظهر في شريط العنوان واللي كتبته مبقاش بيتمسح." }
+}

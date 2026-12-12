@@ -5,6 +5,7 @@ promise, with no person and no "Assign to me" (#2155)
 promise, and one an Agent is working keeps its Agent and the window says why; Comments under their authors with their time, Activity in words with the Agent of each event, each Run with its state and summary, and the Engine's worker log (#2158)
 promise; a Viewer reads it with the Read only line and no control that writes, a Task of an Agent hidden from them, or of another Company, does not open; nothing the browser is sent names a profile, the Engine's address or its key; with the Engine stopped a tab keeps what it last read and says so, and a Task opened then draws what the board holds of it.
 promise: An open Task follows the Engine live (#840): a comment added there shows in its window with no reload.
+promise: A Run the provider's usage limit stopped reads so in its Runs and once in the Activity, never as Finished, and the Engine's error line is not drawn (#2794).
 runtime: 40 s
 also guarded by: company-card.test.mjs (the read through the handle)
 also guarded by, card-description.test.mjs (the description's blocks)
@@ -12,6 +13,7 @@ also guarded by, route-permissions.test.mjs (the route's Role)
 decision: new (#835)
 decision; shortened (#2155)
 decision; extended (#2158)
+decision, extended (#2794)
 
 ## Cases
 
@@ -19,6 +21,7 @@ decision; extended (#2158)
 | `kanban-card.spec.ts` "the window opens over the board in two columns, and full screen in one column on a phone" | stays | Added with #835. The approved layout at both widths, measured from the drawn window. |
 | `kanban-card.spec.ts` "the window reads the Card from the Engine: its description with its to-dos, its details, and what it waits for, which opens" | stays | Added with #835. The description drawn from the Engine's Markdown, the details, and a chip that opens the Task it waits for over the same board. |
 | `kanban-card.spec.ts` "a done Card shows its summary above the tabs, and its comments, activity and Runs from the Engine" | stays | Added with #835. The summary's place, each tab's rows as drawn, and the tabs moved between by the keyboard. |
+| `kanban-card.spec.ts` "a Run the provider's usage limit stopped reads so in its Runs and once in the Activity, never as Finished" | stays | Added with #2794 (fault class L): the Engine's `rate_limited` Run and event in the window's own words, its per-tick cooldown and its error line left out. |
 | `kanban-card.spec.ts` "a Viewer opens the window and is offered nothing that writes; a Card of an Agent hidden from them, or of another Company, does not open" | stays | Added with #835. Permissions through the server: the Viewer's window, a hidden Agent's Task refused on the page and on the route, and another Company's closed. |
 | `kanban-card.spec.ts` "nothing the browser is sent for a Card names a profile, the Engine's address or its key, and a malformed read is refused" | stays | Added with #835. Everything the browser got while the window read, and the route's refusals. |
 | `kanban-card.spec.ts` "a tab the Engine stops answering for keeps what it last read, and the rest of the window still draws" | stays | Added with #835. The last good read kept in the browser while the Engine refuses the Task's read, and a window opened then. |

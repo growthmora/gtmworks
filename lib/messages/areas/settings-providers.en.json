@@ -77,5 +77,6 @@
   "providersOffSaved": "{0} is switched off",
   "providersOrderError": "Couldn’t save that change. Try again.",
   "providersOrderNotAllowed": "Only an Administrator of the company can order a provider or switch one off.",
-  "signInAccountNeeded": "This provider holds more than one sign-in: disconnect each from its own row."
+  "signInAccountNeeded": "This provider holds more than one sign-in: disconnect each from its own row.",
+  "providersKeyOut": "A key is set, and its usage ran out: no agent can answer on it until it resets."
 }

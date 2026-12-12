@@ -1,5 +1,6 @@
 'use client';
 import { appByKey } from '@/lib/app-catalogue.mjs';
+import { pollHeader } from '@/lib/person-use.mjs';
 // The Owner's sign-in to an app for one Agent, as Settings, Apps runs it (#30): the vendor's window opens at the press
 // (before the answer, so the browser lets it open) and is pointed at the vendor's page once gtmworks has it, never
 // knowing this page; the sign-in is then followed through /api/company-apps until it connects, fails or is stopped,
@@ -22,7 +23,7 @@ async function ask(body:Record<string,unknown>,signal?:AbortSignal,within=askFor
  const given=new Promise<Answer>(resolve=>ended.signal.addEventListener('abort',()=>resolve(failed),{once:true}));
  if(signal?.aborted) end();
  const asked=(async()=>{ try {
-  const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ended.signal});
+  const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'action')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body),signal:ended.signal});
   return {ok:response.ok,body:await response.json().catch(()=>({})) as Record<string,unknown>};
  } catch { return failed; } })();
  try { return await Promise.race([asked,given]); } finally { clearTimeout(timer); signal?.removeEventListener('abort',end); end(); }

@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { supabaseConfig } from './lib/supabase-config';
+import { personAction } from './lib/person-use.mjs';
 
 export async function middleware(request: NextRequest) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -26,12 +27,17 @@ export async function middleware(request: NextRequest) {
   });
 
   // Refresh before server components read the session, and persist rotated tokens.
-  await client.auth.getUser();
+  const { data: { user } } = await client.auth.getUser();
+  // A signed-in person's own action marks the install used, so an automatic update waits for a quiet hour (#2889, ADR
+  // 0020); the database moves the time at most once a minute. A tab left open that only polls is not use. A mark that
+  // fails is not the person's problem: the request goes on.
+  if (user && personAction(request)) await client.rpc('note_install_use').then(() => undefined, () => undefined);
   return response;
 }
 
 export const config = {
   // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453). /api/session reads the
-  // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well.
-  matcher: ['/((?!api/health|api/config|api/session|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well; so does
+  // /api/install-use, which marks the install used itself (#2889).
+  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

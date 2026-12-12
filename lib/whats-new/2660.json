@@ -1,0 +1,6 @@
+{
+ "issue": 2660,
+ "date": "2026-12-12",
+ "en": { "title": "A task's run stopped by the provider's limit says so", "body": "A run your provider's usage limit stopped now reads \"Stopped by the provider's usage limit\" with a line in the task's Activity, instead of \"Finished\", and an assistant's move to Done is logged once even when its answer was lost." },
+ "ar": { "title": "التشغيل اللي وقف عشان حد المزوّد بيقول كده", "body": "التشغيل اللي وقف عشان حد الاستخدام عند المزوّد بقى مكتوب عليه «وقف عشان حد الاستخدام عند المزوّد» ومعاه سطر في نشاط المهمة بدل «خلص»، ونقل المساعد للمهمة لـ«خلصت» بيتسجّل مرة واحدة حتى لو الرد ضاع." }
+}

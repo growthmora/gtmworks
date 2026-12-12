@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { ephemeralPorts, maxLanes, portOf, stackPortRange, stackPorts } from './lane.mjs';
+import { ephemeralPorts, maxLanes, portOf, proxyPort, stackPortRange, stackPorts } from './lane.mjs';
 import { portHolders } from '../scripts/ci-runner.mjs';
 
 // Every job runs on GitHub's free standard runners (#37, decision 0038): the PC runs no gtmworks job any more (#334).
@@ -111,6 +111,24 @@ test('every port the stack and each of its lanes binds lies below the kernel\'s 
   for (const base of lines) assert.ok(inside(base + 100 * n), `${base + 100 * n} (lane ${n}) in ${stackPortRange}`);
   for (const role of Object.keys(stackPorts)) assert.ok(inside(portOf(role, n)), `${role} of lane ${n} in ${stackPortRange}`);
  }
+});
+
+// The production-shaped suite's proxy bound :443, and a listener the runner held on 443 failed the bind (#2921, run
+// 48948852146): it serves on a port of the stacks' own range instead, on loopback, and names the holders when it fails.
+test('the proxy suite serves on a port of the stacks\' range that no lane binds, never 443 (#2921)', () => {
+ const [low, high] = stackPortRange.split('-').map(Number);
+ assert.ok(proxyPort >= low && proxyPort <= high, `${proxyPort} in ${stackPortRange}`);
+ for (let n = 0; n < maxLanes; n++) for (const role of Object.keys(stackPorts)) assert.notEqual(portOf(role, n), proxyPort, `${role} of lane ${n}`);
+ const config = readFileSync('playwright.proxy.config.ts', 'utf8');
+ assert.match(config, /baseURL: `https:\/\/\$\{host\}:\$\{proxyPort\}`/);
+ assert.match(config, /env: \{ PROXY_PORT: String\(proxyPort\) \}/);
+ const stack = readFileSync('scripts/proxy-stack.sh', 'utf8');
+ assert.match(stack, /^port=\$\{PROXY_PORT:\?/m);
+ assert.match(stack, /^\$host:\$port \{\n\tbind 127\.0\.0\.1\n/m);
+ assert.match(stack, /APP_ORIGIN="https:\/\/\$host:\$port"/);
+ for (const line of stack.split('\n').filter(line => !/^\s*#/.test(line))) assert.doesNotMatch(line, /\b443\b/, line);
+ for (const line of stack.split('\n').filter(line => /^\s*curl\b/.test(line))) assert.match(line, /--resolve "\$host:\$port:127\.0\.0\.1" "https:\/\/\$host:\$port\//, line);
+ assert.match(stack, /not_started\(\) \{[^\n]*node scripts\/ci-runner\.mjs holders/);
 });
 
 test('no job reserves ports or changes the runner\'s port range: the stack needs neither (#1621)', () => {
