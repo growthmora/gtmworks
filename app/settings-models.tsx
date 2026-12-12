@@ -146,7 +146,10 @@ const unlisted=(value:string|null,options:ModelOption[]):ModelOption|null=>{
 };
 // A model as a person reads it (#2700): the model's own name, as the choice rows show it, never the Engine's
 // provider/model id ("opencode-go/deepseek-v4.1-flash"). A side job's "auto/" (no provider of its own) is left out too.
-const modelText=(value:string)=>{ const at=value.indexOf('/'); return at>=0&&at<value.length-1?value.slice(at+1):value; };
+// A choice is provider/model; a Fallback chain several entries long reads "a, b" (lib/fallback-model.mjs chainText), each
+// entry named by its own model (#2965).
+const entryText=(value:string)=>{ const at=value.indexOf('/'); return at>=0&&at<value.length-1?value.slice(at+1):value; };
+const modelText=(value:string)=>value.split(', ').map(entryText).join(', ');
 const modelName=(value:string|null)=>value?<bdi dir="ltr">{modelText(value)}</bdi>:null;
 
 // The Company's default model (#29, #938; GLOSSARY: Default model): applied to every Agent, never stored, and no Agent follows it.

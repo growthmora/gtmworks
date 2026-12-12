@@ -827,6 +827,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // install's `gtmworks sign-in claude`) puts a Claude subscription with no ~/.anthropic_oauth.json, so the Engine's own
   // sign-in status does not see it (#438).
   defaultPool:/** @type {Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null,place?:number,off?:boolean}[]>} */({}),
+  // A profile's own pool entries, by profile then provider: where a profile holds entries of a provider, its pool lists
+  // those instead of the root's (read_credential_pool), as the shared space's keys are its own (#2965).
+  profilePools:/** @type {Map<string,Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null}[]>>} */(new Map()),
   // The pinned Engine with scripts/engine-pool-order.sh (#621): PUT /api/credentials/pool/<provider>/order puts the root's
   // rows of a provider in the Owner's order and marks those switched off. A Run on a subscription takes the first account
   // of its provider switched on and not exhausted; an account in `outOfQuota` answers it with a usage limit, so the Engine
@@ -3099,7 +3102,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.poolFail) return send(response,500,{detail:'Internal Server Error'});
     // A read that names its profile (the accounts list, #618) failing alone, while the sign-in status still reads.
     if(settings.poolNamedFail&&url.searchParams.has('profile')) return send(response,500,{detail:'Internal Server Error'});
-    const pool={...settings.defaultPool};
+    const pool={...settings.defaultPool,...(scoped!=='default'?settings.profilePools.get(scoped):null)};
     const env=(scoped==='default'?settings.defaultEnv:settings.profiles.get(scoped)?.env)||{};
     if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
     return send(response,200,{providers:Object.entries(pool).filter(([,entries])=>entries.length).map(([provider,entries])=>({provider,

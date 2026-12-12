@@ -1,0 +1,6 @@
+{
+ "issue": 2965,
+ "date": "2026-12-12",
+ "en": { "title": "A switched-off provider stays off when a model list can't be read", "body": "A provider you switched off is still kept out of an agent's model and a new chat when another provider's model list can't be read; \"Out of quota\" now reads the key your company actually holds; and a fallback chain names each of its models." },
+ "ar": { "title": "المزوّد اللي قفلته بيفضل مقفول حتى لو قايمة موديلات ماتقريتش", "body": "المزوّد اللي قفلته بيفضل برّه موديل الوكيل والمحادثة الجديدة حتى لو قايمة موديلات مزوّد تاني ماتقريتش؛ و\"الحصة خلصت\" بقت بتقرا المفتاح اللي شركتك ماسكاه فعلًا؛ والموديلات البديلة لما تبقى كذا واحد بتتقال كل واحدة باسمها." }
+}
