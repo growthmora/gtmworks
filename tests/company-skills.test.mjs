@@ -110,7 +110,7 @@ test('a write is checked and logged by the database, keeps Unix line endings, an
   assert.deepEqual(session.logged,[{c:company,agent:writer,skill:'weekly-recap',act:'written'}],'the write is in the Company log');
   // The locked shared skills' names are reserved, even before the shared folder holds them, and so is every Business
   // line's own skill, `line-<slug>`, whether the line is made yet or not (#1206): a profile's own copy would hide it.
-  for(const name of ['company-knowledge','business-lines','line-paid-ads','line-line']) {
+  for(const name of ['company-knowledge','business-lines','task-drafts','line-paid-ads','line-line']) {
    assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(db,{company,agent:lead,content:skillMd(name)})),{state:'shared',name});
   }
   assert.equal(fake.settings.skills.get(companyProfile(company)),undefined,'no reserved name is written');

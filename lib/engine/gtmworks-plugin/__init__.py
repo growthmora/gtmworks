@@ -348,8 +348,8 @@ def _same_tools(path) -> None:
 
 
 # The Company's locked shared Skills every Agent reads (lib/shared-skills.mjs lockedSkills), held in the Company's shared
-# space cs-<company id>: the Company knowledge, and the Business lines (#1155).
-SHARED_SKILLS = ("company-knowledge", "business-lines")
+# space cs-<company id>: the Company knowledge, the Business lines (#1155), and the rule on a draft's one copy (#2959).
+SHARED_SKILLS = ("company-knowledge", "business-lines", "task-drafts")
 
 
 def _shared_skills(path) -> None:
