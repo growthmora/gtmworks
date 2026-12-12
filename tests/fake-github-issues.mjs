@@ -25,6 +25,8 @@ export const AREA_LABELS = [
 // GitHub's does.
 export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }] } = {}) => {
   const calls = [];
+  // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
+  const lagging = new Set();
   let next = Math.max(100, ...Object.keys(issues).map(Number)) + 1;
   const page = (items, number) => JSON.stringify(items.slice((number - 1) * 100, number * 100));
   const gh = (args, input) => {
@@ -37,7 +39,7 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=([^&]+)&per_page=100&page=(\d+)$/);
     if (list) {
       const wanted = list[1].split(',').map(decodeURIComponent);
-      const open = Object.entries(issues).filter(([, issue]) => issue.state === 'open' && wanted.every(name => issue.labels.includes(name)))
+      const open = Object.entries(issues).filter(([number, issue]) => !lagging.has(Number(number)) && issue.state === 'open' && wanted.every(name => issue.labels.includes(name)))
         .map(([number, issue]) => ({ number: Number(number), title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${number}` }));
       return page(open, Number(list[2]));
     }
@@ -52,11 +54,15 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
       issues[number] = { title: data.title, body: data.body, labels: data.labels, state: 'open', comments: [] };
       return JSON.stringify({ number, html_url: `https://example.test/${number}` });
     }
+    const close = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
+    if (close && data.state) { issues[close[1]].state = data.state; issues[close[1]].state_reason = data.state_reason; return '{}'; }
     const edit = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
     if (edit) { issues[edit[1]].body = data.body; return '{}'; }
     const comment = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/comments --input -$/);
     if (comment) { issues[comment[1]].comments.push(data.body); return JSON.stringify({ html_url: `https://example.test/${comment[1]}#c` }); }
     throw new Error(`unexpected call: ${line}`);
   };
-  return { gh, calls, issues };
+  // This stand-in shows every issue at once unless told to lag, so a filing need not wait for it.
+  gh.settle = () => {};
+  return { gh, calls, issues, lagging };
 };

@@ -124,11 +124,11 @@ test('an issue triage moves on between the list and the write is not written: th
   const { gh: working, issues } = fakeGithub();
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
   // Triage moves it on and fills the charter right after the finder read the list.
-  const gh = (args, input) => {
+  const gh = Object.assign((args, input) => {
     const out = working(args, input);
     if (args.join(' ').includes('issues?state=open')) { issues[first.number].labels = ['ready-for-agent', 'area:apps']; issues[first.number].body += '\nHome filled by triage'; }
     return out;
-  };
+  }, { settle: working.settle });
   const next = fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh });
   assert.equal(next.action, 'opened');
   assert.notEqual(next.number, first.number);
@@ -141,11 +141,11 @@ test('an issue triage moves on between the list and the write is not written: th
 test('a line goes on the body as it is just before the write, keeping an edit triage made since the list was read', () => {
   const { gh: working, issues } = fakeGithub();
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
-  const gh = (args, input) => {
+  const gh = Object.assign((args, input) => {
     const out = working(args, input);
     if (args.join(' ').includes('issues?state=open')) issues[first.number].body = issues[first.number].body.replace('## Acceptance', 'A note from triage.\n\n## Acceptance');
     return out;
-  };
+  }, { settle: working.settle });
   fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh });
   assert.match(issues[first.number].body, /A note from triage\./);
   assert.equal(lines(issues[first.number].body).length, 2);
@@ -154,11 +154,44 @@ test('a line goes on the body as it is just before the write, keeping an edit tr
 test('the details comment is posted before the line, so a filing cut between them is completed by its retry', () => {
   const { gh: working, issues } = fakeGithub();
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
-  const gh = (args, input) => { if (args.includes('PATCH')) throw new Error('cut'); return working(args, input); };
+  const gh = Object.assign((args, input) => { if (args.includes('PATCH')) throw new Error('cut'); return working(args, input); }, { settle: working.settle });
   assert.throws(() => fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh }), /cut/);
   assert.equal(issues[first.number].comments.length, 2, 'the details arrived');
   assert.equal(fileFinding({ repository: 'o/r', finding: finding({ title: 'Other' }), gh: working }).action, 'added', 'the retry adds the line');
   assert.equal(lines(issues[first.number].body).length, 2);
+});
+
+test('findings filed one after another while GitHub\'s list lags behind a new issue converge on one issue', () => {
+  const { gh, issues, lagging } = fakeGithub();
+  // Every issue the finder opens is missing from the list until the finder has waited for it to settle.
+  const opening = (args, input) => {
+    const out = gh(args, input);
+    if (args.join(' ') === 'api --method POST repos/o/r/issues --input -') lagging.add(JSON.parse(out).number);
+    return out;
+  };
+  const settle = () => lagging.clear();
+  const first = fileFinding({ repository: 'o/r', finding: finding(), gh: opening, settle: () => {} });
+  // The second filing comes before the list shows the first issue: it opens its own, then, once settled, sees the first.
+  const second = fileFinding({ repository: 'o/r', finding: finding({ title: 'Second' }), gh: opening, settle });
+  assert.equal(second.number, first.number, 'filed in the lower-numbered issue');
+  assert.equal(second.action, 'added');
+  const extra = Object.keys(issues).map(Number).find(number => number !== first.number);
+  assert.equal(issues[extra].state, 'closed');
+  assert.equal(issues[extra].state_reason, 'duplicate');
+  assert.match(issues[extra].comments.at(-1), new RegExp(`Duplicate of #${first.number}`));
+  assert.deepEqual(lines(issues[first.number].body).map(line => line.split(' — ')[0]), ['- [ ] The key field loses its focus on save', '- [ ] Second']);
+  assert.match(issues[first.number].comments.at(-1), /Second/, 'the details are on the issue that stays');
+});
+
+test('a filing that opens the lowest issue of its area keeps it, and waits once for the list to settle', () => {
+  const { gh, issues } = fakeGithub();
+  let settled = 0;
+  const filed = fileFinding({ repository: 'o/r', finding: finding(), gh, settle: () => { settled++; } });
+  assert.equal(filed.action, 'opened');
+  assert.equal(issues[filed.number].state, 'open');
+  assert.equal(settled, 1);
+  fileFinding({ repository: 'o/r', finding: finding({ title: 'Second' }), gh, settle: () => { settled++; } });
+  assert.equal(settled, 1, 'no wait when the issue was found');
 });
 
 test('an issue on a later page of the open list is still found', () => {
@@ -251,7 +284,7 @@ else process.stdout.write('{"number":77,"html_url":"https://example.test/77"}');
 `);
     chmodSync(join(dir, 'gh'), 0o755);
     writeFileSync(join(dir, 'body.md'), 'The body, from a file.\n`with` a backtick.');
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r' };
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
     const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'area:team-chat', '--title', 'A title', '--source', 'PR #3', '--body-file', join(dir, 'body.md')], { encoding: 'utf8', env });
     assert.equal(filed.status, 0, filed.stderr);
     assert.match(filed.stdout, /opened #77/);

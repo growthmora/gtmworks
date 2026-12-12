@@ -7,6 +7,7 @@ promise: The details comment goes before the line, so a filing cut between them 
 promise: The areas listed are every `area:` label with what it covers and its open triage issue; a finding with no area, title or source is refused before any call; and the command line files a body read from a file and lists the areas through `gh api` alone (#2903).
 promise: A finding's category is carried by the issue it opens; a title is matched whole by the hidden identity at its line's end (a hand-written line by its text before ` — from `), so neither a source nor a title holding ` — from ` mistakes one finding for another; and a body longer than GitHub keeps is cut with a line that says so (#2903).
 promise: A title holding half an emoji is still filed, and an `area:` label spelt with capitals is matched without case and kept as GitHub spells it (#2903).
+promise: Findings filed one after another while GitHub's list does not yet show a new issue converge on the lowest-numbered one: a filing that opened an issue waits for the list, files in an earlier one when it finds it, and closes its own as a duplicate (#2903, #2927).
 runtime: 0.3 s
 also guarded by: `disorder.test.mjs` (the nightly run files through it)
 decision: new (#2903)

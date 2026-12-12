@@ -21,16 +21,20 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // stdin (`--input -`), so no length of it meets the limit of one argument.
 // The issue is read again just before it is written, and left for a new one if triage moved it on meanwhile; the comment
 // goes first and the line second, so a filing cut between the two leaves the details and a retry adds only the line.
+// GitHub's labels-filtered list shows a new issue only a couple of seconds after it is opened (three issues opened for
+// four findings filed in a row, 2026-12-12, #2927), so a filing that opens an issue waits for the list to settle, lists
+// again, and when the area has a lower-numbered triage issue it files there and closes its own as a duplicate: two
+// filings that each opened one converge on the lowest.
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
-// one line is lost (both comments stay); two first findings of an area at once can open two issues, and later findings go
-// to the lower number. Sessions share no lock to serialize them on. Upgrade when one is seen.
+// one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
 //
 // Usage: node scripts/finding.mjs areas
 //          prints each `area:` label, what it covers and its open triage issue, if it has one
 //        node scripts/finding.mjs file --area <area:label> --title <one line> --source <where it came from> [--body-file <file> | --body <text>]
 //                                          [--category bug|enhancement|wish]
 //          adds the finding to its area's issue, or opens the issue; prints what it did
-// The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs).
+// The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs). FINDING_SETTLE_MS sets the wait for GitHub's
+// list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
 export const TRIAGE = 'needs-triage';
 /** The states triage moves an issue to: an issue that carries one is no longer waiting, whatever else it carries. */
@@ -156,8 +160,21 @@ function current({ repository, number, area, gh }) {
 
 const post = (gh, method, path, data) => JSON.parse(gh(['api', '--method', method, path, '--input', '-'], JSON.stringify(data)) || '{}');
 
-/** Files one finding: `{ action: 'opened' | 'added' | 'commented', number, url }`. */
-export function fileFinding({ repository, finding, gh }) {
+/** How long GitHub's labels-filtered list takes to show a new issue, with room to spare (measured about 2 s). */
+const SETTLE_MS = Number(process.env.FINDING_SETTLE_MS ?? 6000);
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Writes the finding into an issue waiting for triage: the details first, then its line unless it is listed already. */
+function addTo({ repository, issue, clean, gh }) {
+  const again = listed(issue.body, clean.title);
+  post(gh, 'POST', `repos/${repository}/issues/${issue.number}/comments`, { body: commentOf(clean, again) });
+  if (!again) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body: withLine(issue.body, lineOf(clean)) });
+  return { action: again ? 'commented' : 'added', number: issue.number, url: issue.url };
+}
+
+/** Files one finding: `{ action: 'opened' | 'added' | 'commented', number, url }`. `settle` waits for GitHub's list to show
+ * an issue just opened (a stand-in `gh` that does not lag carries its own, `gh.settle`). */
+export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (() => sleep(SETTLE_MS)) }) {
   const title = oneLine(finding.title);
   const source = oneLine(finding.source);
   for (const [name, value] of Object.entries({ area: oneLine(finding.area), title, source })) if (!value) throw new Error(`a finding needs its ${name}`);
@@ -167,15 +184,20 @@ export function fileFinding({ repository, finding, gh }) {
   const listedIssue = triageIssue({ repository, area, gh });
   // Read again just before writing: triage may have moved it on, or edited its body, since the list was read.
   const issue = listedIssue && current({ repository, number: listedIssue.number, area, gh });
-  if (!issue) {
-    const opened = post(gh, 'POST', `repos/${repository}/issues`, { title: `Findings to triage: ${area}`, body: issueBody(area, clean), labels: [TRIAGE, area, ...(finding.category ? [finding.category] : [])] });
+  if (issue) return addTo({ repository, issue, clean, gh });
+  const opened = post(gh, 'POST', `repos/${repository}/issues`, { title: `Findings to triage: ${area}`, body: issueBody(area, clean), labels: [TRIAGE, area, ...(finding.category ? [finding.category] : [])] });
+  // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
+  settle();
+  const lowest = triageIssue({ repository, area, gh });
+  const earlier = lowest && lowest.number < opened.number && current({ repository, number: lowest.number, area, gh });
+  if (!earlier) {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
     return { action: 'opened', number: opened.number, url: opened.html_url };
   }
-  const again = listed(issue.body, title);
-  post(gh, 'POST', `repos/${repository}/issues/${issue.number}/comments`, { body: commentOf(clean, again) });
-  if (!again) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body: withLine(issue.body, lineOf(clean)) });
-  return { action: again ? 'commented' : 'added', number: issue.number, url: issue.url };
+  const filed = addTo({ repository, issue: earlier, clean, gh });
+  post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: `Duplicate of #${earlier.number}, the area's triage issue, which GitHub's list did not show yet when this was opened; the finding is filed there.` });
+  post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'duplicate' });
+  return filed;
 }
 
 /** Files each finding of a run; one that fails is a warning naming it, and the rest are still filed. */

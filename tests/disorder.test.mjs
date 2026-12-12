@@ -73,7 +73,7 @@ test('a finding that could not be filed is named and the rest are still filed', 
   t.mock.method(console, 'log', () => {});
   const { gh: working } = fakeGithub();
   let calls = 0;
-  const gh = (args, input) => { if (++calls === 2) throw Object.assign(new Error('boom'), { stderr: 'HTTP 502' }); return working(args, input); };
+  const gh = Object.assign((args, input) => { if (++calls === 2) throw Object.assign(new Error('boom'), { stderr: 'HTTP 502' }); return working(args, input); }, { settle: working.settle });
   const two = { suites: [{ title: 'a.spec.ts', file: 'a.spec.ts', specs: [
     { title: 'one', line: 1, tests: [{ status: 'unexpected', results: [{ status: 'failed', error: { message: 'x' } }] }] },
     { title: 'two', line: 2, tests: [{ status: 'unexpected', results: [{ status: 'failed', error: { message: 'y' } }] }] },
