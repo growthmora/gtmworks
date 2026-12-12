@@ -111,6 +111,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // come back. It stays until a live read comes back, which is the first word that the page can reach the server again.
  const [noConnection,setNoConnection]=useState(false);
  const reading=useRef<AbortController|null>(null);
+ // A limit the poll told while a live read runs waits for that read's end (#2669 review): the poll never replaces an open
+ // Turn's state, and a read that then ends with no Turn open offers the limit the poll last told.
+ const pendingLimit=useRef<{at:number|null,was:number|null}|null>(null);
+ const applyLimit=useCallback((at:number|null,was:number|null)=>{
+  if(at!==null) { const resetsAt=new Date(at).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===resetsAt?now:{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt,armable:true}); }
+  else if(was!==null) { const gone=new Date(was).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===gone?null:now); }
+ },[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
  const letGoRef=useRef(letGo); useEffect(()=>{ letGoRef.current=letGo; });
@@ -261,6 +268,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // not keep the Agent thinking (#1101).
     const settleEnd=():string|null=>{
      reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setAsking(null); setSteers([]);
+     const pending=pendingLimit.current; pendingLimit.current=null;
+     if(pending) applyLimit(pending.at,pending.was);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
@@ -320,7 +329,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
- },[company,conversation,settle,setRetry,setSteers,filing]);
+ },[company,conversation,settle,setRetry,setSteers,filing,applyLimit]);
  // The browser's own connection (#1588): a lost one says so in place of "Thinking", and a returning one asks the read
  // again at once, whether it was between tries or still waiting on the old connection, rather than wait it out.
  useEffect(()=>{
@@ -362,10 +371,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // it offers it (`limited`); the limit gone (armed, or replaced by a new message, here or elsewhere) takes back an offer
  // of that reset. A page that follows a Turn learns its end from the live read instead.
  const heldLimit=useCallback((at:number|null,was:number|null)=>{
-  if(reading.current) return;
-  if(at!==null) { const resetsAt=new Date(at).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===resetsAt?now:{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt,armable:true}); }
-  else if(was!==null) { const gone=new Date(was).toISOString(); setUnfinished(now=>now?.armable&&now.resetsAt===gone?null:now); }
- },[]);
+  if(reading.current) { pendingLimit.current={at,was:pendingLimit.current?pendingLimit.current.was:was}; return; }
+  applyLimit(at,was);
+ },[applyLimit]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
  // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
  // no answer is awaited, so a page that sent nothing keeps nothing.

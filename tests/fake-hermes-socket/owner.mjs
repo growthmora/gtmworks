@@ -27,7 +27,7 @@ export function ownerOf(ctx) {
   owned.delete(stored);
   write(stored,{role:'assistant',content:answer,finish_reason:'stop'});
   for(const {chat,text,input} of held.forwarded) {
-   write(stored,{role:'user',content:text,display_kind:'internal_notification',display_metadata:{submission_id:input}});
+   write(stored,{role:'user',content:text,display_metadata:{submission_id:input}});
    emit(chat,'message.start',{turn_id:hex(12)});
    const reply=`Reply to: ${text}`;
    write(stored,{role:'assistant',content:reply,finish_reason:'stop'});

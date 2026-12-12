@@ -9,6 +9,7 @@ promise; a title a list held is kept when a later list does not hold the session
 promise; the view changes only when something it holds changed, and each listener is told once (#2754).
 promise; a send's Turn is filed by the send's key whatever order its frames come in: an end before the send's answer, a stop before the message's row is known and Steps before the answer each draw the finished Turn (#2755, #1759, #1795).
 promise; a Turn's end is answered by the first read asked after it that lands with the session, so a slow read asked earlier, or the end's own read landing late, never leaves the live Turn beside the stored reply (#2857).
+promise; a read asked after a Turn's end that lands with nothing new, changing no view, still tells the end's wait (`onDrawn`) (#2857).
 runtime: 0.3 s
 also guarded by: conversation-refresh-order.test.tsx (the same rules through the hook, over fetch)
 also guarded by; conversation-read.spec.ts (the older page read on a scroll to the top)

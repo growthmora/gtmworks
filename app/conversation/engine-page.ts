@@ -136,12 +136,12 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  };
  useEffect(()=>{ refreshRef.current=refresh; });
  // The read a Turn's end waits on before its live turn goes (#2857): its own, or the first read asked after it that lands
- // with the session (the store's `drawnSince`), whichever comes first, so a slow answer to its own read never keeps the live
+ // with the session (the store's `onDrawn`, `drawnSince`), whichever comes first, so a slow answer to its own read never keeps the live
  // turn beside the reply a later read already drew.
  const endRead=()=>new Promise<Refreshed>(resolve=>{
   let order=0; let done=false;
   const finish=(outcome:Refreshed)=>{ if(done) return; done=true; unsubscribe(); resolve(outcome); };
-  const unsubscribe=store.subscribe(()=>{ if(order&&store.drawnSince(order)) finish('read'); });
+  const unsubscribe=store.onDrawn(()=>{ if(order&&store.drawnSince(order)) finish('read'); });
   void refresh(false,asked=>{ order=asked; }).then(finish,()=>finish('again'));
  });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back

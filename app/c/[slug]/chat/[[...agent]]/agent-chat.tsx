@@ -105,6 +105,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const frame={conversation:{id:conversation,agent_id:current?.id??null,agent_name:current?.name??'',face:current?.id??''},messages:[],usage:null,pending:false,failed:false,working:null,canStop:false};
  const {record,sending:draw}=useConversationRecord({company,initial:frame});
  const drawing=record.messages.length>0;
+ // The message drawn and the Agent working under it are at the transcript's end, in view on a short screen too (#2784 review).
+ useEffect(()=>{ const box=transcript.current; if(drawing&&box) box.scrollTop=box.scrollHeight; },[drawing]);
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
    <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={project&&<ProjectHead project={project}/>}/>

@@ -93,6 +93,33 @@ test('the wait line clears as the Turn\'s end is read, while the session\'s read
 
 // #2669: a tab left idle while another tab's Turn ended on a limit a day or more away learns of the held limit from the
 // sidebar's poll, with no reload, and offers Retry; once the limit goes (armed or replaced elsewhere), the offer goes.
+// #2669 review: a poll that tells the limit while the live read is still open waits for that read, which then ends with no
+// Turn open; the offer is drawn then, though later polls tell the same limit.
+test('a limit the poll told while the live read was open is offered once that read ends with no Turn', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const reset = Date.now() + 78 * hours;
+ const id = `${record.conversation.id}-${opens + 1}`;
+ const chats = [[{ id, at: '2026-12-11T10:00:00Z', title: 'Plan', limited: reset }]];
+ let release = () => {};
+ const held = new Promise<Response>(resolve => { release = () => resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } })); });
+ let lives = 0;
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: chats[0] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return lives++ === 0 ? held : Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}>{page('en', { open: true })}</SidebarLive>);
+ await vi.advanceTimersByTimeAsync(10000);
+ expect(lives, 'the live read is open').toBe(1);
+ expect(note('rate-limit'), 'the poll does not replace an open read').toBeNull();
+ release();
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('Retry when it resets');
+});
+
 test('an idle tab offers Retry for a limit another tab\'s Turn reached, and takes the offer back once the limit goes', async () => {
  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
  vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));

@@ -241,3 +241,17 @@ test('a Turn\'s end is answered by the first read asked after it that lands with
  expect(chat.newest(end, found([person, reply]))).toEqual({ outcome: 'read' });
  expect(words(chat)).toBe('Hello | Hi, Omar.');
 });
+
+// #2857 (review): a later read that lands with nothing new (an empty page, which keeps the rows drawn) changes no view, so no
+// view's listener hears it; the end's wait is told of every draw all the same.
+test('a read asked after a Turn\'s end that lands with nothing new tells the end\'s wait, though no view changed (#2857)', () => {
+ const chat = store();
+ expect(chat.newest(chat.read(), found([person, reply]))).toEqual({ outcome: 'read' });
+ const end = chat.read(); const later = chat.read();
+ let views = 0; let draws = 0;
+ chat.subscribe(() => { views += 1; });
+ chat.onDrawn(() => { if (chat.drawnSince(end)) draws += 1; });
+ expect(chat.newest(later, found([]))).toEqual({ outcome: 'read' });
+ expect(views).toBe(0);
+ expect(draws).toBe(1);
+});
