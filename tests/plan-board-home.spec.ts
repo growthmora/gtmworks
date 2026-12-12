@@ -501,9 +501,13 @@ for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) 
    await page.goto(`${frame}/views`);
    await inner.locator('#company-views-filter').click();
    await inner.locator('#due-week').check();
-   // The box is drawn by its label, which takes the click as a person's would.
-   await inner.locator('label.company-completed').click();
-   await expect(inner.locator('#company-completed')).not.toBeChecked();
+   // The box is drawn by its label, which takes the click as a person's would; the Due choice's answer redraws the
+   // filters, so a click on the label it replaced is pressed again, and only while the box is still ticked.
+   const completedBox=inner.locator('#company-completed');
+   await expect(async()=>{
+    if(await completedBox.isChecked()) await inner.locator('label.company-completed').click();
+    await expect(completedBox).not.toBeChecked({timeout:1000});
+   }).toPass();
    await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
    await testInfo.attach(`company-filters-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
   } finally { await context.close(); }
