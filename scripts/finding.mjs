@@ -46,14 +46,22 @@ const titleKey = title => oneLine(title).toLowerCase();
 
 const charter = charterWith('Triage writes here, when it moves this issue to `ready-for-agent`, which of the four answers the work is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal").');
 
-const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source}`;
+/** A line's identity, hidden at its end: its title's key, encoded, so no title or source can be read as another's. */
+const idOf = title => `<!-- finding: ${encodeURIComponent(titleKey(title))} -->`;
+const ID = /<!-- finding: (\S+) -->\s*$/;
+const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source} ${idOf(title)}`;
 
-/** Whether an issue's body lists the title already: a checklist line that starts with it and ` — from `, whatever its source. */
+/** Whether an issue's body lists the title already: a checklist line with its identity, or one a person wrote whose text
+ * before its first ` — from ` (or the whole line) is the title. */
 function listed(body, title) {
-  const wanted = `${titleKey(title)}${FROM}`;
+  const key = titleKey(title);
   return String(body ?? '').split(/\r?\n/).some(line => {
     const item = line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1];
-    return item !== undefined && oneLine(item).toLowerCase().startsWith(wanted);
+    if (item === undefined) return false;
+    const id = item.match(ID)?.[1];
+    if (id !== undefined) return decodeURIComponent(id) === key;
+    const at = item.indexOf(FROM);
+    return titleKey(at === -1 ? item : item.slice(0, at)) === key;
   });
 }
 

@@ -12,7 +12,8 @@ import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 // stand-in `gh` that answers only REST calls (tests/fake-github-issues.mjs).
 
 const finding = (more = {}) => ({ area: 'area:apps', title: 'The key field loses its focus on save', body: 'Seen on the Apps page: the field blurs.', source: 'review thread https://example.test/pr/5#r1', ...more });
-const lines = body => body.split('\n').filter(line => /^- \[[ x]\] /.test(line) && !line.includes('**Home.**') && !/^- \[ \] (Nothing|Hermes's|Anything)/.test(line));
+// The findings' lines as a reader sees them: the hidden identity at each one's end left out.
+const lines = body => body.split('\n').filter(line => /^- \[[ x]\] /.test(line) && !line.includes('**Home.**') && !/^- \[ \] (Nothing|Hermes's|Anything)/.test(line)).map(line => line.replace(/ <!-- finding: \S+ -->$/, ''));
 
 test('an area with no triage issue gets one, titled for its area, labelled needs-triage and its area, the finding its one line and its body a comment', () => {
   const { gh, issues } = fakeGithub();
@@ -161,6 +162,20 @@ test('a source that holds " — from " does not hide a title already listed', ()
   const again = fileFinding({ repository: 'o/r', finding: finding({ source: 'PR #5' }), gh });
   assert.equal(again.action, 'commented');
   assert.equal(lines(issues[first.number].body).length, 1);
+});
+
+test('a title that is the start of a listed one, up to its " — from ", is a finding of its own', () => {
+  const { gh, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding({ title: 'a — from b' }), gh });
+  const second = fileFinding({ repository: 'o/r', finding: finding({ title: 'a' }), gh });
+  assert.equal(second.action, 'added');
+  assert.equal(lines(issues[first.number].body).length, 2);
+  assert.equal(fileFinding({ repository: 'o/r', finding: finding({ title: 'A — from  b' }), gh }).action, 'commented', 'the same title, in other case and spacing');
+});
+
+test('a line a person wrote without an identity still counts as listed by its title', () => {
+  const { gh } = fakeGithub({ 42: { title: 'x', body: '## Acceptance\n\n- [ ] The key field loses its focus on save — from a call\n\n## Hermes charter\n', labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] } });
+  assert.equal(fileFinding({ repository: 'o/r', finding: finding(), gh }).action, 'commented');
 });
 
 test('a body longer than GitHub keeps is cut in its comment, with a line that says so', () => {
