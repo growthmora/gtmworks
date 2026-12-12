@@ -1,5 +1,5 @@
 import { api, later, pageId, say, t } from './shared.js';
-import { boardId, heardFrom, load, refresh } from './board.js';
+import { boardGone, boardId, heardFrom, load, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -63,7 +63,7 @@ async function dropped() {
   // A board deleted meanwhile has no socket to open again.
   if (me) {
     try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
-      if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
+      if (error.status === 404) { say(t('boardMissing')); boardGone(); return stayClosed(); }
     }
   }
   setTimeout(connect, later(tries++));

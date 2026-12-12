@@ -26,7 +26,7 @@ let startCard = boardPage.dataset.card;
  * The board as the store holds it, up to its change `lastChange`; asked while a read is on its way, it is read again
  * once that one is back, as the first may have been read before something it must hold.
  */
-Object.assign(held, { loading: false, loadAgain: false, lastChange: 0, since: undefined });
+Object.assign(held, { loading: false, loadAgain: false, lastChange: 0, since: undefined, gone: false });
 // A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
 // shown may be missing some made before them).
 export let readTries = 0, readAgain = 0, behind = false;
@@ -35,10 +35,10 @@ export let readTries = 0, readAgain = 0, behind = false;
  * waiting for it. The hello says the board's newest change once the socket watched it (`upTo`): every later change comes
  * on the socket, so a read that holds that change, or a later one, misses none, and one begun before the hello that
  * holds less is read again, once. A card that mirrors another board's (#1379) is not told of a change of that card made
- * before the socket watched: a board that shows one is read again too. `socketFrom` is null until a hello is heard.
+ * before the socket watched: a board that shows one, among its lists or its archived cards, is read again too. `socketFrom` is null until a hello is heard.
  */
 Object.assign(held, { socketFrom: null });
-const showsMirror = () => held.board.lists.some(list => list.cards.some(card => card.mirrorOf));
+const showsMirror = () => held.board.lists.some(list => list.cards.some(card => card.mirrorOf)) || (held.board.archivedCards ?? []).some(card => card.mirrorOf);
 const missesSome = () => held.socketFrom !== null && (held.lastChange < held.socketFrom || showsMirror());
 /** The board's socket said hello: from `upTo` on, every change of the board comes on it. @param {number} upTo */
 export const heardFrom = upTo => {
@@ -47,6 +47,17 @@ export const heardFrom = upTo => {
   // and one that failed and waits to be tried again is tried at once.
   if (!held.loading && (behind || (held.board && missesSome()))) refresh();
 };
+/**
+ * The board is gone, or no longer the person's to read: its socket was dropped and the Add-on answered its activity with
+ * 404 (live.js dropped). What was read of it is taken off the page, and a read still on its way is not drawn: the board
+ * read beside the socket (#3081) may have been answered before the person lost it.
+ */
+export const boardGone = () => {
+  held.gone = true;
+  held.board = null;
+  clearTimeout(readAgain);
+  canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
+};
 export const busy = () => held.dragging || held.renaming !== null;
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
@@ -54,6 +65,7 @@ region('board', () => canvas);
 let firstRead = hold('board');
 export const load = () => {
   clearTimeout(readAgain);
+  if (held.gone) return;
   if (held.loading) { held.loadAgain = true; return; }
   // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle). A write of
   // this page's waiting may be missing from a read now: the board is read once it is saved (write).
@@ -64,6 +76,7 @@ export const load = () => {
   const beforeHello = held.socketFrom === null;
   const done = hold('board');
   api('GET', `boards/${boardId}`).then(read => {
+    if (held.gone) return;
     if (busy()) { held.stale = true; return; }
     // A write made on the page while the board was read may be missing from what was read: the page keeps its own
     // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
@@ -87,6 +100,7 @@ export const load = () => {
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
     else if (held.opened && !held.cell) readHistory();
   }, error => {
+    if (held.gone) return;
     // A board deleted, or no longer the person's to see, is not read again.
     if (error.status === 404 || error.status === 403) {
       held.board = null;

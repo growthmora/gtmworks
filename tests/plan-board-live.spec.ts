@@ -544,19 +544,29 @@ test('a card title being typed when the page reads the board again is saved on t
 // watched it; a read older than that is read again once, and a change made between the read and the watch is on the
 // board exactly once.
 /** The second person's board socket, held: opened to the Add-on once `connect` is called, and what the Add-on sends it
- * (its hello and every change after it) held back until `release`. */
+ * (its hello and every change after it) held back until `release`. `handed(text)` is settled once a message holding
+ * `text` has been handed to the page. */
 async function heldSocket(context:import('@playwright/test').BrowserContext) {
  let connect=()=>{}, release=()=>{};
  const connected=new Promise<void>(done=>{ connect=done; }), released=new Promise<void>(done=>{ release=done; });
+ const sent:string[]=[];
+ const waiters:Array<{text:string,done:()=>void}>=[];
+ const hand=(socket:import('@playwright/test').WebSocketRoute,message:string|Buffer)=>{
+  socket.send(message);
+  const said=String(message);
+  sent.push(said);
+  for(const waiter of waiters.splice(0)) if(said.includes(waiter.text)) waiter.done(); else waiters.push(waiter);
+ };
  await context.routeWebSocket(/\/plan\/addon\/live\?board=/,async socket=>{
   await connected;
   const server=socket.connectToServer();
   const waiting:Array<string|Buffer>=[];
   let open=false;
-  void released.then(()=>{ open=true; for(const message of waiting.splice(0)) socket.send(message); });
-  server.onMessage(message=>{ if(open) socket.send(message); else waiting.push(message); });
+  void released.then(()=>{ open=true; for(const message of waiting.splice(0)) hand(socket,message); });
+  server.onMessage(message=>{ if(open) hand(socket,message); else waiting.push(message); });
  });
- return {connect,release};
+ const handed=(text:string)=>sent.some(said=>said.includes(text))?Promise.resolve():new Promise<void>(done=>{ waiters.push({text,done}); });
+ return {connect,release,handed};
 }
 /** The page's reads of the board itself (`GET api/boards/<board>`), counted. */
 function boardReads(page:Page,board:string) {
@@ -662,6 +672,8 @@ test('a Plan card added between the board\'s read and its socket\'s watch is on 
   await expect(lateBoard.locator('#canvas')).toHaveAttribute('aria-busy','true');
   await expect(lateBoard.locator('#canvas .list')).toHaveCount(0);
   await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, newer'});
+  // The rename has reached the page on its socket while the read still waits; only then is the read answered.
+  await late.handed('One, newer');
   answer();
   await expect.poll(()=>cardNames(lateBoard,'Ideas'),{timeout:second}).toEqual(['One, newer','Meanwhile','After']);
   await expect(lateBoard.locator('#canvas')).toHaveAttribute('aria-busy','false');
@@ -703,4 +715,52 @@ test('an empty board, a board read refused and one that fails are each said as t
   await expect(theirs.getByRole('dialog',{name:'One'})).toBeVisible();
   await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
  } finally { panels(); await Promise.all([one.context.close(),other.context.close()]); }
+});
+
+test('a board read answered before the person lost the board is not drawn once its dropped socket finds the board out of their reach (#3081)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(one.page.request,'POST','boards',{name:'Taken away',visibility:'private'})).body.id as string;
+  const list=(await call(one.page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(one.page.request,'POST',`lists/${list}/cards`,{name:'Secret plan'});
+  expect((await call(one.page.request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  // The page's first read of the board is answered while the manager is on it, and handed to the page only later.
+  let release=()=>{};
+  const released=new Promise<void>(done=>{ release=done; });
+  let asked=()=>{};
+  const answered=new Promise<void>(done=>{ asked=done; });
+  let first=true;
+  await other.context.route(url=>url.pathname===`${addon}/api/boards/${board}`,async route=>{
+   if(!first) return route.continue();
+   first=false;
+   const response=await route.fetch();
+   asked();
+   await released;
+   await route.fulfill({response});
+  });
+  // The board's socket, which the test drops.
+  let drop=()=>{};
+  await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   drop=()=>{ socket.close(); server.close(); };
+  });
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await answered;
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  // The manager is taken off the private board, and the socket drops: asked about the board, the Add-on says it is not
+  // theirs (404), and the page shows the board as missing.
+  expect((await call(one.page.request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+  drop();
+  await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
+  // The read answered before then arrives; once the page has settled it (the canvas no longer busy), what it holds is
+  // not drawn.
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','true');
+  release();
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
+  await expect(theirs.locator('#canvas .list')).toHaveCount(0);
+  await expect(theirs.getByText('Secret plan')).toHaveCount(0);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });

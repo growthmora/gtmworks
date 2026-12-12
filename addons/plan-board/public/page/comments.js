@@ -319,8 +319,9 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
   };
   const pick = person => {
-    // The last line opens the board's Share, leaving what is typed as it is.
-    if (person.share) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); showShare(); return; }
+    // The last line opens the board's Share over the open card, leaving what is typed as it is; closed, Share gives the
+    // focus back to the comment.
+    if (person.share) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); showShare(area); return; }
     const end = area.selectionStart;
     const start = asked ?? end;
     area.setRangeText(`@${handle(person)} `, start, end, 'end');

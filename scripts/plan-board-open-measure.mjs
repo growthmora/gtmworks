@@ -2,6 +2,7 @@
 // `npm run cloud:up` started. Each open is timed in the board's own frame, from the frame's navigation to the first frame
 // in which a card's name has a width; the board's socket's hello, its read (`api/boards/<id>`, start and end) and every
 // other read of the Add-on are taken from the same frame's timings, so a slow open says which of them it waited for.
+// Reads are counted once they have gone quiet after the card is shown; any still unanswered then is reported as such.
 // Wall-clock budgets live here, in a measurement a person runs on one machine, never in a CI assertion.
 //   node scripts/plan-board-open-measure.mjs [--runs N] [--out FILE]
 // It makes two boards as the seeded Manager, a small one (three lists, two Plan cards) and a larger one (eight lists of
@@ -50,9 +51,17 @@ const probe=()=>{
 };
 
 const browser=await chromium.launch();
+/** @type {Map<import('playwright').BrowserContext,Set<import('playwright').Request>>} */
+const unanswered=new Map();
 const signedIn=async()=>{
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  await context.addInitScript(probe);
+ // The Add-on's reads on their way, for what a run reports still unanswered.
+ const open=new Set();
+ const isRead=request=>request.resourceType()!=='websocket'&&new URL(request.url()).pathname.includes('/addon/api/');
+ context.on('request',request=>{ if(isRead(request)) open.add(request); });
+ for(const end of ['requestfinished','requestfailed']) context.on(end,request=>open.delete(request));
+ unanswered.set(context,open);
  const page=await context.newPage();
  await page.goto(`${origin}/sign-in`);
  await page.getByLabel('Email',{exact:true}).fill('manager@example.com');
@@ -87,7 +96,19 @@ const reading=async(page,board,within=60000)=>{
   if(Date.now()>until) throw new Error(`no Plan card was shown within ${within} ms`);
   await page.waitForTimeout(30);
  }
- return frame.evaluate(({board})=>{
+ // Reads started beside the board's own (the bell's, the panels') may end after the first card is shown: the run is
+ // counted once the frame's reads have been quiet for half a second, or after five seconds, and what is still on its
+ // way then is reported as unanswered, not left out.
+ const quietBy=Date.now()+5000;
+ let seenReads=-1, quietSince=Date.now();
+ while(Date.now()<quietBy) {
+  const now=await frame.evaluate(()=>performance.getEntriesByType('resource').length).catch(()=>seenReads);
+  if(now!==seenReads) { seenReads=now; quietSince=Date.now(); }
+  else if(Date.now()-quietSince>=500&&(unanswered.get(page.context())?.size??0)===0) break;
+  await page.waitForTimeout(50);
+ }
+ const stillOpen=unanswered.get(page.context())?.size??0;
+ return {unanswered:stillOpen,...await frame.evaluate(({board})=>{
   const reads=performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.includes('/addon/api/'));
   const snapshot=reads.find(entry=>new URL(entry.name).pathname.endsWith(`/api/boards/${board}`));
   return {
@@ -99,7 +120,7 @@ const reading=async(page,board,within=60000)=>{
    reads:reads.length,
    failed:reads.filter(entry=>entry.responseStatus>=400).length,
   };
- },{board});
+ },{board})};
 };
 
 const percentile=(values,p)=>{ const sorted=[...values].sort((a,b)=>a-b); return sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]; };
@@ -109,7 +130,7 @@ const summary=(label,set)=>{
  const ends=set.map(run=>run.snapshotEnd).filter(value=>value!==null);
  console.log(`${label.padEnd(22)} n=${String(set.length).padStart(2)}  cards shown median ${percentile(visible,0.5)} ms, p95 ${percentile(visible,0.95)} ms;`
   +` hello median ${hello.length?percentile(hello,0.5):'-'} ms; board read ends median ${ends.length?percentile(ends,0.5):'-'} ms;`
-  +` board reads per open ${Math.max(...set.map(run=>run.snapshotReads))} at most; Add-on reads median ${percentile(set.map(run=>run.reads),0.5)}; failed ${set.reduce((sum,run)=>sum+run.failed,0)}`);
+  +` board reads per open ${Math.max(...set.map(run=>run.snapshotReads))} at most; Add-on reads median ${percentile(set.map(run=>run.reads),0.5)}; failed ${set.reduce((sum,run)=>sum+run.failed,0)}; unanswered ${set.reduce((sum,run)=>sum+run.unanswered,0)}`);
 };
 
 const results={};

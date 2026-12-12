@@ -149,16 +149,18 @@ export function drawPopover(card, list) {
         sending = true;
         let drawer;
         try { drawer = await api('GET', 'me/drawer'); } catch (error) { sending = false; say(failedWith(error)); return; }
+        // The card may have been closed, and another opened, while the Drawer was read: only its own window is closed.
+        const ownsWindow = held.opened === card.id;
         const found = cardOf(card.id);
-        if (!found) return close();
+        if (!found) { if (ownsWindow) close(); return; }
         const { card: moving, list: from } = found;
         from.cards.splice(from.cards.indexOf(moving), 1);
         moveOf(moving);
-        held.popover = null; held.moveTab = 'board';
-        closeCard();
+        if (ownsWindow) { held.popover = null; held.moveTab = 'board'; closeCard(); }
         draw();
+        // An open Drawer panel beside the board shows the card once it is there.
         write('PATCH', () => `cards/${moving.id}`, () => ({ board: drawer.board, list: drawer.list, position: between(undefined, drawer.cards[0]?.position) }))
-          .then(made => { if (made) say(t('movedToDrawer')); });
+          .then(made => { if (made) { say(t('movedToDrawer')); held.drawerChanged?.(); } });
       };
       return shell(t('moveCard'), tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-drawer' },
         el('p', { class: 'pop-note', text: t('drawerOnlyYou') }),

@@ -293,7 +293,17 @@ test('the @ list offers the Agent the person chose, else the Company\'s main Age
   await expect(open.locator('.mention-list [data-person]')).toHaveCount(1);
   await box.press('ArrowUp');
   await box.press('Enter');
+  // Share opens over the card: its invitation box takes the focus and what is typed, and Escape gives the focus back
+  // to the comment, the card still open with what was typed in it.
   await expect(inner.locator('#share')).toBeVisible();
+  const invite=inner.locator('#invite-who');
+  await expect(invite).toBeFocused();
+  await invite.pressSequentially('someone');
+  await expect(invite).toHaveValue('someone');
+  await invite.press('Escape');
+  await expect(inner.locator('#share')).toBeHidden();
+  await expect(open).toBeVisible();
+  await expect(box).toBeFocused();
   await expect(box).toHaveValue('@');
  } finally {
   query(`update public.hermes_agents set is_default=false,profile='ag-nour2584' where id='${nour}'`);
