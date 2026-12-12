@@ -4,6 +4,7 @@ promise; a space whose lock the Engine refuses is not provided.
 promise: A profile made reading the shared folder (#1057) holds the one line that reads it and its own lock on the Company knowledge, lists it as shared and locked, and is written its key, its settings and its lock once, with nothing read back; a profile is not made reading a space whose Skill the Engine lost, and a later make finds the space again.
 promise: Knowledge people saved is kept when the space is made again, the driver asks the Engine about reserved names only, and a shared Skill the Engine refuses for its size answers tooLong while any other 400 stays failed (#1925).
 promise: A head upgrade for an existing shared Skill is written from the text read at the write, never an older body, and a head the Engine refuses for one Skill keeps the Skills the same pass gave in `given` (#2060).
+promise: Every Agent loads the rule that a draft has one copy, its Task's description: the Skill "task-drafts" is one of the locked shared Skills, and its text says to write the draft there, read it again before working on it, keep no copy in a work-folder file, and name the Task in a conversation rather than paste the draft again (#2959).
 runtime: 0.5 s
 also guarded by: supabase/tests/shared_skills.sql (the readiness in the database)
 also guarded by, install job (the made Agent's shared Skills on the pinned Engine)

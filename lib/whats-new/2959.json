@@ -1,0 +1,6 @@
+{
+ "issue": 2959,
+ "date": "2026-12-12",
+ "en": { "title": "A draft has one copy: its task’s description", "body": "Every agent now writes a draft in its task’s description, reads it again before working on it so your edits are kept, keeps no second copy in a file, and names the task in a chat instead of pasting the draft again." },
+ "ar": { "title": "المسودة ليها نسخة واحدة: وصف المهمة بتاعتها", "body": "كل وكيل بقى بيكتب المسودة في وصف المهمة بتاعتها، وبيقراها تاني قبل ما يشتغل عليها عشان تعديلاتك تفضل، ومبيسيبش منها نسخة تانية في ملف، وفي الشات بيقولك اسم المهمة بدل ما يلزق المسودة تاني." }
+}

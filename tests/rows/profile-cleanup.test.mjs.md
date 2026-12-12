@@ -2,6 +2,7 @@ file: `profile-cleanup.test.mjs`
 promise: #1056, the first start after the update, once: the section gtmworks kept in every Agent's instructions is taken out and the rest of the text is kept byte for byte, including a person's text after it; the main Agent's own copy of the plugin and its line in the profile's settings are removed so that only the install's mounted copy loads, and the rest of its settings stays; the lock on the team's lessons is let go once on every profile that held it, its Company knowledge lock and the lessons' text kept (#929, #1057)
 promise; a profile found clean is not written again, and a profile the Engine no longer holds is left for the next start.
 promise: A shared space made before the shared Skills' new head gets it at the first start, once, with every part and line kept byte for byte and no edit logged as a person's (#2060).
+promise: A Company made before the drafts rule gets the Skill "task-drafts" once, at the first start after the update, in its shared space and locked on every profile that reads it, the other shared Skills kept as they were (#2959).
 promise: An Agent's profile that shows no Engine name gets the name gtmworks keeps for its Agent, once, and a name a person gave is never written over (#2391).
 runtime: 0.2 s
 also guarded by: scripts/check-install-update-first-start.mjs (the same on the pinned Engine, in the install proof's update area; it does not check Agent display names)

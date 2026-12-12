@@ -47,7 +47,8 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   // #1155: every locked shared Skill of the Company's shared space loads in every session, the Company knowledge first,
   // and the plugin's make-Agent tool locks the same list on the profile it makes.
   assert.deepEqual(managed.skills.auto_load,[...sharedSkillNames],'the locked shared Skills load in every session');
-  assert.deepEqual(managed.skills.auto_load,['company-knowledge','business-lines']);
+  // #2959: the rule that a draft has one copy, its Task's description, loads in every session too.
+  assert.deepEqual(managed.skills.auto_load,['company-knowledge','business-lines','task-drafts']);
   // #1211: every key the file holds is described once, with its reason, for an Agent's Advanced settings to draw as held.
   const leaves=(value,at='')=>value&&typeof value==='object'&&!Array.isArray(value)?Object.entries(value).flatMap(([key,each])=>leaves(each,at?`${at}.${key}`:key)):[at];
   assert.deepEqual(leaves(managed).sort(),Object.keys(managedSettings).sort(),'the managed file\'s keys are the ones the module describes');
