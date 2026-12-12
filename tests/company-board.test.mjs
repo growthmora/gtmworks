@@ -275,7 +275,8 @@ test('the Agents a reader sees are read by profile, and a Company profile with n
 });
 
 // #2156: a Task's face is the Engine's own read of it: its priority, its children done of all, the Tasks it is linked to,
-// its warnings, "Needs assignee", the border its age earns it, and its description for search; each from the Engine's
+// its warnings, "Needs assignee", the border its age earns it, and its description, result and latest summary for search
+// (#2941); each from the Engine's
 // answer, none kept in gtmworks.
 test('each Task carries what the Engine\'s own face shows: priority, progress, links, warnings, needs-assignee, stale border and description', async () => {
  const fake=await engineServing(company);
@@ -284,7 +285,7 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   const day=24*60*60, now=Math.floor(Date.now()/1000);
   const parent=card({title:'Launch the course',body:'Everything for the December launch',status:'running',assignee:profileOf(ads),priority:3,created_at:now-2*day,started_at:now-11*60,
    warnings:{count:3,kinds:{stale_running:1,repeated_failures:2},latest_at:now-60,highest_severity:'error'}});
-  const one=card({title:'Write the page',status:'done',assignee:profileOf(ads)});
+  const one=card({title:'Write the page',status:'done',assignee:profileOf(ads),result:'Page written with the walrus headline.',latest_summary:'Wrote the sales page.'});
   const two=card({title:'Record the video',status:'todo'});
   fake.settings.kanban.link(parent,one); fake.settings.kanban.link(parent,two);
   const loose=card({title:'Pick a venue',status:'ready',created_at:now-2*day});
@@ -296,6 +297,27 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   assert.equal(shown[parent].linked,2);
   assert.deepEqual(shown[parent].warnings,{count:3,severity:'error',kinds:['stale_running','repeated_failures'],latestAt:now-60});
   assert.equal(shown[parent].description,'Everything for the December launch');
+  // #2941: its result and its latest Run's summary, which search reads as the Engine's own page does; empty when it has none.
+  assert.equal(shown[one].result,'Page written with the walrus headline.');
+  assert.equal(shown[one].summary,'Wrote the sales page.');
+  assert.equal(shown[parent].result,'');
+  assert.equal(shown[parent].summary,'');
+  // A file the Agent named, as a tag or a bare path in its own work folder, is out of both, as the Task window has it: the
+  // board names no path and no profile (lib/company-card.mjs withoutFiles).
+  const filed=card({title:'Cut the reel',status:'done',assignee:profileOf(ads),result:`Cut.\nMEDIA:/work/${profileOf(ads)}/reel/final.mp4`,
+   latest_summary:`Saved in /work/${profileOf(ads)}/reel/final.mp4 today.`});
+  const again=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found]));
+  assert.equal(again[filed].result,'Cut.');
+  assert.equal(again[filed].summary,'Saved in final.mp4 today.');
+  assert.ok(!JSON.stringify(again[filed]).includes(profileOf(ads)),'no profile in the board\'s Task');
+  // A path an earlier Agent wrote before the Task was given to another is out too, and a long result is cut after its paths
+  // are out, so no half of one is left at the cut.
+  const handed=card({title:'Reassigned',status:'done',assignee:profileOf(ads),latest_summary:`Draft in /work/${profileOf(seo)}/draft.docx now.`});
+  const long=card({title:'Long hand-off',status:'done',assignee:profileOf(ads),result:`${'x'.repeat(19990)} /work/${profileOf(ads)}/reel/final.mp4 end.`});
+  const third=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found]));
+  assert.equal(third[handed].summary,'Draft in draft.docx now.');
+  assert.equal(third[long].result,`${'x'.repeat(19990)} final.mp4 end.`.slice(0,20000));
+  assert.ok(!third[long].result.includes('/work/'),'no part of a path at the cut');
   // A Running Task's border counts from its current Run's start (10 minutes: amber); a Ready one from when it was made.
   assert.equal(shown[parent].stale,'amber');
   assert.equal(shown[loose].stale,'red');
