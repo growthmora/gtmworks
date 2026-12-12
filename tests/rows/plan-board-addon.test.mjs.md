@@ -19,6 +19,7 @@ promise: A Viewer's comment writes (a comment, its edit, delete and reactions) a
 promise: The card's actions (#1379): a Viewer's every write of them is refused before the board is asked; the QR code of a card's link has the finder, timing and format patterns the standard puts where it puts them, is the same symbol as the one an independent decoder read, and a text too long for it is refused; a card's email-to-card address is offered only once the install receives email, and only to a person who may change the card; the socket tells the page a mirrored card changed, and the page is served the QR code's script; the address is the store's to grant, by the person's role on the card's board.
 promise: A visitor of a public board is served every stylesheet and script its page links and every module those read in turn, its areas through `page/areas.js` (#1829)
 promise; a top-level name of the page's files' shape that is no file of `public/` (`/pages.mjs`, `/contract.mjs`) is the missing page to a visitor and a Member alike.
+promise: A page opened cold links one stylesheet, the files it linked one by one joined in their order (the split screen's and the bell's look in it as the page shows them), and names in its head every module its scripts import, each once, leaving a module imported only when needed (#2801).
 promise: Every answer, a page, an API route, a file and the missing page, refuses to be framed by another site (#1954).
 promise: A Guest who reads a board, and a Company Viewer, are refused its copy before the board is read, and a Member of the Company's copy is made with its maker its Admin, its uploaded background a file of the copy's own waiting for the worker, copied from the source's file (#1768, #1774).
 promise: A hidden mirror names no card in the board read, a card's own read or its `card.created` entry, and making a board private wakes the boards holding its mirrors with a read (#1688).
@@ -28,3 +29,4 @@ also guarded by: plan-board.spec.ts (through gtmworks's gate)
 decision: new (#1366)
 decision, extended (#1367, #1368, #1369, #1370, #1371, #1372, #1373, #1374, #1376, #1379, #1381, #1628, #1829, #1954, #1768, #1688, #1774)
 decision, extended (#2458)
+decision, extended (#2801)

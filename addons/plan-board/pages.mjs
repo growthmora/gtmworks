@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
-import { assetsPath } from './assets.mjs';
+import { assetsPath, modulesOf, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
@@ -26,14 +26,17 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
  return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 };
 /**
- * The page's stylesheets, every one of public/ (#1821): gtmworks's values and the Add-on's own look first, then each
- * area's own in name order, so a new area's look is a file of its own and no line here. The split screen's own (#1394) is
- * linked only on a page drawn in it, and the bell's (#1377) only on a person's page, beside its script.
+ * What a page's head names for its scripts (#2801): every module they import, each as a `modulepreload` link, so a browser
+ * opening the page cold asks for them all at once (assets.mjs modulesOf). The same few pages are drawn again and again,
+ * so each set is worked out once. @type {Map<string,string>}
  */
-// The board's own look, one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade is
-// unchanged.
-const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
-const stylesheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
+const preloads=new Map();
+/** @param {string[]} entries */
+const preloadsOf=entries=>{
+ const key=entries.join(' ');
+ if(!preloads.has(key)) preloads.set(key,modulesOf(entries).map(path=>`<link rel="modulepreload" href="${assetsPath}${path}">`).join(''));
+ return /** @type {string} */(preloads.get(key));
+};
 export const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -142,11 +145,14 @@ export function page(at,title,body,canChange=writes(at.role),script='',split=nul
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${assetsPath}/${name}">`).join('')}<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
+  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the split screen's and the bell's in it when it shows them.
+  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({split:Boolean(split),bell:at.role!==visitor})}">`
+  +preloadsOf([...script?[`/page/${script}.js`]:[],...split?['/page/split.js']:[],'/app.js',...at.role===visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js']])
+  +`<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
   +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   // The search box beside it (#1390).
-  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script><script type="module" src="${assetsPath}/page/menus.js"></script>`}</head>`
+  +`${at.role===visitor?'':`<script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script><script type="module" src="${assetsPath}/page/menus.js"></script>`}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -406,7 +412,7 @@ export function cardEmbedPage(at,card) {
  const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
-  +`<link rel="stylesheet" href="${assetsPath}/tokens.css">${styleParts.map(area=>`<link rel="stylesheet" href="${assetsPath}/styles/${area}.css">`).join('')}<link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
+  +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({embed:true})}">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
   +labelsAt+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
   +`<div class="badges">${dates()}${description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`
