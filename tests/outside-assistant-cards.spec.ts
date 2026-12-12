@@ -212,6 +212,24 @@ test('a make sent again with the same key is the same Card, not a second one', a
  expect(fake.settings.kanban.tasks.filter(found => found.title === 'Retried Card')).toHaveLength(1);
 });
 
+test('a move to Done the Engine made but whose answer was lost is one move and one row, and sent again is no second row', async () => {
+ const kanban = fake.settings.kanban;
+ const id = kanban.task({ title: 'Lost answer Card', status: 'ready', assignee: profileOf(nour) }).id;
+ const before = rows().length;
+ kanban.loseAnswer = (task: string, body: { status?: string }) => task === id && body.status === 'done';
+ try {
+  await as('contributor', async client => {
+   expect(await call(client, 'move_card', { company: 'rs-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
+   expect(taskOf(id)?.status).toBe('done');
+   // The assistant sends it again, as one unsure of the first would: it is already there, and nothing more is logged.
+   expect(await call(client, 'move_card', { company: 'rs-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
+  });
+ } finally { kanban.loseAnswer = null; }
+ const added = rows().slice(before);
+ expect(added.map(row => row.action)).toEqual(['kanban_card_moved']);
+ expect(added[0]).toMatchObject({ via: 'Claude', actor_id: contributor, agent_id: nour, details: { card: id, agent_name: 'Nour' } });
+});
+
 test('the Card tools take a board: the boards a Member may see are listed, a named board is read and made on, one not listed is missing, and a Viewer may not make there', async () => {
  fake.settings.kanban.makeBoard({ slug: 'launch', name: 'Launch plan' });
  const there = fake.settings.kanban.on('launch')!.task({ title: 'Banner for the launch', status: 'ready', assignee: profileOf(nour) }).id;

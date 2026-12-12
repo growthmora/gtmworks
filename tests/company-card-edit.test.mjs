@@ -317,6 +317,32 @@ test('Complete sends the person\'s completion summary, which the Engine keeps as
  } finally { await fake.close(); }
 });
 
+// #2660: a move the Engine made but whose answer was lost is read back from the Engine, so it is told as made (and its
+// caller logs it once), never as a failure whose retry then finds the Task "already there".
+test('a move to Done or to another column whose answer is lost is read back, and told as made when the Engine made it', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const done=kanban.task({title:'Course launch',status:'ready',assignee:profileOf(ads)}).id;
+  const blocked=kanban.task({title:'Weekly report',status:'ready'}).id;
+  kanban.loseAnswer=(id,body)=>(id===done&&body.status==='done')||(id===blocked&&body.status==='blocked');
+  const ticks=kanban.ticks;
+  assert.deepEqual(await change(reader(),done,{column:'done'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===done).status,'done');
+  // The Done that went through still frees the Cards waiting for it.
+  assert.ok(kanban.ticks>ticks);
+  assert.deepEqual(await change(reader(),blocked,{column:'blocked'}),{state:'changed'});
+  // Sent again, each is where it was asked to go: no second move, and no act to log.
+  assert.deepEqual(await change(reader(),done,{column:'done'}),{state:'changed',same:true});
+  assert.equal(kanban.tasks.find(task=>task.id===blocked).status,'blocked');
+  // An answer that fails while the Engine did not make the move stays a failure: the read back finds the Task where it was.
+  const stuck=kanban.task({title:'Ads numbers',status:'ready'}).id;
+  fake.settings.managedFail=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${stuck}`)?502:null;
+  assert.deepEqual(await change(reader(),stuck,{column:'done'}),{state:'unreachable'});
+  assert.equal(kanban.tasks.find(task=>task.id===stuck).status,'ready');
+ } finally { await fake.close(); }
+});
+
 // #2158: a status the Task window's action row asks for names the person in the Task's comments; a board drop keeps its
 // own, as it did before the window's acts.
 test('a status the Task window moves is attributed to the person, and a board drop is not', async () => {
