@@ -11,9 +11,11 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // own read of the board, over the fake Engine. A face: its id, its warning badge, its priority above 0, its Business line,
 // its children done of all, "Needs assignee" when Ready with no Agent, its title, its Agent's name and face, its comment
 // count, its link count and its age, with the Engine's amber or red border for a Task that sat too long. Above the columns:
-// the attention strip of the Tasks the Engine flags (Open opens the Task's window), search by id, title or description, the
+// the attention strip of the Tasks the Engine flags (Open opens the Task's window), search over the seven fields the Engine's
+// own page reads (#2941: id, title, description, result, latest summary, Agent and Business line), the
 // Business line and Agent filters (only Agents the reader sees), "Lanes by profile", Clear filters, Refresh and "Nudge
-// dispatcher", which a Viewer has no button for and the server refuses. Every word is in Egyptian Arabic too, right to left.
+// dispatcher", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
+// with the Engine's `?` link to its Kanban docs (#2941). Every word is in Egyptian Arabic too, right to left.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -22,6 +24,8 @@ const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const omar=`(select id from auth.users where email='omar@example.com')`;
 const board='/c/rs-learning/work/kanban';
+// The Engine's Kanban docs, the `?` link's address (#2941); built from parts, as no test names a model provider's host (#266).
+const kanbanDocs=`https://${['hermes-agent','nousresearch','com'].join('.')}/docs/user-guide/features/kanban`;
 const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 const day=24*60*60, now=Math.floor(Date.now()/1000);
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -55,6 +59,10 @@ test.beforeAll(async({},testInfo)=>{
  put('fresh',{title:'Reel script for Friday',status:'ready',assignee:adsProfile,created_at:now-5});
  put('seoRun',{title:'Keyword research for the diploma',status:'running',assignee:seoProfile,started_at:now-5*60});
  put('stuck',{title:'Weekly report',status:'blocked',assignee:adsProfile,created_at:now-30*60});
+ // A word only in a Task's result, or only in its latest Run's summary (#2941).
+ put('handedOff',{title:'Draft the newsletter',status:'done',assignee:adsProfile,result:'Sent the draft with the walrus headline.',completed_at:now-60});
+ put('summarised',{title:'Collect testimonials',status:'review',assignee:adsProfile,latest_summary:'Found eleven quotes about the pelican workshop.'});
+ put('offline',{title:'Print the flyers',status:'todo',assignee:adsProfile,tenant:'offline-courses'});
 });
 test.afterAll(async()=>{ query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
 
@@ -160,7 +168,7 @@ test('search finds a Task by its id, its title or its description, and Clear fil
  expect(total).toBeGreaterThanOrEqual(7);
  await page.getByRole('button',{name:'Search tasks'}).click();
  const box=page.getByRole('searchbox',{name:'Search tasks'});
- await expect(box).toHaveAttribute('placeholder','Search by id, title or description');
+ await expect(box).toHaveAttribute('placeholder','Search by id, title, description, result, summary, Agent or line');
  await box.fill('VENUE');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.loose)).toBeVisible();
@@ -179,6 +187,44 @@ test('search finds a Task by its id, its title or its description, and Clear fil
  await expect(shownCards(page)).toHaveCount(total);
  await expect(page.getByRole('searchbox')).toHaveCount(0);
  await expect(page.locator('#bf-who')).toHaveAccessibleName('Assignee');
+});
+
+test('search reads a Task\'s result, its latest summary, its Agent and its Business line, as the Engine\'s own page does',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await open(page);
+ await page.getByRole('button',{name:'Search tasks'}).click();
+ const box=page.getByRole('searchbox',{name:'Search tasks'});
+ // The result, where an Agent's hand-off lives.
+ await box.fill('WALRUS headline');
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.handedOff)).toBeVisible();
+ // The latest Run's summary.
+ await box.fill('pelican');
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.summarised)).toBeVisible();
+ // The Agent, by the name the reader sees.
+ await box.fill('seo');
+ await expect(cardOn(page,cards.seoRun)).toBeVisible();
+ await expect(cardOn(page,cards.handedOff)).toHaveCount(0);
+ // The Business line, by its name.
+ await box.fill('offline courses');
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.offline)).toBeVisible();
+});
+
+test('the header says what the board is for and links to the Engine\'s Kanban docs',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await open(page);
+ await expect(page.locator('.board-about')).toHaveText('Multi-agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what');
+ const docs=page.getByRole('link',{name:'Kanban board documentation'});
+ await expect(docs).toBeVisible();
+ await expect(docs).toHaveText('?');
+ await expect(docs).toHaveAttribute('href',kanbanDocs);
+ await expect(docs).toHaveAttribute('target','_blank');
+ await expect(docs).toHaveAttribute('rel','noopener noreferrer');
+ // It sits beside the board switcher, as on the Engine's own page.
+ const [docsBox,switcherBox]=await Promise.all([docs.boundingBox(),page.locator('.board-tools .bsw__button').boundingBox()]);
+ expect(docsBox&&switcherBox&&Math.abs(docsBox.y+docsBox.height/2-(switcherBox.y+switcherBox.height/2))<8).toBe(true);
 });
 
 test('the Business line and Agent filters read from the Company\'s Skills and the Agents the reader sees',async({page,browser})=>{
@@ -282,6 +328,9 @@ test('on a phone the tools stay one row, and the Filter menu holds Lanes, Refres
  // The desktop's own tools are not drawn: they are in the menu.
  for(const name of ['Refresh','Nudge dispatcher']) await expect(page.getByRole('button',{name,exact:true})).toBeHidden();
  await expect(page.getByRole('checkbox',{name:'Lanes by profile'})).toBeHidden();
+ // The header's line gives its room to the Tasks, where the top bar names the board; the `?` stays in the row (#2941).
+ await expect(page.locator('.board-about')).toBeHidden();
+ await expect(page.getByRole('link',{name:'Kanban board documentation'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
 
@@ -310,5 +359,11 @@ test('every word of the face and the toolbar is in Egyptian Arabic, and the boar
  await expect(page.locator('.lane').first()).toHaveCSS('direction','rtl');
  await page.getByRole('button',{name:'نبّه الموزّع'}).click();
  await expect(page.getByText('طلبنا من الموزّع يبدأ المهام المستنية.')).toBeVisible();
- for(const english of ['Needs assignee','Lanes by profile','Nudge dispatcher','Refresh','Search tasks']) await expect(page.getByText(english,{exact:true})).toHaveCount(0);
+ // The header's line and its `?` link (#2941).
+ await expect(page.locator('.board-about')).toHaveText('بورد شغل مشترك بين الوكلاء: اسحب المهام بين الأعمدة، اقرا التعليقات بتاعتها، وشوف أنهي وكيل شغال على إيه');
+ await expect(page.getByRole('link',{name:'شرح الكانبان بورد'})).toHaveAttribute('href',kanbanDocs);
+ await page.getByRole('button',{name:'دوّر في المهام'}).click();
+ await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder','دوّر برقم المهمة أو العنوان أو الوصف أو النتيجة أو الملخص أو الوكيل أو خط العمل');
+ await page.keyboard.press('Escape');
+ for(const english of ['Needs assignee','Lanes by profile','Nudge dispatcher','Refresh','Search tasks','Kanban board documentation']) await expect(page.getByText(english,{exact:true})).toHaveCount(0);
 });

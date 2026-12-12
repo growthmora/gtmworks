@@ -15,7 +15,7 @@ import { CardLineName, useLineWords } from '@/app/card-line';
 // the reader sees, so no Agent hidden from them is offered. A Task is given to an Agent only (ADR 0050 item 5), so no
 // person is offered. A Company with no line has no line filter. A filter lives in this page only.
 export type FilterCard={agent:{id:string,name:string}|null,line?:CardLine|null};
-export type SearchCard={id:string,title:string,description?:string};
+export type SearchCard={id:string,title:string,description?:string,result?:string,summary?:string,agent?:{name:string}|null,line?:CardLine|null};
 // `line` is a line key (lib/board-lines.mjs lineKey) or 'all'.
 export type BoardFilter={who:string,line:string};
 export const everything:BoardFilter={who:'all',line:'all'};
@@ -29,11 +29,16 @@ export function shown(card:FilterCard,{who,line}:BoardFilter):boolean {
  return true;
 }
 
-/** Whether a Task is found by the search box (the Engine's own page: filterTask): the words, in any case, are part of its id,
- * its title or its description. No words find every Task. */
+/** Whether a Task is found by the search box (#2941; the Engine's own page: filterTask, dist/index.js:820-826): the words, in
+ * any case, are part of the seven fields that page reads, its id, its title, its description, its result, its latest Run's
+ * summary, its assignee and its tenant. In gtmworks's words the assignee is the Agent, by the name the reader sees, and the
+ * tenant is the Business line, by its name and its slug (the Engine's own tenant); Whole Company has no tenant, as there.
+ * No words find every Task. */
 export function matchesSearch(card:SearchCard,query:string):boolean {
  const words=query.trim().toLowerCase();
- return !words||`${card.id} ${card.title} ${card.description??''}`.toLowerCase().includes(words);
+ if(!words) return true;
+ const line=card.line?.kind==='line'?`${card.line.name} ${card.line.slug}`:card.line?.kind==='other'?card.line.name:'';
+ return `${card.id} ${card.title} ${card.description??''} ${card.result??''} ${card.summary??''} ${card.agent?.name??''} ${line}`.toLowerCase().includes(words);
 }
 
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;

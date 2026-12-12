@@ -153,7 +153,7 @@
   "boardKindStaleRunning": "Running, but its worker is gone",
   "boardKindOther": "Needs a look",
   "boardSearch": "Search tasks",
-  "boardSearchHint": "Search by id, title or description",
+  "boardSearchHint": "Search by id, title, description, result, summary, Agent or line",
   "boardLanes": "Lanes by profile",
   "boardLanesHint": "Group the tasks in progress by the Agent working them",
   "boardRefresh": "Refresh",
@@ -166,5 +166,8 @@
   "taskMenu": "Task actions: {0}",
   "taskMenuMany": "Actions on the selected tasks ({0})",
   "taskMenuPriority": "Set priority…",
-  "taskMenuAgent": "Give to an Agent…"
+  "taskMenuAgent": "Give to an Agent…",
+  "boardAbout": "Multi-agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what",
+  "boardDocs": "Kanban board documentation",
+  "boardDocsHint": "Open the Kanban board's documentation in a new tab"
 }
