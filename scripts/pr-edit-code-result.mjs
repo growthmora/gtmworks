@@ -55,7 +55,9 @@ export function judge(checks, runId, cancelledRuns = []) {
   // `edit-code-result` skipped or unregistered, so `fast` tells it apart, whatever that job's state.
   const testedNoCode = run => run.some(check => check.name === 'edit-code-result' && check.conclusion !== 'skipped')
     || (newest(run).get('changes')?.conclusion === 'success'
-      && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped'));
+      && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped')
+      // A judged job that ran beside the skipped `fast` means the run tested code and was cancelled as it started.
+      && run.every(check => !judged(check.name) || check.name === 'changes' || check.conclusion === 'skipped'));
   // A code run is final once its own `check` registered after each of its judged results (#2648): `check` needs every
   // judged job and runs always, so it registers only when they have all finished, a re-run's included.
   const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
