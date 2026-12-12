@@ -3,11 +3,11 @@
 .recent-pick .recent-text, .card-rule { display: flex; flex-direction: column; min-width: 0; }
 .recent-name, .card-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pb-fs-14); }
 .recent-sub, .card-rule-said { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
-.card-power-ups .pu-row { display: flex; align-items: center; gap: var(--pb-space-sm); width: 100%; padding: 6px var(--pb-space-xs); border: 0; background: none; text-align: start; }
+.card-power-ups .pu-row { display: flex; align-items: center; gap: var(--pb-space-sm); width: 100%; padding: var(--pb-space-xs); border: 0; background: none; text-align: start; }
 .card-power-ups button.pu-row:hover { background: var(--pb-hover); }
 .pu-row-name { flex: 1; font-size: var(--pb-fs-14); }
 .pu-row-state { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
 .pu-row[data-on="true"] .pu-row-state { color: var(--pb-selected-fg); font-weight: var(--pb-fw-semibold); }
 .card-automation-buttons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .card-window .popover .wide svg { flex: none; }
-.card-rules .card-rule { padding: 4px var(--pb-space-xs); }
+.card-rules .card-rule { padding: var(--pb-space-xs); }

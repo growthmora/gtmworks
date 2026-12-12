@@ -93,6 +93,17 @@ spacing:
   pb-settings-art: 64px
   pb-settings-select-w: 240px
   pb-shortcuts-w: 674px
+  # The boards home's own states (#2458), from design-reference-plan-board/shared/d.css: Home's feed with its aside,
+  # Create Workspace's row in the navigation, a due pill, a gallery chip and Create new board's photo grid.
+  pb-feed-aside-w: 280px
+  pb-feed-gap: 40px
+  pb-home-ws-w: 248px
+  pb-home-row-h: 36px
+  pb-due-pill-h: 24px
+  pb-chip-h: 32px
+  pb-create-photos-h: 180px
+  # A card or board mention's mark in the @ list (#2455).
+  pb-mention-mark: 24px
 components:
   # The boards home and the workspace Table and Calendar (#2360), from design-reference-plan-board/d.css and MEASURE.md.
   plan-board-home-nav-item:
