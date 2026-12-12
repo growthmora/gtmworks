@@ -40,6 +40,17 @@ export const failedRunText='Something else went wrong while the model was answer
 // #1056: the main Agent's profile, `co-<company id>` (lib/agent-toolsets.mjs), the one profile the bundled plugin offers its
 // tool on, as the product's plugin registers it.
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
+// Whether a profile's server is on, as the Engine's catalogue says it (v0.23.0 hermes_cli/mcp_catalog.py is_enabled: the
+// server's block is not empty, and tools/mcp_tool_common.py mcp_server_enabled reads its `enabled`: absent, null or a word
+// it does not know is on; a bool or a number is itself; true/1/yes/on and false/0/no/off, any case, are words).
+const catalogServerOn=(/** @type {unknown} */ server)=>{
+ if(!server||typeof server!=='object'||Array.isArray(server)||!Object.keys(server).length) return false;
+ const value=/** @type {Record<string,unknown>} */(server).enabled;
+ if(value===null||value===undefined) return true;
+ if(typeof value==='boolean'||typeof value==='number') return Boolean(value);
+ if(typeof value==='string') { const word=value.trim().toLowerCase(); if(['true','1','yes','on'].includes(word)) return true; if(['false','0','no','off'].includes(word)) return false; }
+ return true;
+};
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
@@ -1042,7 +1053,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   listSkips:/** @type {Set<string>} */(new Set()),
   // Each reveal of a key's real value (/api/env/reveal), by profile and key, never the value. A key in revealFail is
   // answered 500, as an Engine that could not read the .env.
-  reveals:/** @type {{profile:string,key:string}[]} */([]),revealFail:/** @type {Set<string>} */(new Set()),
+  reveals:/** @type {{profile:string,key:string}[]} */([]),revealFail:/** @type {Set<string>} */(new Set()),revealLimit:false,revealTimes:/** @type {number[]} */([]),
   // The provider keys a profile's .env takes (hermes_cli/web_routers/config_env.py 264-330): each provider's primary
   // password row, and rows that are not one (an alias, a URL, a tool's key). Each profile keeps its own values in `env`;
   // the root's are defaultEnv. A provider listed in providerModels offers those models once its key is set. A profile in
@@ -2121,13 +2132,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      // A reveal is asked as the Engine's own route takes it, a POST of the profile and the variable (#2499). Each route has the
-      // plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
+      // A reveal is answered from the profile's .env, as the plugin reads it with the Engine's own load_env, not through
+      // the reveal route and its five per 30 seconds (profile_reads.py reveal, #2478).
       const reveal=/^\/api\/env\/reveal\?profile=([^&]+)&key=([^&]+)$/.exec(path);
+      if(reveal) {
+       const named=decodeURIComponent(reveal[1]); const key=decodeURIComponent(reveal[2]);
+       settings.batchedReads.push(path);
+       if(named!=='default'&&!settings.profiles.has(named)) return {path,status:404,body:{detail:`Profile '${named}' does not exist.`}};
+       if(settings.revealFail.has(key)) return {path,status:502,body:null};
+       const value=(named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env??{})?.[key];
+       return value===undefined?{path,status:404,body:{detail:`${key} not found in .env`}}:{path,status:200,body:{key,value}};
+      }
+      // Each other route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest
+      // are kept.
       const give=AbortSignal.timeout(pluginRouteSeconds*1000);
-      const answered=reveal
-       ?await fetch(`http://${request.headers.host}/api/env/reveal`,{method:'POST',headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1','Content-Type':'application/json'},body:JSON.stringify({profile:decodeURIComponent(reveal[1]),key:decodeURIComponent(reveal[2])}),signal:give})
-       :await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:give});
+      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:give});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
@@ -2657,6 +2676,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const named=body?.profile||url.searchParams.get('profile')||'default';
     const env=named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env||{};
     const value=env?.[body?.key];
+    // The Engine's own limit (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var): five reveals per 30 seconds for
+    // the whole process, a 429 past them, before the variable is looked for. Kept only where a test asks (`revealLimit`).
+    if(settings.revealLimit) {
+     const now=Date.now();
+     settings.revealTimes=settings.revealTimes.filter(at=>at>now-30000);
+     if(settings.revealTimes.length>=5) return send(response,429,{detail:'Too many reveal requests. Try again shortly.'});
+     settings.revealTimes.push(now);
+    }
     settings.reveals.push({profile:named,key:body?.key});
     if(settings.revealFail.has(body?.key)) return send(response,500,{detail:'Internal Server Error'});
     return value===undefined?send(response,404,{detail:`${body?.key} not found in .env`}):send(response,200,{key:body.key,value});
@@ -2989,7 +3016,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const keepServers=next=>{ home.config={...home.config,mcp_servers:next}; if(scoped==='default') settings.defaultConfig=home.config; };
    if(url.pathname==='/api/mcp/catalog'&&request.method==='GET') {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    return send(response,200,{entries:settings.catalog.map(name=>({name,description:'',transport:'http',auth_type:settings.catalogAuth[name]||'oauth',url:`https://mcp.${name}.example/mcp`,required_env:settings.catalogEnv[name]||[],default_enabled:null,installed:Boolean(servers[name]),enabled:Boolean(servers[name])&&servers[name].enabled!==false})),diagnostics:[]});
+    return send(response,200,{entries:settings.catalog.map(name=>({name,description:'',transport:'http',auth_type:settings.catalogAuth[name]||'oauth',url:`https://mcp.${name}.example/mcp`,required_env:settings.catalogEnv[name]||[],default_enabled:null,installed:Object.hasOwn(servers,name),enabled:catalogServerOn(servers[name])})),diagnostics:[]});
    }
    if(url.pathname==='/api/mcp/catalog/install'&&request.method==='POST') {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});

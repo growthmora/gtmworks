@@ -163,8 +163,12 @@ test('each Agent\'s state is read from its own profile: connected, waiting for a
   assert.deepEqual(apps?.find(app=>app.key==='canva')?.agents.map(agent=>agent.state),['off','off','off','off',null]);
   assert.equal(apps?.find(app=>app.key==='canva')?.state,'off');
   assert.doesNotMatch(JSON.stringify(apps),/profile|co-|ag-|hermes|opt\//i);
+  // #2478: the catalogue is the same list for every profile, so it is the Company's own profile's; which of its servers
+  // each Agent has, and has on, is that Agent's own profile's saved settings, each read once, the shared one too.
   const catalogueReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/mcp/catalog'));
-  assert.deepEqual(catalogueReads.map(request=>profileOf(request.path)).sort(),[companyProfile(company),agentProfile(analyst),agentProfile(writer),missing.profile].sort(),'each profile is read once, the shared one too');
+  assert.ok(catalogueReads.length>0&&catalogueReads.every(request=>profileOf(request.path)===companyProfile(company)),'the catalogue read is the Company\'s own profile\'s');
+  const settingsReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/config?')&&request.path.includes('include_defaults=false'));
+  assert.deepEqual(settingsReads.map(request=>profileOf(request.path)).sort(),[companyProfile(company),agentProfile(analyst),agentProfile(writer),missing.profile].sort(),'each profile\'s own settings are read once, the shared one too');
  } finally { await fake.close(); }
 });
 

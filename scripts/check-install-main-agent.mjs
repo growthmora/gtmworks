@@ -153,6 +153,12 @@ const offered=async()=>{
   assert.deepEqual(one.body,await alone.json(),`${revealed[at].key}: the same body`);
  }
  assert.equal((await batch([`/api/env/reveal?profile=${profile}&key=API_SERVER_KEY`])).status,422,'no other variable is revealed');
+ // The Engine's reveal route admits five reveals per 30 seconds for the whole process (#2478): a batch reads the variables
+ // from the profile's .env, so batches past five reveals in a row are each answered whole, none refused 429.
+ for(let round=0;round<4;round++) {
+  const again=await (await batch(revealed.map(one=>one.path))).json();
+  assert.deepEqual(again.answers.map(one=>one.status).filter(status=>status===429),[],`round ${round+1}: no reveal of the batch is refused as too many`);
+ }
  assert.ok(answers.filter(one=>one.path.startsWith('/api/config?profile=')&&!one.path.includes('include_defaults')).every(one=>one.status===200),'the Engine answered the settings of every profile');
  assert.equal((await batch(['/api/env?profile=default','/api/plugins/gtmworks/owner-sessions'])).status,422,'a path outside the list is refused for the whole call');
  assert.equal((await batch(['/api/env?profile=default;x'])).status,422,'a path with another query is refused');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { inReadScope } from '../lib/engine/handle.mjs';
+import { companyEngine, inReadScope } from '../lib/engine/handle.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanySignIns } from '../lib/company-sign-in.mjs';
@@ -89,6 +89,61 @@ for(const [name,read] of Object.entries(parts)) {
   } finally { await fake.close(); }
  });
 }
+
+// #2478, the production reading after the one call: the Providers part asked every profile's model list, and each is the
+// dashboard's own work in one Python process (about 70 ms alone, 3.3 s for 19 eight at a time), though it reads only the
+// shared space's while no subscription is held on some Agents alone. It asks the space's with the sign-ins, and an Agent's
+// list only once the sign-ins say a subscription is read on it: one call for most Companies, two for one with such a sign-in.
+test(`the Providers part of a Company of ${AGENTS} Agents asks for the model list of each profile it reads, and no other`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  const lists=()=>fake.settings.batches.map(batch=>batch.filter(path=>path.startsWith('/api/model/options')||path.startsWith('/api/env/reveal')));
+  const clear=()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0; };
+  const alone=await parts.providers(db);
+  clear();
+  assert.deepEqual(await inReadScope(()=>parts.providers(db)),alone,'the same answer');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
+  assert.deepEqual(lists(),[[`/api/model/options?profile=${space}`,`/api/env/reveal?profile=${space}&key=OPENCODE_GO_API_KEY`,`/api/env/reveal?profile=${space}&key=OPENCODE_GO_BASE_URL`]],
+   'one call, with the shared space\'s model list and its key and address alone');
+  // A ChatGPT sign-in an older version left on the Agents' own profiles is read on them.
+  for(const row of people) fake.settings.profiles.get(row.profile).credentials['openai-codex']='agent-codex-token';
+  const some=await parts.providers(db);
+  assert.ok(some[`sub-openai-codex`],'the subscription is a Provider');
+  clear();
+  assert.deepEqual(await inReadScope(()=>parts.providers(db)),some,'the same answer');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batches');
+  assert.equal(fake.settings.batches.length,2,'a second call once the sign-ins say which Agents\' lists are read');
+  assert.deepEqual(lists()[1].filter(path=>path.startsWith('/api/model/options')),people.map(row=>`/api/model/options?profile=${row.profile}`),'the Agents the sign-in is held on');
+ } finally { await fake.close(); }
+});
+
+// #2478, the production reading after the one call: the Apps part asked every profile's catalogue, about 57 KB each and
+// the Engine's own work in its one Python process (117 ms each, 2.4 s for 18 Agents), though a catalogue is the same list
+// for every profile but for which of its servers the profile has and has on, which the profile's saved settings say. It
+// asks the Company's own profile's catalogue once, and reads each Agent's apps as that Agent's own catalogue says them.
+test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and reads each Agent's apps as its own catalogue says them`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const servers=[{klaviyo:{url:'https://mcp.klaviyo.example/mcp',enabled:'off'}},{canva:{url:'https://mcp.canva.example/mcp'}},{notion:{url:'https://mcp.notion.example/mcp',enabled:false}},
+   {figma:{}},{calendly:{url:'https://mcp.calendly.example/mcp',enabled:' Yes '}},{airtable:{url:'https://mcp.airtable.example/mcp',enabled:null}},{gamma:{url:'https://mcp.gamma.example/mcp',enabled:0}},
+   {attio:{url:'https://mcp.attio.example/mcp',enabled:'maybe'}}];
+  servers.forEach((held,at)=>{ fake.settings.profiles.get(people[at].profile).config.mcp_servers=held; });
+  const target=await companyEngine(company);
+  for(const row of people.slice(0,servers.length)) {
+   const own=await target.on(row.profile).apps.read({test:false});
+   assert.equal(own.state,'found');
+   assert.deepEqual(await target.on(row.profile).apps.read({test:false,catalogOf:main}),own,`${row.name}: the same apps and states as its own catalogue gives`);
+  }
+  const db=database();
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  await inReadScope(()=>parts.apps(db));
+  assert.equal(fake.settings.batches.length,1);
+  assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/mcp/catalog')),[`/api/mcp/catalog?profile=${main}`],'one catalogue, the Company\'s own profile\'s');
+ } finally { await fake.close(); }
+});
 
 // The Models section reads five parts together, and several want the same routes (each profile's model list, the sign-ins,
 // the variables): a route one part is asking is waited for by the others, never asked twice.

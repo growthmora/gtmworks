@@ -1,6 +1,7 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { Request } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -12,9 +13,15 @@ import { i18n } from '../lib/i18n.mjs';
 // Models 17 s and Apps 18 s. gtmworks's plugin answers every profile's reads in one call (gtmworks-plugin/profile_reads.py),
 // so a part is one call, and each section has no "Reading…" left one second after its page has drawn, with each of its
 // reads answered, none in an error (#2521).
+// The Engine holds what production's does (#2478, the reading after the one call, 23 s on Providers): every profile holds
+// the Company's OpenCode Go key, whose served list is read from the provider with the key the Engine reveals, and the
+// Engine's reveal route admits five reveals per 30 seconds, as v0.23.0's does.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
+const space=`cs-${company.replaceAll('-','')}`;
+// The provider's own list of the models it serves the Company's key (lib/served-models.mjs).
+let openCode:Server; let openCodeBase='';
 const AGENTS=20;
 const en=i18n('en').t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -23,12 +30,20 @@ test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
+ openCode=createServer((request,response)=>{ response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({object:'list',data:[{id:'glm-5.3'},{id:'kimi-k2.5'}]})); });
+ await new Promise<void>(done=>openCode.listen(0,'127.0.0.1',()=>done()));
+ const address=openCode.address();
+ openCodeBase=`http://127.0.0.1:${typeof address==='object'&&address?address.port:0}/zen/go/v1`;
  fake=await laneHermes();
  fake.settings.bundledPlugin=true;
  const lead=randomUUID();
  const rows=[{id:lead,name:'Lead',profile:co,main:true},...Array.from({length:AGENTS-1},(_,at)=>{ const id=randomUUID(); return {id,name:`Agent ${at+1}`,profile:`ag-${id.replaceAll('-','')}`,main:false}; })];
  for(const row of rows) fake.settings.profiles.set(row.profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},
-  display_name:row.name,description:'Works for the team.',description_auto:false,bot_title:'Marketing'});
+  display_name:row.name,description:'Works for the team.',description_auto:false,bot_title:'Marketing',env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
+ fake.settings.profiles.set(space,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
+ fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
+ fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
+ fake.settings.revealLimit=true;
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
@@ -38,7 +53,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterEach(()=>{ fake.settings.managedDelay=null; });
-test.afterAll(async()=>{ await fake?.close(); });
+test.afterAll(async()=>{ await fake?.close(); await new Promise(done=>openCode?.close(done)); });
 
 // Each section, what gtmworks stores that it draws at once, and what fills in from the Engine.
 const sections:{name:string,address:string,stored:string,filled:string}[]=[
@@ -63,7 +78,7 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
  // A read that ended in an error also takes "Reading…" away, fast: done is a read that succeeded (#2521). A part's answer
  // is a read when its status is 200, it is not `partial` (an Engine call inside it did not answer), and no `state` in its
  // data, the part's own or an Agent's row (Routines' "unread Agent rows"), is an unread one; the other two routes answer 200
- // without an `error`. The page's first ask (`kept=1`) reads no Engine and answers `{kept:false}`: it is no read.
+ // without an `error`. The page's first ask (`kept=1`) reads no Engine: it is no read.
  let failed:string[]=[]; let succeeded=0;
  const unread=['failed','unreachable','timedOut','refused'];
  const unreadIn=(value:unknown,depth=0):string|null=>{
@@ -78,7 +93,9 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
   try {
    const response=await request.response();
    const body=response?await response.json().catch(()=>null):null;
-   if(body?.kept===false) { pending.delete(request); return; }
+   // The page's first ask (`kept=1`) is what the web process kept, no read of the Engine: it never counts as a read done,
+   // whatever it answered, so a kept display cannot stand in for the fresh read behind it.
+   if(new URL(request.url()).searchParams.get('kept')==='1') { pending.delete(request); return; }
    const state=unreadIn(body?.data??(body?.error?null:body));
    // The Apps route answers 200 with `{apps:null}` (or `{tools:null}`) when its read failed: a list, empty or not, is the read.
    const list=body&&!('data' in body)&&('apps' in body||'tools' in body)?body.apps??body.tools:[];

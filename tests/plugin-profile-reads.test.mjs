@@ -81,6 +81,27 @@ out['shared'] = open_now['most']
 mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
+
+# A reveal is answered from the profile's .env as the Engine's own load_env reads it, never through the reveal route's
+# five per 30 seconds (#2478): every one of a Company's profiles is answered, a variable the profile lacks is the route's 404.
+envs = {f'ag-{i:032x}': {'OPENCODE_GO_API_KEY': f'sk-go-{i}', 'API_SERVER_KEY': 'never'} for i in range(19)}
+read_envs = []
+async def env_of(name):
+    read_envs.append(name)
+    return envs[name]
+async def reveal_call(path):
+    return await reads.reveal(path, env_of)
+revealing = [f'/api/env/reveal?profile={name}&key={key}' for name in envs for key in reads.REVEALED]
+answered = asyncio.run(reads.read(revealing, reveal_call))
+out['revealed_all'] = [(one['status'], one['body']) for one in answered] == [
+    (200, {'key': key, 'value': envs[name][key]}) if key in envs[name] else (404, {'detail': f'{key} not found in .env'})
+    for name in envs for key in reads.REVEALED]
+out['revealed_reads'] = len(read_envs)
+try:
+    asyncio.run(reads.reveal(f'/api/env/reveal?profile={profile}&key=API_SERVER_KEY', env_of))
+    out['reveal_other'] = 'revealed'
+except ValueError:
+    out['reveal_other'] = 'refused'
 print(json.dumps(out))
 `;
 
@@ -97,6 +118,9 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);
  assert.ok(out.shared>1&&out.shared<=out.limit_allowed,`two batches asked together share the limit of ${out.limit_allowed} (${out.shared} at once)`);
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
+ assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
+ assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
+ assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');
 });
 
 const company='10000000-0000-0000-0000-000000002478';
@@ -167,6 +191,33 @@ test('a key revealed in the call is kept for the read, a variable the profile la
    assert.equal((await reveal(agent,key)).response.status,500);
    assert.equal(fake.settings.managed.length,before+1,'asked again, alone');
   });
+ } finally { await fake.close(); }
+});
+
+// #2478, the production reading: the Engine's reveal route admits five reveals per 30 seconds for the whole process, so a
+// batch that asked it for every profile's key and address had 33 of 38 refused, and every Settings part that reads a
+// served list read it as unread and was asked again after 3, 10 and 30 seconds. The plugin reads them from each profile's
+// .env, so a Company's every key is answered in the one call, with the route still refusing a sixth reveal on its own.
+test('every profile\'s key and address is revealed in the one call on an Engine whose reveal route admits five per 30 seconds',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); fake.settings.bundledPlugin=true; fake.settings.revealLimit=true;
+  const profiles=Array.from({length:19},(_,at)=>`ag-${String(at).padStart(32,'e')}`);
+  for(const [at,name] of profiles.entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{OPENCODE_GO_API_KEY:`sk-go-test-${at}-0123456789`}});
+  const [key,base]=servedEnvs();
+  const reveal=(profile,name)=>manage(connectionOf(fake,profile),'/api/env/reveal',{method:'POST',body:{key:name,profile}});
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connectionOf(fake),profiles.flatMap(name=>[readPath.reveal(name,key),readPath.reveal(name,base)])),true);
+   const calls=fake.settings.managed.length;
+   for(const [at,name] of profiles.entries()) {
+    assert.deepEqual((await reveal(name,key)).result,{key,value:`sk-go-test-${at}-0123456789`},`${name}'s key`);
+    assert.equal((await reveal(name,base)).response.status,404,`${name} names no address of its own`);
+   }
+   assert.equal(fake.settings.managed.length,calls,'answered from the one call, none made');
+  });
+  const statuses=[];
+  for(const name of profiles.slice(0,6)) statuses.push((await reveal(name,key)).response.status);
+  assert.deepEqual(statuses,[200,200,200,200,200,429],'asked of the route itself, the sixth within 30 seconds is refused, as the Engine refuses it');
  } finally { await fake.close(); }
 });
 
