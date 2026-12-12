@@ -268,7 +268,9 @@ image_id_of() {
 # image it ran already keeps the release before it as it was.
 record_install_images() {
   [ -n "$release_image" ] || return 0
-  ri_installed=$(image_id_of "$release_image") || return 0
+  # Docker cannot say which image runs: no record is better than one naming another build, and the clean-up refuses
+  # until a run records it again.
+  ri_installed=$(image_id_of "$release_image") || { rm -f .install-images; return 0; }
   ri_was=$(sed -n 's/^installed //p' .install-images 2> /dev/null || true)
   ri_previous=$(sed -n 's/^previous //p' .install-images 2> /dev/null || true)
   if [ -n "$ri_was" ] && [ "$ri_was" != "$ri_installed" ]; then ri_previous=$ri_was
@@ -286,10 +288,13 @@ record_install_images() {
 # runs and the one it ran before (.install-images), the one an update in progress or either moving tag names now, the
 # work sandbox image, and every image a container uses, running or stopped; an image another repository also names is
 # shared, and stays. An ID Docker no longer holds leaves the list; nothing is forced and nothing is pruned by filter. When
-# Docker cannot say what it holds or what a container uses, or the install has not recorded what it runs, nothing goes.
+# Docker cannot say what it holds or what a container uses, the install has not recorded what it runs, or the install is
+# not whole (an update failed or was stopped, so .install-release does not name this release), nothing goes.
 # The list is held while it is read and written again, so a pull gtmworks.sh records meanwhile waits and is never lost.
 prune_pulled_images() {
   [ -n "$release_image" ] && [ -f .gtmworks-pulled ] || return 0
+  [ "$(cat .install-release 2> /dev/null || true)" = "$release_image" ] \
+    || { echo 'The downloads a newer one replaced were not removed: this install does not run this release whole yet.' >&2; return 1; }
   ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled
 }
 prune_pulled_held() {
@@ -325,7 +330,7 @@ prune_pulled_held() {
   pp_freed=0
   for pp_id in $pp_listed; do
     printf '%s\n' "$pp_held" | grep -qxF "$pp_id" || continue
-    if pp_removable "$pp_id"; then
+    if pulled_image_removable "$pp_id"; then
       pp_size=$(docker image inspect --format '{{.Size}}' "$pp_id" 2> /dev/null || echo 0)
       docker image rm "$pp_id" > /dev/null 2>&1 || true
       if ! docker image inspect "$pp_id" > /dev/null 2>&1; then
@@ -343,14 +348,13 @@ prune_pulled_held() {
   if [ "$pp_removed" = 1 ]; then pp_noun=download; else pp_noun=downloads; fi
   echo "Removed $pp_removed gtmworks $pp_noun a newer one replaced, freeing about $((pp_freed / 1048576)) MiB."
 }
-# Whether a downloaded image may go: none of the kept ones, and named by no repository but the app's own.
-pp_removable() {
+# Whether a downloaded image may go (prune_pulled_held's $pp_keep and $pp_app): none of the kept ones, named by no other
+# repository, and by no tag of the app's but the moving ones: an image someone tagged again is theirs to keep.
+pulled_image_removable() {
   case "$pp_keep" in *" $1 "*) return 1;; esac
-  pp_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 1
-  for pp_ref in $pp_refs; do
-    pp_repository=${pp_ref%%@*}
-    case "${pp_repository##*/}" in *:*) pp_repository=${pp_repository%:*};; esac
-    [ "$pp_repository" = "$pp_app" ] || return 1
+  pr_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null) || return 1
+  for pr_ref in $pr_refs; do
+    case "$pr_ref" in "$pp_app@sha256:"*|"$pp_app:main"|"$pp_app:stable") ;; *) return 1;; esac
   done
   return 0
 }

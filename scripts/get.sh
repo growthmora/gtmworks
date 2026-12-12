@@ -1213,7 +1213,7 @@ op_updater() {
   ( flock -n 9 || exit 0; ( check_project_owner ) > /dev/null 2>&1 || exit 0; drop_gone_addons ) 9>> "$update_lock"
   # A pull of a moving tag was recorded (#3064, pull_moving): the downloads a newer one replaced go, under the install
   # lock and never during a person's update or go-back, which hold the update lock. Until it runs whole it runs again.
-  if [ -f .gtmworks-pulled-new ]; then
+  if [ -f "$dir/.gtmworks-pulled-new" ]; then
     ( flock -n 9 || exit 0; run_installer images > "$dir/.gtmworks-images.log" 2>&1 || true ) 9>> "$update_lock"
   fi
   # No database, or one from before #443: nothing to read, nothing to do.

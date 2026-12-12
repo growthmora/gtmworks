@@ -2578,7 +2578,7 @@ test('the installer removes the downloads a newer one replaced by the IDs it rec
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const installer=readFileSync('scripts/install.sh','utf8');
  const start=installer.indexOf('image_id_of() {');
- const last=installer.indexOf('pp_removable() {');
+ const last=installer.indexOf('pulled_image_removable() {');
  const end=installer.indexOf('\n}\n',last);
  assert.ok(start>=0&&last>start&&end>last,'install.sh holds the downloads clean-up');
  const fixture=join(directory,'fixture'),bin=join(directory,'bin'),commands=join(directory,'commands');
@@ -2620,7 +2620,7 @@ esac
  const app=`ghcr.io/${repository}`;
  const id=c=>`sha256:${c.repeat(64)}`;
  const images={ installed:id('1'), previous:id('2'), pending:id('3'), stale1:id('4'), stale2:id('5'), stopped:id('6'),
-  shared:id('7'), untracked:id('8'), hermes:id('9'), sandbox:id('a'), gone:id('b'), updatePending:id('c') };
+  shared:id('7'), untracked:id('8'), hermes:id('9'), sandbox:id('a'), gone:id('b'), updatePending:id('c'), retagged:id('e') };
  const reset=()=>{
   rmSync(join(fixture,'images'),{recursive:true,force:true}); mkdirSync(join(fixture,'images'));
   for(const [name,image] of Object.entries(images)) if(name!=='gone') writeFileSync(join(fixture,'images',image),'');
@@ -2628,7 +2628,9 @@ esac
   // downloads, the pending ones the tag moved past, and an untracked build with the app's source label have none.
   writeFileSync(join(fixture,'refs'),[`${app}:main ${images.pending}`, `${app}-sandbox@sha256:${'a'.repeat(64)} ${images.sandbox}`,
    `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
-   `mirror.example/customer/gtmworks:latest ${images.shared}`].join('\n')+'\n');
+   `mirror.example/customer/gtmworks:latest ${images.shared}`,
+   // A download someone tagged again in the app's own repository: theirs to keep.
+   `${app}:keep ${images.retagged}`].join('\n')+'\n');
   // The app and the worker run the installed image; an Agent's stopped container still uses one stale download.
   writeFileSync(join(fixture,'container-images'),`web ${images.installed}\nworker ${images.installed}\nstopped ${images.stopped}\n`);
   writeFileSync(join(directory,'.install-images'),`installed ${images.installed}\nprevious ${images.previous}\n`);
@@ -2636,7 +2638,7 @@ esac
   writeFileSync(join(directory,'.work-sandbox-image'),`${app}-sandbox:main@sha256:${'a'.repeat(64)}\n`);
   writeFileSync(join(directory,'.gtmworks-pending'),`main@sha256:${'c'.repeat(64)}\n`);
   writeFileSync(join(fixture,'refs'),readFileSync(join(fixture,'refs'),'utf8')+`${app}@sha256:${'c'.repeat(64)} ${images.updatePending}\n`);
-  for(const name of ['installed','previous','pending','stale1','stale2','stopped','shared','gone','updatePending']) writeFileSync(join(directory,'.gtmworks-pulled'),
+  for(const name of ['installed','previous','pending','stale1','stale2','stopped','shared','gone','updatePending','retagged']) writeFileSync(join(directory,'.gtmworks-pulled'),
    (existsSync(join(directory,'.gtmworks-pulled'))?readFileSync(join(directory,'.gtmworks-pulled'),'utf8'):'')+`${images[name]}\n`);
   writeFileSync(join(directory,'.gtmworks-pulled-new'),'');
  };
@@ -2660,8 +2662,8 @@ ${body}
  const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
  assert.deepEqual(removed,[`image rm ${images.stale1}`,`image rm ${images.stale2}`].sort(),'only the two stale downloads go, by their IDs and never by force');
  assert.doesNotMatch(readFileSync(commands,'utf8'),/prune|rm -f|--force|--filter/,'no global prune, filter or force');
- for(const kept of ['installed','previous','pending','stopped','shared','untracked','hermes','sandbox','updatePending']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
- assert.deepEqual(pulled(),['installed','previous','pending','stopped','shared','updatePending'].map(name=>images[name]).sort(),'the list keeps what stays and drops what is gone');
+ for(const kept of ['installed','previous','pending','stopped','shared','untracked','hermes','sandbox','updatePending','retagged']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
+ assert.deepEqual(pulled(),['installed','previous','pending','stopped','shared','updatePending','retagged'].map(name=>images[name]).sort(),'the list keeps what stays and drops what is gone');
  assert.equal(existsSync(join(directory,'.gtmworks-pulled-new')),false,'the updater is not asked again');
  // Run again with nothing new: nothing is removed, nothing is said.
  const again=run('prune_pulled_images');
@@ -2676,7 +2678,10 @@ ${body}
  // Whenever what a recovery needs cannot be known, nothing goes and the list and the updater's mark stay for the next run:
  // Docker not answering, a container whose image it cannot say, an install that has not recorded the image it runs.
  for(const [label,env,before] of [['Docker does not answer',{DOCKER_DOWN:'1'},()=>{}],['a container cannot be read',{CONTAINER_UNREADABLE:'1'},()=>{}],
-  ['nothing recorded',{},()=>rmSync(join(directory,'.install-images'))]]) {
+  ['nothing recorded',{},()=>rmSync(join(directory,'.install-images'))],
+  // An update that failed or was stopped: .install-release does not name the release whole.
+  ['the install not whole',{},()=>rmSync(join(directory,'.install-release'))],
+  ['another release recorded',{},()=>writeFileSync(join(directory,'.install-release'),`${app}:main@sha256:${'d'.repeat(64)}\n`)]]) {
   rmSync(join(directory,'.gtmworks-pulled'),{force:true});
   reset(); before();
   const list=readFileSync(join(directory,'.gtmworks-pulled'),'utf8'),images0=held();
@@ -2699,6 +2704,9 @@ ${body}
  assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`installed ${id('d')}\nprevious ${images.installed}\n`);
  assert.equal(run(`release_image=${app}:main@sha256:${'d'.repeat(64)}\nrecord_install_images`).status,0);
  assert.equal(readFileSync(join(directory,'.install-images'),'utf8'),`installed ${id('d')}\nprevious ${images.installed}\n`);
+ // Docker cannot say which image runs: the record goes rather than name another build, so the clean-up refuses.
+ assert.equal(run(`release_image=${app}:main@sha256:${'f'.repeat(64)}\nrecord_install_images`).status,0);
+ assert.equal(existsSync(join(directory,'.install-images')),false);
  // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
  assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
  assert.match(installer,/elif \[ "\$operation" = images \]; then\n(  #.*\n)+  prune_pulled_images\n  return/);
