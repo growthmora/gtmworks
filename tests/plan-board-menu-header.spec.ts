@@ -248,8 +248,9 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('.board-stickers .empty').filter({hasText:/^…$/})).toHaveCount(0);
    await inner.locator('#board-sticker-star').dragTo(front(card));
    await expect(front(card).locator('.stickers img')).toHaveCount(1);
+   // The front shows the sticker as it is placed, before its write is saved: the row is waited for.
+   await expect.poll(()=>(laneRows(`select sticker from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['star']);
    const placed=laneRows(`select sticker,x,y from plan_board.card_stickers where card_id='${card}'`) as Array<{sticker:string,x:number,y:number}>;
-   expect(placed.map(one=>one.sticker)).toEqual(['star']);
    expect(placed[0].x).toBeGreaterThan(0);
    // With the keyboard: the sticker held, then the card chosen with Enter.
    await inner.locator('#board-sticker-heart').focus();
@@ -258,7 +259,7 @@ for(const language of ['en','ar'] as const) {
    await front(other).focus();
    await front(other).press('Enter');
    await expect(front(other).locator('.stickers img')).toHaveCount(1);
-   expect(laneRows(`select sticker from plan_board.card_stickers where card_id='${other}'`)).toEqual([{sticker:'heart'}]);
+   await expect.poll(()=>laneRows(`select sticker from plan_board.card_stickers where card_id='${other}'`)).toEqual([{sticker:'heart'}]);
    // The same record the card's own popover places: the card reads it.
    expect(((await call(member.request,'GET',`cards/${other}`)).body.stickers as Array<{sticker:string}>).map(one=>one.sticker)).toEqual(['heart']);
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-stickers-panel-en.png')});
