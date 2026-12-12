@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import {
   alsoRecords, countsFrom, dueIssue, fixClosedAt, flakyTests, issueOf, issuePlans, ledgerEntries, movedMarker, recordingIssue,
+  withoutMovedMarker,
 } from '../scripts/flaky-record.mjs';
 import { LEDGER_LABEL, entriesOf, ledgerComments, uniqueEntries } from '../scripts/flaky-ledger.mjs';
 import { withStamp } from '../scripts/flaky-shape.mjs';
@@ -168,6 +169,20 @@ test('a person\'s close counts the recordings after it; the one-time move\'s clo
   assert.deepEqual(issuePlans({ entries: three, issues: [moved], now }).map(plan => plan.action), ['reopen']);
 });
 
+test('a moved issue reopened and closed again by a person counts only the recordings after that last close (#2960)', () => {
+  const moved = now - 3 * DAY;
+  const body = `text\n\n${movedMarker(moved)}\n`;
+  assert.equal(withoutMovedMarker(body), 'text\n', 'the reopen takes the marker out and leaves the body as it was');
+  assert.equal(withoutMovedMarker('no marker'), 'no marker');
+  // A person closes it within the hour after the move, once a reopen took the marker out: the close is theirs.
+  const closedAt = new Date(moved + 30 * 60 * 1000).toISOString();
+  const again = { number: 5, title: TITLE, body: withoutMovedMarker(body), state: 'closed', state_reason: 'not_planned', closed_at: closedAt, labels: ['flaky'] };
+  assert.equal(countsFrom(again), Date.parse(closedAt));
+  const before = [entry(4), entry(3.5), entry(3.2)];
+  assert.deepEqual(issuePlans({ entries: before, issues: [again], now }), [], 'the recordings before that close are what it dealt with');
+  assert.deepEqual(issuePlans({ entries: [...before, entry(2), entry(1), entry(0.5)], issues: [again], now }).map(plan => plan.recordings.length), [3], 'only the three after it count');
+});
+
 test('a recording within 7 days of a fix\'s close reopens the issue at once; after 7 days it counts in the ledger like any other', () => {
   const fixed = (daysAgo, extra = {}) => ({ number: 5, title: TITLE, body: withStamp('text\n\nShape: test wait', new Date(now - daysAgo * DAY).toISOString()), state: 'closed', state_reason: 'completed', closed_at: new Date(now - daysAgo * DAY).toISOString(), labels: ['flaky'], ...extra });
   const [plan] = issuePlans({ entries: [entry(1)], issues: [fixed(3)], now });
@@ -277,6 +292,19 @@ test('record: a recording within 7 days of a fix\'s close reopens the issue as r
   assert.equal(later.issue(12).state, 'closed', 'after 7 days a recording is counted in the ledger, not acted on');
   assert.equal(later.issue(12).comments.length, 0);
   assert.equal(ledgerRecordings(later).length, 1);
+});
+
+test('record: reopening a moved issue takes the move\'s marker out of its body, so a later close counts from its own time (#2960)', t => {
+  const at = Date.now() - 2 * DAY;
+  const github = fakeGitHub(t, { issues: [
+    { number: 12, title: TITLE, body: `text\n\n${movedMarker(at)}\n`, state: 'closed', state_reason: 'not_planned', closed_at: new Date(at).toISOString(), labels: ['flaky'] },
+    ledgerWith(3, 2),
+  ] });
+  record(github, shardsFolder(t), 9);
+  const reopened = github.issue(12);
+  assert.equal(reopened.state, 'open', 'the move\'s close counted the recordings before it, so the third reopens it');
+  assert.doesNotMatch(reopened.body, /flaky-ledger-moved/);
+  assert.equal(reopened.body, 'text\n');
 });
 
 test('record: two runs recording at once lose no recording, even when both open the ledger', async t => {

@@ -59,6 +59,10 @@ export function issueTitle(name) {
   return title.length > 256 ? `${title.slice(0, 255)}…` : title;
 }
 
+/** The head of the comment a run adds to a test's open issue (`issueOf`): its sha and its run. The one-time move reads a
+ * recording back from it, and the quarantine reads it as a retry an open issue shows (#2960). */
+export const RECORDING_COMMENT = /^Passed only on its retry at (\S+) \(\[run\]\(([^)\s]+)\)\):/;
+
 /** The comment a run adds to a test's open issue: the run, each shard and the failure. */
 export function issueOf(record, { sha, runUrl }) {
   const comment = [
@@ -140,9 +144,13 @@ const MOVED = /<!-- flaky-ledger-moved: (\S+) -->/;
  * to the ledger, so they still count. */
 export const movedMarker = at => `<!-- flaky-ledger-moved: ${new Date(Math.floor(at / 1000) * 1000).toISOString()} -->`;
 
+/** An issue's body without the move's marker. Whatever reopens a moved issue (the recorder, the quarantine's hold) takes the
+ * marker out, so the marker stands only for the move's own close and a later close counts from its own time (#2960). */
+export const withoutMovedMarker = body => String(body ?? '').replace(/\s*<!-- flaky-ledger-moved: \S+ -->/g, '');
+
 /** From when a closed issue's recordings count: after its close, since a person who closes an issue has dealt with what came
- * before. The one-time move's close is not such a close: the recordings it moved count as they did. An open issue counts
- * them all. */
+ * before. The one-time move's close is not such a close: the recordings it moved count as they did, while its marker is on
+ * the issue (a reopen takes it out). An open issue counts them all. */
 export function countsFrom(issue) {
   if (!issue || issue.state !== 'closed' || !issue.closed_at) return -Infinity;
   const closed = Date.parse(issue.closed_at);
@@ -250,7 +258,9 @@ const openIssue = (repo, plan, ledger) => openTestIssue(repo, dueIssue({ title: 
  * shortcut: two runs that ready the same issue at once each add the comment (GitHub has no conditional reopen); the issue
  * is still one, and the second comment repeats the first. Upgrade if it is seen. */
 function readyIssue(repo, plan, issue, ledger) {
-  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
+  const body = withoutMovedMarker(issue.body);
+  const unmarked = body === String(issue.body ?? '') ? [] : ['-f', `body=${body}`];
+  gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${issue.number}`, '-f', 'state=open', ...unmarked, ...readyLabels(issue.labels ?? []).flatMap(name => ['-f', `labels[]=${name}`]), '--jq', '.number']);
   gh(['api', `repos/${repo}/issues/${issue.number}/comments`, '-f', `body=${planComment(plan, { ledger, closedAt: fixClosedAt(issue) })}`, '--jq', '.html_url']);
   console.log(`${plan.action === 'ready' ? 'Readied' : 'Reopened'} #${issue.number} as ready-for-agent (${plan.reason === 'fix' ? 'the fix did not hold' : `${plan.recordings.length} recordings within ${DUE_DAYS} days`}).`);
 }

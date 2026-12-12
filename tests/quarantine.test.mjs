@@ -10,6 +10,7 @@ import { closedIssues } from '../scripts/flaky-repeat.mjs';
 import { caseDecisions, readRows } from '../scripts/testing-doc.mjs';
 import { FILE, LIMIT, grepInvert, isProtected, parseList, queueGrepInvert } from '../scripts/quarantine-list.mjs';
 import { ledgerComments } from '../scripts/flaky-ledger.mjs';
+import { movedMarker } from '../scripts/flaky-record.mjs';
 import { closureProblems, dueTests, entryProblems, failedTests, formatList, pullRequestOf, quarantinePullRequest, rowProtectedNames, staleEntries, summary } from '../scripts/quarantine.mjs';
 
 // #2747: a flaky test that fails the merge queue for 2 pull requests is skipped in the queue's run until its fix merges.
@@ -17,6 +18,11 @@ const script = resolve('scripts/quarantine.mjs');
 const entry = (n, more = {}) => ({ test: `board.spec.ts › card ${n}`, issue: 100 + n, since: '2026-12-11', ...more });
 const now = Date.parse('2026-12-11T12:00:00Z');
 const hoursAgo = hours => new Date(now - hours * 3600e3).toISOString();
+/** The comment the recorder adds to a test's open issue (scripts/flaky-record.mjs `issueOf`), made `hours` ago. */
+const recorderComment = hours => ({ created_at: hoursAgo(hours), body: 'Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):\n\n- shard 2: `boom`' });
+const personComment = hours => ({ created_at: hoursAgo(hours), body: 'I looked at this one: Passed only on its retry at main, it seems.' });
+/** Every open issue's comments: one recorder comment an hour ago. */
+const recorded = () => [recorderComment(1)];
 
 test('the list round-trips through the text the file keeps, one entry a line', () => {
   const entries = [entry(1), entry(2)];
@@ -60,7 +66,7 @@ test('a case protected only by its row is never quarantined by the watcher eithe
   const failed = [...names];
   const found = dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, protectedNames: names });
   assert.deepEqual(found, { due: [], unfiled: [], protectedTests: [{ test: failed[0], prs: [11, 12] }] });
-  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now }).due.length, 1, 'with no rows read, the file name is all there is');
+  assert.equal(dueTests({ runs: [run(1, 11, failed), run(2, 12, failed)], entries: [], issues: [{ number: 5, title: `Flaky browser test: ${failed[0]}`, body: '', updated_at: hoursAgo(1) }], now, commentsOf: recorded }).due.length, 1, 'with no rows read, the file name is all there is');
 });
 
 test('an entry is stale after 7 whole days, and not before', () => {
@@ -114,7 +120,7 @@ const issues = [{ number: 500, title: 'Flaky browser test: board.spec.ts › car
 const run = (id, pr, failed, hours = 1) => ({ id, pr, failed, createdAt: hoursAgo(hours) });
 
 test('a test that failed the groups of 2 different pull requests inside 4 hours is due, with its open flaky issue', () => {
-  const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now });
+  const { due, unfiled } = dueTests({ runs: [run(1, 11, ['board.spec.ts › card 1']), run(2, 12, ['board.spec.ts › card 1', 'a.spec.ts › other'])], entries: [], issues, now, commentsOf: recorded });
   assert.deepEqual(due, [{ test: 'board.spec.ts › card 1', issue: 500, prs: [11, 12], recordings: [] }]);
   assert.deepEqual(unfiled, []);
 });
@@ -133,7 +139,7 @@ test('a test with no open flaky issue is reported and not quarantined, and a mer
   const runs = [run(1, 11, failed), run(2, 12, failed)];
   assert.deepEqual(dueTests({ runs, entries: [], issues, now }), { due: [], unfiled: [{ test: failed[0], prs: [11, 12] }], protectedTests: [] });
   const merged = [{ number: 7, title: 'Flaky browser test: board.spec.ts › card 1', body: '## Also records\n- Flaky browser test: board.spec.ts › card 9 (#9)', updated_at: hoursAgo(1) }];
-  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
+  assert.deepEqual(dueTests({ runs, entries: [], issues: merged, now, commentsOf: recorded }).due, [{ test: failed[0], issue: 7, prs: [11, 12], recordings: [] }]);
 });
 
 // #2902: a test's first recordings are in the ledger, not in an open issue, so the quarantine reads the ledger too.
@@ -150,8 +156,26 @@ test('a test the ledger shows passed on a retry within 14 days is due with no op
   assert.deepEqual(dueTests({ runs, entries: [], issues: closed, ledger: [recorded(15)], now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue and a recording older than 14 days show nothing');
   assert.deepEqual(dueTests({ runs, entries: [], issues: [], ledger: [{ ...recorded(1), title: 'Flaky browser test: another' }], now }).due, []);
   const quiet = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(15 * 24) }];
-  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'an open issue no run reached in 14 days shows nothing');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, now, commentsOf: () => [recorderComment(15 * 24)] }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'an open issue no run reached in 14 days shows nothing');
   assert.deepEqual(dueTests({ runs, entries: [], issues: quiet, ledger: [recorded(2)], now }).due.map(item => item.issue), [9]);
+});
+
+// #2960: a person's comment or edit moves an issue's updated_at; only a run's own comment shows a retry.
+test('an open flaky issue a person touched, with no recorder comment or ledger recording within 14 days, is not due; one with a recorder comment is', () => {
+  const failed = ['board.spec.ts › card 9'];
+  const runs = [run(1, 11, failed), run(2, 12, failed)];
+  const title = 'Flaky browser test: board.spec.ts › card 9';
+  const touched = [{ number: 9, title, body: '', state: 'open', updated_at: hoursAgo(1) }];
+  const asked = [];
+  const comments = list => number => { asked.push(number); return list; };
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([personComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a person\'s comment is no retry');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([recorderComment(20 * 24), personComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'nor is a recorder comment older than 14 days');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'with no comments read, updated_at alone shows nothing');
+  assert.deepEqual(dueTests({ runs, entries: [], issues: touched, now, commentsOf: comments([personComment(1), recorderComment(13 * 24)]) }).due.map(item => item.issue), [9], 'a recorder comment within 14 days is a retry');
+  assert.deepEqual(asked, [9, 9, 9], 'only the issue of a test that failed the groups is read');
+  const closed = [{ ...touched[0], state: 'closed', state_reason: 'completed' }];
+  assert.deepEqual(dueTests({ runs, entries: [], issues: closed, now, commentsOf: comments([recorderComment(1)]) }).unfiled, [{ test: failed[0], prs: [11, 12] }], 'a closed issue\'s comments show nothing: the ledger holds its recordings');
+  assert.equal(asked.length, 3, 'and are not read');
 });
 
 test('a pull request leaves a test on the list only by closing its issue, and closes it only by removing the entry', () => {
@@ -261,6 +285,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -293,6 +318,7 @@ case "$*" in
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"issues"*"labels=flaky"*|*"-f labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
   *"--method PATCH"*) [ -n "$FAIL_LABEL" ] && { echo refused >&2; exit 1; }; echo '{}' ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
   *"repos/o/r/pulls"*) [ -n "$FAIL_PULL" ] && { echo refused >&2; exit 1; }; echo '{"number":900}' ;;
@@ -355,6 +381,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) true ;;
 esac`;
@@ -393,6 +420,7 @@ case "$*" in
   *"actions/runs/"*"/artifacts"*) echo 7 ;;
   *"actions/artifacts/7/zip"*) cat "$ZIP" ;;
   *"labels=flaky"*) printf '%s\\n' '{"number":500,"title":"Flaky browser test: board.spec.ts › card 1","body":"","updated_at":"${new Date().toISOString()}"}' ;;
+  *"repos/o/r/issues/500/comments"*) printf '%s\\n' "$(jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{created_at: $at, body: "Passed only on its retry at abc1234 ([run](https://github.com/o/r/actions/runs/1)):"}')" ;;
   *"repos/o/r/issues/500"*) echo '{"state":"open","labels":["flaky","needs-triage"]}' ;;
   *"repos/o/r/pulls"*"state=open"*) echo '{"number":901,"head":{"ref":"quarantine/2026-12-11-500","repo":{"full_name":"${repo}"}},"base":{"ref":"${base}"},"auto_merge":${autoMerge},"body":"- Quarantines #500: ${names.replace(/`/g, '')} failed. <!-- quarantines:500:${encodeURIComponent(names)} -->"}' ;;
   *"repos/o/r/pulls"*) echo '{"number":900}' ;;
@@ -538,6 +566,25 @@ esac`;
   writeFileSync(join(work, FILE), formatList([entry(1, { since: new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10) })]));
   assert.equal(exec('expire').status, 1, 'the run is still red until the entry is gone');
   assert.equal(calls().filter(call => call.includes('--method') || call.join(' ').includes('/comments')).length, 0);
+});
+
+// #2960: the hold reopens a moved issue, so it takes the move's marker out, as the recorder's reopen does.
+test('expire: the hold of an issue the one-time move closed takes the move\'s marker out of its body', t => {
+  for (const [state, labels] of [['closed', '["flaky"]'], ['open', '["flaky","priority:p0","ready-for-agent"]']]) {
+    const gh = `
+case "$*" in
+  *"labels=flaky-ledger"*) true ;;
+  *"--method PATCH"*|*"/comments"*) echo ok ;;
+  *"repos/o/r/issues/101"*) echo '{"state":"${state}","body":"text\\n\\n${movedMarker(Date.now() - 3 * 86400e3)}\\n","labels":${labels}}' ;;
+esac`;
+    const { work, exec, calls } = machine(t, { gh });
+    writeFileSync(join(work, FILE), formatList([entry(1, { since: new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10) })]));
+    assert.equal(exec('expire').status, 1);
+    const patch = calls().find(call => call.includes('--method') && call.includes('repos/o/r/issues/101'));
+    assert.ok(patch, `${state}: the issue is patched`);
+    assert.ok(patch.includes('state=open'), patch.join(' '));
+    assert.ok(patch.includes('body=text\n'), `${state}: the body without the marker: ${patch.join(' ')}`);
+  }
 });
 
 test('check-pr: runs against the base branch\'s list, as `check` runs it', t => {

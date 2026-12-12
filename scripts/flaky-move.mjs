@@ -12,17 +12,16 @@
 //   node scripts/flaky-move.mjs   (flaky-move.yml, once when it lands on main, and on demand) needs GH_TOKEN and REPO
 import { pathToFileURL } from 'node:url';
 import { DAY, READ_DAYS, gh, ghLines, readLedger, writeLedger } from './flaky-ledger.mjs';
-import { DUE_COUNT, DUE_DAYS, flakyIssues, isHeld, issuePlans, movedMarker, planComment, readyLabels, recordingKey } from './flaky-record.mjs';
+import { DUE_COUNT, DUE_DAYS, RECORDING_COMMENT, flakyIssues, isHeld, issuePlans, movedMarker, planComment, readyLabels, recordingKey } from './flaky-record.mjs';
 
 const COMMENT_MARK = '<!-- flaky-ledger-moved -->';
-const recordingComment = /^Passed only on its retry at (\S+) \(\[run\]\(([^)\s]+)\)\):/;
 
 /** The recordings an issue's comments hold from the last 14 days, as the ledger keeps them: the comment the recorder added
  * for each run, `Passed only on its retry at <sha> ([run](<url>)):` and a line per shard. They are the issue's own test's. */
 export function issueRecordings(issue, comments, now) {
   const found = [];
   for (const comment of comments) {
-    const head = String(comment.body ?? '').match(recordingComment);
+    const head = String(comment.body ?? '').match(RECORDING_COMMENT);
     const at = Date.parse(comment.created_at);
     if (!head || !(now - at <= READ_DAYS * DAY)) continue;
     const shards = [...String(comment.body).matchAll(/^- shard (\S+): `(.*)`$/gm)].map(([, shard, failure]) => ({ shard, failure }));
