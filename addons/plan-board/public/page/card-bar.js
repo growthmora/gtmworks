@@ -39,14 +39,15 @@ function readRecent(card) {
   api('GET', `me/recent-to-attach?card=${card.id}`).then(items => items, () => []).then(items => {
     if (held.recentAttach?.for !== card.id) return;
     held.recentAttach.items = items;
-    if (held.popover === 'attach' && held.opened === card.id) drawCard();
+    // Only Recent's own place is filled: redrawing the popover would drop what the person is typing in its link fields.
+    if (held.popover === 'attach' && held.opened === card.id) cardWindow.querySelector('.recent-attach')?.replaceWith(drawRecentAttach(card));
   });
 }
-/** Attachment › Recent: each recent card, board and link, which attaches it. Nothing while it is read, or when there is none. */
+/** Attachment › Recent: each recent card, board and link, which attaches it. An empty, hidden place while it is read, or when there is none. */
 export function drawRecentAttach(card) {
   if (held.recentAttach?.for !== card.id) readRecent(card);
   const items = held.recentAttach.items;
-  if (!items?.length) return null;
+  if (!items?.length) return el('section', { class: 'recent-attach', hidden: true });
   const attach = one => {
     held.popover = null;
     held.linkDraft = { url: '', text: '' };
