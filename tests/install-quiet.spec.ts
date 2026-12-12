@@ -14,12 +14,10 @@ test('a page opened, a link followed and a request that writes mark the install 
  await expect(page.locator('#sov-nav')).toBeVisible();
  await expect.poll(used,{message:'signing in and opening a page is use'}).toBe(true);
 
- // The tab stays open and reads on a timer, as the Update ready check and a conversation's shelf do.
+ // The tab stays open and reads on a timer, as the Update ready check and the sidebar do. The middleware marks a use
+ // before it answers, so once every read is answered, a mark would already be there.
  forget();
- for(let read=0;read<5;read++) {
-  await page.evaluate(()=>fetch('/api/install-update',{cache:'no-store'}).then(response=>response.status));
-  await page.waitForTimeout(200);
- }
+ await page.evaluate(()=>Promise.all(['/api/install-update','/api/projects?company=10000000-0000-0000-0000-000000000001','/api/install-update'].map(path=>fetch(path,{cache:'no-store'}).then(response=>response.status))));
  expect(used(),'an open tab that only polls is not use').toBe(false);
 
  // A link followed inside the app.
@@ -40,6 +38,5 @@ test('a page opened, a link followed and a request that writes mark the install 
  forget();
  await page.context().clearCookies();
  await page.goto('/sign-in');
- await page.waitForTimeout(500);
  expect(used(),'a signed-out visit is not a person using the install').toBe(false);
 });
