@@ -333,3 +333,20 @@ test('the archived list is fifty at a time, newest made first, searched by title
   assert.deepEqual(await readArchivedCards(reader(),{company,me,from:-1}),{state:'invalid'});
  } finally { await fake.close(); }
 });
+
+test('the archived list\'s search reads the seven fields the live board\'s search and the Engine\'s own page read (#2984)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const done=kanban.task({title:'Landing headlines',body:'Three headlines for the Excel course.',status:'done',assignee:profileOf(ads)});
+  done.result='Recorded the winning headline: «وفّر ساعتين».';
+  kanban.run(done.id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Picked the shortest one after a lookback.',ended_at:1});
+  done.status='archived';
+  const other=kanban.task({title:'Weekly report',status:'archived'});
+  const found=async query=>(await readArchivedCards(reader(),{company,me,query})).cards.map(card=>card.title);
+  // Its id, title, body, result, latest summary and Agent; Arabic as a search reads it.
+  for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads']) assert.deepEqual(await found(query),['Landing headlines'],query);
+  assert.deepEqual(await found(other.id),['Weekly report']);
+  assert.deepEqual(await found('nothing like it'),[]);
+ } finally { await fake.close(); }
+});

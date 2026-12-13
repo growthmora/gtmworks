@@ -140,3 +140,33 @@ test('a Viewer sees and downloads the Card\'s files and cannot add one; outside 
  // A file the Card does not hold is the missing page too.
  expect((await page.request.get(`/c/rs-learning/files/board/${reel}/a999`)).status()).toBe(404);
 });
+
+// #2984: a file a worker hands in with kanban_complete(artifacts=[…]) from the work sandbox stays a path on the Engine's
+// `completed` event, as on `t_f1c88fed`. It shows in the Card window's files and downloads for every Member who may read
+// the Card, read where it lies; a path outside the work folder is named and cannot be opened. Nothing is copied.
+test('a file a worker handed in from the work sandbox shows in the Card\'s files and downloads for whoever may read the Card',async({page})=>{
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Landing page headlines',status:'done',assignee:adsProfile}).id;
+ fake.settings.files.set('/opt/data/work',[{name:card,isFolder:true},{name:adsProfile,isFolder:true}]);
+ fake.settings.files.set(`/opt/data/work/${card}`,[{name:'landing-headlines-ar.txt',size:23}]);
+ fake.settings.fileBytes.set(`/opt/data/work/${card}/landing-headlines-ar.txt`,{body:'وفّر ساعتين كل أسبوع',type:'text/plain'});
+ const run=kanban.run(card,{profile:adsProfile,status:'done',outcome:'completed',ended_at:Math.floor(Date.now()/1000),summary:'Three headlines, attached as a text file.'});
+ kanban.event(card,'completed',{summary:'Three headlines, attached as a text file.',artifacts:[`/work/${card}/landing-headlines-ar.txt`,'/opt/data/auth.json']},run.id);
+ const attachments=kanban.attachments.length;
+ for(const email of ['omar@example.com','viewer@example.com']) {
+  await page.context().clearCookies();
+  await signIn(page,email,`${board}?card=${card}`);
+  const sheet=windowOf(page);
+  await expect(filesRow(page).locator('.cw-fl .cw-file bdi')).toHaveText(['landing-headlines-ar.txt','auth.json']);
+  await expect(filesRow(page).getByRole('link',{name:'Download auth.json'})).toHaveCount(0);
+  const href=(await fileLink(page,'landing-headlines-ar.txt').getAttribute('href'))!;
+  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/board/${card}/h\\d+-0\\?board=default$`));
+  const read=await page.request.get(href);
+  expect(read.status()).toBe(200);
+  expect(read.headers()['content-disposition']).toMatch(/^attachment;/);
+  expect(await read.text()).toBe('وفّر ساعتين كل أسبوع');
+  expect((await page.request.get(href.replace('-0?','-1?'))).status()).toBe(404);
+  expect(await sheet.innerHTML()).not.toMatch(new RegExp(`${adsProfile}|/opt/data|/work/`));
+ }
+ expect(kanban.attachments.length).toBe(attachments);
+});

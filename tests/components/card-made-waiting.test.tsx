@@ -21,7 +21,7 @@ const lead = { id: 'a1', name: 'Lead' };
 let made = 0;
 const open = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
  const id = `t_${String(++made).padStart(8, '0')}`;
- const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'blocked', archived: false, symbol: { kind: 'question' }, agent: lead, question: null, line: null,
+ const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'blocked', archived: false, symbol: { kind: 'question' }, agent: lead, question: null, limit: null, line: null,
   madeBy: { agent: lead }, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
   skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null,
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };

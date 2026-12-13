@@ -107,6 +107,36 @@ test('a Run the provider\'s usage limit stopped reads so, with one Activity line
  } finally { await fake.close(); }
 });
 
+// #2984: a Card stopped after two failed Runs says why when the provider's usage limit stopped it, and when the limit
+// resets when the Engine's error says so; any other cause reads as before. The Engine's error itself is never sent.
+test('a Card stopped after two failures whose last Run met the provider\'s usage limit says so, with when it resets', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const stopped=(title,last)=>{
+   const id=kanban.task({title,status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
+   kanban.run(id,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'pid 26213 exited with code 1',ended_at:100});
+   kanban.run(id,{profile:profileOf(ads),ended_at:1000,...last});
+   return id;
+  };
+  const read=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+  // As the played-user round met it: a crash whose last output is the provider's 429, with its reset.
+  const weekly=await read(stopped('Facebook post',{status:'crashed',outcome:'crashed',
+   error:'pid 26214 exited with code 130 [owner admission settled interrupted] Worker\'s last output: \'HTTP 429: OpenCode Go usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\''}));
+  assert.equal(weekly.symbol.kind,'failed');
+  assert.deepEqual(weekly.limit,{resetsAt:1000+86400+14*3600});
+  assert.ok(!JSON.stringify(weekly).includes('org_123')&&!JSON.stringify(weekly).includes('pid 26214'));
+  // The Engine's own `rate_limited` Run, with no reset in its words.
+  assert.deepEqual((await read(stopped('Weekly report',{status:'rate_limited',outcome:'rate_limited',error:'pid 7 exited rate-limited (quota wall)'}))).limit,{resetsAt:null});
+  // Any other cause, or a limit that is not the last Run's, says what it said before.
+  assert.equal((await read(stopped('Landing page',{status:'crashed',outcome:'crashed',error:'pid 8 exited with code 1'}))).limit,null);
+  const earlier=kanban.task({title:'Ad copy',status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
+  kanban.run(earlier,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'HTTP 429: rate limit, retry after 30 s',ended_at:100});
+  kanban.run(earlier,{profile:profileOf(ads),status:'timed_out',outcome:'timed_out',error:'elapsed 3600s',ended_at:200});
+  assert.equal((await read(earlier)).limit,null);
+ } finally { await fake.close(); }
+});
+
 test('a Card names the Cards it waits for and those waiting for it, a hidden one without its title', async () => {
  const fake=await engineServing(company);
  try {

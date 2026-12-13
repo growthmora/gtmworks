@@ -256,3 +256,45 @@ test('a person removes their own file from the Task on the Engine; an Agent\'s n
   assert.equal(kanban.attachments.length,2);
  } finally { await fake.close(); }
 });
+
+// #2984: a file a worker hands in with kanban_complete(artifacts=[…]) from the work sandbox. The Engine copies an artifact
+// into the Task's attachments only from the Task's scratch folder, so a `/work` path stays a string on the `completed`
+// event. The Card lists each one in the Company's work folder and reads it where it lies, through the guarded work-folder
+// read the Agents' other files use; nothing is copied. A path outside the work folder, or in another Agent's own folder, is
+// named and cannot be read, as a reply's is; one the Engine already made an attachment is listed once, as that attachment.
+test('a file a worker hands in from the work sandbox reaches its Card and is read where it lies; one outside the work folder is refused', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads); const kanban=fake.settings.kanban;
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const id=kanban.task({title:'Landing page headlines',status:'done',assignee:ad}).id;
+  fake.settings.files.set('/opt/data/work',[{name:id,isFolder:true},{name:ad,isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${id}`,[{name:'landing-headlines-ar.txt',size:23}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'وفّر ساعتين كل أسبوع',type:'text/plain'});
+  fake.settings.files.set(`/opt/data/work/${profileOf(seo)}`,[{name:'secret.txt',size:6}]);
+  kanban.attach(id,{filename:'brief.txt',body:'the brief'});
+  const run=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,summary:'Three headlines, attached as a text file.'});
+  kanban.event(id,'completed',{summary:'Three headlines, attached as a text file.',artifacts:[`/work/${id}/landing-headlines-ar.txt`,'/opt/data/auth.json',
+   `/work/${profileOf(seo)}/secret.txt`,`/opt/data/kanban/attachments/${id}/brief.txt`]},run.id);
+  const done=kanban.events.at(-1);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  const handed=`h${done.id}`;
+  assert.deepEqual(card.files.map(file=>[file.key,file.name,file.from,file.state]),[['a1','brief.txt','person','ready'],
+   [`${handed}-0`,'landing-headlines-ar.txt','run','ready'],[`${handed}-1`,'auth.json','run','unservable'],[`${handed}-2`,'secret.txt','run','unservable']]);
+  assert.deepEqual(card.files[1].by,{agent:{id:ads,name:'Ads'}});
+  assert.ok(!JSON.stringify(card).includes('/work/'),'no path is sent');
+  const read=await readCardFile(reader(),{company,card:id,file:`${handed}-0`});
+  assert.equal(read.state,'found');
+  assert.equal(read.name,'landing-headlines-ar.txt');
+  assert.equal(text(read.body),'وفّر ساعتين كل أسبوع');
+  assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download?')&&String(request.path).includes(encodeURIComponent(`/work/${id}/landing-headlines-ar.txt`))),'read in the sandbox');
+  // Outside the work folder, or in another Agent's own folder: never asked for.
+  for(const n of [1,2]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
+  assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt/.test(decodeURIComponent(String(request.path)))));
+  // Nothing is copied: the Engine holds no new attachment, and gtmworks wrote nothing.
+  assert.equal(kanban.attachments.length,1);
+  fake.settings.sandboxDown=true;
+  assert.equal((await readCompanyCard(reader(),{company,card:id})).card.files[1].state,'notNow');
+  assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-0`}),{state:'notNow'});
+ } finally { await fake.close(); }
+});

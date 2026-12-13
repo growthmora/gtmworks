@@ -1,11 +1,13 @@
 file: `kanban-card-talk.spec.ts`
 promise: A person talks to the work on a Card in its window over the fake Engine (spec #831, #838; design-reference-card: cwComposerHTML, cwCalloutHTML, cwSideHTML's stop and start): a comment posted from the field under the tabs shows under the writer's name, for them, another Member and a Viewer, is on the Engine under that name and starts nothing on a Card that is not stopped; a Card stopped on a question shows it at the top with an answer box that refuses an empty answer, and sending it shows "working now" on the window and the board after one dispatcher tick, the Agent's next Run given the answer; Stop at the end of the Assignee row ends the Card's open Run and the Card shows the stopped symbol on the window and the board, no tick starts it, and Start lets it go on; a Card stopped after two failures shows its symbol and a Continue that asks the Engine to try again; a Viewer reads the comments and the question and is offered nothing that writes, and the server refuses each write of theirs before the Engine; at 390 wide a comment and a description being typed are back after a reload and after Back then Forward, and saving and sending clear them (#1746).
+promise: A Card the provider's usage limit stopped says so, when the limit resets as the Engine's error says, and that Continue before then stops the same way; one stopped by anything else keeps its words; both in English and Arabic (#2984).
 runtime: 35 s
 also guarded by: company-card-talk.test.mjs (the writes through the handle)
 also guarded by, route-permissions.test.mjs (the routes' Role)
 also guarded by, components/card-drafts.test.tsx (each box's kept draft)
 decision: new (#838)
 decision; extended (#1746)
+decision; extended (#2984)
 
 ## Cases
 
@@ -15,3 +17,4 @@ decision; extended (#1746)
 | `kanban-card-talk.spec.ts` "a Card stopped after two failures shows its symbol and a Continue that asks the Engine to try again" | stays | Added with #838. The failed Card's symbol and callout, and Continue's move and tick on the Engine. |
 | `kanban-card-talk.spec.ts` "a Viewer reads the comments and the question and writes nothing; the server refuses them before the Engine" | stays | Added with #838. Permissions through the server: the Viewer's window and each write refused by the routes with nothing reaching the Engine. |
 | `kanban-card-talk.spec.ts` "at 390 wide a comment and a description being typed come back after a reload and after Back, and saving or sending clears them" | stays | Added with #1746. The whole app at a phone's width: each box's words in the browser's own storage after the page is reloaded and after the Card is closed by Back and opened again by Forward, the description's field opened by itself, and the Engine holding the saved description and the sent comment once the browser keeps neither. |
+| `kanban-card-talk.spec.ts` "a Card stopped by the provider's usage limit says so and when it resets; one stopped by anything else says what it said, in English and Arabic" | stays | Added with #2984. The callout's words in both catalogues from the Engine's own Runs and error, read through the whole app, with the Engine's error itself never drawn. |
