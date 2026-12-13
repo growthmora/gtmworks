@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
@@ -395,6 +396,69 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
 
+// #2434: the page's own read of the session saw the Run fail first, and only then did the live read bring the Turn's end.
+// The read that end asks for names no Run any more, and the session alone guesses the Agent is still writing a turn with
+// no reply: the page knows this turn was not answered, so its Stop goes at once, not after that read's retries. The live
+// read is held until the page says the turn was not answered, then gives one Turn: a line it waits on, and its end.
+test('a failed turn whose live end comes after the page read it as not answered lets the Stop go at once',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ let notAnswered=()=>{}; const said=new Promise<void>(resolve=>{ notAnswered=resolve; });
+ let held=false;
+ await page.route('**/api/team-chat-live?**',async route=>{
+  if(held) { await route.continue(); return; }
+  held=true; await said;
+  await route.fulfill({status:200,contentType:'application/x-ndjson',body:`${JSON.stringify({wait:'Thinking'})}\n${JSON.stringify({end:'ended',outcome:'failed'})}\n`});
+ });
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Unanswered again');
+ const note=page.getByText('The Agent did not answer this turn');
+ await expect(note).toBeVisible({timeout:15000});
+ await expect.poll(()=>held,'the live read is held').toBe(true);
+ // The live Turn is drawn, its Stop with it, before its end lets them go: noted as it happens, since it may last a moment.
+ await page.evaluate(()=>{
+  const seen=window as unknown as {stopSeen?:boolean};
+  const look=()=>{ if(document.querySelector('.composer__send.is-stop')) seen.stopSeen=true; };
+  new MutationObserver(look).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+ });
+ notAnswered();
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {stopSeen?:boolean}).stopSeen===true),'the live Turn drew its Stop').toBe(true);
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0,{timeout:5000});
+ await expect(note).toBeVisible();
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+});
+
+// #2434: a read of the session sent before the send's answer names no Run, and the session it read may not hold the
+// message yet, so it says no one is writing. It lands after the send's answer: the page must not take it for the Run's end
+// and let the Run go, or no later read names the Run and the turn is never said to be unanswered (1 of 50 CI repeats).
+// The send is held until such a read goes out; that read is held until the send has answered, then answers as the session
+// did before the message was stored.
+test('a read sent before the send answered does not end the Run, and the failed turn still says it was not answered',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ let readOut=()=>{}; const readSent=new Promise<void>(resolve=>{ readOut=resolve; });
+ let sendDone=()=>{}; const sendAnswered=new Promise<void>(resolve=>{ sendDone=resolve; });
+ let sending=false; let early=false;
+ await page.route('**/api/team-chat?**',async route=>{
+  const url=new URL(route.request().url());
+  if(route.request().method()!=='GET'||!sending||early||url.searchParams.has('run')||url.searchParams.has('offset')) { await route.continue(); return; }
+  early=true; readOut(); await sendAnswered;
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({messages:[],writing:false,failedMessage:null,more:false,nextOffset:0})});
+ });
+ await page.route('**/api/team-chat',async route=>{
+  if(route.request().method()!=='POST') { await route.continue(); return; }
+  sending=true; await readSent;
+  const answer=await route.fetch(); await route.fulfill({response:answer});
+ });
+ // The send's whole answer is in the page (its body read, so the page keeps its Run) before the held read is let go.
+ page.on('requestfinished',request=>{ if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/team-chat') sendDone(); });
+ await send(page,'Unanswered while read');
+ await expect.poll(()=>early,'a read went out before the send answered').toBe(true);
+ await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+});
+
 // #3250: the failed turn is the Run's own message, tied by its delivery, never the chat's newest: another Member's message
 // written before the sender's page reads the failure is open, and the Agent is seen writing for it.
 test('a failed turn is said under its own message, while another Member\'s newer message goes on being answered',async({page,browser})=>{
@@ -543,6 +607,9 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
+ // The button is drawn by the server: a click before React hydrated it is lost, and the older page never asked for (1 of
+ // 10 repeats in #3235's CI, the button still idle ten seconds later).
+ await hydrated(earlier);
  await earlier.click();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });

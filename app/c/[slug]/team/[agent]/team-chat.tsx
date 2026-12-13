@@ -102,11 +102,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
- // `asked`: the Run the read named, whose answer `writing` and `failedMessage` are: a poll applies it only while that Run is
- // still the one followed, so a newer send's Run is never let go on an older one's end (#3250).
- const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failedMessage:number|null,asked:string|null}|null>=>{
-  const asked=run.current;
-  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${asked?`&run=${encodeURIComponent(asked)}`:''}`,{cache:'no-store'}).catch(()=>null);
+ const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failedMessage:number|null}|null>=>{
+  // The Run this read names, if any: only its own answer speaks for it.
+  const named=run.current;
+  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store'}).catch(()=>null);
   if(!response?.ok) return null;
   const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failedMessage:number|null,more:boolean,nextOffset:number};
   const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
@@ -125,8 +124,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
   for(const id of repliesIn(body.messages)) seenReplies.current.add(id);
   covered(body.messages);
-  return {...body,asked};
+  // The Run this page started is its own answer: once a read sees it ended, the session speaks for the chat again, and a
+  // Run that ended with no reply marks its own message as not answered. Whichever read sees it first (the poll's, or the live
+  // Turn's end) records it, so a read after it, which no longer names the Run and gets the session's aged guess that the
+  // Agent is writing, does not take that turn for an open one (#2434). A read sent before the send's answer named no Run:
+  // the session it read may not hold the message yet, so its "not writing" says nothing of the Run, and taking it for the
+  // Run's end let the Run go before it was ever read (#2434, 1 of 50 repeats). The not-answered line is drawn under the
+  // message the Run delivered, which the server names (#3250), never under another Member's newer one.
+  if(named&&named===run.current&&!body.writing) {
+   if(body.failedMessage!==null) { setFailedTurn(body.failedMessage); failedTurnRef.current=body.failedMessage; }
+   run.current=null;
+  }
+  return body;
  };
+ // The newest message is a turn of this reader's that ended with no reply: the session's guess that it is open is not used.
+ const failedNewest=(messages:ConversationMessage[])=>failedTurnRef.current!==null&&messages.at(-1)?.id===failedTurnRef.current;
  const syncRef=useRef(sync); useEffect(()=>{ syncRef.current=sync; });
 
  // The session is read while the page is open: every couple of seconds while a turn is open, and every five seconds
@@ -142,21 +154,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(gone) return;
    if(document.visibilityState==='visible') {
     try {
-     const generation=sends.current;
      const body=await syncRef.current();
      if(gone) return;
      if(body) {
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
       // a failed or stopped turn does not keep a page asking twice a second.
-      const newestId=body.messages.at(-1)?.id??null;
-      const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
-      if(body.asked&&body.asked===run.current&&generation===sends.current) {
-       // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
-       if(!body.writing) {
-        if(body.failedMessage!==null) { setFailedTurn(body.failedMessage); failedTurnRef.current=body.failedMessage; }
-        run.current=null;
-       }
-      }
+      const stuck=failedNewest(body.messages);
       if(body.writing&&!open&&!stuck) { setOpen(true); return; }
       if(open&&Date.now()-started>pollFor) { setOpen(false); return; }
       if((!body.writing||stuck)&&!sentRef.current.length&&open) { setOpen(false); return; }
@@ -183,14 +186,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
   if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
-  // Nor does a Turn of the reader's that failed (#3250): once the poll took the Run's answer, a read no longer names the Run, and
-  // the failed message, the chat's newest, would read as a Turn still open, keeping the live parts and Stop for every retry.
-  // Nor does the reader's own failed Turn, the chat's newest (#3250). The read is asked again only while the server says a Turn
-  // is writing: asking again while a later Member's message waits would hold the next Turn's live lines and prompts behind
-  // this read (#3282), and a session-only reader keeps the server's own view of an open Turn.
+  // Nor does a Turn of the reader's that ended unanswered, whatever the session's guess (#2434, #3250): once a read took the
+  // Run's answer, a read no longer names the Run, and the failed message, the chat's newest, would read as a Turn still open,
+  // keeping the live parts and Stop for every retry. The read is asked again only while the server says a Turn is writing:
+  // asking again while a later Member's message waits would hold the next Turn's live lines and prompts behind this read
+  // (#3282), and a session-only reader keeps the server's own view of an open Turn.
   const newest=body.messages.at(-1);
-  const failedNewest=!!newest&&(newest.id===body.failedMessage||newest.id===failedTurnRef.current);
-  return body.writing&&!failedNewest?'again':'read';
+  const ownFailed=!!newest&&(newest.id===body.failedMessage||newest.id===failedTurnRef.current);
+  return body.writing&&!ownFailed?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.

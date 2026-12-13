@@ -1,0 +1,6 @@
+{
+ "issue": 2434,
+ "date": "2026-12-13",
+ "en": { "title": "A team chat turn your agent could not answer lets go of Stop at once", "body": "When an agent cannot answer a message in its team chat, the chat now says so and drops the Stop button at the same moment, instead of keeping Stop on screen for several more seconds." },
+ "ar": { "title": "الدور اللي وكيلك ماعرفش يرد عليه في شات الفريق بيشيل زرار الإيقاف على طول", "body": "لما الوكيل مايعرفش يرد على رسالة في شات الفريق، الشات بقى بيقول كده وبيشيل زرار الإيقاف في نفس اللحظة، بدل ما يفضل الزرار ظاهر كام ثانية كمان." }
+}
