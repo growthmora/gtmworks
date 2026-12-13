@@ -35,7 +35,8 @@ const mainRef=`ghcr.io/${repo}:main@sha256:${mainHex}`;
 const mainSandboxRef=`ghcr.io/${repo}-sandbox:main@sha256:${sandboxHex}`;
 const mainAddonRef=`ghcr.io/${repo}-plan-board:0.1.0@sha256:${mainAddonHex}`;
 
-// Every system tool but docker, curl and the schedulers the updater is put in (#443), so a test can take Docker away without taking sh, sed or node with it.
+// Every system tool but docker, curl and the schedulers the updater is put in (#443), and date, which each machine's
+// own bin shadows with its clock (#3138), so a test can take Docker away without taking sh, sed or node with it.
 const tools=mkdtempSync(join(tmpdir(),'gtmworks-get-tools-'));
 process.on('exit',()=>rmSync(tools,{recursive:true,force:true}));
 for(const folder of ['/usr/local/bin','/usr/bin','/bin']) {
@@ -292,16 +293,17 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
+ // The machine's clock, in seconds since the epoch: the instant a test set, or the real clock until one does.
+ const now=()=>existsSync(clockFile)?Number(readFileSync(clockFile,'utf8')):Math.floor(Date.now()/1000);
+ const freeze=(at=Math.floor(Date.now()/1000))=>{ writeFileSync(clockFile,`${at}\n`); return at; };
  return {root,home,work,dir,env,
   // The Engines watched idle for two hours (#2889): the updater's own record, as an hour of its runs leaves it.
-  // The machine's clock, in seconds since the epoch: the instant a test set, or the real clock until one does.
-  now:()=>existsSync(clockFile)?Number(readFileSync(clockFile,'utf8')):Math.floor(Date.now()/1000),
+  now,
   // Stops the clock at an instant (now, by default); tick moves it on by whole seconds.
-  freeze(at=Math.floor(Date.now()/1000)) { writeFileSync(clockFile,`${at}\n`); return at; },
-  tick(seconds) { return this.freeze(this.now()+seconds); },
+  freeze,tick:seconds=>freeze(now()+seconds),
   // The hour on the machine's clock, some hours on, as the updater's date +%H writes it (its time zone, two digits).
-  hour(later=0) { return spawnSync(join(tools,'date'),['-d',`@${this.now()+later*3600}`,'+%H'],{env,encoding:'utf8'}).stdout.trim(); },
-  idle(){ writeFileSync(join(dir,'.gtmworks-busy-at'),`${this.now()-7200}\n`); },
+  hour:(later=0)=>spawnSync(join(tools,'date'),['-d',`@${now()+later*3600}`,'+%H'],{env,encoding:'utf8'}).stdout.trim(),
+  idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${now()-7200}\n`),
   line:(args=[],options)=>spawn([getScript,...args],options),
   piped:(args=[],options)=>spawn(['-s','--',...args],{...options,input:getText}),
   gtmworks:(args=[],options)=>spawn([join(home,'.local/bin/gtmworks'),...args],options),

@@ -13,6 +13,7 @@ promise: Going back to a release without an Add-on's service removes its contain
 promise: An automatic update checks again, before its backup and before its switch, that nobody came back and no Agent began working since it was decided; otherwise nothing is switched, the backup it took is kept and the update stays due, while Update now and an owner's own update never wait (#3079).
 promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
 promise: An automatic update reads each Engine's own live work, asked inside the Engine through its gateway's control socket, not its saved count: a stale count no longer holds the quiet hour, an Engine whose work cannot be known holds it, a stopped Engine holds nothing, and the log and `gtmworks status` say which, with the time left (#3096).
+promise: The quiet hour's minutes are counted on one clock the test and its updater runs share, so they read exactly: 60 to go at the instant work was last seen, 59 a second on, 0 a second before the hour, and the update runs at the hour (#3138).
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)
