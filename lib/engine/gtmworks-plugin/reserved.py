@@ -64,7 +64,8 @@ def _engine():
 
 def _front_name(skill_md) -> str | None:
     try:
-        text = skill_md.read_text(encoding="utf-8-sig", errors="replace")[:4000]
+        # The whole file: the Engine bounds a SKILL.md's size, not its front matter's, so its end can be anywhere in it.
+        text = skill_md.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return None
     front = _FRONT.match(text)

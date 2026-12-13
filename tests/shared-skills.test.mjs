@@ -427,3 +427,48 @@ test('a rename stopped part way in the shared space is finished at the next star
  assert.deepEqual(asked.slice(0,3),[['kept',space(rs)],['free',space(rs),['task-drafts']],['write','company-knowledge']],'finished before the first write');
  assert.deepEqual(answer.renamed,[{from:'task-drafts',to:'task-drafts-own'}],'and handed to the Activity log once');
 });
+
+// #3126 (review): a rename whose finish fails at the next start leaves its name unwritten, so the Skill it moved is never
+// taken for one made since; the other Skills are still given, and the space is left to a later start.
+test('a rename in the shared space that still cannot be finished leaves its name unwritten, and the space unfinished', async () => {
+ const written=[];
+ const skills={
+  keptReserved:async()=>({state:'kept',renamed:[],unfinished:['task-drafts']}),
+  freeReserved:async()=>({state:'failed',renamed:null}),
+  writeShared:async({name,onlyNew,update})=>{ written.push(name); if(!onlyNew) update(knowledgeSkill({}).replace('company-knowledge',name)); return {state:'unchanged'}; },
+  finishSpaceLock:async()=>({state:'unchanged'}),
+  lockSpace:async()=>({state:'locked'})};
+ const error=console.error; console.error=()=>{};
+ let answer;
+ try { answer=await completeSharedSpace({on:()=>({skills})},rs); } finally { console.error=error; }
+ assert.ok(!written.includes('task-drafts'),'nothing is written on the name its rename has not left');
+ assert.deepEqual(answer,{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[],unfinished:['task-drafts']});
+});
+
+// #3126 (review): a space whose rename record the Engine does not answer now is not counted done: a rename it holds may be
+// unlogged, so the worker tries the space again rather than stop.
+test('a shared space whose rename record cannot be read now is left to a later start', async () => {
+ const written=[];
+ const skills={
+  keptReserved:async()=>({state:'unreachable',renamed:null}),
+  writeShared:async({name})=>{ written.push(name); return {state:'unchanged'}; },
+  finishSpaceLock:async()=>({state:'unchanged'}),
+  lockSpace:async()=>({state:'locked'})};
+ assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'unreachable'});
+ assert.deepEqual(written,[],'no Skill is written before its record is read');
+});
+
+// #3126 (review): the Engine takes at most 64 renames a call, so a longer list is told in parts, and every rename in it
+// is taken off the record.
+test('more renames than the Engine takes in one call are all taken off its record', async () => {
+ const fake=await bothServing();
+ try {
+  const renamed=Array.from({length:65},(_,at)=>({from:'task-drafts',to:`task-drafts-own-${at+2}`}));
+  assert.equal((await provideSharedSpace(install(fake),{name:space(rs)})).state,'provided');
+  fake.settings.reservedJournal.set(space(rs),renamed.map(row=>({...row})));
+  fake.settings.reservedLoggedCalls=0;
+  assert.deepEqual(await (await companyEngine(rs)).on('default').skills.loggedReserved({target:space(rs),renamed}),{state:'logged'});
+  assert.deepEqual(fake.settings.reservedJournal.get(space(rs)),[]);
+  assert.equal(fake.settings.reservedLoggedCalls,2);
+ } finally { await fake.close(); }
+});

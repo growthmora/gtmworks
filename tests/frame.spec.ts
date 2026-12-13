@@ -77,7 +77,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
 // The old sections the reference has no place for (#1335): the three with a newer place send an old bookmark on to it,
 // for an Administrator, a Manager and a Contributor alike, and the other seven are not found.
 const oldPlaces=[['history',/\/c\/rs-learning\/log$/],['connections',/\/c\/rs-learning\/settings\?section=apps$/],['recurring',/\/c\/rs-learning\/settings\?section=routines$/]] as const;
-const goneSections=['search','campaigns','library','publishing','sales','performance','strategy'];
+const goneSections=['search','campaigns','publishing','sales','performance','strategy'];
 test('an old section\'s address leads to its newer place, or is not found, for an Administrator, a Manager and a Contributor',async({page})=>{
  test.setTimeout(120000);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
@@ -91,6 +91,9 @@ test('an old section\'s address leads to its newer place, or is not found, for a
    await page.goto(`/c/rs-learning/${path}`);
    await expect(page.getByRole('heading',{name:'Page not found'}),`${email} ${path}`).toBeVisible();
   }
+  // The old Library section's address is the Library again (#2786), for every Role that works in a Company.
+  await page.goto('/c/rs-learning/library');
+  await expect(page.getByRole('banner').getByRole('heading',{name:'Library'}),`${email} library`).toBeVisible();
  }
 });
 
