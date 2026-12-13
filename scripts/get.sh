@@ -775,10 +775,15 @@ automatic_images() {
   [ -n "$engine_image" ] || return 1
   helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
   gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
-  # Each is pinned by digest, so one Docker already holds is exactly the image the release names: a warm host's update
-  # does not wait on the registry for it, nor fail while the registry does not answer (#3195).
+  # Each is pinned by digest, so one Docker already holds for its own platform is exactly the image the release names: a
+  # warm host's update does not wait on the registry for it, nor fail while the registry does not answer (#3195). One held
+  # for another platform, or whose platform cannot be read, is pulled (#3212).
+  host_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || host_platform=
   for one in $helpers $gateway_image $engine_image; do
-    case "$one" in *@sha256:*) if docker image inspect --format present "$one" > /dev/null 2>&1; then continue; fi;; esac
+    case "$one" in *@sha256:*)
+      held_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$one" 2> /dev/null) || held_platform=
+      if [ -n "$host_platform" ] && [ "$held_platform" = "$host_platform" ]; then continue; fi;;
+    esac
     docker pull "$one" || return 1
   done
 }

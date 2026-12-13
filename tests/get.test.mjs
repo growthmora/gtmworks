@@ -144,8 +144,11 @@ case "$*" in
  'buildx imagetools inspect '*) [ -z "\${PROBE_FAILS:-}" ] || exit 1; printf 'Name:      %s\\nMediaType: application/vnd.oci.image.index.v1+json\\nDigest:    sha256:%s\\n' "$4" "\${PROBE_HEX:-$MAIN_HEX}"; exit 0;;
  # The images Docker holds (HELD, one ID a line) and the ID a pull of a moving tag brought (PULLED_ID).
  'image ls --all --quiet --no-trunc') [ -z "\${LIST_FAILS:-}" ] || exit 1; [ -z "\${HELD:-}" ] || printf '%s\\n' $HELD; exit 0;;
- # Whether Docker already holds an image pinned by digest (HELD_IMAGES, references a space apart): none by default (#3195).
+ # Whether Docker already holds an image pinned by digest (HELD_IMAGES, references a space apart): none by default (#3195),
+ # and the platform it holds those for (HELD_PLATFORM) against the one it runs (#3212).
  'image inspect --format present '*) case " \${HELD_IMAGES:-} " in *" $5 "*) exit 0;; esac; exit 1;;
+ 'image inspect --format {{.Os}}/{{.Architecture}} '*) case " \${HELD_IMAGES:-} " in *" $5 "*) echo "\${HELD_PLATFORM:-linux/amd64}"; exit 0;; esac; exit 1;;
+ 'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64; exit 0;;
  'image inspect --format {{.Id}} '*) printf '%s\\n' "\${PULLED_ID:-sha256:$MAIN_HEX}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
@@ -2465,6 +2468,16 @@ test('an automatic update downloads its work sandbox and Engine images before it
  const warmSteps=warm.docker().split('\n').filter(Boolean);
  for(const image of [engineRef,alpineRef]) assert.ok(!warmSteps.includes(`pull ${image}`),`${image}, already held, is not downloaded again`);
  assert.ok(warmSteps.includes(`pull ${sandboxRef('v1.10.0')}`),'the work sandbox image it lacks is still downloaded');
+ // #3212: one Docker holds for another platform than the one it runs could not start here, so it is downloaded.
+ const foreign=machine(t);
+ ok(foreign.line(['--version','v1.2.3']));
+ foreign.freeze();
+ foreign.setRow('button=t auto=t state=idle used=7200'); foreign.idle();
+ writeFileSync(join(foreign.dir,'.gtmworks-auto-due'),`${foreign.now()-300}\n`);
+ foreign.clear(); foreign.clearUpdates();
+ ok(foreign.gtmworks(['updater'],{extra:{HELD_IMAGES:`${engineRef} ${alpineRef}`,HELD_PLATFORM:'linux/arm64'}}));
+ const foreignSteps=foreign.docker().split('\n').filter(Boolean);
+ for(const image of [engineRef,alpineRef]) assert.ok(foreignSteps.includes(`pull ${image}`),`${image}, held for another platform, is downloaded`);
  // A person's own update is unchanged: its installer downloads them.
  const own=machine(t);
  ok(own.line(['--version','v1.2.3']));
