@@ -159,6 +159,7 @@ const runStack = (bin, tunnelPort) => new Promise(done => {
  const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
  child.on('close', status => { clearTimeout(timer); done({ status, out }); });
 });
+// A port nothing holds now.
 const freePort = async () => {
  const { createServer } = await import('node:net');
  return new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
@@ -216,10 +217,9 @@ test('the wait for a child\'s first line fails, with its stderr, when it exits f
 // The tunnel opens only the public origin's port 443, on Caddy's own port, and refuses any other address.
 test('the proxy tunnel carries CONNECT app.gtmworks.test:443 to its Caddy port and refuses anything else (#2921)', async () => {
  const { createServer, connect } = await import('node:net');
- const free = () => new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
  const caddy = createServer(socket => socket.end('caddy answered'));
  await new Promise(done => caddy.listen(0, '127.0.0.1', done));
- const listen = await free();
+ const listen = await freePort();
  const tunnel = spawn(process.execPath, ['scripts/proxy-tunnel.mjs', 'app.gtmworks.test', String(listen), String(caddy.address().port)], { stdio: ['ignore', 'pipe', 'pipe'] });
  try {
   await firstLine(tunnel);

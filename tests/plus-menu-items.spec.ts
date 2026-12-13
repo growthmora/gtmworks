@@ -37,7 +37,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{mcp_servers:{klaviyo}},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds the OpenRouter key in its shared space too, as a key set writes it, so it is one of the Company's
  // Providers and its models are offered (#620).
- await giveSharedSpace(fake,company,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:'set'}});
+ await giveSharedSpace(fake,company,{provider:'openrouter',model:'openai/gpt-5.5',env:{OPENROUTER_API_KEY:'set'}});
  fake.settings.appTokens.add(`${profile}:klaviyo`);
  fake.settings.sessions.set(`gtmworks-${inUse}`,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Reply to: Plan the week',timestamp:2}]});
  await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);

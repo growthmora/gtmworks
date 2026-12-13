@@ -8,6 +8,7 @@ promise: An Engine that does not answer, once a save has dropped what the web pr
 promise: The Owner turns Open Design on for Lead and off again (#544).
 promise: In the Connect apps list and Settings, Apps, only an App that works is under Connected; one waiting for its sign-in or needing attention is under Waiting for you (#2513).
 promise: An App waiting for its sign-in reads Manage on its card, which still says it waits and offers no Sign in, and opens its page with Who uses it and its own Sign in; in English and Arabic at 390 and 1440 (#2516).
+promise; a redraw with no answer, or a failed one, is not counted as drawn (#2939).
 runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql
@@ -15,6 +16,7 @@ decision: keep (#218, case by case above)
 decision, extended (#2498)
 decision, extended (#2513)
 decision, extended (#2516)
+decision, extended (#2939)
 
 ## Cases
 

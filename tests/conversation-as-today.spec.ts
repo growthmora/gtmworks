@@ -28,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.transcriptionTranscript='Draft the launch note';
  fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds a model key in its shared space, so it has a model (#422) and its OpenRouter models are offered (#620).
- await giveSharedSpace(fake,company,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:'set'}});
+ await giveSharedSpace(fake,company,{provider:'openrouter',model:'openai/gpt-5.5',env:{OPENROUTER_API_KEY:'set'}});
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;

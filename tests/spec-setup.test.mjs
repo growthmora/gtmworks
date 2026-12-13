@@ -10,8 +10,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 //    `bundledPlugin`), so no test turns it on;
 //  - an Engine read held until the test lets it go comes from `holdManaged` (tests/hold-managed.ts), released in a
 //    `finally`; a spec sets `managedDelay` itself only to slow a read by a number of milliseconds.
-const specs = readdirSync('tests').filter(name => name.endsWith('.spec.ts')).sort()
- .map(name => ({ path: `tests/${name}`, text: readFileSync(`tests/${name}`, 'utf8') }));
+const specFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+ entry.isDirectory() ? specFiles(`${dir}/${entry.name}`) : entry.name.endsWith('.spec.ts') ? [`${dir}/${entry.name}`] : []).sort();
+const specs = specFiles('tests').map(path => ({ path, text: readFileSync(path, 'utf8') }));
 const nodeTests = readdirSync('tests').filter(name => name.endsWith('.test.mjs')).sort()
  .map(name => ({ path: `tests/${name}`, text: readFileSync(`tests/${name}`, 'utf8') }));
 const linesMatching = (files, pattern) => files.flatMap(({ path, text }) =>

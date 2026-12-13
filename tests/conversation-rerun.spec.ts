@@ -33,6 +33,10 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
+// A read a test held on its way to the page is let go when the test ends, failed or not.
+const holding:ReturnType<typeof gate>[]=[];
+const letGoAtEnd=(one:ReturnType<typeof gate>)=>{ holding.push(one); return one; };
+test.afterEach(()=>{ for(const one of holding.splice(0)) one.release(); });
 
 const fresh=()=>{
  const conversation=randomUUID();
@@ -237,7 +241,7 @@ test('a read asked before Regenerate that lands after it draws none of the rows 
  await threeTurns(page,conversation);
  const cut=await said(page).nth(2).getAttribute('data-prompt');
  // A tab that comes back asks the session: the Engine answers before the Regenerate, and the answer is held until after it.
- const landing=gate();
+ const landing=letGoAtEnd(gate());
  let held:'waiting'|'asked'|'read'='waiting';
  await page.route(reads,async route=>{
   if(held!=='waiting') return route.continue();
@@ -267,7 +271,7 @@ test('a read asked before an Edit that lands after it draws none of the rows it 
  test.setTimeout(150000);
  const conversation=fresh();
  await threeTurns(page,conversation);
- const landing=gate();
+ const landing=letGoAtEnd(gate());
  let held:'waiting'|'asked'|'read'='waiting';
  await page.route(reads,async route=>{
   if(held!=='waiting') return route.continue();
@@ -334,7 +338,7 @@ test('a refused Regenerate still reads the session once and starts no new genera
  await threeTurns(page,conversation);
  // Every read of the session the page asks before the refusal is answered before it and held on its way to the page; the
  // refusal's own read fails.
- const landing=gate();
+ const landing=letGoAtEnd(gate());
  let held=0; let heldRead=0; let failed=false; let refusing=false;
  await page.route(reads,async route=>{
   if(!refusing) { held+=1; const response=await route.fetch(); heldRead+=1; await landing.wait; return route.fulfill({response}); }
