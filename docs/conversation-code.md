@@ -71,7 +71,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The order of reads (`next`, `draw`), shared by the store and Settings › Apps (`app/company-apps-read.ts`, #2634) | `lib/read-order.ts` | |
 | The rows rules the store applies: how the newest page and an older page join the rows drawn, and a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `store-rows.ts` | |
 | The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`) | `engine-page.ts` | |
-| The open Turn as it happens on the page | `engine-run.ts` | |
+| The open Turn as it happens on the page; its live question card left undrawn while the session's read already holds it settled (`sessionAheadOfLive`, #3225) | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The first messages the page's server read drawn in its HTML until the page has hydrated, the same on the server and in the browser's first draw; the transcript then takes their place (#3028) | `first-preview.tsx` | `thread.css` |

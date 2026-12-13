@@ -25,9 +25,11 @@ import { shelfChanged } from '@/app/conversation/shelf';
 // What the Run waits on its person for (#878) is on the same read: `asking` is the card while it is open and once it
 // settled (answered here or in another tab, or no longer waited on), until the Run's end.
 // `at`: when this page first saw it settle, the time a settled request shows.
-// `before` (#3225): how many question parts the followed Turn asked before this card, so the thread knows the session's own
-// copy of it by its place (store-rows.ts sessionAheadOfLive).
-export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null,before?:number};
+// `partsBefore` (#3225): how many question parts the followed Turn asked before this card, so the thread knows the session's
+// own copy of it by its place (sessionAheadOfLive, below).
+export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null,partsBefore?:number};
+// The words of each part a card asks (#3225): a question's parts, or its one text; a Permission request asks none.
+const questionTexts=(card:LiveAsking)=>card.kind==='question'?card.parts?.map(part=>part.text)??[card.text]:[];
 // How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
@@ -249,9 +251,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
         if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0};
         const parts=askedParts.current;
-        if(!parts.before.has(card.id)) { parts.before.set(card.id,parts.total); parts.total+=card.kind==='question'?card.parts?.length??1:0; }
-        const before=parts.before.get(card.id);
-        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null,before});
+        if(!parts.before.has(card.id)) { parts.before.set(card.id,parts.total); parts.total+=questionTexts(card).length; }
+        const partsBefore=parts.before.get(card.id);
+        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null,partsBefore});
        }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); }
@@ -432,15 +434,15 @@ export function repliedInRead(messages:readonly ConversationMessage[],row:number
 
 // The live question card the session's read is ahead of (#3225): the Engine stopped waiting on it, or took its answer, and
 // wrote that to the session before the socket's settle reached the page, so the read's copy of it is settled while the live
-// card is still open. The copy is known by its place, not its words: `before` is how many question parts the followed Turn
+// card is still open. The copy is known by its place, not its words: `partsBefore` is how many question parts the followed Turn
 // asked before this card (the live read's `asking` lines, counted above), so the session's questions after the person's last message hold the card's own
 // copies from there; one that holds fewer has not read this card yet, and its settled copies are earlier questions, which may
 // be in the same words. While the read is ahead, the thread draws its settled copies and not the live card, so the question
 // is one card, never two.
 export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null):boolean {
- const texts=asking?.card.kind==='question'?asking.card.parts?.map(part=>part.text)??[asking.card.text]:[];
- if(!asking||asking.settled||asking.before===undefined||!texts.length) return false;
- const before=asking.before;
+ const texts=asking?questionTexts(asking.card):[];
+ if(!asking||asking.settled||asking.partsBefore===undefined||!texts.length) return false;
+ const before=asking.partsBefore;
  const lastPerson=messages.findLastIndex(message=>message.author==='person');
  const asked=messages.slice(lastPerson+1).flatMap(message=>{ const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null; return card?.kind==='question'?[card]:[]; });
  const copies=asked.slice(before,before+texts.length);

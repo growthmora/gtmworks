@@ -11,7 +11,7 @@ const at = '2026-12-13T09:41:00Z';
 const person = (id: number, body: string): ConversationMessage => ({ id, author: 'person', author_name: 'Omar', body, created_at: at });
 const copy = (id: number, question: string, state: 'open' | 'closed' | 'answered'): ConversationMessage => ({ id, author: 'agent', author_name: 'Mona', body: '', created_at: at, kind: 'asked',
  cards: [{ kind: 'reply', card: state === 'answered' ? { id, kind: 'question', title: question, question, choices: ['Cairo', 'Giza'], multiple: false, state, answer: 'Cairo' } : { id, kind: 'question', title: question, question, choices: ['Cairo', 'Giza'], multiple: false, state } }] });
-const live = (text: string, before: number, settled = false): Asking => ({ card: { kind: 'question', run: 'turn-2', id: 'req-1', text, choices: ['Cairo', 'Giza'], multiple: false }, settled: settled ? { kind: 'question', id: 'req-1', closed: true } : null, at: null, before });
+const live = (text: string, before: number, settled = false): Asking => ({ card: { kind: 'question', run: 'turn-2', id: 'req-1', text, choices: ['Cairo', 'Giza'], multiple: false }, settled: settled ? { kind: 'question', id: 'req-1', closed: true } : null, at: null, partsBefore: before });
 
 test('a read that holds the live question settled before the socket says so is ahead: the copy is drawn, not the live card', () => {
  expect(sessionAheadOfLive([person(1, 'Pick a city'), copy(2, 'Which city?', 'closed')], live('Which city?', 0))).toBe(true);
