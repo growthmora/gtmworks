@@ -46,6 +46,8 @@ export const heardFrom = upTo => {
   // A read on its way is checked once it is back; a board read before the hello is read again if it may miss a change,
   // and one that failed and waits to be tried again is tried at once.
   if (!held.loading && (behind || (held.board && missesSome()))) refresh();
+  // No read follows: the board drawn is the one the page settles on (#3119).
+  else if (!held.loading) letGoForHello();
 };
 /**
  * The board is gone, or no longer the person's to read: its socket was dropped and the Add-on answered its activity with
@@ -62,13 +64,16 @@ export const boardGone = () => {
 /**
  * A board read before its socket's hello that shows a mirror is read again when the hello comes (heardFrom), so it is not
  * yet the board the page settles on: its region stays busy from that read's drawing until the next read takes it over, or
- * until no hello will come, its socket closed for good (live.js stayClosed) or the board gone (#3119). A test or a screen
+ * until no hello is waited for, its socket closed or dropped before it (live.js) or the board gone (#3119). A test or a screen
  * reader waiting on the board then never takes the first drawing for the last, whose Plan cards the second one redraws.
  */
 let untilHello = null, helloComes = true;
 /** A read begins, which holds the region itself, or no hello will come: the hold kept for the hello is let go. */
 const letGoForHello = () => { untilHello?.(); untilHello = null; };
-/** No hello will come (a visitor's page, which has no socket, live.js): a board read before it is settled as it is. */
+/**
+ * No hello is waited for any more (live.js): a visitor's page has no socket, and one whose socket closed or dropped before
+ * its hello says so (closed, or reconnecting): a board read before it is settled as it is, and read again once a hello comes.
+ */
 export const noHello = () => { helloComes = false; letGoForHello(); };
 /** A hello is still to come, as none has been heard and the socket may still say one. */
 const helloAwaited = () => helloComes && held.socketFrom === null;

@@ -57,6 +57,8 @@ function connect() {
 async function dropped() {
   if (over) return stayClosed();
   show('reconnecting');
+  // The page says it is reconnecting: the board drawn is not held busy for a hello that may be long in coming (#3119).
+  noHello();
   if (!held.board && !held.loading) load();
   let me = null;
   try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }

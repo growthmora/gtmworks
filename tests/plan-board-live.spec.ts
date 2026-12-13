@@ -680,7 +680,7 @@ test('a Plan card added between the board\'s read and its socket\'s watch is on 
  } finally { holdRead(); await Promise.all([one.context.close(),other.context.close(),third.context.close()]); }
 });
 
-test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good settles as it is (#3119)',async({browser})=>{
+test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good or drops settles as it is (#3119)',async({browser})=>{
  let closedBoard='';
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
@@ -719,6 +719,17 @@ test('a board that shows a mirror, drawn before its socket\'s hello, says it sti
   await expect(theirs.locator('#live')).toHaveAttribute('data-live','closed');
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
  } finally { await third.context.close(); }
+ // A socket that drops before its hello and is opened again, and again: the page says it is reconnecting, and the board
+ // drawn is settled as it is, not held for a hello that may be long in coming.
+ const fourth=await signedIn(browser,'manager@example.com');
+ try {
+  await fourth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ socket.close(); });
+  await fourth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fourth.page);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fourth.context.close(); }
 });
 
 test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{
