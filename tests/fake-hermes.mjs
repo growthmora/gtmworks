@@ -56,6 +56,24 @@ const catalogServerOn=(/** @type {unknown} */ server)=>{
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
 const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
 if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
+// How many routes the plugin asks of the Engine's own application at once, across every batch (profile_reads.py LIMIT).
+const pluginRouteLimit=Number(/^LIMIT\s*=\s*([0-9]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
+if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer a number the fake Engine can read');
+// The plugin's one gate of each fake Engine (#3216): while `batchedCost` is set, each route of every batch holds one of
+// pluginRouteLimit places for its answer and that many milliseconds more, as the Engine's own route work holds the plugin's
+// places in its one Python process (a profile's model options took about 70 ms there, #2478). The batches asked together
+// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once.
+/** @type {WeakMap<object,{open:number,waiting:(()=>void)[]}>} */
+const pluginGates=new WeakMap();
+/** @template T @param {object} settings @param {()=>Promise<T>} work @returns {Promise<T>} */
+const pluginTurn=async(settings,work)=>{
+ let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[]}; pluginGates.set(settings,gate); }
+ const held=gate;
+ if(held.open>=pluginRouteLimit) await new Promise(resolve=>held.waiting.push(()=>resolve(undefined)));
+ else held.open++;
+ try { return await work(); }
+ finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
+};
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
@@ -713,7 +731,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedCost:0,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -2131,7 +2149,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const paths=Array.isArray(body?.paths)?body.paths:[];
     if(!paths.length||paths.length>600||!paths.every((/** @type {unknown} */ one)=>typeof one==='string'&&batchableRead.test(one))) return send(response,422,{detail:'not a path this route answers'});
     settings.batches.push(paths);
-    const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
+    const answerOne=async(/** @type {string} */ path)=>{
      try {
       // A reveal is answered from the profile's .env, as the plugin reads it with the Engine's own load_env, not through
       // the reveal route and its five per 30 seconds (profile_reads.py reveal, #2478).
@@ -2151,7 +2169,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
-    }));
+    };
+    const cost=settings.batchedCost;
+    const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path)));
     return send(response,200,{ok:true,answers});
    }
    if(url.pathname==='/api/plugins/gtmworks/server-restarts') {

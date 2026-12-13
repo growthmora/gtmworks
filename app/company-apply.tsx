@@ -10,7 +10,8 @@ import { holdSaved, savedAt, send, useSavedEach } from './settings-saved';
 // profile holds its own value, read from the Engine; the row says whether they all hold one, or how many hold another.
 // A choice saves at once (#2705): it is applied to every Agent, the row shows a short "Saved" tick, and a toast offers
 // Undo, which applies the value most of them held before. Nothing waits on a save bar. After the apply, each Agent that
-// was not written is named, and choosing again tries it again. The value shown is the one most Agents hold, the main
+// was not written is named, and choosing again tries it again; after a partly failed Undo, choosing its value again is
+// the same Undo, on the Agents it left unwritten alone (#3218). The value shown is the one most Agents hold, the main
 // Agent's first among equals (it is listed first).
 
 // `entries` are each Agent's held value under its own key (null: its profile could not be read), `valueOf` the value a
@@ -37,14 +38,19 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  const value=picked===undefined?(common??initial):picked;
  const [applying,setApplying]=useState(false); const [saved,setSaved]=useState(false);
  const [error,setError]=useState(''); const [missed,setMissed]=useState<string[]>([]); const [missing,setMissing]=useState<string[]>([]);
+ // A partly failed Undo (#3218): its value and its scope narrowed to the Agents it left unwritten. Choosing that value
+ // again sends the same Undo, never an ordinary apply over an Agent it kept as changed or never targeted; any other
+ // choice drops it.
+ const [retry,setRetry]=useState<{value:string|null,undoes:ApplyUndo}|null>(null);
  const tick=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>()=>{ if(tick.current) clearTimeout(tick.current); },[]);
  const holdingOther=(of:string|null|undefined)=>agents.filter((_,index)=>values[index]!==undefined&&values[index]!==of);
  const unread=agents.filter((_,index)=>values[index]===undefined).map(agent=>agent.name);
  const differ=holdingOther(common).length;
  // `restore` is the value an Undo of this apply would bring back; `undoes` says this apply is such an Undo, and of what.
- const apply=async(sent:string|null,{restore,undoes}:{restore?:string|null|undefined,undoes?:ApplyUndo}={}):Promise<boolean>=>{
-  setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
+ const apply=async(sent:string|null,{restore,undoes:asked}:{restore?:string|null|undefined,undoes?:ApplyUndo}={}):Promise<boolean>=>{
+  const undoes=asked??(retry&&retry.value===sent?retry.undoes:undefined);
+  setRetry(null); setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
   const answer=await request(sent,undoes);
   setApplying(false);
   if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); return false; }
@@ -61,6 +67,8 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   // An Agent changed alone since the apply an Undo undoes keeps its value (#3204): named in the Undo's toast, never retried.
   const changed=outcomes.filter(row=>row.outcome==='changed').map(row=>String(row.name||'')).filter(Boolean);
   setMissing(missing); setMissed(left); setPicked(left.length||missing.length?sent:undefined);
+  const unwritten=outcomes.filter(row=>typeof row.agent==='string'&&!['written','unchanged','changed'].includes(String(row.outcome))).map(row=>String(row.agent));
+  if(undoes&&unwritten.length) setRetry({value:sent,undoes:{agents:unwritten,holds:undoes.holds}});
   if(left.length||missing.length) return false;
   setSaved(true);
   if(tick.current) clearTimeout(tick.current);

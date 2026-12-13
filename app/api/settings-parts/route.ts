@@ -4,10 +4,12 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { visibleSections } from '@/lib/settings-overlay.mjs';
-import { companyEngine, inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
+import { companyEngine, inReadScope, readStats, seenAgents } from '@/lib/engine/handle.mjs';
+import type { ScopeStats } from '@/lib/engine/read-scope.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settledRead } from '@/lib/settings-part-good.mjs';
+import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
@@ -45,56 +47,63 @@ import { isUuid } from '@/lib/uuid.mjs';
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
 // back as its unread shape, and the browser keeps its last good read. So does the web process (#2477,
 // lib/settings-part-kept.mjs): `kept=1` asks only for what it last read of the part, at once, and each read writes a
-// settings_part_read line (docs/production-logs.md).
+// settings_part_read line (docs/production-logs.md). `since` is when the page the read is for was drawn: the read takes the
+// answers of routes another part of that page asked of the Engine since then (lib/engine/read-scope.mjs landedReads, #3216).
+// Each answer says in its Server-Timing header what the read spent where (`auth`: the session and the reader's Role; `engine`:
+// waiting on the Engine's answers, with how many routes it asked, joined and took as landed; `read`: the whole part's read),
+// so the time a part waited in the browser's queue, on the Engine and on the server's own work are told apart.
 const file='app/api/settings-parts/route.ts';
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
-const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const reply=(body:object,status=200,timing='')=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store',...(timing?{'Server-Timing':timing}:{})}});
+const dur=(ms:number)=>Math.max(0,Math.round(ms));
+const serverTiming=(auth:number,read:number,engine:ScopeStats|undefined)=>[`auth;dur=${dur(auth)}`,
+ ...(engine?[`engine;dur=${dur(engine.engineMs)};desc="asked ${engine.asked} joined ${engine.joined} landed ${engine.landed}"`]:[]),`read;dur=${dur(read)}`].join(', ');
 // The service client the key read settles key holds with (lib/provider-keys.mjs), as the keys route does.
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}});
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:string,days:7|30};
-// Each part: the section it is drawn in (read only by a Role that section opens for), the least Role it is read by when
-// that is more than the section's, whether it needs an Agent (or a Skill), and its read.
-const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
- signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company,keysOut:true})},
+// Each part: the least Role it is read by when that is more than its section's (lib/settings-part-sections.mjs: read only by
+// a Role that section opens for), whether it needs an Agent (or a Skill), and its read.
+const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
+ signIns:{read:({db,company})=>readCompanySignIns(db,{company,keysOut:true})},
  // The keys the shared space's pool found out of usage (#2965) alone, read again by itself while a sign-in read could not
  // read the pool, so a pool that does not answer holds back no subscription row (#2997).
- keysOut:{section:'models',read:({db,company})=>readCompanyKeysOut(db,{company})},
- models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
- keys:{section:'models',read:({db,company})=>readCompanyKeys(db,service(),{company})},
- providers:{section:'models',read:({db,company})=>readProviderModels(db,{company})},
- speech:{section:'models',read:({db,company})=>readCompanySpeech(db,{company})},
+ keysOut:{read:({db,company})=>readCompanyKeysOut(db,{company})},
+ models:{read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
+ keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
+ providers:{read:({db,company})=>readProviderModels(db,{company})},
+ speech:{read:({db,company})=>readCompanySpeech(db,{company})},
  // Whether the Company's work sandbox answers (#398), from its own Engine's ssh backend.
- sandbox:{section:'company',read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
+ sandbox:{read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
  // The Agents whose Engine profile the Engine no longer holds (#1058): one read for the page and the list that draw them.
- presence:{section:'agents',read:({db,company})=>readAgentPresence(db,{company})},
+ presence:{read:({db,company})=>readAgentPresence(db,{company})},
  // Every Agent's About, from the Engine's own profile list (#2104): one read for every screen that shows one, so a copy
  // gtmworks used to keep is never shown.
- abouts:{section:'agents',read:({db,company})=>readAgentAbouts(db,{company})},
+ abouts:{read:({db,company})=>readAgentAbouts(db,{company})},
  // The token use of the period of every Company the reader manages (#347, #32).
- usage:{section:'usage',read:({person,days})=>managedUsage(person,days)},
- learning:{section:'learning',read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
- skillPage:{section:'learning',agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
- routines:{section:'routines',read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
- knowledge:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},
+ usage:{read:({person,days})=>managedUsage(person,days)},
+ learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
+ skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
+ routines:{read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
+ knowledge:{read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},
  // The pages that hold text (#2064), drawn under a Conversation's thread as the current Company knowledge its Agent is
  // given: the same section, so the same Roles read it, and the text stays in the Engine.
- knowledgePages:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null})).then(read=>({state:read.state,pages:read.parts?knowledgePagesOf(read.parts):[]}))},
+ knowledgePages:{read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null})).then(read=>({state:read.state,pages:read.parts?knowledgePagesOf(read.parts):[]}))},
  // The Company's Business lines (#1157), from the business-lines Skill of its shared space, for every Role.
- lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
+ lines:{read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
  // The Skills of every Agent the reader sees, for the Connect apps search when no App matches (#2515): every Role that
  // sees Agents reads it, a Viewer too, as every Role reads the apps.
- appSkills:{section:'agents',read:({db,company})=>readAppSkills(db,{company})},
- about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
- skills:{section:'agents',agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
+ appSkills:{read:({db,company})=>readAppSkills(db,{company})},
+ about:{agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
+ skills:{agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
  // The Engine's own tools the Agent's profile has On and Off (#2514), a view only.
- toolsets:{section:'agents',agent:true,read:({db,company,agent})=>readAgentToolsets(db,{company,agent}).catch(()=>({state:'failed',toolsets:null}))},
- how:{section:'agents',agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},
- voice:{section:'agents',agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
+ toolsets:{agent:true,read:({db,company,agent})=>readAgentToolsets(db,{company,agent}).catch(()=>({state:'failed',toolsets:null}))},
+ how:{agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},
+ voice:{agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
  // Archiving the Agent's idle Conversations (#1470): drawn for a Manager and up only, so no one else reads it.
- archive:{section:'agents',role:'manager',agent:true,read:({db,company,agent})=>readAgentArchive(db,{company,agent})},
- permissions:{section:'agents',agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
- agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
+ archive:{role:'manager',agent:true,read:({db,company,agent})=>readAgentArchive(db,{company,agent})},
+ permissions:{agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
+ agentModel:{agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
 };
 export async function GET(request:NextRequest) {
  const began=performance.now();
@@ -104,17 +113,18 @@ export async function GET(request:NextRequest) {
   const query=request.nextUrl.searchParams;
   const company=query.get('company'); const name=query.get('part'); const agent=query.get('agent')??''; const skill=query.get('skill')??'';
   const part=name&&Object.hasOwn(parts,name)?parts[name]:null;
-  if(!isUuid(company)||!part||(part.agent&&!isUuid(agent))||(part.skill&&!skillName.test(skill))) return reply({error:'settingInvalid'},400);
+  const section=sectionOfPart(name);
+  if(!isUuid(company)||!part||!section||(part.agent&&!isUuid(agent))||(part.skill&&!skillName.test(skill))) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'settingNotAllowed'},403);
   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
   const role=String(member?.role??'');
-  if(!visibleSections(role).some(([key])=>key===part.section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
+  if(!visibleSections(role).some(([key])=>key===section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
   const days=query.get('period')==='30'?30:7;
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
   const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
   // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.
   const key=seen&&record&&name!=='usage'?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
-  const written=(source:'engine'|'kept',profiles:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
+  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source,engine})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a part it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(query.get('kept')==='1') {
    const entry=key?keptRead(key):null;
@@ -123,13 +133,16 @@ export async function GET(request:NextRequest) {
    return reply({data:entry.data,readAt:entry.readAt,kept:true});
   }
   const readAt=Date.now();
+  const since=Number(query.get('since'));
+  const authed=performance.now();
   // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
-  const read=await measuredRead(()=>inReadScope(()=>part.read({db,company,role,person:user.id,agent,skill,days})));
+  let engine:ScopeStats|undefined;
+  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await part.read({db,company,role,person:user.id,agent,skill,days}); } finally { engine=readStats(); } },{since}));
   // Kept only when good in its part's own shape, as the browser judges it (lib/settings-part-good.mjs, #2997): a read whose
   // sign-ins are unknown never replaces the last good one, and a stopped Engine's answer is definite though its call failed.
   const settled=settledRead(name!,read.value,read.good);
-  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:settled.good,company,person:user.id,section:part.section});
-  written('engine',read.profiles);
-  return reply({data:read.value,readAt,...(settled.partial?{partial:true}:{})});
+  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:settled.good,company,person:user.id,section});
+  written('engine',read.profiles,engine);
+  return reply({data:read.value,readAt,...(settled.partial?{partial:true}:{})},200,serverTiming(authed-began,performance.now()-authed,engine));
  } catch { return reply({error:'settingFailed'},502); }
 }

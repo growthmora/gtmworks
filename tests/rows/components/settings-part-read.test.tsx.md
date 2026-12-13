@@ -5,6 +5,7 @@ promise: A part the browser already shows is not asked of the web process (#2477
 promise: A partial read drawn with nothing kept is asked again after the pause a failed read waits, and the whole read replaces it (#2997).
 promise: A part the page drew with a kept read shows it at once, asks no one for it, and takes the new read when it lands (#2477).
 promise: A good read that says something is missing (a stopped Engine's sign-ins, Models whose choices are unread) replaces what is shown and is still asked again after the failed-read pause, and the found read then replaces it (#3109).
+promise: A part of the section the page was drawn for that it brought nothing of asks the Engine at once, its first read naming the drawing (`since`), the read behind a kept part waits for it, and a read asked again after a failed one names none (#3216).
 runtime: 3.5 s
 also guarded by: settings-engine-wait.spec.ts (the parts in the running app)
 decision: new

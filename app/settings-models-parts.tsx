@@ -39,11 +39,13 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // parts stay as they are.
 export function ModelsParts({company,companyName,owner,names,order,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],asked:number}) {
  const {t,language}=useI18n(); const redraw=useSettingsRedraw();
+ // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models only
+ // fill in an account's details when its row is opened, so they are asked last and never hold a place the controls wait on.
  const signIns=usePart(company,'signIns',asked);
  const keys=usePart(company,'keys',asked);
- const providers=usePart(company,'providers',asked);
  const models=usePart(company,'models',asked);
  const speech=usePart(company,'speech',asked);
+ const providers=usePart(company,'providers',asked);
  // The keys' quota comes with the sign-ins; a sign-in read whose pool could not be read is still a whole read, and only the
  // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise.
  const subs=signIns.data;

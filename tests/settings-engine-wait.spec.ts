@@ -76,13 +76,15 @@ async function settled(page:Page) {
 // Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine, as a
 // slow Engine answers at last: a page that waits for it still misses the budget, and the reads of the loads before the
 // measured one do not pile up on the server. The limit is a deadline the runtime keeps (`AbortSignal.timeout`), not a
-// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken.
+// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken. gtmworks's
+// plugin's batch of read routes is a read made by POST (#2478): a part reads through it, so it is held too (#3216), or a
+// part that asks nothing else of the Engine would answer while every read is said to be held.
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
  const held={count:0,release:()=>release()};
- fake.settings.managedDelay=method=>{
-  if(method!=='GET') return null;
+ fake.settings.managedDelay=(method,path)=>{
+  if(method!=='GET'&&!path.startsWith('/api/plugins/gtmworks/reads')) return null;
   held.count++;
   const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
   return Promise.race([gate,answeredAtLast]);

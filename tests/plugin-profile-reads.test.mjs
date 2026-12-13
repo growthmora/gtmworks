@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { engineServing } from './engine-records.mjs';
 import { inReadScope, companyEngine } from '../lib/engine/handle.mjs';
+import { landedFor, readStats } from '../lib/engine/read-scope.mjs';
 import { prefetchReads, deadline } from '../lib/engine/read-batch.mjs';
 import { manage } from '../lib/engine/wire.mjs';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -292,4 +293,66 @@ test('an answer asked before a write is not used by a read after it, in this rea
    assert.equal(fake.settings.managed.length,calls+1,'the part reads it as an ordinary call, after the write');
   });
  } finally { await fake.close(); }
+});
+
+// #3216: the parts of one Settings page are read one after another and want the same routes (the Providers screen's five
+// asked 205 routes of a Company of 20 Agents, 113 of them different). A read takes the answer of a route another read asked
+// of the Engine since its page was drawn, and asks only the rest; a read whose page was drawn after that answer was asked,
+// a read that names no page (asked again after a failed or waiting one), or a read after a write asks the Engine itself.
+test('a read takes the answers another read of its page asked since the page was drawn, and asks the Engine only for the rest',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const connection=connectionOf(fake);
+  const drawn=Date.now();
+  const first=[configOf(main),configOf(agent),'/api/profiles'];
+  const second=[configOf(agent),configOf(other),'/api/profiles'];
+  const asked=()=>fake.settings.batches.map(batch=>[...batch].sort());
+  const stats=[];
+  await inReadScope(async()=>{ assert.equal(await prefetchReads(connection,first),true); stats.push({...readStats()}); },{since:drawn});
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,second),true);
+   stats.push({...readStats()});
+   const calls=fake.settings.managed.length;
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).result.agent.reasoning_effort,'high','the landed answer, as the Engine gave it');
+   assert.equal(fake.settings.managed.length,calls,'answered with no call');
+  },{since:drawn});
+  assert.deepEqual(asked(),[[...first].sort(),[configOf(other)]],'the second read asked only the route the first did not');
+  assert.deepEqual(stats.map(({asked:own,landed})=>[own,landed]),[[3,0],[1,2]],'each read says what it asked and what it took as landed');
+  assert.ok(stats.every(one=>one.engineMs>=0&&one.since===drawn));
+  // A read with no page, or a page drawn after the answers were asked, asks the Engine again.
+  fake.settings.batches.length=0;
+  await inReadScope(()=>prefetchReads(connection,second));
+  await inReadScope(()=>prefetchReads(connection,second),{since:Date.now()+1});
+  assert.deepEqual(asked(),[[...second].sort(),[...second].sort()],'asked of the Engine both times');
+  // A write drops every landed answer: the next read of the same page asks again, and reads the change.
+  fake.settings.batches.length=0;
+  await manage(connectionOf(fake,agent),configOf(agent),{method:'PUT',body:{config:{agent:{reasoning_effort:'low'}}}});
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,second),true);
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).result.agent.reasoning_effort,'low','a read after a write is a fresh one');
+  },{since:drawn});
+  assert.deepEqual(asked(),[[...second].sort()]);
+  // An answer is held landedFor at most.
+  fake.settings.batches.length=0;
+  const realNow=Date.now; Date.now=()=>realNow()+landedFor;
+  try { await inReadScope(()=>prefetchReads(connection,second),{since:drawn}); } finally { Date.now=realNow; }
+  assert.deepEqual(asked(),[[...second].sort()],'an answer older than landedFor is asked again');
+ } finally { await fake.close(); }
+});
+
+// #3216: one Engine module can have several copies in one web process (the routes and the pages are bundled apart): a
+// write made through any copy drops the answers every copy holds, landed or in flight.
+test('a write made through another copy of the read scope drops the answers this copy holds',async()=>{
+ const here=await import('../lib/engine/read-scope.mjs');
+ const there=await import('../lib/engine/read-scope.mjs?another-copy');
+ assert.notEqual(here.noteWrite,there.noteWrite,'two copies of the module');
+ const key=here.keptKey('http://engine.test','/api/profiles');
+ const asked=Date.now();
+ here.landRead(key,{status:200,body:[],writes:here.writeCount()},asked);
+ assert.ok(here.landedSince(key,asked),'held by this copy');
+ assert.ok(there.landedSince(key,asked),'and seen by the other');
+ there.noteWrite();
+ assert.equal(here.landedSince(key,asked),undefined,'dropped by a write made through the other copy');
+ assert.equal(here.writeCount(),there.writeCount(),'one count of writes');
 });

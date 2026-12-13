@@ -78,6 +78,11 @@ test('the settings_part_read line names the part, its time, the profiles read an
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'a b', ms: 3, source: 'kept' })).part, null);
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept' })).source, 'kept');
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'other' })).source, 'engine');
+  // #3216: an Engine read says what it spent on the Engine's answers, whole numbers only; a kept read says nothing of it.
+  const spent = { engineMs: 380.4, asked: 40, joined: 3, landed: 52, body: 'secret' };
+  assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'models', ms: 412.6, profiles: 19, source: 'engine', engine: spent }, { now: new Date('2026-12-13T08:00:00Z') })),
+    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'models', ms: 413, profiles: 19, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52 });
+  assert.deepEqual(Object.keys(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept', engine: spent }))).sort(), ['at', 'company', 'event', 'ms', 'part', 'profiles', 'source']);
 });
 
 // The page draws with what was kept (#2477): the server asks for a reader's reads of one section, by what each is of.
@@ -145,4 +150,18 @@ test('a list of apps is within a view only when every Agent it names is one the 
   assert.equal(appsWithin([], seen), true, 'a list that names no Agent holds none');
   assert.equal(appsWithin(null, seen), false);
   assert.equal(appsWithin([{ agents: [{ id: 'a1' }] }], null), false);
+});
+
+// #3216: one table says which section each part is drawn in, asked by the route (who may read it, what it is kept under) and
+// by the browser (a part of the drawn section with no kept read asks the Engine at once): every part the route reads has one.
+test('every part the settings-parts route reads has its section in the one table, and no other name has one', async () => {
+  const { partSections, sectionOfPart } = await import('../lib/settings-part-sections.mjs');
+  const route = await import('node:fs/promises').then(fs => fs.readFile(new URL('../app/api/settings-parts/route.ts', import.meta.url), 'utf8'));
+  const table = route.slice(route.indexOf('const parts:Record'), route.indexOf('\n};', route.indexOf('const parts:Record')));
+  const names = [...table.matchAll(/^ ([a-zA-Z]+):\{/gm)].map(match => match[1]);
+  assert.ok(names.length >= 20, `the route's parts are read (${names.length})`);
+  assert.deepEqual(names.slice().sort(), Object.keys(partSections).sort());
+  assert.equal(sectionOfPart('keys'), 'models');
+  assert.equal(sectionOfPart('constructor'), null);
+  assert.equal(sectionOfPart(null), null);
 });
