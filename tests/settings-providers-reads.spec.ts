@@ -88,4 +88,37 @@ test('a stopped Engine\'s answer replaces the Providers list read before, and sa
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toHaveCount(0);
  } finally { await fake.start(); }
+ // The same in one visit: the list this browser itself kept (the section opened again from another) is replaced too.
+ await page.goto('/c/rs-learning/settings?section=models');
+ await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
+ await expect(page.locator('#sub-no-engine')).toHaveCount(0);
+ await fake.stop();
+ try {
+  await page.locator('#sov-nav-account').click();
+  await expect(page).toHaveURL(/section=account/);
+  await page.locator('#sov-nav-models').click();
+  await expect(page).toHaveURL(/section=models/);
+  await expect(page.locator('#sub-no-engine')).toBeVisible({timeout:30000});
+  await expect(page.locator('#pv-row-key-anthropic')).toHaveCount(0);
+  await expect(page.locator('#pv-read-again')).toHaveCount(0);
+ } finally { await fake.start(); }
+});
+
+test('a sign-in read whose sign-ins the Engine did not answer is never kept: the web process still answers the last good one',async({page})=>{
+ query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
+ const part=`/api/settings-parts?company=${company}&part=signIns`;
+ const keptNow=async()=>(await page.request.get(`${part}&kept=1`)).json() as Promise<{kept?:boolean,data?:{signIns?:unknown}}>;
+ await expect.poll(async()=>(await keptNow()).data?.signIns??null,{timeout:15000}).not.toBeNull();
+ // The root's sign-ins stop answering: the read that follows has them unknown (#2610), and says it is partial.
+ fake.settings.managedFail=(method,path)=>method==='GET'&&path.startsWith('/api/providers/oauth')&&!path.includes('profile=')?500:null;
+ try {
+  const fresh=await (await page.request.get(part)).json() as {partial?:boolean,data?:{signIns?:unknown}};
+  expect(fresh.data?.signIns).toBeNull();
+  expect(fresh.partial).toBe(true);
+  const after=await keptNow();
+  expect(after.kept).toBe(true);
+  expect(after.data?.signIns).not.toBeNull();
+ } finally { fake.settings.managedFail=null; }
 });
