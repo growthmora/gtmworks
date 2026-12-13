@@ -47,8 +47,9 @@ function read(live) {
  if(!counted(work.active_agents)||!kinds||typeof kinds!=='object'||Array.isArray(kinds)||!Object.values(kinds).every(counted))
   return {state:'unverified',why:'its live check answered in a form it does not know'};
  // Each unit a stop would interrupt, or the gateway's own total when that is larger; a kind gtmworks does not know by
- // name is "other", so no text of the reply reaches the log.
- const named={};
+ // name is "other", so no text of the reply reaches the log. The tally inherits no keys (#3116), so a kind named
+ // constructor or __proto__ adds to the count like any other.
+ const named=Object.create(null);
  for(const [kind,number] of Object.entries(kinds)) {
   const shown=/^[a-z_]{1,32}$/.test(kind)?kind:'other';
   named[shown]=(named[shown]||0)+number;

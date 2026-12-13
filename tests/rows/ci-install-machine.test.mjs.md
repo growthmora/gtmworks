@@ -5,3 +5,4 @@ promise, the checks' helpers, the other registries' (Playwright) and the fixed o
 runtime: 0.2 s
 also guarded by: —
 decision: new (#608)
+decision, extended (#3186)

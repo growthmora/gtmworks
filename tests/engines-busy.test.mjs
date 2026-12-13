@@ -110,3 +110,13 @@ test('nothing about the work itself is printed: only kinds and counts, never a g
  assert.equal(out,'Engine 127.0.0.1: 2 Agents working (1 chat, 1 other, on its live check)\nNote: Engine 127.0.0.1\'s saved count says none, though its live check finds work\n');
  assert.ok(!out.includes('secret'));
 });
+
+// Any kind name adds to the count (#3116): one an object inherits (constructor) or one that sets its prototype
+// (__proto__) is a kind like any other, so the Engine reads as working with the work it has.
+test('a kind named constructor or __proto__ still counts, so an Engine with work never reads as idle', async t => {
+ const seen=[];
+ const zero=await answer(t,seen,{gateway_busy:false,active_agents:0},'127.0.0.1');
+ const reply=live({pid:202,active_agents:0,kinds:{constructor:2,['__proto__']:1}});
+ const out=await ask(`127.0.0.1\tkey\t${zero.address().port}\t${reply}\n`);
+ assert.equal(out,'Engine 127.0.0.1: 3 Agents working (1 __proto__, 2 constructor, on its live check)\nNote: Engine 127.0.0.1\'s saved count says none, though its live check finds work\n');
+});

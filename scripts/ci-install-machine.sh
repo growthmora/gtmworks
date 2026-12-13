@@ -21,7 +21,9 @@ images() {
     printf '%s\n' "$older_release_images"
     # The app's base images, and the Plan board Add-on's, which every source install builds (#1366).
     awk '/^FROM/ && $2 ~ /[:@]/ {print $2}' Dockerfile addons/plan-board/Dockerfile
-    grep -o -h -E '(alpine:[0-9.]+|node:[0-9][0-9a-z.-]*|curlimages/curl:[0-9.]+|registry:[0-9.]+|mcr\.microsoft\.com/playwright:[^ "]+)' scripts/ci-install-check.sh scripts/ci-install-lib.sh scripts/install.sh scripts/get.sh; } | sort -u
+    # The helpers install.sh and get.sh run on an install, pinned by digest there (#3186), with the digest they run by.
+    grep -o -h -E '(alpine|node):[0-9][0-9a-z.-]*@sha256:[a-f0-9]{64}' scripts/install.sh scripts/get.sh
+    grep -o -h -E '(alpine:[0-9.]+|node:[0-9][0-9a-z.-]*|curlimages/curl:[0-9.]+|registry:[0-9.]+|mcr\.microsoft\.com/playwright:[^ "]+)' scripts/ci-install-check.sh scripts/ci-install-lib.sh; } | sort -u
 }
 
 # A removal of nothing is no failure.

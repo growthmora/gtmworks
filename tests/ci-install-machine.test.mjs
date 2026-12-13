@@ -18,6 +18,9 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
     'supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00',
     'nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284',
     'nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002',
+    // The installer's and the gtmworks command's helpers, by the digest they run by (#3186).
+    'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab',
+    'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
     'alpine:3.21', 'node:22.14.0-alpine3.21', 'curlimages/curl:8.12.1', 'registry:2.8.3',
     'mcr.microsoft.com/playwright:v1.64.1-noble',
   ]) assert.ok(images.includes(image), `${image} is listed`);

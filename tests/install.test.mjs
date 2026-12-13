@@ -10,6 +10,8 @@ import { checkSettings } from '../lib/settings.mjs';
 import { supabaseSettings } from '../lib/supabase-settings.mjs';
 import { createServerClient, createBrowserClient } from '@supabase/ssr';
 import { installJob } from './install-job.mjs';
+// The helper image the installer runs, pinned by its digest (#3186): the stand-ins below match the run by it.
+const alpineImage=readFileSync('scripts/install.sh','utf8').match(/^alpine_image=(\S+)$/m)[1];
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
 const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 import { repository } from '../lib/repository.mjs';
@@ -82,7 +84,7 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
+ *alpine:3.21*) while [ "$1" != alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
@@ -1093,11 +1095,11 @@ if(args[0]==='compose') {
   else console.log(args.some(argument=>String(argument).includes('from public.company_engines'))
    ?'http://gtmworks-engine-first:8642\\nhttp://gtmworks-engine-second-company:8642':'t');
  }
-} else if(args.includes('alpine:3.21')) {
- const command=args.slice(args.indexOf('alpine:3.21')+1);
+} else if(args.includes('${alpineImage}')) {
+ const command=args.slice(args.indexOf('${alpineImage}')+1);
  // The variables a helper is given with -e, as Docker gives them to its process.
  const variables={};
- for(let index=0;index<args.indexOf('alpine:3.21');index++) if(args[index]==='-e') { const [name,...value]=args[index+1].split('='); variables[name]=value.join('='); }
+ for(let index=0;index<args.indexOf('${alpineImage}');index++) if(args[index]==='-e') { const [name,...value]=args[index+1].split('='); variables[name]=value.join('='); }
  const pass=variables.BACKUP_PASS;
  if(args.includes('--volumes-from')&&pass) {
   // Each copy reads the volumes of the running services: the live one while they serve, the held one while every
@@ -1347,8 +1349,8 @@ esac
    commands:readFileSync(commands,'utf8'),file:readFileSync(join(directory,'.env.install'),'utf8')};
  };
  const base='var/lib/postgresql/data/\netc/postgresql-custom/\nvar/lib/storage/\n.env.install';
- const read=['run --rm -v '+join(directory,'.install-lock')+':/backup:ro alpine:3.21 tar -tzf /backup/backup.tgz',
-  'run --rm -v '+join(directory,'.install-lock')+':/backup:ro alpine:3.21 tar -tvzf /backup/backup.tgz'];
+ const read=['run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -tzf /backup/backup.tgz',
+  'run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -tvzf /backup/backup.tgz'];
  // Nothing changed: the archive was read and refused, and no volume, container or setting was touched.
  const refusedBefore=(refused,label,extra=[])=>{
   assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',...read,...extra],label);
@@ -1383,7 +1385,7 @@ esac
   const refused=run(`${entries}\nengines.list`,{manifest});
   assert.equal(refused.status,1,`${label}: ${refused.stderr}`);
   assert.match(refused.stderr,/The backup does not hold an Engine for every Company\./,label);
-  refusedBefore(refused,label,['run --rm -v '+join(directory,'.install-lock')+':/backup:ro alpine:3.21 tar -xOzf /backup/backup.tgz engines.list']);
+  refusedBefore(refused,label,['run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -xOzf /backup/backup.tgz engines.list']);
  }
  // A symbolic or hard link member is refused with the unsafe-path check before anything stops or changes (#378, C15).
  for(const [label,listing] of [
@@ -1460,8 +1462,8 @@ if(args[0]==='compose') {
   else if(sql.includes('new profile agents')) console.log('0');
   else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
  }
-} else if(args.includes('alpine:3.21')) {
- const command=args.slice(args.indexOf('alpine:3.21')+1);
+} else if(args.includes('${alpineImage}')) {
+ const command=args.slice(args.indexOf('${alpineImage}')+1);
  // The first Engine's data goes into the volume its own folder names, mounted at opt/data as before #386.
  if(command[0]==='sh') assert.ok(args.includes('gtmworks-install_hermes:/opt/data'),args.join(' '));
  if(command[0]==='tar' && command[1]==='-xzpf' && command.includes('.engines')) {
@@ -1532,8 +1534,8 @@ if(args[0]==='compose') {
   else if(sql.includes('new profile agents')) console.log('0');
   else console.log(args.some(arg=>arg.includes('select e.address'))?'http://gtmworks-engine-first:8642':'t');
  }
- } else if(args.includes('alpine:3.21')) {
-  const command=args.slice(args.indexOf('alpine:3.21')+1);
+ } else if(args.includes('${alpineImage}')) {
+  const command=args.slice(args.indexOf('${alpineImage}')+1);
   if(args.includes('--volumes-from')) assert.ok(args.includes('gtmworks-install_hermes:/opt/data'),'the Engine volume is restored too');
   const mapped=command.map(arg=>arg==='/' ? root : arg
    .replaceAll('/backup/',cwd+'/.install-lock/')
@@ -2932,7 +2934,7 @@ case "$*" in
   *'moved main agents'*) echo 0;; *'moved main companies'*) ;;
   *'count(*) from public.companies'*) echo 1;;
   *'exec -T db psql'*) cat >> "$MIGRATION_SQL";;
-  *alpine:3.21*) while [ "$1" != alpine:3.21 ]; do shift; done; shift; "$@";;
+  *alpine:3.21*) while [ "$1" != alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab ]; do shift; done; shift; "$@";;
 esac
 `,{mode:0o755});
  writeFileSync(join(directory,'bin/wget'),'#!/bin/sh\nexit 0\n',{mode:0o755});
@@ -3251,4 +3253,19 @@ ${body}
  // An update's exit keeps that record before either clean-up runs, and the updater's own step runs this one alone.
  assert.match(installer,/record_install_images \|\| true; fi\n  if \[ "\$status" -eq 0 \] && \[ "\$\{operation:-\}" = update \]; then prune_old_images \|\| true; prune_pulled_images \|\| true; fi/);
  assert.match(installer,/elif \[ "\$operation" = images \]; then\n(  #.*\n)+  prune_pulled_images\n  return/);
+});
+
+// #3186: the helper images the installer and the gtmworks command run, which read and write the install's secrets
+// (.env.install, the Engines' keys) in backups, restores and updates, are pinned by their index digest as the install's
+// own service images are, so no registry that answers for a tag (a mirror, #3159) decides what runs. Each script names
+// each helper once, at its top, and runs it by that name.
+test('the installer and the gtmworks command run their alpine and node helpers pinned by digest, each named once', () => {
+ const pinned=['alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab',
+  'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944'];
+ for(const file of ['scripts/install.sh','scripts/get.sh','scripts/install-before-company-engine.sh','scripts/install-diagnostics.sh']) {
+  const named=readFileSync(file,'utf8').match(/\b(?:alpine|node):[0-9][\w.-]*(?:@sha256:[a-f0-9]{64})?/g)||[];
+  assert.ok(named.length>0,`${file} runs a helper`);
+  for(const image of named) assert.ok(pinned.includes(image),`${file}: ${image} is pinned by its digest`);
+  assert.equal(named.length,new Set(named).size,`${file} names each helper once`);
+ }
 });
