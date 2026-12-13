@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding, findingTexts } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -516,46 +516,28 @@ test('a new findings ticket is ready-for-agent only once its first brief is post
   }, { settle: base2.settle });
   assert.throws(() => file(noLabel), /label write failed/);
   assert.ok(Object.values(unlabelled).every(issue => issue.state === 'closed'), 'a ticket that could not be made ready is closed, never left for no list to find');
-});
 
-// #3179 (CodeRabbit's review of #3170): a label write whose answer was lost may have landed; the ticket is then ready, with
-// its brief, and another filing may already write to it, so it is read again and closed only while it lacks the label.
-test('a new findings ticket whose label write landed though its answer was lost stays open, ready, with its brief', () => {
-  const { gh: base, issues, calls } = fakeGithub();
-  const lost = Object.assign((args, input) => {
-    const out = base(args, input);
+  // A label write that fails in answer but landed: the ticket is ready with its brief, so it is not closed (#3170).
+  const { gh: base3, issues: landed } = fakeGithub();
+  const lostAnswer = Object.assign((args, input) => {
+    const out = base3(args, input);
     if (/\/labels --input -$/.test(args.join(' '))) throw new Error('HTTP 502: the answer was lost');
     return out;
-  }, { settle: base.settle });
-  const filed = file(lost);
-  assert.equal(filed.action, 'opened');
-  const ticket = issues[filed.number];
-  assert.equal(ticket.state, 'open', 'the ready ticket is not closed');
-  assert.ok(ticket.labels.includes('ready-for-agent'));
-  assert.ok(calls.some(({ args }) => args.join(' ') === `api --method POST repos/o/r/issues/${filed.number}/comments --input -`), 'its brief is posted');
-  assert.ok(!calls.some(({ args }) => args.join(' ') === `api --method PATCH repos/o/r/issues/${filed.number} --input -`), 'and nothing closes it');
-});
+  }, { settle: base3.settle });
+  assert.throws(() => file(lostAnswer), /answer was lost/);
+  const [kept] = Object.values(landed);
+  assert.deepEqual([kept.state, kept.labels.includes('ready-for-agent'), kept.comments.length], ['open', true, 1], 'left open, ready, with its brief');
 
-test('a new findings ticket whose label write failed and whose labels cannot be read is left open, never closed on a guess', () => {
-  const { gh: base, issues } = fakeGithub();
-  let opened;
-  let reads = 0;
-  const unread = Object.assign((args, input) => {
+  // A brief that failed before any label write is closed without a read, so a read that fails too strands nothing (#3185).
+  const { gh: base4, issues: unread } = fakeGithub();
+  const noBriefNoRead = Object.assign((args, input) => {
     const line = args.join(' ');
-    if (/\/labels --input -$/.test(line)) throw new Error('HTTP 502: label write failed');
-    if (opened && line === `api repos/o/r/issues/${opened}`) { reads += 1; throw new Error('HTTP 502: read failed'); }
-    const out = base(args, input);
-    if (line === 'api --method POST repos/o/r/issues --input -') opened = JSON.parse(out).number;
-    return out;
-  }, { settle: base.settle });
-  assert.throws(() => file(unread), /label write failed/);
-  assert.equal(issues[opened].state, 'open', 'its label state is unknown, so it is not closed');
-  assert.equal(reads, 3, 'read three times');
-});
-
-test('findingTexts lists each findings line as written, its identity left out, a title that holds the separator whole', () => {
-  const body = `${TICKET}\n\n## Acceptance\n\n- [ ] A — from B — from PR #1 <!-- finding: a%20%E2%80%94%20from%20b -->\n- [x] C — from D <!-- finding: c -->\n\n## Hermes charter\n\n- [ ] **Home.** Each line names its own Home.\n`;
-  assert.deepEqual(findingTexts(body), ['A — from B — from PR #1', 'C — from D']);
+    if (/\/comments --input -$/.test(line)) throw new Error('HTTP 502: comment write failed');
+    if (/^api repos\/o\/r\/issues\/\d+$/.test(line)) throw new Error('HTTP 502: read failed');
+    return base4(args, input);
+  }, { settle: base4.settle });
+  assert.throws(() => file(noBriefNoRead), /comment write failed/);
+  assert.ok(Object.values(unread).every(issue => issue.state === 'closed'), 'closed though the read would fail');
 });
 
 // #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.

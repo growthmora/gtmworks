@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing } from './engine-records.mjs';
+import { readCompanyBoard } from '../lib/company-board.mjs';
+import { readTaskLibrary } from '../lib/company-card.mjs';
+
+// #2786: the Library's Task files are every file an Agent made on a Card the reader sees on the Company's boards, read
+// from the Engine each time: a Card of an Agent hidden from them is not read, a Card with no Agent follows their Role as
+// the board does (#912), a person's own attachment and a tag outside the Agent's own folders are not listed, and Waiting
+// on you is the Task's own state as the board says it of the reader.
+const company='10000000-0000-0000-0000-000000000001';
+const companyProfile=`co-${company.replaceAll('-','')}`;
+const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
+const profileOf=id=>`ag-${id.replaceAll('-','')}`;
+const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
+const [omar,mona]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003'];
+const members=[{person_id:omar,role:'owner',people:{name:'Omar Abdo'}},{person_id:mona,role:'contributor',people:{name:'Mona'}}];
+// The reader's own session: Seo is one of the Company's profiles but hidden from this reader.
+const reader=(rows=[])=>({rpc:async name=>{
+ if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
+ if(name==='company_app_agents') return {data:agents,error:null};
+ return {data:null,error:{message:`unexpected ${name}`}};
+},from:table=>{
+ const answer=table==='kanban_cards'?{data:rows,error:null}:table==='members'?{data:members,error:null}:{data:null,error:{message:`unexpected ${table}`}};
+ const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer).then(done,failed)};
+ return read;
+}});
+const library=(db,me)=>readTaskLibrary(db,{company,boards:['default'],read:board=>readCompanyBoard(db,{company,me,board})});
+
+test('a Task\'s files an Agent made are listed with their Agent, Card and time; a person\'s own, a hidden Agent\'s and an outside tag are not', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  // Thursday's Facebook post: Lead's Card waits on Mona, who made it, with the post as the file of Lead's question.
+  const post=kanban.task({title:'Facebook post for the Excel certificate',status:'blocked',assignee:companyProfile}).id;
+  kanban.run(post,{profile:companyProfile,status:'done',outcome:'blocked',ended_at:1797000000,summary:`Here is the draft.\nMEDIA:/work/${companyProfile}/facebook-post-excel-certificate.txt`});
+  const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
+  kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md\nMEDIA:/opt/data/auth.json`});
+  kanban.attach(report,{filename:'brief.txt',body:'a person\'s brief'});
+  const hidden=kanban.task({title:'Keywords',status:'done',assignee:profileOf(seo)}).id;
+  kanban.run(hidden,{profile:profileOf(seo),status:'done',outcome:'completed',ended_at:1797200000,summary:`MEDIA:/work/${profileOf(seo)}/keywords.csv`});
+  const rows=[{task_id:post,made_by:mona},{task_id:report,made_by:omar}];
+  const asMona=await library(reader(rows),mona);
+  assert.equal(asMona.failed,false);
+  assert.deepEqual(asMona.files.map(file=>[file.name,file.agent.name,file.card.title,file.card.board,file.waiting,typeof file.at]).sort(),[
+   ['facebook-post-excel-certificate.txt','Lead','Facebook post for the Excel certificate','default',true,'number'],
+   ['weekly-report.md','Ads','Weekly report','default',false,'number'],
+  ],'an Agent\'s files only, the hidden Agent\'s Card never read, Waiting on you from the Task\'s own state, each at the time the Engine gives it');
+  assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes(`/tasks/${hidden}`)),'a Card hidden from the reader is not read');
+  const asOmar=await library(reader(rows),omar);
+  assert.equal(asOmar.files.find(file=>file.name==='facebook-post-excel-certificate.txt').waiting,false,'a Task waiting on Mona does not wait on Omar');
+  assert.equal(asOmar.files.find(file=>file.name==='facebook-post-excel-certificate.txt').at,1797000000,'a Task not done yet dates its file by the Run that wrote it');
+  assert.equal(asOmar.files.find(file=>file.name==='facebook-post-excel-certificate.txt').key,'s0','its key is the Card\'s own, so its file route serves it');
+ } finally { await fake.close(); }
+});
+
+test('a Card with no Agent is listed only for a reader whose Role sees it on the board (#912)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const bare=kanban.task({title:'Held by a restore',status:'todo'}).id;
+  kanban.comment(bare,companyProfile,`Drafted.\nMEDIA:/work/${companyProfile}/draft.md`);
+  assert.deepEqual((await library(reader(),omar)).files.map(file=>file.name),['draft.md'],'an Administrator sees it');
+  assert.deepEqual((await library(reader(),mona)).files,[],'a Member without its row beside it does not');
+ } finally { await fake.close(); }
+});
+
+test('a board that cannot be read leaves its files out and says so', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.managementStatus=503;
+  assert.deepEqual(await library(reader(),omar),{files:[],failed:true});
+ } finally { fake.settings.managementStatus=200; await fake.close(); }
+});
+
+test('a Task given to an Agent hidden from the reader after the board was read is not listed', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
+  kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md`});
+  // The board shows Ads's Card; before the Library reads the Task, a member gives it to Seo, hidden from this reader.
+  const db=reader();
+  const files=await readTaskLibrary(db,{company,boards:['default'],read:async board=>{
+   const shown=await readCompanyBoard(db,{company,me:omar,board});
+   kanban.tasks.find(task=>task.id===report).assignee=profileOf(seo);
+   return shown;
+  }});
+  assert.deepEqual(files,{files:[],failed:false},'the Task is read as it is now, and its Agent is hidden from the reader');
+ } finally { await fake.close(); }
+});

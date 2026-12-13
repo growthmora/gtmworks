@@ -3,6 +3,7 @@ import { chip, datesBadge } from './front-parts.js';
 import { folded } from '../folded.mjs';
 import { searchFiltersOf } from '../saved-searches.mjs';
 import { reading, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // The Plan board's search (#1390, spec #1365 story 76), on every page of a person's: the box at the top offers the first
 // cards and boards found as the person types, and Enter opens the search page, which draws all of them with its own
@@ -67,19 +68,22 @@ const suggestBoard = board => el('li', { class: 'search-board', 'data-board': bo
   board.updated ? el('span', { class: 'note search-where', text: t('searchUpdated', ago(board.updated)) }) : null);
 
 // ---------- the box at the top ----------
-let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
+let typing = 0, dismissed = false, offeredFor = null;
+// The order of the drop's reads (#3082, ADR 0064): each is of what the box holds as it is asked, a new question, so an
+// answer to words no longer in the box is never drawn; closed, every read asked before is fenced too.
+const suggestReads = readOrder();
 // Closed, an answer or a wait still pending does not open them again (#1878); closed by Escape, neither does the focus
 // coming back to the box, only typing does.
-function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
+function closeSuggestions(escaped = false) { clearTimeout(typing); suggestReads.anew(); if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
 // The drop is busy while its suggestions are read (#2890).
 region('suggestions', () => suggestions);
 const suggest = () => reading('suggestions', async () => {
-  const q = box.value.trim(), turn = ++boxTurn;
+  const q = box.value.trim(), mine = suggestReads.anew();
   if (!q) {
     // Trello shows the boards opened lately before anything is typed (#2353).
     // Then the cards they opened lately, as Trello's Recent cards (#2451): only those they still read.
     const [recent, cards] = await Promise.all([api('GET', 'boards?recent=1').catch(() => []), api('GET', 'me/recent-cards').catch(() => [])]);
-    if (turn !== boxTurn) return;
+    if (!suggestReads.draw(mine)) return;
     offeredFor = '';
     const boards = recent.slice(0, 6);
     suggestions.replaceChildren(...boards.length || cards.length
@@ -94,7 +98,7 @@ const suggest = () => reading('suggestions', async () => {
   let found;
   try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(offered) })}`); }
   catch (error) { found = { error }; }
-  if (turn !== boxTurn) return;
+  if (!suggestReads.draw(mine)) return;
   offeredFor = q;
   const all = el('a', { href: searchHref(q), class: 'search-all', text: t('searchAll') });
   suggestions.replaceChildren(...(found.error ? [el('p', { class: 'note', text: failure(found.error) })] : [
@@ -195,18 +199,23 @@ if (searchPage) {
     // As typing does, so what listens to the box (the save button, page/saved-searches.js) reads its new words.
     input.dispatchEvent(new Event('input'));
   });
-  let limit = shownAtOnce, pageTurn = 0;
+  // The order of the results' reads (#3082, ADR 0064): Show more asks for more of the same search, and an older answer,
+  // of fewer cards, that comes after a newer one is drawn is not drawn (#1878).
+  let limit = shownAtOnce;
+  const pageReads = readOrder();
   // The results are busy while they are read (#2890).
   region('search', () => results);
   const read = () => reading('search', async () => {
-    const turn = ++pageTurn;
+    // The number of cards this read asks for: its answer is paged by it, not by a later Show more's (CodeRabbit on #3135).
+    const mine = pageReads.next(), asking = limit;
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
     const filters = Object.fromEntries(Object.entries(searchFiltersOf(asked)).filter(([, value]) => value));
     let found;
-    try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(limit), ...filters })}`); }
-    catch (error) { if (turn === pageTurn) results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
-    // Only the latest answer is drawn: an older one, of fewer cards, may come after it (#1878).
-    if (turn !== pageTurn) return;
+    try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(asking), ...filters })}`); }
+    catch (error) { if (!pageReads.older(mine)) results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
+    if (!pageReads.draw(mine)) return;
+    // What is drawn is what this read asked for: a larger Show more that failed meanwhile asks again from here.
+    limit = asking;
     said.textContent = [t('searchFound', String(found.cards.length), String(found.boards.length)),
       found.search.unknown.length ? t('searchUnknown', found.search.unknown.join(' ')) : ''].filter(Boolean).join(' ');
     if (!found.cards.length && !found.boards.length) { results.replaceChildren(el('p', { class: 'empty', id: 'search-nothing', text: t('searchNothing') })); return; }
@@ -214,7 +223,7 @@ if (searchPage) {
       found.cards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
         el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)),
         // An answer without `most` (an Add-on before #1888) pages on as before.
-        found.cards.length < limit ? null : limit >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
+        found.cards.length < asking ? null : asking >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
           : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
         el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));

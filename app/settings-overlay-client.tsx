@@ -5,6 +5,9 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { saveTheme } from './theme-actions';
 import { saveLanguage } from './language-actions';
 import AccountChoicesView from './account-choices-view';
+import YourVoice from './settings-your-voice';
+import { saveVoicePreferences } from './voice-preferences-actions';
+import type { VoicePreferences } from '@/lib/voice-preferences.mjs';
 import { setAgentVisible } from './agent-visibility-actions';
 import { makeInviteLink, cancelInviteLink } from './invite-link-actions';
 import { makePasswordLink } from './password-link-actions';
@@ -14,11 +17,18 @@ import { InviteLinkSection } from './invite-link-section';
 import { AddMemberSection } from './add-member-section';
 import { TeamTable, PendingLinks, type ChangeMember, type TeamAgent, type TeamCandidate, type TeamEndedInvitation, type TeamLink, type TeamMember } from './team-table';
 import { toast } from './toast';
-import { useSettingsRedraw } from './settings-redraw';
+import { useRedrawnSave, useSettingsRedraw } from './settings-redraw';
 
-// "Your account": the look and the interface language, each saved as soon as it is chosen (account-choices-view.tsx).
+// "Your account": the look and the interface language, each saved as soon as it is chosen (account-choices-view.tsx), and
+// drawn by the page in place once kept (#3121).
 export function AccountChoices({theme}:{theme:string}) {
- return <AccountChoicesView theme={theme} saveTheme={saveTheme} saveLanguage={saveLanguage}/>;
+ return <AccountChoicesView theme={theme} saveTheme={useRedrawnSave(saveTheme)} saveLanguage={useRedrawnSave(saveLanguage)}/>;
+}
+
+// Your voice (settings-your-voice.tsx), its saves drawn by the page in place once kept, so a section kept from before is
+// not shown as it was (#3121).
+export function OwnVoice({preferences}:{preferences:VoicePreferences}) {
+ return <YourVoice preferences={preferences} save={useRedrawnSave(saveVoicePreferences)}/>;
 }
 
 type Agent={id:string,name:string,is_default:boolean};

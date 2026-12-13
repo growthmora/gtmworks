@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 # because the time is the machine unpacking the layers, not their download, and restoring the mirror cost 20–27 s more.
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
-#   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first
+#   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
+#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
 
@@ -36,13 +37,16 @@ stop() { docker rm -fv install-docker > /dev/null 2>&1 || true; }
 # digest, so the same bytes, when the mirror cannot answer.
 machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd'
 
+# The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): Docker Hub answered 502 to its
+# pull of the pinned proxy image on run 49057692723 (#3159). The mirror serves the same bytes by the same digest, and the
+# daemon falls back to Docker Hub for an image the mirror cannot serve.
 start() {
   stop
   local image="mirror.gcr.io/library/$machine_image"
   docker pull -q "$image" > /dev/null || image=$machine_image
   docker run -d --privileged --name install-docker \
     -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 \
-    -v "$PWD:$PWD" "$image" > /dev/null
+    -v "$PWD:$PWD" "$image" --registry-mirror=https://mirror.gcr.io > /dev/null
   for _ in $(seq 1 60); do docker --host "$machine" info > /dev/null 2>&1 && break; sleep 1; done
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }

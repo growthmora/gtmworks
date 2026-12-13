@@ -36,7 +36,10 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // The issue is read again just before it is written, and left for a new one if it was moved on or taken meanwhile; the
 // comment goes first and the line second, so a filing cut between the two leaves the details and a retry adds only the line.
 // A findings ticket is opened without `ready-for-agent`, the label the dispatcher launches a session on, and gets it only
-// once the comment holding its first brief is posted; one whose comment fails is closed (#3136).
+// once the comment holding its first brief is posted; one whose comment or label write fails, and that a read then shows
+// without the label, is closed (#3136). `.github/workflows/issue-state.yml` leaves a findings ticket stateless meanwhile.
+// shortcut: a filing cut off between the open and the label (the process killed, or the close failing too) leaves a
+// stateless ticket that no list finds; its retry opens another. Upgrade when one is seen.
 // GitHub's labels-filtered list shows a new issue only a couple of seconds after it is opened (three issues opened for
 // four findings filed in a row, 2026-12-12, #2927), so a filing that opens an issue waits for the list to settle, lists
 // again, and when the area has a lower-numbered issue of the same kind it files there and closes its own as a duplicate:
@@ -180,6 +183,11 @@ const idOf = title => `<!-- finding: ${encodeURIComponent(titleKey(title).toWell
 const ID = /<!-- finding: (\S+) -->\s*$/;
 const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source} ${idOf(title)}`;
 
+/** The visible text of each findings line of a body (`<title> — from <source>`), its hidden identity left out (#3170). */
+export const findingTexts = body => String(body ?? '').split(/\r?\n/)
+  .map(line => line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1]).filter(item => item !== undefined && item.includes(FROM))
+  .map(item => item.replace(ID, '').trim());
+
 /** Whether an issue's body lists the title already: a checklist line with its identity, or one a person wrote whose text
  * before its first ` — from ` (or the whole line) is the title. */
 export function listed(body, title) {
@@ -191,15 +199,6 @@ export function listed(body, title) {
     if (id !== undefined) return decodeURIComponent(id) === key;
     const at = item.indexOf(FROM);
     return titleKey(at === -1 ? item : item.slice(0, at)) === key;
-  });
-}
-
-/** The findings lines an issue's body lists, each as written with its identity left out (`<title> — from <source>`): a
- * title may hold ` — from ` itself, so `check` reads an answered line against these whole (#3179). */
-export function findingTexts(body) {
-  return String(body ?? '').split(/\r?\n/).flatMap(line => {
-    const item = line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1];
-    return item !== undefined && ID.test(item) ? [item.replace(ID, '').trim()] : [];
   });
 }
 
@@ -348,17 +347,6 @@ function readIssue({ repository, number, gh }) {
   return { number, open: issue.state === 'open', body: issue.body, url: issue.html_url, labels: labelNames(issue), comments: Number(issue.comments ?? 0) };
 }
 
-/** Whether an issue carries every one of the labels: true or false from a read, undefined when three reads failed. */
-function labelsLanded({ repository, number, labels, gh }) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const now = readIssue({ repository, number, gh }).labels;
-      return labels.every(label => now.includes(label));
-    } catch { /* read again */ }
-  }
-  return undefined;
-}
-
 /** The issue as it is now, if it still fits; otherwise nothing. */
 function current({ repository, number, fits, gh }) {
   const now = readIssue({ repository, number, gh });
@@ -417,21 +405,23 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
   // A ticket whose label could not be added is closed too: no list would find it again, and the retry opens another.
-  // A label write whose answer was lost may have landed, though: the ticket is read again first (up to three times) and
-  // closed only when a read shows it still lacks its label; one that has it is ready, with its brief (the label follows
-  // it), and is kept; one that cannot be read is left open (#3179).
+  let labelTried = false;
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
+    labelTried = true;
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
-    if (!where.afterBrief.length) throw error;
-    const ready = labelsLanded({ repository, number: opened.number, labels: where.afterBrief, gh });
-    // A ticket whose labels could not be read is left open: it may be ready, with its brief, and another filing may have
-    // written to it, so only a read that shows the label missing closes it.
-    if (ready === false) {
-      try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
+    // A label write that failed in answer may still have landed: a ticket that is ready already holds its brief (the label
+    // goes on only after it), and another filing may write to it, so after a label write only one a read shows still
+    // without the label is closed. Before any label write the ticket cannot be ready: it is closed without a read (#3185).
+    if (where.afterBrief.length) {
+      try {
+        if (!labelTried || !where.afterBrief.every(label => readIssue({ repository, number: opened.number, gh }).labels.includes(label))) {
+          post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' });
+        }
+      } catch { /* the error below names what failed */ }
     }
-    if (ready !== true) throw error;
+    throw error;
   }
   const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.

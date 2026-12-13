@@ -3,6 +3,7 @@ import { devices, type APIRequestContext, type BrowserContext, type CDPSession, 
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { pushService, watchingShown } from './plan-board-push';
 import { messages as appMessages } from '../lib/i18n.mjs';
@@ -90,8 +91,8 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
     if(point) {
-     await glide(point,1); const settled=await steady(where);
-     if(settled) { await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
+     await glide(point,1); const rested=await steady(where);
+     if(rested) { await glide(rested,4); await nextFrame(page); await touch('touchEnd'); return; }
      // The board scrolled on past the place while the finger came to it (on a slow runner the finger moves a few frames
      // after it was seen), so it is now behind: the finger goes back toward the other side, near the scroll zone's inner
      // end, where the board scrolls slowly (#1950).
@@ -428,9 +429,13 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   const fingers=(type:'touchStart'|'touchMove'|'touchEnd',points:Point[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
   const middle=async(element:Locator,id:number):Promise<Point>=>{ const box=(await element.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,id}; };
   const frames=async(count:number)=>{ for(let frame=0;frame<count;frame++) await nextFrame(page); };
+  // A first finger lands on what the board draws once its reads and writes are drawn: a write's answer draws the cards
+  // again, so a place measured before it lands is on cards no longer on the page (#3082).
+  const drawn=()=>settled(inner.locator('#canvas'),'the board');
 
   // One finger holds One still and carries it; another presses Two's sticker and drags it. One is still carried, and
   // let go below Two, it is saved there; the sticker has not moved.
+  await drawn();
   const one=await middle(cards.nth(0).locator('.card-name'),0);
   await fingers('touchStart',[one]);
   await expect(inner.locator('body.dragging')).toHaveCount(1);
@@ -450,6 +455,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   // The other way: a finger moves the sticker first; another held still on One picks nothing up, and the sticker is
   // saved where its finger lets it go.
   await expect(inner.locator('body.dragging')).toHaveCount(0);
+  await drawn();
   const onSticker=await middle(sticker,0);
   await fingers('touchStart',[onSticker]);
   const moved={...onSticker,x:onSticker.x-30};
@@ -469,6 +475,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   // Two fingers on one sticker: only the first moves it. The second, moved the other way, changes nothing, and the
   // sticker is saved where the first lets go, further left.
   const was=stickerAt();
+  await drawn();
   const first=await middle(sticker,0);
   await fingers('touchStart',[first]);
   const left={...first,x:first.x-20};
@@ -484,6 +491,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   // Another finger lifted while One is still being held leaves the hold alone: One is picked up all the same, and let
   // go where it was, it keeps its place. (The browser's debugging protocol lifts every finger at once, so the other
   // finger's lift is the pointerup the browser sends for it, sent by the test.)
+  await drawn();
   const holding=await middle(inner.locator('.card',{hasText:'One'}).locator('.card-name'),0);
   await inner.locator('body').evaluate(body=>{ body.dataset.others=''; window.addEventListener('pointerdown',event=>{ if(!event.isPrimary) body.dataset.others=String(event.pointerId); },true); });
   await fingers('touchStart',[holding]);
@@ -501,6 +509,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   const rows=inner.locator('.board-table tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.locator('th')).toHaveText([/Two/,/One/]);
+  await drawn();
   const top=await middle(rows.nth(0).locator('.row-handle'),0), bottom=await middle(rows.nth(1).locator('.row-handle'),1);
   await fingers('touchStart',[top]);
   await fingers('touchStart',[top,bottom]);
@@ -539,6 +548,8 @@ test('on a phone a checklist held still by its head is carried although another 
   const checklists=open.locator('section.checklist');
   await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
   await expect(inner.locator('#live')).toHaveText(catalogues.en.live);
+  // The open card's reads have landed, so the head the finger presses is the one drawn when it presses (#3082).
+  await settled(open,'the open card');
   await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
   const cdp=await context.newCDPSession(page);
   const hand=finger(page,cdp,inner);

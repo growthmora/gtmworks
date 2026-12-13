@@ -6,6 +6,9 @@
 // trigger is `opened` alone, so nothing else would give the issue its state, and a red run is seen.
 // shortcut: a state a person adds between the read and the write is kept, and the issue carries `needs-triage` beside it
 // until triage removes it; the finder (scripts/finding.mjs) already treats such an issue as moved on. Upgrade when seen. No title is read: an issue's area is its `area:` label, set at triage.
+// A findings ticket (the mark scripts/finding.mjs writes in it, and an `area:` label) is left too: its filer opens it with no state and gives it
+// `ready-for-agent` once its first brief is posted, so it is never launched with a line that has no brief (#3136); a
+// `needs-triage` added in between would leave it with two states, which the finder never writes again (#3170).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -18,30 +21,28 @@ export const labelNames = issue => (issue?.labels ?? []).map(label => typeof lab
 /** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
 export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
 
-/** The mark scripts/finding.mjs writes in each findings ticket it opens: kept equal to its `TICKET` (the test reads both),
- * and written here because the workflow checks out this one file. */
+/** The mark of a findings ticket, as scripts/finding.mjs writes it (`TICKET`; the workflow checks out this file alone, so it
+ * is written here again, and tests/issue-state.test.mjs holds the two equal). */
 export const FINDINGS_TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
-
-/** Who may open a findings ticket: the repository's owner (a session files with its owner's token) or a workflow's bot. An
- * organization member or a collaborator may hold read access alone, so an issue anyone else writes the mark into is
- * triaged like any other (CodeRabbit's reviews of #3188). */
-const filedByTrusted = issue => issue.author_association === 'OWNER' || issue.user?.type === 'Bot';
 
 const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
 
 /** 'labelled', 'left' or 'failed'. */
 export function run({ issue, repository, gh }) {
-  let read;
   let labels;
+  let body;
   try {
-    read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
+    const read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
     labels = labelNames(read);
+    body = String(read.body ?? '');
   } catch (error) {
     warn(`read #${issue}`, error);
     return 'failed';
   }
-  if (String(read.body ?? '').includes(FINDINGS_TICKET) && filedByTrusted(read)) {
-    console.log(`#${issue} is a findings ticket: its filer (scripts/finding.mjs) gives it its state, so it is left as it is`);
+  // The mark is text any reporter can write; the `area:` label is not, as a label set when opening needs triage access, which
+  // the filer has: an issue with the mark alone still gets `needs-triage` (#3185).
+  if (body.includes(FINDINGS_TICKET) && labels.some(label => label.startsWith('area:'))) {
+    console.log(`#${issue} is a findings ticket: its filer gives it ready-for-agent once its brief is posted, so it is left as it is`);
     return 'left';
   }
   if (!needsState(labels)) {

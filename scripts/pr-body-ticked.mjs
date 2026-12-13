@@ -9,8 +9,7 @@
 // another issue, a box with no link, or a line that is no findings line (a charter line, an ordinary acceptance line) still fails.
 // The step reads, with `gh api` over REST and the job's token (`issues: read`, #3136), the closed issue and the comment the
 // link names, and accepts the line only when the issue is a findings ticket (the mark scripts/finding.mjs writes in it), it
-// lists the line (one of its findings lines, as written, starts it, as a title may hold ` — from `: #3179; or, for a line a
-// person shortened, its title), and the comment is on that issue: a made-up link, or a line the ticket never wrote, fails. A read
+// lists the line's title, and the comment is on that issue: a made-up link, or a line the ticket never wrote, fails. A read
 // that fails fails the step with its reason. A body with every box ticked reads nothing. The answer's text is the
 // reviewer's to read; `docs/agents/issue-tracker.md` says which lines may be answered so.
 import { closedBy, isRepository } from './closing-keywords.mjs';
@@ -25,27 +24,20 @@ const body = process.env.PR_BODY ?? '';
 const repository = process.env.GITHUB_REPOSITORY ?? '';
 const closed = closedBy(body, repository);
 const reasons = [];
-/** The answer the line adds to a findings line the ticket lists, or undefined when it lists none: one of its findings lines,
- * as written (`findingTexts`), starts the line, so a title that holds ` — from ` itself is read whole (#3179), and the answer
- * is what follows it, so a link the finding's own source cites answers nothing; else, for a line a person shortened, its
- * text before its first ` — from ` is a title the ticket lists, and the answer is read from the whole line. */
-function answerOf(ticketBody, text, title) {
-  const written = findingTexts(ticketBody).find(line => text.startsWith(line) && answerFollows(text.slice(line.length)));
-  if (written !== undefined) return text.slice(written.length);
-  return listed(ticketBody, title) ? text : undefined;
-}
-/** What may follow a written line: nothing, or the answer after a space or a `:`, `,` or `;` and a space, so a source the
- * line extends (`#30011`, `…/pull/3001/files`) is another source. */
-const answerFollows = rest => rest === '' || /^(\s|[:,;](\s|$))/.test(rest);
-/** Why a link does not answer a findings line (`text`, its first ` — from ` cutting `title`), or nothing when it does: the
- * issue it names is a findings ticket that lists the line, and the comment is on that issue. */
+/** Why a link does not answer a findings line titled `title`, or nothing when it does: the issue it names is a findings
+ * ticket that lists the title, and the comment is on that issue. */
 function refusal(text, title, name, number, id) {
   let issue;
   try { issue = JSON.parse(realGh(['api', `repos/${name}/issues/${number}`])); } catch (error) { return `could not read #${number}: ${firstLineOf(error)}`; }
   if (!String(issue.body ?? '').includes(TICKET)) return `#${number} is no findings ticket (it carries no \`${TICKET}\` mark)`;
-  const answer = answerOf(issue.body, text, title);
-  if (answer === undefined) return `#${number} does not list ${JSON.stringify(title)}`;
-  if (!answer.includes(`/issues/${number}#issuecomment-${id}`)) return `the link to comment ${id} is in the finding as #${number} wrote it, not in its answer`;
+  // The line as the ticket wrote it starts the body's line, so a title that holds ` — from ` is still found (#3170); a
+  // line a person shortened is found by its title before its first ` — from `.
+  // What follows the copied line is its answer, never one more ` — from ` part: a longer finding is not this one (#3185).
+  const copied = findingTexts(issue.body).some(written => {
+    const rest = text.slice(written.length);
+    return text.startsWith(written) && /^(?:$|[\s:,.;])/.test(rest) && !rest.trimStart().startsWith(FROM.trim());
+  });
+  if (!copied && !listed(issue.body, title)) return `#${number} does not list ${JSON.stringify(title)}`;
   let comment;
   try { comment = JSON.parse(realGh(['api', `repos/${name}/issues/comments/${id}`])); } catch (error) { return `could not read comment ${id} on #${number}: ${firstLineOf(error)}`; }
   const on = String(comment.issue_url ?? '').match(/\/issues\/(\d+)$/)?.[1];

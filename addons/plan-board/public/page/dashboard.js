@@ -1,11 +1,12 @@
-import { api, canChange, colourOf, el, failedWith, rtl, say, t } from './shared.js';
-import { boardId } from './board.js';
+import { api, canChange, colourOf, el, rtl, t } from './shared.js';
+import { boardId, write } from './board.js';
 import { draw } from './lists.js';
 import { personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { focusNext, viewClose, viewIcon } from './views.js';
 import { held } from './state.js';
 import { busyOf, hold, region } from './settled.js';
+import { readOrder } from './read-order.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
 // The Dashboard view (#1388, spec #1365 story 72; Trello's look from spec #2350): the board's tiles, each counting its
@@ -14,7 +15,7 @@ import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 // (store/dashboard.mjs). The tiles are read as the view opens; their counts are worked out from the board as the page
 // holds it (../tiles.mjs), so they follow every change of the board as it happens. The screen is Trello's: its sunken
 // ground, two columns of white chart tiles, the Add tile cell, and the tile's own menu and dialog.
-Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, chosen: null, opened: 0, changing: false } });
+Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, chosen: null, changing: false } });
 const ns = 'http://www.w3.org/2000/svg';
 const svg = (tag, attributes) => { const made = document.createElementNS(ns, tag); for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value); return made; };
 // The colours a tile draws with (tokens.css): a due date's states as Trello's dashboard draws them, then one hue per part
@@ -26,30 +27,42 @@ const partColours = ['blue', 'teal', 'violet', 'amber', 'rose', 'indigo', 'sky',
 const cardsText = count => count === 1 ? t('tileCard', '1') : t('tileCards', String(count));
 const dueWords = { complete: 'tileDueComplete', soon: 'tileDueSoon', later: 'tileDueLater', overdue: 'tileDueOverdue', none: 'tileDueNone' };
 
-// Each opening of the view is counted (`opened`): an answer that comes once it is left, or opened again, is not this
-// opening's, and is dropped, so the next opening reads the tiles afresh (CodeRabbit on #1871).
+// The order of the tiles' reads (#3082, ADR 0064): each read of them, and each change whose answer is the board's tiles,
+// takes its number as it is asked, and an answer older than one drawn is not drawn. Each opening of the view asks anew: an
+// answer that comes once the view is left, or opened again, is not this opening's, and is dropped, so the next opening
+// reads the tiles afresh (CodeRabbit on #1871).
+const tileReads = readOrder();
+// Each time the view is left counts (`left`): a change sent before is not this opening's, and leaves its controls alone.
+let left = 0;
 // The view is busy while its tiles are read (#2890).
 region('dashboard', () => document.querySelector('#canvas .dashboard'));
 function readTiles() {
-  const dashboard = held.dashboard, opened = dashboard.opened;
+  const dashboard = held.dashboard;
   if (dashboard.reading) return;
   dashboard.reading = true;
-  const done = hold('dashboard');
-  api('GET', `boards/${boardId}/dashboard`).then(read => { if (opened === dashboard.opened) { dashboard.tiles = read.tiles; dashboard.failed = false; } }, () => { if (opened === dashboard.opened) dashboard.failed = true; })
-    .finally(() => { done(); if (opened !== dashboard.opened) return; dashboard.reading = false; if (held.view === 'dashboard') draw(); });
+  const mine = tileReads.next(), done = hold('dashboard');
+  api('GET', `boards/${boardId}/dashboard`).then(read => { if (tileReads.draw(mine)) { dashboard.tiles = read.tiles; dashboard.failed = false; } }, () => { if (!tileReads.older(mine)) dashboard.failed = true; })
+    .finally(() => { done(); if (tileReads.older(mine)) return; dashboard.reading = false; if (held.view === 'dashboard') draw(); });
 }
 /**
- * A change of the tiles, one at a time: its controls wait while one is sent. The answer is the board's tiles; a change
- * refused, or whose answer is lost, reads them again rather than putting back what the page had. The view is busy until
- * the answer is drawn, as while its tiles are read, since drawing it draws every tile anew (#3088).
+ * A change of the tiles, one at a time: its controls wait while one is sent. It is one of the board's writes (board.js
+ * `write`), which holds the view busy from its send until its answer is drawn, as while its tiles are read, since drawing
+ * it draws every tile anew (#3088, #3082); it makes no change of the board, so none comes back on the socket. The answer
+ * is the board's tiles; a change refused, or whose answer is lost, reads them again rather than putting back what the page
+ * had.
  */
-function changeTiles(request) {
-  const dashboard = held.dashboard, opened = dashboard.opened;
-  const done = hold('dashboard');
+function changeTiles(method, path, body) {
+  const dashboard = held.dashboard, mine = tileReads.next(), opening = left;
   dashboard.changing = true;
   draw();
-  request.then(read => { if (opened === dashboard.opened) dashboard.tiles = read.tiles; }, error => { if (opened === dashboard.opened) { dashboard.tiles = null; say(failedWith(error)); } })
-    .finally(() => { done(); if (opened !== dashboard.opened) return; dashboard.changing = false; draw(); });
+  write(method, path, body, { changes: 0 }).then(made => {
+    // The answer of an opening since left is not the next opening's, so it leaves that one's controls waiting on its own.
+    if (opening !== left) return;
+    // An answer older than the tiles drawn draws nothing of its own.
+    if (made ? tileReads.drawNewest(mine) : !tileReads.older(mine)) dashboard.tiles = made ? made.tiles : null;
+    dashboard.changing = false;
+    draw();
+  });
 }
 /** Each part of a tile's counts with its name and colour, in its order; a pie's parts past eight fold into Other. */
 function partsOf(tile) {
@@ -199,7 +212,7 @@ function tileForm(tile) {
     dashboard.tiles = tile ? dashboard.tiles.map(one => one.id === tile.id ? { ...one, ...asked } : one) : [...dashboard.tiles, { id: 'pending', ...asked }];
     dashboard.editing = null;
     dashboard.chosen = null;
-    changeTiles(tile ? api('PATCH', `boards/${boardId}/dashboard/tiles/${tile.id}`, asked) : api('POST', `boards/${boardId}/dashboard/tiles`, asked));
+    if (tile) changeTiles('PATCH', `boards/${boardId}/dashboard/tiles/${tile.id}`, asked); else changeTiles('POST', `boards/${boardId}/dashboard/tiles`, asked);
   });
   const dialog = el('div', { class: 'tile-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(tile ? 'tileEditTile' : 'tileAdd') },
     el('div', { class: 'tile-dialog-head' }, el('h2', { text: t(tile ? 'tileEditTile' : 'tileAdd') }),
@@ -213,7 +226,7 @@ function removeTile(tile) {
   if (dashboard.changing) return;
   dashboard.tiles = dashboard.tiles.filter(one => one.id !== tile.id);
   dashboard.menu = null;
-  changeTiles(api('DELETE', `boards/${boardId}/dashboard/tiles/${tile.id}`));
+  changeTiles('DELETE', `boards/${boardId}/dashboard/tiles/${tile.id}`);
 }
 
 function drawTile(tile) {
@@ -253,5 +266,7 @@ export function drawDashboard() {
 // The tiles are read again each time the view opens, so another person's change of them is there then.
 /** What the Dashboard lets go of when the person leaves it for another view. */
 export function leaveDashboard() {
-  Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false, opened: held.dashboard.opened + 1 });
+  tileReads.anew();
+  left += 1;
+  Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false });
 }

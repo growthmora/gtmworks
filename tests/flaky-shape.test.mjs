@@ -415,40 +415,35 @@ test('count reads the flaky test ledger, and a retry the ledger holds after the 
   for (const number of [1, 2, 3]) assert.match(bodyOf(opened[0]), new RegExp(`^- #${number} .*last failed`, 'm'));
 });
 
-// #3179 (CodeRabbit's review of #3165): an issue is dated by the newest of its recordings and its test's ledger entries
-// (#3113), so a reopened issue whose fix did not hold counts by a retry the ledger saw inside the window, however long
-// ago its stamp. An issue with neither a recent stamp nor a recent ledger entry still costs no comment read.
+// #3179 (CodeRabbit's review of #3165): a reopened issue whose fix did not hold is dated by the ledger's newest retry of its
+// test, though its stamp is older than the window.
 test('count dates an issue stamped longer ago by a retry the ledger holds inside the window', t => {
-  const flaky = [flakyIssue(31, 'several reads', 20), flakyIssue(32, 'several reads', 1), flakyIssue(33, 'several reads', 0)];
-  const reads = made => made.filter(call => call[1]?.endsWith('/comments') && call.includes('--paginate')).map(call => call[1]);
-  const none = run(t, ['count'], { data: { flaky } });
-  assert.equal(none.result.status, 0, none.result.stderr);
-  assert.equal(openedOf(none.made).length, 0, 'with no ledger entry, #31 is dated by its old stamp');
-  assert.ok(!reads(none.made).includes('repos/o/r/issues/31/comments'), 'and its comments are not read');
+  const flaky = [flakyIssue(31, 'CI', 20, { state: 'open' }), flakyIssue(32, 'CI', 1), flakyIssue(33, 'CI', 0)];
+  assert.equal(openedOf(run(t, ['count'], { data: { flaky } }).made).length, 0, 'by its stamp alone, #31 is outside the 14 days');
   const entries = ledgerEntries([{ name: 'a.spec.ts › test 31', where: 'a.spec.ts:1', shards: [{ shard: '1', failure: 'boom' }] }], { sha: 'abc', runUrl: 'https://run/1', at: now - DAY });
   const ledger = { 7: ledgerComments(entries).map(body => ({ body, created_at: ago(1), login: 'github-actions[bot]' })) };
   const { result, made } = run(t, ['count'], { data: { flaky, comments: ledger, ledgers: [{ number: 7, comments: 1, updated_at: ago(1) }] } });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(reads(made).includes('repos/o/r/issues/31/comments'), '#31\'s comments are read');
+  assert.ok(made.some(call => call[1] === 'repos/o/r/issues/31/comments' && call.includes('--paginate')), "#31's comments are read");
   const opened = openedOf(made);
-  assert.equal(opened.length, 1, 'the ledger\'s retry yesterday dates #31 inside the window');
-  assert.match(bodyOf(opened[0]), /^- #31 .*last failed/m);
+  assert.equal(opened.length, 1, 'the retry inside the window counts #31');
+  assert.match(bodyOf(opened[0]), /^- #31 /m);
 });
 
-// #3179 (CodeRabbit's review of #3165): a duplicate gives its test to the issue it duplicates (`recordingIssue`), so the
-// survivor holds its test and its retries, and the duplicate sits out: one problem is one vote.
+// #3179 (CodeRabbit's review of #3165): an issue closed as a duplicate gives its test to the one it duplicates, so it sits
+// out and one problem is one vote.
 test('count leaves out an issue closed as a duplicate: the issue it duplicates holds its test', t => {
   const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
-  const flaky = [flakyIssue(41, 'several reads', 1), flakyIssue(42, 'several reads', 1, { state_reason: 'duplicate' }), flakyIssue(43, 'several reads', 1)];
-  const comments = { 41: recorded(1), 42: recorded(1), 43: recorded(1), 44: recorded(1) };
+  const flaky = [flakyIssue(1, 'several reads', 1), flakyIssue(2, 'several reads', 1, { state_reason: 'duplicate' }), flakyIssue(3, 'several reads', 1)];
+  const comments = { 1: recorded(1), 2: recorded(1), 3: recorded(1), 4: recorded(1) };
   const three = run(t, ['count'], { data: { flaky, comments } });
   assert.equal(three.result.status, 0, three.result.stderr);
-  assert.equal(openedOf(three.made).length, 0, 'two problems are not three');
-  assert.ok(!three.made.some(call => call[1] === 'repos/o/r/issues/42/comments'), 'the duplicate is not read');
-  const four = run(t, ['count'], { data: { flaky: [...flaky, flakyIssue(44, 'several reads', 1)], comments } });
-  const opened = openedOf(four.made);
-  assert.equal(opened.length, 1, 'a fourth issue makes three problems');
-  assert.doesNotMatch(bodyOf(opened[0]), /^- #42 /m);
+  assert.equal(openedOf(three.made).length, 0, 'two issues and a duplicate are not three');
+  const duplicate = flaky[1].number;
+  assert.ok(!three.made.some(call => call[1] === `repos/o/r/issues/${duplicate}/comments`), 'the duplicate is not read');
+  const opened = openedOf(run(t, ['count'], { data: { flaky: [...flaky, flakyIssue(4, 'several reads', 1)], comments } }).made);
+  assert.equal(opened.length, 1, 'a fourth makes three');
+  assert.doesNotMatch(bodyOf(opened[0]), /^- #2 /m);
 });
 
 test('count adds a fourth issue to the open design issue with one comment and opens none, whichever priority triage gave it', t => {

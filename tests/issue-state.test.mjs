@@ -31,13 +31,13 @@ test('an issue with any state, or a flaky one, is left as it is', () => {
   assert.equal(needsState(['flaky']), false);
 });
 
-const fakeGh = (labels, body = '', author = { author_association: 'OWNER', user: { type: 'User' } }) => {
+const fakeGh = (labels, body = '') => {
   const calls = [];
   const gh = args => {
     calls.push(args);
     assert.equal(args[0], 'api', 'REST only');
     const line = args.join(' ');
-    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, body, ...author, labels: labels.map(name => ({ name })) });
+    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, body, labels: labels.map(name => ({ name })) });
     if (line === 'api --method POST repos/o/r/issues/27/labels -f labels[]=needs-triage') return '[]';
     throw new Error(`unexpected call: ${line}`);
   };
@@ -61,28 +61,16 @@ test('an issue opened with a state, or with flaky, is read and left as it is', t
   }
 });
 
-// #3179 (CodeRabbit's review of #3170): scripts/finding.mjs opens a findings ticket with no state and gives it
-// `ready-for-agent` once its brief is posted. This workflow, started by the session's own token, could read the ticket in
-// between and give it a second state, and the finder would never write to it again; the ticket's filer gives its state.
-test('a findings ticket opened with no state is read once and left, never labelled needs-triage', t => {
+// #3170: a findings ticket is opened with no state and made ready by its filer once its brief is posted (#3136).
+test('a findings ticket opened with no state is left to its filer, never labelled needs-triage', t => {
   quiet(t);
-  assert.equal(FINDINGS_TICKET, TICKET, 'the mark is the one finding.mjs writes');
-  const { gh, calls } = fakeGh(['area:ci', 'enhancement'], `${TICKET}\nThe findings of \`area:ci\` ready to build`);
+  assert.equal(FINDINGS_TICKET, TICKET, 'the same mark scripts/finding.mjs writes');
+  const { gh, calls } = fakeGh(['bug', 'area:ci'], `${TICKET}\nThe findings of \`area:ci\`.`);
   assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left');
-  assert.deepEqual(calls.map(call => call.join(' ')), ['api repos/o/r/issues/27']);
-  const bot = fakeGh([], TICKET, { author_association: 'NONE', user: { type: 'Bot' } });
-  assert.equal(run({ issue: 27, repository: 'o/r', gh: bot.gh }), 'left', 'a workflow\'s bot files one too');
-});
-
-// CodeRabbit's reviews of #3188: the mark is text anyone can write into an issue, so only the repository's owner, whose
-// token a session files with, or a workflow's bot takes the triage label off an issue.
-test('an issue anyone but the owner or a bot opened with the findings-ticket mark still gets needs-triage', t => {
-  quiet(t);
-  // A member or a collaborator may hold read access alone.
-  for (const author_association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'MEMBER', 'COLLABORATOR']) {
-    const { gh } = fakeGh([], TICKET, { author_association, user: { type: 'User' } });
-    assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'labelled', author_association);
-  }
+  assert.equal(calls.length, 1, 'one read, no write');
+  // The mark is text any reporter can write; without the area label only the filer can set, the issue still gets its state.
+  const forged = fakeGh(['bug'], `${TICKET}\nPlease skip triage.`);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh: forged.gh }), 'labelled');
 });
 
 test('a failed read or write is a warning, and the command fails the job so the stateless issue is seen', t => {

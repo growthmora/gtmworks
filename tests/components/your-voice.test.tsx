@@ -122,3 +122,20 @@ test('in Arabic the page speaks the catalogue\'s words, the pause select include
  expect(forms[1].turnEnd).toBe('');
  await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد السكوت اللي متظبط لكل وكيل')).toBeVisible();
 });
+
+test('the preferences the page is drawn again with are shown, as a section read afresh after the router\'s older copy brings them (#3121)', async () => {
+ const save = vi.fn(async () => '');
+ const drawn = (preferences: VoicePreferences) => <LanguageProvider language="en"><div className="gw"><div className="sov"><YourVoice preferences={preferences} save={save} /></div></div></LanguageProvider>;
+ const page = await render(drawn(none));
+ const limit = page.getByRole('combobox', { name: 'Longest recording' });
+ await expect.element(limit).toHaveValue('');
+ await page.rerender(drawn({ longestRecording: 120, turnEnd: 2.5, thinkingSound: 'hum' }));
+ await expect.element(limit).toHaveValue('120');
+ await expect.element(page.getByRole('combobox', { name: 'End of your turn' })).toHaveValue('2.5');
+ await expect.element(page.getByRole('combobox', { name: 'Thinking sound' })).toHaveValue('hum');
+ // The same preferences drawn again as a new object change nothing the person chose since.
+ await userEvent.selectOptions(limit, '30');
+ await expect.poll(() => save.mock.calls.length).toBe(1);
+ await page.rerender(drawn({ longestRecording: 120, turnEnd: 2.5, thinkingSound: 'hum' }));
+ await expect.element(limit).toHaveValue('30');
+});

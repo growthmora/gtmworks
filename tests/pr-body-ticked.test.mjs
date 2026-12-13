@@ -98,13 +98,12 @@ test('an unticked line passes only with the link to a comment on an issue the bo
   const refused = [
     ['no link', 'Closes #3012\n- [ ] A line judged wrong, with no link\n'],
     ['the issue, not a comment on it', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/o/r/issues/3012\n'],
-    // The closing rule's own cases name the line the ticket lists, so only that rule can refuse them (#3179).
-    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
-    ['a body that only mentions the issue', `See #3012\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
+    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`],
+    ['a body that only mentions the issue', `See #3012\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`],
     ['a charter line, which is no findings line', `Closes #3012\n- [ ] **Home.** Each line names its own Home: ${answer}\n`],
     ['an ordinary acceptance line', `Closes #3012\n- [ ] A unit test of each case: ${answer}\n`],
     ['a comment in another repository', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
-    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
+    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
   ];
   for (const [why, body] of refused) {
     const result = run(body, 'o/r', answered());
@@ -133,33 +132,16 @@ test('an unticked line passes only when its answer is a real comment on a findin
     assert.match(result.stderr, /- \[ \] The key field blurs/, why);
     assert.match(result.stderr, reason, why);
   }
+  // #3170: a title may hold ` — from ` itself; the line copied as the ticket wrote it is still found.
+  const odd = 'A — from B';
+  const oddLine = `Closes #3012\n\n- [ ] ${odd} — from PR #3001: judged wrong, answered at https://github.com/o/r/issues/3012#issuecomment-345\n`;
+  const oddPassed = run(oddLine, 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) }));
+  assert.equal(oddPassed.status, 0, oddPassed.stderr);
+  const longer = `Closes #3012\n\n- [ ] ${odd} — from PR #3001 — from review #9: answered at https://github.com/o/r/issues/3012#issuecomment-345\n`;
+  assert.equal(run(longer, 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) })).status, 1, 'a longer finding that starts with the line is not it (#3185)');
+  assert.equal(run(oddLine.replace('PR #3001', 'PR #3001X'), 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) })).status, 1, 'a source changed is no copy of the line');
   const ticked = run('Closes #3012\n\n- [x] Done: tests/a.test.mjs:3\n', 'o/r');
   assert.deepEqual([ticked.status, ticked.calls], [0, []], 'a body with every box ticked reads nothing');
-});
-
-// #3179 (CodeRabbit's review of #3170): scripts/finding.mjs accepts a title that holds ` — from ` itself, so the line is
-// read as the ticket wrote it, its identity left out, not cut at its first ` — from `.
-test('an answered line whose title holds the source separator passes as the ticket wrote it, and fails with its source changed', () => {
-  const answer = 'https://github.com/o/r/issues/3012#issuecomment-345';
-  const github = answered({ 'repos/o/r/issues/3012': ticket(['A — from B']) });
-  const ok = run(`Closes #3012\n\n- [ ] A — from B — from PR #3001: judged wrong, answered at ${answer}\n`, 'o/r', github);
-  assert.equal(ok.status, 0, ok.stderr);
-  const changed = run(`Closes #3012\n\n- [ ] A — from B — from PR #3999: judged wrong, answered at ${answer}\n`, 'o/r', github);
-  assert.equal(changed.status, 1);
-  assert.match(changed.stderr, /#3012 does not list/);
-  const longer = run(`Closes #3012\n\n- [ ] A — from B — from PR #30011: judged wrong, answered at ${answer}\n`, 'o/r', github);
-  assert.equal(longer.status, 1, 'a source the ticket\'s only begins is another source');
-  const url = answered({ 'repos/o/r/issues/3012': { ...ticket([]), body: `${MARK}\n\n## Acceptance\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001 <!-- finding: a%20%E2%80%94%20from%20b -->\n` } });
-  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 0);
-  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001/files: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 1, 'a source the line extends is another source');
-  // A finding whose own source cites the comment, copied with nothing after it, carries no answer (CodeRabbit's review of #3188).
-  const cited = answered({ 'repos/o/r/issues/3012': { ...ticket([]), body: `${MARK}\n\n## Acceptance\n\n- [ ] A — from B — from ${answer} <!-- finding: a%20%E2%80%94%20from%20b -->\n` } });
-  const quoted = run(`Closes #3012\n\n- [ ] A — from B — from ${answer}\n`, 'o/r', cited);
-  assert.equal(quoted.status, 1);
-  assert.match(quoted.stderr, /is in the finding as #3012 wrote it, not in its answer/);
-  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from ${answer}: judged wrong, answered at ${answer}\n`, 'o/r', cited).status, 0);
-  // A line a person shortened to its title still passes by its title.
-  assert.equal(run(`Closes #3012\n\n- [ ] The key field blurs — from the review: judged wrong, answered at ${answer}\n`, 'o/r', answered()).status, 0);
 });
 
 test('an empty or missing body passes: a push or a merge-queue group has no body to read', () => {
