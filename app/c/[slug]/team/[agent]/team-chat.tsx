@@ -102,8 +102,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
- const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failedMessage:number|null}|null>=>{
-  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'}).catch(()=>null);
+ // `asked`: the Run the read named, whose answer `writing` and `failedMessage` are: a poll applies it only while that Run is
+ // still the one followed, so a newer send's Run is never let go on an older one's end (#3250).
+ const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failedMessage:number|null,asked:string|null}|null>=>{
+  const asked=run.current;
+  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${asked?`&run=${encodeURIComponent(asked)}`:''}`,{cache:'no-store'}).catch(()=>null);
   if(!response?.ok) return null;
   const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failedMessage:number|null,more:boolean,nextOffset:number};
   const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
@@ -122,7 +125,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
   for(const id of repliesIn(body.messages)) seenReplies.current.add(id);
   covered(body.messages);
-  return body;
+  return {...body,asked};
  };
  const syncRef=useRef(sync); useEffect(()=>{ syncRef.current=sync; });
 
@@ -147,7 +150,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       // a failed or stopped turn does not keep a page asking twice a second.
       const newestId=body.messages.at(-1)?.id??null;
       const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
-      if(run.current&&generation===sends.current) {
+      if(body.asked&&body.asked===run.current&&generation===sends.current) {
        // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
        if(!body.writing) {
         if(body.failedMessage!==null) { setFailedTurn(body.failedMessage); failedTurnRef.current=body.failedMessage; }
@@ -182,8 +185,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
   // Nor does a Turn of the reader's that failed (#3250): once the poll took the Run's answer, a read no longer names the Run, and
   // the failed message, the chat's newest, would read as a Turn still open, keeping the live parts and Stop for every retry.
-  const failedNewest=failedTurnRef.current!==null&&body.messages.at(-1)?.id===failedTurnRef.current;
-  return body.writing&&body.failedMessage===null&&!failedNewest?'again':'read';
+  // Nor does the reader's own failed Turn, the chat's newest (#3250). The read is asked again only while the server says a Turn
+  // is writing: asking again while a later Member's message waits would hold the next Turn's live lines and prompts behind
+  // this read (#3282), and a session-only reader keeps the server's own view of an open Turn.
+  const newest=body.messages.at(-1);
+  const failedNewest=!!newest&&(newest.id===body.failedMessage||newest.id===failedTurnRef.current);
+  return body.writing&&!failedNewest?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
