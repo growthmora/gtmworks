@@ -36,3 +36,14 @@ test('a card of several parts is ahead only once the read holds every part settl
  expect(sessionAheadOfLive([person(1, 'Plan'), copy(2, 'City?', 'closed')], parts)).toBe(false);
  expect(sessionAheadOfLive([person(1, 'Plan'), copy(2, 'City?', 'closed'), copy(3, 'Day?', 'closed')], parts)).toBe(true);
 });
+
+test('a card whose place in its Turn is not known (recovered after gtmworks started again) is never hidden for a copy', () => {
+ const recovered: Asking = { card: live('Which city?', 0).card, settled: null, at: null };
+ expect(sessionAheadOfLive([person(1, 'Pick a city'), copy(2, 'Which city?', 'answered')], recovered)).toBe(false);
+});
+
+test('a read whose last person message is not the followed Turn\'s, an earlier Turn\'s read not yet caught up, holds none of its copies', () => {
+ const earlier = [{ ...person(1, 'Pick a city'), row: 1 }, copy(2, 'Which city?', 'answered')];
+ expect(sessionAheadOfLive(earlier, live('Which city?', 0), 5)).toBe(false);
+ expect(sessionAheadOfLive([...earlier, { ...person(3, 'Pick again'), row: 5 }, copy(4, 'Which city?', 'closed')], live('Which city?', 0), 5)).toBe(true);
+});

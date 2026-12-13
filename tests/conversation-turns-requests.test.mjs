@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { answerTurn, askedTurn, chooseTurn, followTurns, openTurn, openTurns, sendTurn, stopTurn } from '../lib/engine/turns.mjs';
+import { answerTurn, askedTurn, chooseTurn, followTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, asking, guarded, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 import { noProviderError, noProviderCopy } from './fake-hermes.mjs';
 
@@ -93,6 +93,26 @@ test('a request the socket missed while it was away is asked when it comes back'
  assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
  await ended(conversation);
  assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','back','end done']);
+});
+
+// #3225: a question asked back from the playback is told as recovered: this process did not keep the Turn's earlier requests
+// (only the open ones come back), so the page cannot count which of the session's questions it is.
+test('a question the socket missed while it was away is told as recovered, and one asked live is not',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL clarify {"questions":[{"question":"Which city?","choices":["Cairo","Giza"]}]}\nCALL clarify {"questions":[{"question":"Which day?","choices":["Sat","Sun"]}]}\nREPLY back'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ const first=await asking(conversation,'question');
+ const lines=async count=>{ const told=[]; const stop=new AbortController(); for await(const line of turnLines(conversation,stop.signal,[])) { if('asking' in line) told.push(line.asking); if(told.length===count) break; } stop.abort(); return told; };
+ assert.deepEqual((await lines(1)).map(card=>[card.text,card.recovered]),[['Which city?',true]]);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:first.ask.id,answers:['Cairo']}),'answered');
+ const second=await until(()=>{ const now=turnEvents(conversation,0).findLast(event=>event.kind==='asking'); return now?.ask.id!==first.ask.id&&now; },'the second question');
+ assert.deepEqual((await lines(2)).map(card=>[card.text,card.recovered]),[['Which city?',true],['Which day?',undefined]]);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:second.ask.id,answers:['Sat']}),'answered');
+ await ended(conversation);
 });
 
 test('a request nobody answers within the Engine\'s limit is settled as expired, and its tool does not run',async()=>{

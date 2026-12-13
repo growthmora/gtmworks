@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
+import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings shows every section's Engine-backed parts within a second of its page, however many Agents the Company has
@@ -29,6 +30,7 @@ let openCode:Server; let openCodeBase='';
 const AGENTS=20;
 const en=i18n('en').t;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+let lead='';
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -39,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
  const address=openCode.address();
  openCodeBase=`http://127.0.0.1:${typeof address==='object'&&address?address.port:0}/zen/go/v1`;
  fake=await laneHermes();
- const lead=randomUUID();
+ lead=randomUUID();
  const rows=[{id:lead,name:'Lead',profile:co,main:true},...Array.from({length:AGENTS-1},(_,at)=>{ const id=randomUUID(); return {id,name:`Agent ${at+1}`,profile:`ag-${id.replaceAll('-','')}`,main:false}; })];
  for(const row of rows) fake.settings.profiles.set(row.profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},
   display_name:row.name,description:'Works for the team.',description_auto:false,bot_title:'Marketing',env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
@@ -49,6 +51,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
  fake.settings.revealLimit=true;
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ // Both sign-ins on the root, as the install keeps them: the sign-ins ask the root's three routes and no profile's (#3227).
+ fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',${row.main},'${row.profile}')`).join(',')};
@@ -56,7 +60,7 @@ test.beforeAll(async({},testInfo)=>{
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
 });
-test.afterEach(()=>{ fake.settings.managedDelay=null; });
+test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.batchedCost=0; });
 test.afterAll(async()=>{ await fake?.close(); await new Promise(done=>openCode?.close(done)); });
 
 // Each section, what gtmworks stores that it draws at once, and what fills in from the Engine.
@@ -76,9 +80,12 @@ const sections:{name:string,address:string,stored:string,filled:string}[]=[
 // of Providers, whose Agents no reader has read before.
 test('on Settings › Providers with only the apps list kept, its read of the Engine is asked after the keys and the sign-ins are read',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
  const appsRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/company-apps'&&!at.searchParams.has('kept')&&!at.searchParams.has('test')&&!at.searchParams.has('agent')&&!at.searchParams.has('history'); };
- await page.waitForResponse(response=>appsRead(response.url())&&response.ok(),{timeout:60000});
+ // Waited for from before the sign-in: the home page can read the list before the sign-in helper returns (#3216's reads
+ // share the Engine's answers and land sooner), and a wait begun after that answer would wait for one that never comes.
+ const homeApps=page.waitForResponse(response=>appsRead(response.url())&&response.ok(),{timeout:60000});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await homeApps;
  fake.settings.managedDelay=()=>150;
  const events:string[]=[];
  const partRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/settings-parts'&&!at.searchParams.has('kept')?at.searchParams.get('part'):null; };
@@ -184,4 +191,100 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
   expect(slow,`${each.name}: each read answered within a second of its ask`).toEqual([]);
   await expect(page.locator(each.filled).first()).toBeVisible();
  }
+});
+
+// #3216: on production the Providers screen still said «Reading…» 30 and 36 s after its page loaded: the parts with nothing
+// to show (the keys, the sign-ins) answered last, behind the reads of parts already shown and behind each other's repeated
+// routes. The plugin answers every batch's routes two at a time in its one Python process (profile_reads.py LIMIT), so the
+// fake Engine here does too, each route holding its place `batchedCost` ms (a profile's model options took 70 ms there), on
+// top of the 150 ms each call to the Engine takes. Two visits a person makes: a cold one, after a save dropped every read
+// the web process kept, and one where the models were kept but the keys and the sign-ins were not. Each shows the screen's
+// real controls (the connected accounts, the default model, speech-to-text, whether the Agents answer) with no «Reading…»
+// within a second of its page drawing, and each part is then read fresh from the Engine; each part's timings are reported.
+test('Providers shows its real controls within a second of drawing on a cold visit and on one that kept the models but not the keys or sign-ins',async({page},testInfo)=>{
+ test.setTimeout(240000);
+ await page.setViewportSize({width:1440,height:900});
+ const address='/c/rs-learning/settings?section=models';
+ await signIn(page,'omar@example.com',address);
+ await expect(page.locator('#md-default-value')).toBeVisible({timeout:60000});
+ const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
+ const checking=page.locator('#md-status [data-state="reading"]');
+ const shown=async()=>(await reading.count())===0&&(await checking.count())===0&&await page.locator('#md-providers').isVisible()&&await page.locator('#md-voice-head').isVisible()
+  &&!!(await page.locator('#md-default-value').textContent().catch(()=>''))?.trim();
+ const parts=['signIns','keys','providers','models','speech'];
+ // Each part's fresh read of this document: when it was asked and answered after the page drew, and what the server says it
+ // spent (Server-Timing: waiting on the Engine's answers and its own work).
+ type Timing={part:string,asked:number,answered:number,status:number,good:boolean,server:string};
+ let reads:Timing[]=[]; let drawn=0;
+ const partOf=(url:string)=>new URL(url).searchParams.get('part')??'';
+ const freshPart=(url:string)=>url.includes('/api/settings-parts?')&&new URL(url).searchParams.get('kept')!=='1'&&parts.includes(partOf(url));
+ // `answered` is when its answer's headers came, taken as the browser's network events come, in order: a read asked after
+ // another was answered is seen after that answer.
+ const started=new Map<Request,number>(); const headed=new Map<Request,number>();
+ page.on('request',request=>{ if(freshPart(request.url())) started.set(request,Date.now()); });
+ page.on('response',response=>{ if(started.has(response.request())) headed.set(response.request(),Date.now()); });
+ page.on('requestfinished',request=>{ const asked=started.get(request); if(asked===undefined) return; void (async()=>{
+  const response=await request.response(); const body=await response?.json().catch(()=>null);
+  const answered=(headed.get(request)??Date.now())-drawn; const server=(await response?.allHeaders().catch(()=>({})) as Record<string,string>|undefined)?.['server-timing']??'';
+  reads.push({part:partOf(request.url()),asked:asked-drawn,answered,status:response?.status()??0,good:response?.status()===200&&!body?.error&&body?.partial!==true,server});
+ })(); });
+ const visit=async(name:string)=>{
+  reads=[]; started.clear(); headed.clear(); fake.settings.batches.length=0;
+  await page.goto(address);
+  await expect(page.locator('#sov-h')).toBeVisible();
+  // Drawn is the document's own load, as the browser stamped it, not when the test got round to looking: the moment the
+  // production retest measured from ("Reading for 30,269 ms after load", #2478, #3216).
+  drawn=await page.evaluate(()=>{ const [loaded]=performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]; return Math.round(performance.timeOrigin+(loaded?.loadEventStart||performance.now())); });
+  // When the real controls were there with nothing left reading, as the page itself saw it at each frame, measured however
+  // long it took, so a slow visit reports which part it waited on before it fails.
+  const shownAt=await page.waitForFunction(words=>{
+   const visible=(selector:string)=>{ const found=document.querySelector(selector); return !!found&&found.getClientRects().length>0; };
+   const reading=[...document.querySelectorAll('.sov *')].some(one=>one.childElementCount===0&&one.textContent?.trim()===words);
+   const done=!reading&&!document.querySelector('#md-status [data-state="reading"]')&&visible('#md-providers')&&visible('#md-voice-head')&&!!document.querySelector('#md-default-value')?.textContent?.trim();
+   return done?Date.now():false;
+  },en('settingsPartReading'),{polling:'raf',timeout:60000});
+  const at=Number(await shownAt.jsonValue())-drawn;
+  expect(await shown(),`${name}: the real controls, with nothing left reading`).toBe(true);
+  // Then every part is read fresh from the Engine, each good.
+  await expect.poll(()=>parts.filter(part=>!reads.some(read=>read.part===part&&read.good)),{message:`${name}: each part read fresh`,timeout:30000}).toEqual([]);
+  // A part asked before the page's heading was seen says so with a negative time.
+  const report=`${name}: controls shown ${at} ms after drawing; ${reads.sort((one,other)=>one.answered-other.answered).map(read=>`${read.part} asked ${read.asked} answered ${read.answered} ms (${read.server||'no server timing'})`).join('; ')}`;
+  testInfo.annotations.push({type:'timings',description:report}); console.log(report);
+  // No route is asked of the Engine twice by the page's parts for one visit: a part takes what another part of the page asked
+  // since it was drawn. The routes the parts asked themselves (their Server-Timing) are then no more than the different routes
+  // the Engine was asked; the fake Engine also counts what the lane's own worker asks meanwhile, which can only add to those.
+  // A revealed key alone is asked again by the part that needs it: it never lands for another read (#3216, a secret, and
+  // half of a key and address pair), so each reveal asked again is allowed once more.
+  const routes=new Set(fake.settings.batches.flat());
+  const reveals=fake.settings.batches.flat().filter(path=>path.startsWith('/api/env/reveal'));
+  const revealedAgain=reveals.length-new Set(reveals).size;
+  const own=reads.reduce((sum,read)=>sum+Number(/asked (\d+)/.exec(read.server)?.[1]??Infinity),0);
+  console.log(`${name}: the parts asked ${own} routes themselves; ${routes.size} different routes asked of the plugin in ${fake.settings.batches.length} calls, ${revealedAgain} reveals asked again`);
+  expect.soft(own,`${name}: no route but a reveal asked of the Engine twice by the page's parts`).toBeLessThanOrEqual(routes.size+revealedAgain);
+  expect.soft(reads.filter(read=>!read.good),`${name}: no read failed`).toEqual([]);
+  expect.soft(at,`${name}: the real controls, with nothing left reading`).toBeGreaterThanOrEqual(0);
+  expect.soft(at,`${name}: time after the page drew`).toBeLessThan(1000);
+  return reads;
+ };
+ // Each route holds its place in the plugin 5 ms: this screen's routes are mostly the Engine reading a file (a profile's
+ // settings, variables, sign-in state); the one model list it asks, the shared space's, took 70 ms on production. At 15 ms
+ // each the hundred-odd routes of a cold visit are 0.75 s of the plugin's own work, two at a time, before any other cost.
+ fake.settings.managedDelay=()=>150;
+ fake.settings.batchedCost=5;
+ // Cold: a save dropped everything the web process kept, so every part has nothing to show and reads the Engine.
+ await dropKept(page,company,lead);
+ await visit('cold');
+ // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
+ // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
+ // are not.
+ await dropKept(page,company,lead);
+ await page.route(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/,route=>route.abort());
+ reads=[]; drawn=Date.now();
+ await page.goto(address);
+ await expect.poll(()=>['models','providers','speech'].filter(part=>!reads.some(read=>read.part===part&&read.good)),{timeout:30000}).toEqual([]);
+ await page.unroute(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/);
+ const kept=await visit('models kept, keys and sign-ins not');
+ // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once both answered.
+ const shownLast=Math.max(...kept.filter(read=>['keys','signIns'].includes(read.part)).map(read=>read.answered));
+ expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys and the sign-ins are read').toEqual([]);
 });

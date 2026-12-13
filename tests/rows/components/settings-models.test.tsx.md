@@ -9,6 +9,8 @@ promise: The image backend (#1131) names the ChatGPT sign-in row in words, start
 promise: The side jobs (#1262) are listed as the Engine describes them, a made-up one too, each saying the Engine chooses until a model is applied; an Administrator applies a model, or the Engine's choice after a confirmation, to every Agent through the one settings route, an Agent not written is named and a side job the Engine no longer has says so; a member reads each with no control, and an unread or empty description and an unread Agent each have their line, in both languages.
 promise, choices that could not be read are said by their own pickers while each model and the sub-agent limit are drawn, and each Agent's picker reads its own choices once reached for, none before (#2997, #3020).
 promise: A Company-wide Undo sends the Agents its apply wrote and the value it wrote them, and its toast names an Agent changed since, which keeps its own value, as no Agent left unwritten (#3204).
+promise: After a partly failed Company-wide Undo, choosing its value again sends the same Undo narrowed to the Agents it left unwritten (and the whole Undo again after one that failed as a whole), never one it kept as changed, and any other choice drops it (#3218).
+promise, from any control that applies the same setting (the Providers status action or the Fallback row), and a different choice drops it even when its own apply fails (#3218).
 runtime: 7.4 s
 also guarded by: agent-models.test.mjs (the calls)
 also guarded by, agent-models.spec.ts (the section on the app)
@@ -16,3 +18,4 @@ also guarded by, image-provider.test.mjs (the Engine route and the apply)
 also guarded by, side-jobs.test.mjs (the side jobs' apply)
 decision: extended (#2997)
 decision, extended (#2705)
+decision, extended (#3218)

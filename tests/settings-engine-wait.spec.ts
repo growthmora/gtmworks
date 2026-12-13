@@ -85,7 +85,7 @@ async function settled(page:Page) {
 // runs work whose own Engine reads are not held (a save that drops what the web process kept); reads held already stay held.
 // A read is a GET, or the one call gtmworks's plugin answers many reads in (#2478), a POST: Learning reads its Skills and
 // learning graph that way alone, so a hold of GETs never held it, and its read landed before its "Reading…" line was
-// looked for (#1565, two runs of 2026-12-13).
+// looked for (#1565, two runs of 2026-12-13; #3216 found the same).
 const batchedReads=/^\/api\/plugins\/gtmworks\/reads(\?|$)/;
 function holdReads() {
  let release=()=>{};

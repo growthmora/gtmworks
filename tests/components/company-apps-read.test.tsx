@@ -5,7 +5,7 @@ import { render } from 'vitest-browser-react';
 import { AppsSheetProvider } from '@/app/apps-sheet';
 import AppsSection from '@/app/settings-apps';
 import { useAppsReader } from '@/app/apps-sheet-open';
-import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps, useAppsChanges } from '@/app/company-apps-read';
+import { useCompanyApps, retestApp, readApps, appsChanged, useSignedIn, useHeldApps, useAppsChanges, useAppsBusy } from '@/app/company-apps-read';
 import type { AppItem } from '@/app/settings-apps-client';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { apps } from '@/lib/app-catalogue.mjs';
@@ -27,14 +27,15 @@ const item = (key: string, state: AppItem['state']): AppItem => {
  return { key, name: app.name, mark: app.mark, category: app.category, source: app.source, state, agents: [{ id: 'a-1', name: 'Lead', connection: 'c-1', main: true, own: true, state }], use: '', can: '', words: app.name };
 };
 type Asked = { kept: number, lists: number, tests: string[], answers: ((response: Response) => void)[] };
-function engine(list: AppItem[]) {
+// A list answer names the person it was read for (#3252): the tests that sign a person in are answered for them.
+function engine(list: AppItem[], person = 'p-owner') {
  const asked: Asked = { kept: 0, lists: 0, tests: [], answers: [] }; open.push(asked);
  vi.stubGlobal('fetch', (url: string) => {
   const address = new URL(url, 'http://gtm.test');
   if (address.searchParams.has('test')) { asked.tests.push(address.searchParams.get('test')!); return new Promise<Response>(resolve => asked.answers.push(resolve)); }
   if (address.searchParams.has('kept')) { asked.kept++; return Promise.resolve(Response.json({ kept: false })); }
   asked.lists++;
-  return Promise.resolve(Response.json({ apps: list }));
+  return Promise.resolve(Response.json({ apps: list, person }));
  });
  return asked;
 }
@@ -90,13 +91,13 @@ test('an older test that answers first does not stop the newer one from answerin
 });
 
 // A list read the test answers itself, one at a time: `lists` holds each read's answer to give, in the order they were asked.
-function held(list: () => AppItem[]) {
+function held(list: () => AppItem[], person = 'p-a') {
  const lists: ((apps: AppItem[]) => void)[] = []; const asked = engine(list()); const tests = vi.fn();
  vi.stubGlobal('fetch', (url: string) => {
   const address = new URL(url, 'http://gtm.test');
   if (address.searchParams.has('test')) { tests(); return new Promise<Response>(resolve => asked.answers.push(resolve)); }
   if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
-  return new Promise<Response>(resolve => lists.push(apps => resolve(Response.json({ apps }))));
+  return new Promise<Response>(resolve => lists.push(apps => resolve(Response.json({ apps, person }))));
  });
  return lists;
 }
@@ -201,14 +202,14 @@ test('a change made in another tab, or a tab come back to after a while, reads t
 
 // #3236: a re-read that follows a change (another tab's, or a tab come back to) is read at once, never behind Settings' reads,
 // and a read a change retired while it waited is never sent.
-function heldReads() {
+function heldReads(person = 'p-before') {
  const asked = { lists: 0, list: [item('linear', 'connected')], hang: false };
  vi.stubGlobal('fetch', (url: string) => {
   const address = new URL(url, 'http://gtm.test');
   if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
   if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
   asked.lists++;
-  return asked.hang ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ apps: asked.list }));
+  return asked.hang ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ apps: asked.list, person }));
  });
  return asked;
 }
@@ -338,4 +339,183 @@ test('a retired read the server refuses still drops the list the web process kep
   lists[1](new Response('{}', { status: 500 }));
   await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('unreadable');
  } finally { other.close(); }
+});
+
+// #3252: a list carried forward by a failed read is still not this tab's own read, and a refusal is remembered, so a kept list
+// is never left shown, nor drawn later, for a person the server refused.
+test('a kept list a failed read carried forward is dropped when the retired read it replaced is refused after it', async () => {
+ const lists = answeredByHand([item('linear', 'connected')]);
+ const company = `c-carried-refused-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-carried>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-carried]')?.textContent, { timeout: 2000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[1](new Response('{}', { status: 500 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.querySelector('[data-carried]')?.textContent, 'the failed read carries the kept list forward').toBe('linear');
+  lists[0](new Response('{}', { status: 403 }));
+  await expect.poll(() => document.querySelector('[data-carried]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ } finally { other.close(); }
+});
+
+test('a kept list that answers after a retired read was refused is not drawn', async () => {
+ const lists: ((response: Response) => void)[] = []; const kept: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return new Promise<Response>(resolve => kept.push(resolve));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ const company = `c-refused-before-kept-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useHeldApps(reader); return <p data-late>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ void readApps(reader, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ void appsChanged(reader);
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+ await expect.poll(() => kept.length, { timeout: 2000 }).toBe(2);
+ lists[0](new Response('{}', { status: 403 }));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ kept.forEach(answer => answer(Response.json({ apps: [item('linear', 'connected')], readAt: 1, kept: true })));
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(document.querySelector('[data-late]')?.textContent).not.toBe('linear');
+ lists[1](new Response('{}', { status: 403 }));
+ await expect.poll(() => document.querySelector('[data-late]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+});
+
+// #3261: an answer read for another person is not drawn, but leaves the reader settled: a list with nothing held reads as one that
+// could not be read, not as reading with nothing on its way.
+test('a list answered for another person than the one the tab draws is not drawn for them, and reads as unreadable, not reading', async () => {
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ apps: [item('notion', 'connected')], readAt: 1, kept: true, person: 'p-other' }));
+  if (address.searchParams.has('test')) return Promise.resolve(Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person: 'p-other' }));
+  return Promise.resolve(Response.json({ apps: [item('linear', 'connected')], person: 'p-other' }));
+ });
+ const company = `c-other-person-${++companies}`;
+ const reader = { company, person: 'p-me', language: 'en' };
+ function Show() { useSignedIn('p-me'); const held = useCompanyApps(reader, { shows: true }); const busy = useAppsBusy(reader); return <p data-whose data-busy={String(busy)}>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-whose]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ expect(document.querySelector('[data-whose]')?.getAttribute('data-busy')).toBe('false');
+});
+
+test('an app\'s test answered for another person than the one the tab draws does not change the app', async () => {
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false, person: 'p-mine' }));
+  if (address.searchParams.has('test')) return Promise.resolve(Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person: 'p-other' }));
+  return Promise.resolve(Response.json({ apps: [item('linear', 'checking')], person: 'p-mine' }));
+ });
+ const company = `c-other-test-${++companies}`;
+ const reader = { company, person: 'p-mine', language: 'en' };
+ const asked = vi.fn();
+ const real = globalThis.fetch; vi.stubGlobal('fetch', (url: string) => { if (url.includes('&test=')) asked(); return real(url); });
+ function Show() { useSignedIn('p-mine'); const held = useCompanyApps(reader, { shows: true }); return <p data-test-whose>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-test-whose]')?.textContent, { timeout: 2000 }).toBe('checking');
+ await expect.poll(() => asked.mock.calls.length, { timeout: 2000 }).toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(document.querySelector('[data-test-whose]')?.textContent).toBe('checking');
+});
+
+test('an app\'s test answered for another person each time ends, after its retries, with the app no longer awaited', async () => {
+ const asked = vi.fn();
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  if (address.searchParams.has('test')) { asked(); return Promise.resolve(Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person: 'p-other' })); }
+  return Promise.resolve(Response.json({ apps: [item('linear', 'checking')], person: 'p-mine' }));
+ });
+ // The pauses between a failed test and the next are cut short, so the five retries run within the case.
+ const real = globalThis.setTimeout;
+ const quick = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => real(run, ms !== undefined && ms >= 3000 ? 1 : ms)) as typeof setTimeout);
+ try {
+  const company = `c-other-test-retries-${++companies}`;
+  const reader = { company, person: 'p-mine', language: 'en' };
+  function Show() { useSignedIn('p-mine'); const held = useCompanyApps(reader, { shows: true }); const busy = useAppsBusy(reader); return <p data-retried data-busy={String(busy)}>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
+  await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+  await expect.poll(() => asked.mock.calls.length, { timeout: 4000 }).toBe(6);
+  await expect.poll(() => document.querySelector('[data-retried]')?.getAttribute('data-busy'), { timeout: 2000 }).toBe('false');
+  expect(document.querySelector('[data-retried]')?.textContent, 'the app stays as its list read it').toBe('checking');
+ } finally { quick.mockRestore(); }
+});
+
+// #3261: a refusal is the person's, of the Company, whatever language it was read in: a list the web process kept in another
+// language, carried forward by a read that failed, is dropped too, and its kept answers are not drawn after it.
+test('a refusal in one language drops another language\'s list a failed read carried forward, and its later kept answer, and leaves a list read itself', async () => {
+ const lists: ((response: Response) => void)[] = [];
+ let kept: object = { apps: [item('linear', 'connected')], readAt: 1, kept: true };
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json(kept));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ const company = `c-refused-languages-${++companies}`;
+ const arabic = { company, person: '', language: 'ar' }; const english = { company, person: '', language: 'en' }; const french = { company, person: '', language: 'fr' };
+ const words = (held: AppItem[] | null | undefined) => held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading';
+ function Show() { return <><p data-arabic>{words(useHeldApps(arabic))}</p><p data-french>{words(useHeldApps(french))}</p></>; }
+ await render(<LanguageProvider language="ar"><Show/></LanguageProvider>);
+ const shown = () => document.querySelector('[data-arabic]')?.textContent;
+ void readApps(arabic, { now: true });
+ await expect.poll(shown, { timeout: 2000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ lists[0](new Response('{}', { status: 500 }));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(shown(), 'the failed read carries the kept list forward').toBe('linear');
+ kept = { kept: false };
+ // A French list this tab read itself (`fresh`) is the person's own read, and the refusal leaves it.
+ void readApps(french, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+ lists[1](Response.json({ apps: [item('klaviyo', 'connected')] }));
+ await expect.poll(() => document.querySelector('[data-french]')?.textContent, { timeout: 2000 }).toBe('klaviyo');
+ void readApps(english, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(3);
+ lists[2](new Response('{}', { status: 403 }));
+ await expect.poll(shown, { timeout: 2000 }).toBe('unreadable');
+ expect(document.querySelector('[data-french]')?.textContent, 'a list read itself stays').toBe('klaviyo');
+ kept = { apps: [item('notion', 'connected')], readAt: 1, kept: true };
+ void readApps(arabic, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(4);
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(shown(), 'a kept answer after the refusal is not drawn').toBe('unreadable');
+ lists[3](new Response('{}', { status: 500 }));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(shown()).toBe('unreadable');
+});
+
+// #3262: a refusal names whom it refused. One of another person (another tab signed in as someone without access) is an
+// answer for someone else: this reader's kept list stays, and their kept answers are still drawn; one of this person drops it.
+test('a refusal naming another person keeps this reader\'s kept list; one naming this person drops it', async () => {
+ let refused = 'p-other';
+ let kept = [item('linear', 'connected')];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ apps: kept, readAt: 1, kept: true, person: 'p-me' }));
+  if (address.searchParams.has('test')) return Promise.resolve(Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person: 'p-me' }));
+  return Promise.resolve(Response.json({ error: 'appsNotAllowed', person: refused }, { status: 403 }));
+ });
+ const company = `c-refused-whom-${++companies}`; const other = `c-refused-me-${++companies}`;
+ const english = { company, person: 'p-me', language: 'en' }; const arabic = { company, person: 'p-me', language: 'ar' };
+ const mine = { company: other, person: 'p-me', language: 'en' };
+ const words = (held: AppItem[] | null | undefined) => held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading';
+ function Show() { useSignedIn('p-me'); return <><p data-en>{words(useHeldApps(english))}</p><p data-ar>{words(useHeldApps(arabic))}</p><p data-mine>{words(useHeldApps(mine))}</p></>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ const text = (part: string) => document.querySelector(`[data-${part}]`)?.textContent;
+ await readApps(english, { now: true });
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(text('en'), 'the refusal of another person leaves this reader\'s kept list').toBe('linear');
+ kept = [item('notion', 'connected')];
+ await readApps(arabic, { now: true });
+ await expect.poll(() => text('ar'), { timeout: 2000, message: 'a later kept answer is drawn' }).toBe('notion');
+ refused = 'p-me'; kept = [item('linear', 'connected')];
+ await readApps(mine, { now: true });
+ await expect.poll(() => text('mine'), { timeout: 2000 }).toBe('unreadable');
 });
