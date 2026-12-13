@@ -178,6 +178,11 @@ shelf now answers at once and is read again when the Conversation's live read sa
 
 Load average at most 4.68 on 4 cores; the Engine at most 65.1% CPU.
 
+Run again on the branch's final build (`d8dba55`, with the first page read on the server, report
+`member-load/pinned-3028`), the level passed again: Open to Send pressable p50 1054 ms / p95 1322 ms, First visible
+real messages p95 380 ms (950 ms in `pinned-baseline`), Agent details p95 344 ms. Load average at most 4.83; the Engine
+at most 81.0% CPU.
+
 ## After #3028: a private Conversation's first messages at 1 and 3 Members
 
 2026-12-13, build `9470e6e` (#3028's branch on `main`), the fake Engine, `--levels 1,3 --samples 20 --baseline
@@ -248,5 +253,5 @@ The swing between two runs of the same build on the same host is itself in this 
 4-core sandbox. Compare runs of the same host, and read a change smaller than that swing as no change.
 
 The reports above are kept beside this file, every sample in their `.json`: `member-load/fake-baseline`,
-`member-load/pinned-baseline` and `member-load/pinned-three`; after #3028, `member-load/pinned-shelf` and `member-load/fake-3028`. Pass one as `--baseline` to compare after a change. A run
+`member-load/pinned-baseline` and `member-load/pinned-three`; after #3028, `member-load/pinned-shelf`, `member-load/pinned-3028` and `member-load/fake-3028`. Pass one as `--baseline` to compare after a change. A run
 on another host is compared with a baseline of its own, not with these numbers.
