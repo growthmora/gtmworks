@@ -3,7 +3,7 @@ promise: The web server takes the WebSockets gtmworks carries itself, the Screen
 promise, each by its own handler, and a Company's Hermes dashboard's sockets, which go to its gate and never reach Next's own handler (#869)
 promise, and a Company's Plan board Add-on's, which go to the Add-on's gate (#1366)
 promise; in development any other upgrade is Next's (the hot reload)
-promise, and in production it is ended (ADR 0029)
+promise, and in production it is ended (ADR 0060)
 runtime: 0.1 s
 also guarded by: screen-stream.test.mjs
 also guarded by, board-stream.test.mjs

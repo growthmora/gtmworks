@@ -645,7 +645,7 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The work sandbox image every Company's sandbox runs (#392, ADR 0020), built in the same job with its own layer cache:
+      # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built in the same job with its own layer cache:
       # every install area and the measurement load it, so no area builds it again. The browser suite does not use it.
       # Its build context is sandbox/ alone, so the image is kept in the Actions cache under those files' hash (#608): the
       # job restores it from there and builds it only when those files change. The cache only saves the build: the image

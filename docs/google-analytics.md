@@ -73,5 +73,5 @@ In gtmworks, open Apps, pick **Google Analytics**. The card is filled in:
 
 Paste the whole JSON file's content beside `GOOGLE_APPLICATION_CREDENTIALS`; "As a file" is already on, so the server gets
 the path of a file that holds it. Pick the Agents who get it and press **Test**: it lists the server's tools. Press **Add**.
-Keys stay in the Engine (ADR 0038, spec #1019). If Test lists nothing, `uvx` is not where the card says (step 2), or the
+Keys stay in the Engine (ADR 0061, spec #1019). If Test lists nothing, `uvx` is not where the card says (step 2), or the
 service account is not a Viewer on the property.

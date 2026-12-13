@@ -56,7 +56,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
  const [list,setList]=useState<Sending[]>(()=>remembered(conversation));
  const [pressed]=useState(()=>new Map<number,number>());
- // Each send's Turn, filed by the send's key (lib/turn-filing.ts, ADR 0055): the Conversation store's, or a part's own when drawn alone.
+ // Each send's Turn, filed by the send's key (lib/turn-filing.ts, ADR 0063): the Conversation store's, or a part's own when drawn alone.
  const [own]=useState(newFiling); const filing=shared??own;
  const change=(next:(current:Sending[])=>Sending[])=>setList(next);
  // Kept where it changes, accepted sends only: a send still on its way, or one refused, is not a message of the Engine's

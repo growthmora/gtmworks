@@ -29,7 +29,7 @@ let signIns=0;
 // Counts the changes made to an app in this tab, so a kept list asked for before one is never shown after it (#2498).
 let changes=0;
 const listeners=new Set<()=>void>();
-// The order of this tab's reads (ADR 0055, #2634): a Company's list is read once at a time, shared by every part of the page
+// The order of this tab's reads (ADR 0063, #2634): a Company's list is read once at a time, shared by every part of the page
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
 // has already answered. Kept by the reader's key, and by the key and app for a test.
 const going=new Map<string,Promise<void>>();

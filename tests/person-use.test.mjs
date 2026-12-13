@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { personAction, pollHeader } from '../lib/person-use.mjs';
 
-// #2889, ADR 0020: an automatic update waits for a quiet hour, and quiet means no person's action in the app. A request a
+// #2889, ADR 0058: an automatic update waits for a quiet hour, and quiet means no person's action in the app. A request a
 // person makes (a message, a click that writes, opening a page) is an action; an open tab that only polls is not.
 const request=(method,headers={})=>({method,headers:new Headers(headers)});
 

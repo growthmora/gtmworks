@@ -37,7 +37,7 @@ COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/add
 COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/install-owner.mjs ./scripts/
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.
 COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
-# gtmworks's own web server (ADR 0029): Next's standalone build, and the Screen's live stream on the same address.
+# gtmworks's own web server (ADR 0060): Next's standalone build, and the Screen's live stream on the same address.
 COPY --from=build --chown=node:node /app/scripts/web-server.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json
 # Settings › About opens both as plain text (/licenses/<name>, #616).
@@ -53,7 +53,7 @@ COPY --from=build --chown=node:node /app/supabase/migrations ./install/supabase/
 # image also carries its own get.sh, the gtmworks command an install or update of it leaves behind (#437).
 COPY --from=build --chown=node:node /app/docker-compose.install.yml ./release-source/
 COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh ./release-source/scripts/
-# The work sandbox image built from the same commit (#392, ADR 0020), by tag and digest: the release workflow builds it
+# The work sandbox image built from the same commit (#392, ADR 0059), by tag and digest: the release workflow builds it
 # first and passes it here, so release-assets.mjs pins the sandbox the image was built with and never another build's. A
 # local or CI build has none.
 ARG GTMWORKS_SANDBOX_IMAGE=

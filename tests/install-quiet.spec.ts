@@ -2,7 +2,7 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 
-// #2889, ADR 0020: an automatic update waits for a quiet hour, an hour with no person's action in the app. The app
+// #2889, ADR 0058: an automatic update waits for a quiet hour, an hour with no person's action in the app. The app
 // records the time of the last one on the update row the updater reads (public.install_updates.used_at): a page opened,
 // a page followed inside the app, a request that writes. An open tab that only reads on a timer is not use.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-// #1568 (ADR 0046): every save an Agent makes by itself, a Skill it learned, improved or removed and a note it saved to its
+// #1568 (ADR 0062): every save an Agent makes by itself, a Skill it learned, improved or removed and a note it saved to its
 // memory, is kept by gtmworks's plugin as an act on that Agent's own profile, which gtmworks writes into the Activity log
 // under the Agent's name (lib/agent-acts.mjs). The plugin's post_tool_call hook reads Hermes's own skill_manage and memory
 // calls, with the answers the pinned Engine gives them (tools/skill_manager_tool.py, tools/skill_manager_batch.py,

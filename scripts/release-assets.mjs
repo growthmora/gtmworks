@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 // The two files a release install needs (#49): the install compose file with every image pinned by digest and the
 // app image set to the released one, and the source installer with that image and the work sandbox image every
-// Company's sandbox runs (#392, ADR 0020) named, which turns on its release mode.
+// Company's sandbox runs (#392, ADR 0059) named, which turns on its release mode.
 // Upstream images keep the digests reviewed in the source compose file: a release never turns a tag into a digest,
 // since whoever controls an upstream tag at release time would choose the image.
 // A registry host, optionally with a port (CI's local registry is localhost:5000), then the repository path.
