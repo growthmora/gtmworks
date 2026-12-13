@@ -158,3 +158,95 @@ test('the bell: the panel read for a filter since changed is not drawn over the 
   await drawn();
   assert.equal(count.textContent, '2');
 });
+
+test('the Inbox: an address read drawn while Make a new address was on its way is read again, so the new address is shown (#3082, CodeRabbit on #3135)', async () => {
+  const email = inbox.sourcesRing().querySelector('#inbox-source-email');
+  // The panel the test before started, after the page's own.
+  const box = [...page.document.querySelectorAll('#inbox-more-box')].at(-1);
+  email.click();
+  only('GET', 'me/inbox/email').answer({ address: 'new@in.example' });
+  await drawn();
+  box.querySelector('#renew-inbox-email').click();
+  const renewed = only('PUT', 'me/inbox/email');
+  email.click();
+  // The read asked while the address is made again is answered first, before the new one was saved.
+  only('GET', 'me/inbox/email').answer({ address: 'new@in.example' });
+  await drawn();
+  renewed.answer({ address: 'newer@in.example' });
+  await drawn();
+  only('GET', 'me/inbox/email').answer({ address: 'newer@in.example' });
+  await drawn();
+  assert.equal(box.querySelector('#inbox-email-address')?.value, 'newer@in.example');
+});
+
+test('the Planner: a plan that lands after a block was taken off is drawn, then the day is read again without the block (#3082, CodeRabbit on #3135)', async () => {
+  // The panel the test before started, after the page's own.
+  const panel = [...page.document.querySelectorAll('.planner-days')].at(-1).closest('section');
+  const day = blocks => ({ cards: [], items: [], blocks: blocks.map(title => ({ id: `f-${title.split(' ').at(-1)}`, title, start: '2026-12-12T09:00:00Z', end: '2026-12-12T10:00:00Z' })), events: [] });
+  planner.readPlanner();
+  only('GET', /^me\/planner\?/).answer(day(['Edit the second cut']));
+  await drawn();
+  panel.querySelector('.planner-action').click();
+  const plan = only('POST', 'me/plan-day');
+  panel.querySelector('.planner-remove').click();
+  only('DELETE', 'me/focus/f-cut').answer({});
+  await drawn();
+  const refresh = only('GET', /^me\/planner\?/);
+  // The plan was laid before the block was taken off: its answer still holds it.
+  plan.answer({ ...day(['Edit the second cut', 'Plan the launch']), laid: 1 });
+  await drawn();
+  refresh.answer(day(['Plan the launch']));
+  await drawn();
+  const again = page.open('GET', /^me\/planner\?/);
+  assert.equal(again.length, 1, 'the day is read again once the plan is drawn');
+  again[0].answer(day(['Plan the launch']));
+  await drawn();
+  const shown = textOf(panel);
+  assert.ok(shown.includes('Plan the launch'));
+  assert.ok(!shown.includes('Edit the second cut'), 'the block taken off is not shown');
+});
+
+test('the Dashboard: a change sent before the view was left leaves the next opening\'s change waiting (#3082, CodeRabbit on #3135)', async () => {
+  held.view = 'dashboard';
+  lists.draw();
+  const tiles = ids => ({ tiles: ids.map(id => ({ id, data: 'list', chart: 'bar' })) });
+  only('GET', 'boards/b1/dashboard').answer(tiles(['t1', 't2']));
+  await drawn();
+  const remove = async id => { held.dashboard.menu = id; lists.draw(); page.document.querySelector('.tile-menu .danger').click(); await drawn(); };
+  await remove('t1');
+  const first = only('DELETE', 'boards/b1/dashboard/tiles/t1');
+  dashboard.leaveDashboard();
+  lists.draw();
+  only('GET', 'boards/b1/dashboard').answer(tiles(['t2']));
+  await drawn();
+  await remove('t2');
+  assert.equal(held.dashboard.changing, true);
+  first.answer(tiles(['t2']));
+  await drawn();
+  assert.equal(held.dashboard.changing, true, 'the change of this opening still waits for its answer');
+  only('DELETE', 'boards/b1/dashboard/tiles/t2').answer(tiles([]));
+  await drawn();
+  assert.equal(held.dashboard.changing, false);
+  dashboard.leaveDashboard();
+  held.view = null;
+  lists.draw();
+});
+
+test('the bell: More pressed twice adds the next page once (#3082, CodeRabbit on #3135)', async () => {
+  const notes = from => ({ notifications: Array.from({ length: 50 }, (_, at) => ({ id: from + at, kind: 'comment', read: true, at: '2026-12-12T10:00:00Z', card: { id: `n${from + at}`, name: `Card ${from + at}` }, board: { id: 'b1', name: 'Plan' } })), unread: 0 });
+  const unread = page.document.getElementById('bell-unread');
+  unread.checked = false;
+  unread.dispatchEvent(new Event('change'));
+  only('GET', 'notifications?').answer(notes(1));
+  await drawn();
+  const more = page.document.getElementById('bell-more');
+  more.click();
+  more.click();
+  const [first, second] = page.open('GET', /^notifications\?before=/);
+  assert.ok(first && second, 'both asked');
+  first.answer(notes(51));
+  await drawn();
+  second.answer(notes(51));
+  await drawn();
+  assert.equal(page.document.querySelectorAll('.bell-note').length, 100);
+});

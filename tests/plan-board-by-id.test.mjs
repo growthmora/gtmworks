@@ -141,3 +141,84 @@ test('an item being edited when the board is read again stays open with what was
   card.closeCard(false);
   await drawn();
 });
+
+/** The board read again with the card as `more` makes it, every object new. */
+async function readWith(more) {
+  board.load();
+  only('GET', 'boards/b1').answer({ ...boardOf('Shoot'), lists: [{ id: 'l1', name: 'Doing', position: 16384, cards: [cardOf('Shoot', more)] }] });
+  await drawn();
+}
+
+test('a repeat\'s due tick drawn before another person completed it marks the date drawn, not the next one (#3082, CodeRabbit on #3135)', async () => {
+  await readWith({ repeat: 'weekly' });
+  card.openCard('c1', { push: false });
+  await drawn();
+  const tick = cardWindow.querySelector('.card-due-tick');
+  // Another person completed this week's date: the read brings next week's, while the tick drawn shows this week's.
+  const next = '2026-12-27T12:00:00.000Z';
+  await readWith({ repeat: 'weekly', due: next });
+  tick.checked = true;
+  tick.dispatchEvent(new Event('change'));
+  await drawn();
+  const save = only('PATCH', 'cards/c1');
+  // The store finds the date sent is no longer the card's and leaves next week's as it is.
+  assert.deepEqual(save.body, { complete: true, due }, 'the date the person saw is the one sent');
+  save.answer(cardOf('Shoot', { repeat: 'weekly', due: next }));
+  await drawn();
+  card.closeCard(false);
+  await drawn();
+});
+
+test('a repeat\'s complete circle drawn before another person completed it marks the date drawn (#3082, CodeRabbit on #3135)', async () => {
+  await readWith({ repeat: 'weekly' });
+  card.openCard('c1', { push: false });
+  await drawn();
+  const circle = cardWindow.querySelector('[data-focus="done"]');
+  const next = '2026-12-27T12:00:00.000Z';
+  await readWith({ repeat: 'weekly', due: next });
+  circle.click();
+  await drawn();
+  const save = only('PATCH', 'cards/c1');
+  assert.deepEqual(save.body, { complete: true, due });
+  save.answer(cardOf('Shoot', { repeat: 'weekly', due: next }));
+  await drawn();
+  card.closeCard(false);
+  await drawn();
+});
+
+test('an attachment\'s name form left untouched while another person renamed it saves nothing over the new name (#3082, CodeRabbit on #3135)', async () => {
+  const link = name => ({ id: 'a1', name, url: 'https://example.com/brief', at: '2026-12-12T10:00:00Z' });
+  await readWith({ attachments: [link('Brief')] });
+  card.openCard('c1', { push: false });
+  await drawn();
+  cardWindow.querySelector('[data-focus="edit-a1"]').click();
+  await readWith({ attachments: [link('Launch brief')] });
+  card.drawCard();
+  const form = cardWindow.querySelector('.popover input[type="text"]');
+  assert.equal(form.value, 'Brief', 'the form goes on with what it held');
+  form.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }));
+  await drawn();
+  assert.deepEqual(page.open('PATCH', 'attachments/a1'), [], 'nothing is sent');
+  assert.equal(onBoard().attachments[0].name, 'Launch brief', 'and the new name stays');
+  card.closeCard(false);
+  await drawn();
+});
+
+test('an item\'s name being typed when the card is closed is saved, as leaving its box saves it (#3082, CodeRabbit on #3135)', async () => {
+  const steps = [{ id: 'k1', name: 'Shoot', position: 16384, hideChecked: false, items: [{ id: 'i1', name: 'Edit', checked: false, member: null, due: null, position: 16384 }] }];
+  await readWith({ checklists: steps });
+  card.openCard('c1', { push: false });
+  await drawn();
+  cardWindow.querySelector('[data-focus="item-i1"]').click();
+  const box = cardWindow.querySelector('[data-focus="edit-i1"]');
+  box.value = 'Edit the cut';
+  box.dispatchEvent(new Event('input'));
+  // Back (Alt+Left) closes the card: the box is taken away with no editor drawn in its place, and loses its focus.
+  card.closeCard(false);
+  box.dispatchEvent(new Event('blur'));
+  await drawn();
+  const save = only('PATCH', 'items/i1');
+  assert.deepEqual(save.body, { name: 'Edit the cut' });
+  save.answer({ ...cardOf('Shoot'), checklists: [{ ...steps[0], items: [{ ...steps[0].items[0], name: 'Edit the cut' }] }] });
+  await drawn();
+});

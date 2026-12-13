@@ -26,7 +26,8 @@ import { drawView, keepViewFocus } from './views.js';
  */
 export function draw(focus, { keepCard = false } = {}) {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends.
-  if (held.fingerHeld) { held.drawWaits ??= [focus, { keepCard }]; holdUntilDrawn('board', ...(held.view === 'dashboard' ? ['dashboard'] : [])); return; }
+  // The open card it draws again stays busy too, until it is drawn (#3082).
+  if (held.fingerHeld) { held.drawWaits ??= [focus, { keepCard }]; holdUntilDrawn('board', ...(held.view === 'dashboard' ? ['dashboard'] : []), ...(!keepCard && held.opened ? ['card'] : [])); return; }
   // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
   if (drawShownView()) { if (!keepCard) redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;

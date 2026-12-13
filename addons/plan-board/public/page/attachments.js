@@ -72,7 +72,7 @@ export function drawAttachments(card) {
         canChange && isImage(attachment) ? el('button', { type: 'button', class: 'act', 'data-focus': `cover-${attachment.id}`, text: isCover ? t('removeCover') : t('makeCover'),
           onclick: () => isCover ? setCover(card, null) : setCover(card, { attachment: attachment.id }) }) : null,
         canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), title: t('editAttachment', attachment.name), text: '✎',
-          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
+          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
         canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
   };
@@ -171,11 +171,13 @@ export function drawAttachmentPopover(card, shell, close) {
   const name = el('input', { type: 'text', value: held.editing.name, maxlength: '256', dir: 'auto', 'aria-label': t('attachmentName') });
   name.addEventListener('input', () => { held.editing.name = name.value; });
   const save = () => {
-    const said = name.value.replace(/\s+/g, ' ').trim();
+    const said = name.value.replace(/\s+/g, ' ').trim(), opened = held.editing.drawn ?? attachment.name;
     if (!said) { say(t('nameMissing')); return; }
     held.popover = null; held.editing = null;
     const now = current(card), named = now.attachments.find(one => one.id === attachment.id) ?? attachment;
-    if (said !== named.name) { named.name = said; saveCard(now, '', 'PATCH', { name: said }, { path: () => `attachments/${attachment.id}` }); }
+    // Only a name the person changed from the one drawn as the form opened is saved: an untouched form, drawn again since,
+    // leaves a newer name another person gave.
+    if (said !== opened) { named.name = said; saveCard(now, '', 'PATCH', { name: said }, { path: () => `attachments/${attachment.id}` }); }
     else drawCard();
     cardWindow.querySelector(`[data-focus="edit-${attachment.id}"]`)?.focus();
   };

@@ -166,8 +166,9 @@ function drawItem(card, checklist, item) {
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
     });
     // A blur from the box being drawn over (a read of the board redraws the card, and a removed box loses its focus) is
-    // not the person leaving it: the editor drawn in its place goes on with what they typed (#3082).
-    name.addEventListener('blur', () => queueMicrotask(() => { if (name.isConnected) finish(true); }));
+    // not the person leaving it: the editor drawn in its place goes on with what they typed (#3082). A box taken away with
+    // no editor in its place (the card closed, or another opened) keeps what was typed, as leaving it does.
+    name.addEventListener('blur', () => queueMicrotask(() => { if (name.isConnected || held.editingItem?.id !== item.id) finish(true); }));
   } else if (changes) {
     name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
       onclick: () => {

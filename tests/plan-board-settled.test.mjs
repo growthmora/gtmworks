@@ -126,3 +126,28 @@ test('a write holds the board, the open card and the Dashboard busy from its sen
   assert.deepEqual(regionsBusy(), ['false', 'false', 'false']);
   assert.ok(textOf(canvas).includes('Shoot the launch'), 'settled once the answer is drawn');
 });
+
+test('a read drawn under a held finger holds the open card busy until the draw it put off is drawn (#3082, CodeRabbit on #3135)', async () => {
+  const { page, drawn, read, board, card, held } = await onBoard();
+  if (!held.board) { board.load(); page.open('GET', 'boards/b1')[0].answer(read('Shoot')); await drawn(); }
+  card.openCard('c1', { push: false });
+  for (const one of page.open('GET', /^cards\/c1\//)) one.answer({ card: 'c1', comments: [], activity: [], runs: [], cursor: null });
+  await drawn();
+  assert.equal(busyOf('card'), 'false', 'the open card is settled before the read');
+  held.fingerHeld = 1;
+  board.load();
+  page.open('GET', 'boards/b1')[0].answer(read('Shoot the launch'));
+  await drawn();
+  for (const one of page.open('GET', /^cards\/c1\//)) one.answer({ card: 'c1', comments: [], activity: [], runs: [], cursor: null });
+  await drawn();
+  assert.equal(busyOf('card'), 'true', 'the open card waits for the draw the finger put off');
+  held.fingerHeld = 0;
+  board.idle();
+  await drawn();
+  // The card drawn again reads its history again, which holds it too.
+  for (const one of page.open('GET', /^cards\/c1\//)) one.answer({ card: 'c1', comments: [], activity: [], runs: [], cursor: null });
+  await drawn();
+  assert.deepEqual(regionsBusy(), ['false', 'false', 'false']);
+  card.closeCard(false);
+  await drawn();
+});

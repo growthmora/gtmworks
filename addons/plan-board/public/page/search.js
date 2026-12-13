@@ -206,13 +206,16 @@ if (searchPage) {
   // The results are busy while they are read (#2890).
   region('search', () => results);
   const read = () => reading('search', async () => {
-    const mine = pageReads.next();
+    // The number of cards this read asks for: its answer is paged by it, not by a later Show more's (CodeRabbit on #3135).
+    const mine = pageReads.next(), asking = limit;
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
     const filters = Object.fromEntries(Object.entries(searchFiltersOf(asked)).filter(([, value]) => value));
     let found;
-    try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(limit), ...filters })}`); }
+    try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(asking), ...filters })}`); }
     catch (error) { if (!pageReads.older(mine)) results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
     if (!pageReads.draw(mine)) return;
+    // What is drawn is what this read asked for: a larger Show more that failed meanwhile asks again from here.
+    limit = asking;
     said.textContent = [t('searchFound', String(found.cards.length), String(found.boards.length)),
       found.search.unknown.length ? t('searchUnknown', found.search.unknown.join(' ')) : ''].filter(Boolean).join(' ');
     if (!found.cards.length && !found.boards.length) { results.replaceChildren(el('p', { class: 'empty', id: 'search-nothing', text: t('searchNothing') })); return; }
@@ -220,7 +223,7 @@ if (searchPage) {
       found.cards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
         el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)),
         // An answer without `most` (an Add-on before #1888) pages on as before.
-        found.cards.length < limit ? null : limit >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
+        found.cards.length < asking ? null : asking >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
           : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
         el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));

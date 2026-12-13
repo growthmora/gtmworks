@@ -32,6 +32,8 @@ const dueWords = { complete: 'tileDueComplete', soon: 'tileDueSoon', later: 'til
 // answer that comes once the view is left, or opened again, is not this opening's, and is dropped, so the next opening
 // reads the tiles afresh (CodeRabbit on #1871).
 const tileReads = readOrder();
+// Each time the view is left counts (`left`): a change sent before is not this opening's, and leaves its controls alone.
+let left = 0;
 // The view is busy while its tiles are read (#2890).
 region('dashboard', () => document.querySelector('#canvas .dashboard'));
 function readTiles() {
@@ -50,11 +52,13 @@ function readTiles() {
  * had.
  */
 function changeTiles(method, path, body) {
-  const dashboard = held.dashboard, mine = tileReads.next();
+  const dashboard = held.dashboard, mine = tileReads.next(), opening = left;
   dashboard.changing = true;
   draw();
   write(method, path, body, { changes: 0 }).then(made => {
-    // An answer older than the tiles drawn, or of an opening since left, draws nothing of its own.
+    // The answer of an opening since left is not the next opening's, so it leaves that one's controls waiting on its own.
+    if (opening !== left) return;
+    // An answer older than the tiles drawn draws nothing of its own.
     if (made ? tileReads.drawNewest(mine) : !tileReads.older(mine)) dashboard.tiles = made ? made.tiles : null;
     dashboard.changing = false;
     draw();
@@ -263,5 +267,6 @@ export function drawDashboard() {
 /** What the Dashboard lets go of when the person leaves it for another view. */
 export function leaveDashboard() {
   tileReads.anew();
+  left += 1;
   Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false });
 }

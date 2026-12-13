@@ -27,3 +27,17 @@ test('the search page: an older answer of fewer cards that lands after Show more
   await drawn();
   assert.ok(textOf(results).includes('Launch card 75'), 'the newest answer, of 75 cards, stays drawn');
 });
+
+test('the search page: an answer drawn after a larger Show more failed pages on by the cards it asked for (#3082, CodeRabbit on #3135)', async () => {
+  // 75 cards are drawn (the test before): Show more asks for 100, then for 125.
+  const results = page.document.getElementById('search-results');
+  results.querySelector('#search-more').click();
+  const hundred = page.open('GET', /^search\?.*limit=100/)[0];
+  results.querySelector('#search-more').click();
+  page.open('GET', /^search\?.*limit=125/)[0].fail(500, { error: 'saveFailed' });
+  await drawn();
+  hundred.answer(found(100));
+  await drawn();
+  assert.ok(textOf(results).includes('Launch card 100'));
+  assert.ok(results.querySelector('#search-more'), 'Show more is offered: the 100 asked for came, of up to 200');
+});

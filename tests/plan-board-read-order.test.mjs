@@ -46,3 +46,12 @@ test('a write whose answer is the state is drawn as the newest as it lands, unle
   order.anew();
   assert.equal(order.drawNewest(plan), false, 'a write sent for a day no longer shown is not drawn');
 });
+
+test('a write\'s answer can tell a read was asked while it was out (#3082, CodeRabbit on #3135)', () => {
+  const reads = readOrder();
+  const plan = reads.next();
+  assert.equal(reads.asked() > plan, false, 'no read asked since');
+  const refresh = reads.next();
+  assert.equal(reads.asked() > plan, true, 'a read was asked while the write was out');
+  assert.equal(reads.asked(), refresh);
+});

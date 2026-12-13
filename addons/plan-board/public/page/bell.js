@@ -50,11 +50,13 @@ async function read(more = false, again = 2, mine = noteReads.next()) {
   const query = new URLSearchParams();
   if (onlyUnread.checked) query.set('unread', '1');
   if (filter.value) query.set('filter', filter.value);
-  if (more && held.notes.length) query.set('before', String(held.notes[held.notes.length - 1].id));
+  const last = () => held.notes[held.notes.length - 1]?.id;
+  const before = more ? last() : undefined;
+  if (before !== undefined) query.set('before', String(before));
   try {
     const answer = await api('GET', `notifications?${query}`);
-    // A read the panel drew since is newer than this one.
-    if (noteReads.older(mine)) return;
+    // A read the panel drew since is newer than this one, and a next page another More drew already is not added twice.
+    if (noteReads.older(mine) || (more && last() !== before)) return;
     // A notification the socket brought while this was read may be missing from it: the panel is read again.
     if (held.heard !== heard && again > 0) { void read(more, again - 1); return; }
     noteReads.draw(mine);

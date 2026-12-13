@@ -220,10 +220,14 @@ async function planDay() {
     // Laid all the same; drawn only while its day is the one shown and no read asked after it was drawn first, which may
     // have come before these blocks were laid, so the stretch shown now is read again. Drawn, it is the newest answer: a
     // read asked before it lands is older.
+    // A read asked while it was out, still on its way, may hold a change made after these blocks were laid (a block taken
+    // off): it is now older than this answer, so the stretch is read again once this is drawn.
+    const overtaken = plannerReads.asked() > mine;
     if (!plannerReads.drawNewest(mine)) { await readPlanner(); return; }
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
+    if (overtaken) await readPlanner();
   } catch (error) {
     // A read this plan overtook (an Inbox card dropped on a day, say) is asked again, so a change made before it still shows.
     say(failedWith(error));

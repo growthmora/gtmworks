@@ -47,7 +47,7 @@ function openMore(which = 'menu') {
 /**
  * The order of each panel's reads (#3082, ADR 0064): a read takes its number as it is asked, and an answer older than one
  * drawn is not drawn. The address made again (Make a new address) is the newest answer of the address: a read asked before
- * it, which may hold the old address, never replaces it.
+ * it, which may hold the old address, never replaces it; and once a read drawn first may hold the old one, it is read again.
  */
 const addressReads = readOrder(), archiveReads = readOrder();
 // The popover is busy while the panel it shows reads (#2890).
@@ -98,7 +98,8 @@ function drawEmail(body) {
         renewing = true;
         let now = said;
         const mine = addressReads.next();
-        try { const made = (await api('PUT', 'me/inbox/email', { renew: true })).address; if (addressReads.drawNewest(mine)) address = made; now = t('inboxEmailRenewed'); }
+        // A read of the address drawn while the renewal was on its way may hold the old one: the address is read again.
+        try { const made = (await api('PUT', 'me/inbox/email', { renew: true })).address; if (addressReads.drawNewest(mine)) address = made; else void readAddress(); now = t('inboxEmailRenewed'); }
         catch { now = t('inboxEmailFailed'); }
         renewing = false;
         // Drawn only while the person is still at this panel: another panel's form keeps what they typed.

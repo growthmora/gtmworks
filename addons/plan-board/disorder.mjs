@@ -9,8 +9,9 @@
 // It never does what a real network cannot. An answer is held whole: what it writes and its end go out at one moment, in
 // their order. The socket's frames keep their order (one stream carries them). A read again is the page's own: the socket
 // tells the page a card it shows changed (`{kind:'mirror'}`, live.mjs) as the write arrives, and the page reads the board
-// as it does for a mirror (public/page/board.js refresh) once the writes it is waiting on are answered: between that write
-// and the next, while the regions the write holds busy are still held (#3068), so a test that waits for them waits for it. Only the page whose write it was (the write's
+// as it does for a mirror (public/page/board.js refresh) once every write it is waiting on is answered, while the regions
+// those writes hold busy are still held (#3068), so a test that waits for them waits for it. It asks for a read; it does
+// not make one land between two writes queued together. Only the page whose write it was (the write's
 // `X-Plan-Board-Page`, its socket's `page`) is told: a write made by a test's own request, or another person's page,
 // reads nothing again, so what a spec counts of another page's reads and frames stays as it is.
 //

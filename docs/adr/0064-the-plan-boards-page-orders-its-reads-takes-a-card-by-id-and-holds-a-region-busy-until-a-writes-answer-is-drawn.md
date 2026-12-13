@@ -43,8 +43,9 @@ due tick, an archive, a merge (which then removed the list's last card), a write
    does. The Dashboard's own hold of #3088 is this one. A test waits for a region to settle (`tests/settled.ts`), never
    for a saved id or a response.
 4. **The test stack can be disorderly.** `PLAN_BOARD_DISORDER=<seed>` (`addons/plan-board/disorder.mjs`, the test stack
-   alone) holds each answer of the API a moment from the seed and has the page that wrote read its board again between
-   that write and the next. The nightly disorder run (`.github/workflows/disorder.yml`) takes the Plan board's specs of
+   alone) holds each answer of the API a moment from the seed and has the page that wrote read its board again once the
+   writes it is waiting on are answered, while their regions are still busy. It asks for that read; it does not make
+   one land between two writes queued together. The nightly disorder run (`.github/workflows/disorder.yml`) takes the Plan board's specs of
    a card's writes and reads under five seeds; a failure is a finding with the seed that replays it.
 
 ## Considered options

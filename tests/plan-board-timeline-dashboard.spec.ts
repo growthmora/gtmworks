@@ -167,9 +167,17 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await expect(wizard.getByRole('button',{name:t.tileEdit_line})).toBeVisible();
    // The change is sent, and the Dashboard is busy from its send until its answer is drawn, which draws every tile anew:
    // a point measured before then may be drawn over as it is read (#3088). The write holds it (#3068, #3082).
+   let answer!:()=>void;
+   const answered=new Promise<void>(go=>{ answer=go; });
+   const change=`**/boards/${board}/dashboard/tiles/*`;
+   await admin.page.route(change,async route=>{ await answered; await route.continue(); });
    const dashboard=inner.locator('.dashboard');
-   await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+   try {
+    await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+    await expect(dashboard).toHaveAttribute('aria-busy','true');
+   } finally { answer(); }
    await settled(dashboard,'the Dashboard');
+   await admin.page.unroute(change);
    // The list tile is a line graph: a point per list at its count (Ideas 2, Writing 1), one line through them.
    const list=tile(t.tileTitle_list);
    await expect(list).toHaveAttribute('data-chart','line');

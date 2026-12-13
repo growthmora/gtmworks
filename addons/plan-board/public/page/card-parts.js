@@ -26,10 +26,12 @@ export function watchSticky(box) {
 
 /** A card marked complete or not from its circle (#2355), as its front marks it (#1378). */
 function toggleComplete(card) {
+  // The due date drawn with the circle is the one marked done: a repeat another person completed meanwhile is not skipped.
+  const due = card.due;
   card = current(card);
   card.complete = !card.complete;
   draw();
-  saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
+  saveCard(card, '', 'PATCH', due ? { complete: card.complete, due } : { complete: card.complete });
 }
 
 /** The mark of done beside the open card's title, and the small one in its compact band. */
@@ -99,7 +101,7 @@ export function drawDates(card, editable) {
   const text = card.start && card.due ? `${day(card.start)} – ${when(card.due)}` : card.due ? when(card.due) : day(card.start);
   const tick = !card.due ? null : editable
     ? el('input', { type: 'checkbox', class: 'card-due-tick', checked: Boolean(card.complete), 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-      onchange: event => { const now = current(card), due = now.due; now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due }); } })
+      onchange: event => { const now = current(card); now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due: card.due }); } })
     : el('span', { class: `card-due-tick${card.complete ? ' is-done' : ''}`, 'aria-hidden': 'true' });
   const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
   const shownButton = editable && card.due
