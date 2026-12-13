@@ -191,5 +191,6 @@
   "collectionNameTooLong": "A collection's name is at most 100 characters.",
   "inCollection": "In {0}",
   "markCompleteShort": "Mark complete",
-  "markIncomplete": "Mark incomplete"
+  "markIncomplete": "Mark incomplete",
+  "boardVisibilityNeeded": "Choose who sees the board: private, the Company or public."
 }

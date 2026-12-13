@@ -15,6 +15,7 @@ import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { backgroundColours } from './store/backgrounds.mjs';
+import { visibilities } from './store/access.mjs';
 import { builtInTemplate } from './store/templates.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
 import { cardEmail, cardExport, idFromWords } from './routes/card-actions.mjs';
@@ -397,15 +398,18 @@ export function planBoardServer({key,store}) {
    const paint=async(/** @type {string} */ id)=>{ if(typeof ground==='string'&&backgroundColours.includes(ground)) await store.setBackground(by,id,{colour:ground}); return id; };
    // A built-in template (#3074): its lists named in the maker's language.
    const builtIn=builtInTemplate(template);
+   // Who sees it is one of the three the form offers: any other, only a changed request's, is said, never a 503.
+   const visibility=form?.get('visibility')??undefined;
+   if(visibility!==undefined&&!visibilities.includes(/** @type {any} */(visibility))) return home(400,t('boardVisibilityNeeded'));
    if(builtIn&&store.fromBuiltIn) {
-    const made=await store.fromBuiltIn(by,builtIn.id,{name,visibility:form?.get('visibility')??undefined,lists:builtIn.lists.map(list=>t(list))});
+    const made=await store.fromBuiltIn(by,builtIn.id,{name,visibility,lists:builtIn.lists.map(list=>t(list))});
     return seeOther(`b/${await paint(made.id)}`);
    }
    if(template&&store.fromTemplate) {
-    try { const made=await store.fromTemplate(by,template,{name,visibility:form?.get('visibility')??undefined,cards:form?.get('cards')==='1'}); return seeOther(`b/${await paint(made.id)}`); }
+    try { const made=await store.fromTemplate(by,template,{name,visibility,cards:form?.get('cards')==='1'}); return seeOther(`b/${await paint(made.id)}`); }
     catch(error) { if(!(error instanceof Refused)||error.status>404) throw error; return home(400,t('templateGone')); }
    }
-   const board=await store.make(by,name,form?.get('visibility')??undefined);
+   const board=await store.make(by,name,visibility);
    return seeOther(`b/${await paint(board.id)}`);
   }
   // The Company's collections (#1383), from its boards page: made, renamed and deleted by a Member who makes boards,

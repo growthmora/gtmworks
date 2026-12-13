@@ -472,6 +472,13 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  const empty=await form(writer,'   ');
  assert.equal(empty.status,400);
  assert.match(await empty.text(),/Give the board a name\./);
+ // Who sees it is one of the three the form offers: any other, only a changed request's, is said with a 400, from a
+ // template or not, never a 503 (#3074).
+ for(const fields of [{visibility:'everyone'},{visibility:'everyone',template:'campaign-plan'},{visibility:'everyone',template:'70000000-0000-4000-8000-000000000009'}]) {
+  const unseen=await form(writer,'Seen by whom',fields);
+  assert.equal(unseen.status,400,JSON.stringify(fields));
+  assert.match(await unseen.text(),/Choose who sees the board: private, the Company or public\./);
+ }
  assert.equal(boardName('x'.repeat(201)),null);
  assert.equal(boardName('<b>'),'<b>');
 });
