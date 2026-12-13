@@ -174,3 +174,118 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');
  assert.match(readFileSync(join(plugin,'reserved.py'),'utf8'),/^RESERVED = \("company-knowledge", "business-lines", "task-drafts"\)$/m);
 });
+
+// #3158: the Engine's own Skills routes retarget tools.skill_manager_tool's module-global SKILLS_DIR for one request under
+// its lock (v0.23.0 hermes_cli/web_server_profiles.py _profile_scope), and its _skills_dir() answers that global whenever it
+// differs from its import-time value. The start writes the Company's shared space through those routes while it renames on
+// each profile, so a rename read under the home contextvar alone (_config_profile_scope) took the space's folder and renamed
+// the shared company-knowledge away. The plugin's own _engine() runs here against stand-in Hermes modules with v0.23.0's
+// semantics, while a request on the space holds the Engine's scope.
+const concurrent=String.raw`
+import contextlib, contextvars, importlib.util, json, pathlib, sys, tempfile, threading, time, types
+
+base = pathlib.Path(tempfile.mkdtemp())
+launch = base / 'launch'
+profiles = base / 'profiles'
+company, space = 'co-' + 'c' * 32, 'cs-' + 'c' * 32
+
+def module(name, **attrs):
+    made = types.ModuleType(name)
+    made.__dict__.update(attrs)
+    sys.modules[name] = made
+    return made
+
+override = contextvars.ContextVar('home', default=None)
+def get_hermes_home():
+    return pathlib.Path(override.get() or launch)
+module('hermes_constants', get_hermes_home=get_hermes_home)
+module('tools')
+locked = []
+# v0.23.0 tools/skill_manager_tool.py: SKILLS_DIR bound at import, _skills_dir() and the per-Skill lock path read through it.
+mgr = module('tools.skill_manager_tool', SKILLS_DIR=launch / 'skills')
+_AT_IMPORT = mgr.SKILLS_DIR
+def _skills_dir():
+    configured = pathlib.Path(mgr.SKILLS_DIR)
+    return configured if configured != _AT_IMPORT else get_hermes_home() / 'skills'
+@contextlib.contextmanager
+def _skill_mutation_locks(names):
+    locked.extend(str(_skills_dir() / '.locks' / name) for name in names)
+    yield
+mgr._skills_dir, mgr._skill_mutation_locks = _skills_dir, _skill_mutation_locks
+tool = module('tools.skills_tool', HERMES_HOME=launch, SKILLS_DIR=launch / 'skills')
+@contextlib.contextmanager
+def _usage_file_lock():
+    yield
+module('tools.skill_usage', _usage_file=lambda: get_hermes_home() / 'skills' / '.usage.json', _usage_file_lock=_usage_file_lock)
+class HubLockFile:
+    def get_installed(self, name): return None
+    def record_uninstall(self, name): pass
+module('tools.skills_hub', HubLockFile=HubLockFile)
+module('hermes_cli')
+# v0.23.0 hermes_cli/web_server_profiles.py: the contextvar-only scope, and the scope the Skills routes use, which also
+# retargets both skill modules' globals under the Engine's lock.
+_SKILLS_PROFILE_LOCK = threading.RLock()
+@contextlib.contextmanager
+def _config_profile_scope(profile):
+    token = override.set(str(profiles / profile))
+    try:
+        yield profiles / profile
+    finally:
+        override.reset(token)
+@contextlib.contextmanager
+def _profile_scope(profile):
+    with _config_profile_scope(profile) as scoped:
+        with _SKILLS_PROFILE_LOCK:
+            saved = [(m.HERMES_HOME if hasattr(m, 'HERMES_HOME') else None, m.SKILLS_DIR) for m in (tool, mgr)]
+            for m in (tool, mgr):
+                m.HERMES_HOME, m.SKILLS_DIR = scoped, scoped / 'skills'
+            try:
+                yield scoped
+            finally:
+                for m, (home, skills_dir) in zip((tool, mgr), saved):
+                    m.HERMES_HOME, m.SKILLS_DIR = home, skills_dir
+module('hermes_cli.web_server_profiles', _config_profile_scope=_config_profile_scope, _profile_scope=_profile_scope,
+       _SKILLS_PROFILE_LOCK=_SKILLS_PROFILE_LOCK)
+
+def write(profile, folder, name):
+    (profiles / profile / 'skills' / folder).mkdir(parents=True, exist_ok=True)
+    (profiles / profile / 'skills' / folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: x\n---\nText.\n', encoding='utf-8')
+# The space holds gtmworks's shared Skill; the Company's profile holds an Agent's own Skill on a reserved name.
+write(space, 'company-knowledge', 'company-knowledge')
+write(company, 'business-lines', 'business-lines')
+
+spec = importlib.util.spec_from_file_location('reserved', pathlib.Path(sys.argv[1]) / 'reserved.py')
+reserved = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reserved)
+
+# A write to the space through the Engine's own Skills route is in flight while the start renames on the Company's profile.
+entered, release = threading.Event(), threading.Event()
+def route():
+    with _profile_scope(space):
+        entered.set()
+        release.wait(5)
+writer = threading.Thread(target=route)
+writer.start()
+entered.wait(5)
+threading.Timer(0.3, release.set).start()
+answer = reserved.rename(company, ['company-knowledge', 'business-lines', 'task-drafts'])
+writer.join()
+print(json.dumps({
+    'answer': answer,
+    'space': sorted(p.name for p in (profiles / space / 'skills').iterdir()),
+    'company': sorted(p.name for p in (profiles / company / 'skills').iterdir() if not p.name.startswith('.')),
+    'locks': sorted({str(pathlib.Path(p).parent.parent.parent.name) for p in locked}),
+    'restored': str(mgr.SKILLS_DIR) == str(launch / 'skills'),
+}))
+`;
+
+test('a rename on a profile while the Engine writes the shared space renames in that profile alone, and the space keeps its shared Skills (#3158)', () => {
+ const run=spawnSync('python3',['-c',concurrent,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr||run.stdout);
+ const a=JSON.parse(run.stdout);
+ assert.deepEqual(a.space,['company-knowledge'],'the shared Skill stays in the space under its name');
+ assert.deepEqual(a.answer,{renamed:[{from:'business-lines',to:'business-lines-own'}],unfinished:[]},'only the profile\'s own Skill is renamed');
+ assert.deepEqual(a.company,['business-lines-own']);
+ assert.deepEqual(a.locks,['co-'+'c'.repeat(32)],'the per-Skill locks taken are the profile\'s own');
+ assert.equal(a.restored,true,'the Engine\'s globals are put back after the rename');
+});

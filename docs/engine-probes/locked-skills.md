@@ -59,7 +59,11 @@ ADR 0040 holds, and nothing checks a profile again:
   on each profile and in the space, to `<name>-own` (`-own-2` and on, never over a Skill or folder already there), its
   text kept but the one `name:` line, its lock taken off, and the hub's record of it dropped; the reserved name's own lock
   record stays, so an Administrator's unlock still holds. One Activity log line tells the Administrators
-  (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing.
+  (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing. The plugin
+  reads each profile's Skills folder under the Engine's own `_profile_scope`, the scope its Skills routes use: v0.23.0's
+  `tools.skill_manager_tool._skills_dir()` answers the module-global `SKILLS_DIR` those routes retarget per request, so under
+  the home-only `_config_profile_scope` a rename on `co-<company>` beside the start's write to the space read the space's
+  folder and renamed the shared `company-knowledge` away (#3158).
 
 **Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked; a
 lock a person took off is never put back.
