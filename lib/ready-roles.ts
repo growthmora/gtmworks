@@ -27,6 +27,13 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
  });
 }
 
+// The ready-made roles by name for the one search box (#3075): each in the reader's language, and found also by its name
+// in the other language and its English title. Names only: no line, Apps or instructions reach the box.
+export function readyRoleNames(language:Language):{id:RoleId,name:string,words:string}[] {
+ return (Object.keys(roleTemplates) as RoleId[]).map(id=>({id,name:catalogues[language][`role.${id}`],
+  words:[...Object.values(catalogues).map(other=>other[`role.${id}`]),roleTemplates[id].name].filter(Boolean).join(' ')}));
+}
+
 // The message a pick sends Lead (#993), built on the server from the role's id: the role in the reader's words (and, when
 // those are not English, also by its English name), and the role's proven instructions with the Company's name filled
 // in, asked for as the new Agent's first instructions. Lead makes the Agent with them through the Engine plugin's tool.

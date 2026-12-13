@@ -179,3 +179,21 @@ test('Recent holds the three opened last, the latest first, and drops what the R
  // Anything else kept in the browser is not an entry.
  assert.deepEqual(recentEntries([null, 3, { id: 'conversation:x' }, { group: 'conversations', id: 'conversation:y', name: 'Y', href: 'https://elsewhere.example' }], []), []);
 });
+
+// #3075 (Omar's yes, decision 0192): the Apps of Connect apps, which every Member reads, and the ready-made roles, which
+// only the Owner adds, are found by name; "meta" leads to the Meta Ads App and the Meta ads manager role.
+const roles = [{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager مدير إعلانات Meta' }, { id: 'writer', name: 'SEO content writer', words: 'SEO content writer' }];
+test('"meta" finds the Meta Ads App and, for the Owner, the Meta ads manager role, each opening where it is added', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [], roles, t: key => key });
+ const found = findInBox(entries, 'meta');
+ assert.deepEqual(found.groups.map(({ group }) => group), ['apps', 'roles']);
+ assert.ok(found.items.some(item => item.name === 'Meta Ads' && item.app === 'meta-ads' && item.line === 'searchAppLine'));
+ assert.deepEqual(found.items.filter(item => item.group === 'roles').map(item => [item.name, item.href]), [['Meta ads manager', '/c/acme/chat?new=ready&role=meta']]);
+ assert.deepEqual(findInBox(entries, 'ads').groups.map(({ group }) => group), ['apps', 'roles'], '"ads" leads to both');
+ assert.deepEqual(findInBox(entries, 'مدير').items.map(item => item.id), ['role:meta'], 'a role answers to its name in the other language');
+});
+test('a Member who is not the Owner is offered the Apps and no ready-made role', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'manager', writer: true, agents: [], roles, t: key => key });
+ assert.ok(named(entries, 'apps').includes('Meta Ads'));
+ assert.deepEqual(named(entries, 'roles'), []);
+});

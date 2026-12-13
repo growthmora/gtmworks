@@ -5,7 +5,7 @@ import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
-import { newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
+import { isRoleId, newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
@@ -26,8 +26,8 @@ type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,cre
 // Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
-export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string}>}) {
- const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project}=await searchParams;
+export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string}>}) {
+ const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
@@ -84,7 +84,8 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
- const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
+ // The search box opens the gallery on one role (?role=, #3075).
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id)),picked:isRoleId(pickedRole)?pickedRole:null}:null;
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>

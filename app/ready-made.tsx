@@ -34,11 +34,12 @@ const boxed:Record<string,string>={conversationHermesFailed:'failEngine',convers
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
 // where they land, as a toast, however it ends.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[]}) {
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,picked=null}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],picked?:string|null}) {
  const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
- const leaving=useLeave(); const [query,setQuery]=useState(''); const [category,setCategory]=useState<Category|'all'>('all');
+ // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
+ const leaving=useLeave(); const [query,setQuery]=useState(()=>roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>('all');
  const [failure,setFailure]=useState('');
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.

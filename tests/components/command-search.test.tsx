@@ -7,6 +7,8 @@ import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
+import { AppsContext } from '@/app/apps-sheet-open';
+import { readyRoleNames } from '@/lib/ready-roles';
 import '@/app/globals.css';
 
 const push = vi.fn();
@@ -317,4 +319,25 @@ test('Ctrl K opens nothing over a Radix dialog, and opens over the Settings over
  onTestFinished(() => settings.remove());
  await userEvent.keyboard('{Control>}k{/Control}');
  await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});
+
+// #3075: "meta" finds the Meta Ads App and, for the Owner, the Meta ads manager role, by name. The App opens Connect apps on
+// its own page; the role opens the ready-made gallery on it.
+test('"meta" offers the Meta Ads App, which opens Connect apps on it, and the Meta ads manager role, which opens the gallery on it', async () => {
+ const open = vi.fn();
+ const screen = await render(<LanguageProvider language="en"><AppsContext.Provider value={{ company: 'co-1', person: 'p-owner', open }}>
+  <SearchBoxButton/>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer={true} agents={agents} roles={readyRoleNames('en')} conversations={conversations} messages={messages}/>
+ </AppsContext.Provider></LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta');
+ await expect.element(screen.getByRole('group', { name: 'Apps' }).getByRole('option', { name: /^Meta Ads/ })).toBeVisible();
+ await expect.element(screen.getByRole('group', { name: 'Ready-made agents' }).getByRole('option', { name: /^Meta ads manager/ })).toBeVisible();
+ await screen.getByRole('option', { name: /^Meta Ads/ }).click();
+ expect(open).toHaveBeenCalledWith(null, 'meta-ads');
+ expect(push).not.toHaveBeenCalled();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta ads manager');
+ await screen.getByRole('option', { name: /^Meta ads manager/ }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/chat?new=ready&role=meta');
 });
