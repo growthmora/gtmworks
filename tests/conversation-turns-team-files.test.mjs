@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { onTheFakeEngine, until, fake, connection as chatConnection, KEY } from './conversation-turns-helpers.mjs';
 import { attachTeamChatFiles } from '../lib/engine/turns.mjs';
 import { workName } from '../lib/engine/turns/team-files.mjs';
+import { teamChatSender } from '../lib/team-chat-sends.mjs';
 
 // #2084, ADR 0041 item 10: a Team chat message's files put on the Engine the way docs/engine-probes/team-chat-file.md measured:
 // `file.attach` on a socket session that resumed the Agent's Bot Chat, its `@file:` line opening the Run's words, and the
@@ -78,10 +79,13 @@ test('a name already in the work folder is numbered there, never written over',a
 // folder keeps one copy of each file, the one already there holding the same bytes, never a new numbered one.
 test('a staging tried again finds its copy already in the work folder and gives that path, never a second copy',async()=>{
  const files=[{name:'brief.txt',type:'text/plain',body:bytes('Launch on Sunday.')},{name:'list.csv',type:'text/csv',body:bytes('a,b')}];
- const first=await attachTeamChatFiles(connection,{session:chat,files});
- const again=await attachTeamChatFiles(connection,{session:chat,files});
- assert.equal(again.state,'attached');
- assert.deepEqual(again.paths,first.paths,'the same paths as the first staging');
+ // Each try through a new sender: what the first staged is lost, as after a restart, so the second stages again.
+ const tried=[];
+ const send=()=>teamChatSender()({key:'agent:member:send-1',files,attach:given=>attachTeamChatFiles(connection,{session:chat,files:given}),start:async lines=>{ tried.push(lines); return 'run-1'; }});
+ assert.deepEqual(await send(),{state:'started',run:'run-1'});
+ assert.deepEqual(await send(),{state:'started',run:'run-1'});
+ assert.notDeepEqual(tried[1].refs,tried[0].refs,'the Engine numbered its own file anew');
+ assert.deepEqual(tried[1].paths,tried[0].paths,'the same paths in the work folder as the first staging');
  assert.deepEqual(fake.settings.files.get(`${work}/attachments`).map(entry=>entry.name).sort(),['brief.txt','list.csv'],'one copy of each file');
  assert.equal(String(copied('brief.txt')),'Launch on Sunday.');
 });
