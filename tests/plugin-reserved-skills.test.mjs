@@ -225,6 +225,9 @@ module('hermes_cli')
 # v0.23.0 hermes_cli/web_server_profiles.py: the contextvar-only scope, and the scope the Skills routes use, which also
 # retargets both skill modules' globals under the Engine's lock.
 _SKILLS_PROFILE_LOCK = threading.RLock()
+# The checkpoint the space write waits on before it ends: the rename on the Company's profile is waiting for the Engine's
+# lock (the Skills routes' scope), or has finished (a scope that never takes it).
+proceed = threading.Event()
 @contextlib.contextmanager
 def _config_profile_scope(profile):
     token = override.set(str(profiles / profile))
@@ -235,6 +238,8 @@ def _config_profile_scope(profile):
 @contextlib.contextmanager
 def _profile_scope(profile):
     with _config_profile_scope(profile) as scoped:
+        if profile == company:
+            proceed.set()
         with _SKILLS_PROFILE_LOCK:
             saved = [(m.HERMES_HOME if hasattr(m, 'HERMES_HOME') else None, m.SKILLS_DIR) for m in (tool, mgr)]
             for m in (tool, mgr):
@@ -260,16 +265,18 @@ spec.loader.exec_module(reserved)
 
 # A write to the space through the Engine's own Skills route is in flight while the start renames on the Company's profile.
 entered, release = threading.Event(), threading.Event()
+# The write holds the space's scope until the rename waits for the Engine's lock or is done, so the rename always meets it.
 def route():
     with _profile_scope(space):
         entered.set()
-        release.wait(5)
+        release.set() if proceed.wait(5) else None
 writer = threading.Thread(target=route)
 writer.start()
-entered.wait(5)
-threading.Timer(0.1, release.set).start()
+assert entered.wait(5), 'the space write is in flight'
 answer = reserved.rename(company, ['company-knowledge', 'business-lines', 'task-drafts'])
+proceed.set()
 writer.join()
+assert release.is_set(), 'the space write held its scope until the rename met it'
 print(json.dumps({
     'answer': answer,
     'space': sorted(p.name for p in (profiles / space / 'skills').iterdir()),
