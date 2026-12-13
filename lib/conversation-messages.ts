@@ -15,7 +15,7 @@ import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
-import { agentWords, isCutRow, isFailedRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
 import { rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
@@ -23,7 +23,7 @@ import { changedFiles, compactedMessage, delegationRow, subagentCards } from './
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
-type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
+export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
 /** @param {unknown} content */
@@ -323,6 +323,15 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    continue;
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
+  // Only a Turn a person's message or the Engine's summary started is the person's: the Engine's Kanban notice wakes a Turn
+  // of its own, and a sub-agent's result is the Engine's (#2882).
+  const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  // The person's Turn a provider's rate limit ended (#1493, #2520): its limit and reset are drawn under their message, read
+  // from the session on every read, so a later Turn's end (a wake's that failed) never stands in its place.
+  // A Turn that made calls or wrote before the limit keeps them, drawn as a Turn that did not finish, with the limit under
+  // them as a message of its own (its id the row's, the work's one made from it, as a question's is).
+  const limit=started?limitOf(message):null;
+  const limitNote=limit?{id:idOf(message),author:'engine' as const,author_name:'',body:'',created_at:atOf(message),kind:'limit' as const,turn:turnKey(turn),...(limit.resets?{resets:limit.resets}:{})}:null;
   const stoppedLater=(stopRow.get(turn)??-1)>index;
   const beside=besideAsk(message,index)?{body:replyText(message,profile,images),...namedFiles(message,idOf(message),profile,images)}:null;
   const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
@@ -338,10 +347,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // leaves it, and it made steps. It is drawn at its last message as a stopped turn is, with its steps and the lines for
   // what they made, and the Conversation says the Agent was cut off. The newest one may still be the Run working now,
   // which the page does not draw as cut while it follows it (app/c/[slug]/conversations/[id]/conversation.tsx).
-  // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
-  // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
-  // not known as a person's, and is not drawn as cut.
-  const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  // Only a turn a person's message or the Engine's summary started is one (`started`): the Engine's Kanban notice wakes no
+  // turn of the person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not
+  // read is not known as a person's, and is not drawn as cut.
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
@@ -353,14 +361,16 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
+   if(limitNote) shown.push(limitNote);
    continue;
   }
   const cut=endsHere&&started&&ended;
   // A turn the Engine closed with its own "did not complete" row (a lost turn discarded, #1407, or one that failed after
-  // its calls) is cut short too, never stopped: nobody stopped it.
-  const closedCut=stopRow.get(turn)===index&&isCutRow(message);
+  // its calls) is cut short too, never stopped: nobody stopped it. So is a Turn the Engine started itself (a Kanban wake)
+  // that its gateway closed with the boundary naming no error: it failed, and no person's Stop reached it (#3028).
+  const closedCut=stopRow.get(turn)===index&&(isCutRow(message)||!started&&message?.display_kind==='failed_turn');
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
-   const short=cut||closedCut;
+   const short=cut||closedCut||!!limitNote;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
@@ -371,9 +381,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
-   if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile,images):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   if((cut||limitNote)&&!list.length&&!said) { if(limitNote) shown.push(limitNote); continue; }
+   shown.push({id:limitNote?Number.parseInt(createHash('sha1').update(`limited:${idOf(message)}`).digest('hex').slice(0,10),16):idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile,images):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest)});
+   if(limitNote) shown.push(limitNote);
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
@@ -382,6 +393,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }
+  if(limitNote) shown.push(limitNote);
  }
  return shown;
 }
@@ -423,6 +435,13 @@ export async function personImageTrust(engine:ImageTrustEngine,session:string,me
  if(record.startedAt===null||record.startedAt===undefined) return null;
  const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>null);
  return staged?.state==='found'?new Set<string>(staged.paths):null;
+}
+// Only a connections tool's answer in the newest Turn holds a sign-in, and the page with the reads back to its Turn's start
+// (`prefix`) holds that Turn whole: one with no such answer keeps nothing, so the newest messages are not held by asking
+// (#3078). Reads back that failed or ran out before the Turn's start may leave the answer unseen, and that page still asks.
+export function newestTurnMaySignIn(prefix:SessionMessage[],page:SessionMessage[]) {
+ const seen=[...prefix,...page];
+ return seen.some(message=>message.tool_name===connectionsTool)||(seen.length>0&&!startsTurn(seen[0]));
 }
 // One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
 // profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
@@ -467,12 +486,9 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(read.state!=='found') return {state:read.state};
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
-  // kept is never opened again, and nothing here fails the page.
-  // Only a connections tool's answer in the newest Turn holds one, and the page with the reads back to its Turn's start
-  // (`prefix`) holds that Turn whole: a page without such an answer keeps nothing and asks the Engine nothing more, so the
-  // newest messages are not held by it (#3078). One with it is kept before the page answers, so the link it draws always
-  // finds its sign-in.
-  if(offset===0&&[...read.prefix,...read.messages].some(message=>message.tool_name===connectionsTool))
+  // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
+  // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
+  if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));

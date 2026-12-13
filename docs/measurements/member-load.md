@@ -161,6 +161,62 @@ Every round ran. Each level is judged against the 3 samples asked, so read it as
   agreeing.
 - **Resources.** Load average at most 3.64 on 4 cores, the Engine at most 77.2% CPU and about 645 MiB.
 
+## After #3028: Open to Send on the pinned Engine
+
+2026-12-13, build `1e10202` (#3028's branch with the shelf's fix), the pinned Engine, `--levels 1 --samples 10`. The
+shelf now answers at once and is read again when the Conversation's live read says it changed, so the page holds no
+20 s long-poll beside its two live streams. Every round ran and the level passed. Report:
+`member-load/pinned-shelf`.
+
+| Stage | Before (`pinned-baseline`) p50 / p95 | After (`pinned-shelf`) p50 / p95 |
+| --- | --- | --- |
+| Open to Send pressable | 100284 ms / 114320 ms | 1019 ms / 1100 ms |
+| First visible real messages | 266 ms / 950 ms | 321 ms / 773 ms |
+| Agent details | 201 ms / 325 ms | 262 ms / 303 ms |
+| Send to actual Turn start | 682 ms / 785 ms | 601 ms / 664 ms |
+| Turn end to reply drawn | 158 ms / 219 ms | 132 ms / 149 ms |
+
+Load average at most 4.68 on 4 cores; the Engine at most 65.1% CPU.
+
+Run again on the branch's final build (`d8dba55`, with the first page read on the server, report
+`member-load/pinned-3028`), the level passed again: Open to Send pressable p50 1054 ms / p95 1322 ms, First visible
+real messages p95 380 ms (950 ms in `pinned-baseline`), Agent details p95 344 ms. Load average at most 4.83; the Engine
+at most 81.0% CPU.
+
+## After #3028: a private Conversation's first messages at 1 and 3 Members
+
+2026-12-13, build `9470e6e` (#3028's branch on `main`), the fake Engine, `--levels 1,3 --samples 20 --baseline
+docs/measurements/member-load/fake-baseline.json` (from the repository's root). Both levels passed; first target unmet: none. Report: `member-load/fake-3028`.
+
+**Where the wait was.** A run before the fix, with the page's read timed apart (resource timings of
+`intent=read`, 10 samples a level), split each private open's first visible real messages into three waits:
+
+| Members | Wait before the read starts | The read | Read to messages drawn |
+| --- | --- | --- | --- |
+| 1 | 430 to 760 ms | 80 to 200 ms | 30 to 90 ms |
+| 3 | 987 to 1848 ms | 100 to 420 ms | 36 to 350 ms |
+
+The wait before the read dominated: the page asked for its messages only once its code had loaded and hydrated
+(the document itself was complete after about 280 to 420 ms at 1 Member). The Team chat, whose page reads the Engine on the
+server, had no such wait. A cold open also asked a second read about 100 ms after the first, from the sidebar poll's first
+look at the Conversation; it is kept, as it is what keeps an open page fresh.
+
+**The fix.** A private Conversation's page now reads its newest messages on the server while it renders
+(`lib/conversation-messages/first.ts`) and hands them to the transcript, which draws them as soon as it hydrates; the
+browser's own read is no longer on the way to the first messages.
+
+**Private opens only, from the raw samples** (the report's table pools them with the Team chat's):
+
+| Members | Before (this branch before the fix, same host, 20 samples) p95 | After p95 | After, cold / warm p95 |
+| --- | --- | --- | --- |
+| 1 | 769 ms (cold 809, warm 749) | 298 ms (21 opens) | 319 ms / 270 ms |
+| 3 | 1877 ms (cold 1879, warm 1497) | 719 ms (24 opens) | 752 ms / 650 ms |
+
+Pooled with the Team chat, First visible real messages p95 is 295 ms at 1 Member and 650 ms at 3 Members (1533 ms in
+`fake-baseline`). Agent details stayed under target at 3 Members (p95 993 ms against 742 ms before) and is watched:
+the page's server read now runs beside it. The load average reached 8.20 on 4 cores at 3 Members, at the guard's
+limit, which is the sandbox's, not the app's.
+
 ## A delayed or missing event fails the right measure
 
 `tests/member-load.spec.ts`'s second test runs on the fake Engine with 1 Member and 2 samples, once for each fault
@@ -197,5 +253,5 @@ The swing between two runs of the same build on the same host is itself in this 
 4-core sandbox. Compare runs of the same host, and read a change smaller than that swing as no change.
 
 The reports above are kept beside this file, every sample in their `.json`: `member-load/fake-baseline`,
-`member-load/pinned-baseline` and `member-load/pinned-three`. Pass one as `--baseline` to compare after a change. A run
+`member-load/pinned-baseline` and `member-load/pinned-three`; after #3028, `member-load/pinned-shelf`, `member-load/pinned-3028` and `member-load/fake-3028`. Pass one as `--baseline` to compare after a change. A run
 on another host is compared with a baseline of its own, not with these numbers.

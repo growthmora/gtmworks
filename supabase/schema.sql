@@ -4846,6 +4846,32 @@ $$;
 ALTER FUNCTION public.drop_morning_lease(c uuid, holder uuid) OWNER TO postgres;
 
 --
+-- Name: drop_unsent_conversation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if conversation is null or person is null then return false; end if;
+ perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
+ delete from public.conversations v
+  where v.id=conversation and v.person_id=person and v.last_message_at=v.created_at and not v.lead_opening
+   and v.pinned_at is null and v.created_at>now()-interval '1 hour';
+ return found;
+exception when foreign_key_violation then return false;
+end $$;
+
+ALTER FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION drop_unsent_conversation(conversation uuid, person uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) IS 'Lets go the row a first send wrote when the send was refused before the Engine took it (#3028, was #2925).';
+
+--
 -- Name: end_handovers_stopped(bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9344,22 +9370,24 @@ end $$;
 ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO postgres;
 
 --
--- Name: read_conversations(uuid, uuid[], boolean, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: read_conversations(uuid, uuid[], boolean, timestamp with time zone, timestamp with time zone[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) RETURNS SETOF uuid
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone, shown timestamp with time zone[]) RETURNS SETOF uuid
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
  update public.conversations v set read_at=case when read_conversations.seen
    then greatest(coalesce(v.read_at, now()), now(),
-    least(coalesce(read_conversations.server_now, now()), now()+interval '1 hour')) end
-  where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+    least(coalesce(read_conversations.server_now, now()), now()+interval '1 hour'), s.at) end
+  from (select distinct on (one.id) one.id, one.at from unnest(read_conversations.chats, read_conversations.shown) as one(id, at)
+   order by one.id, one.at desc nulls last) s
+  where v.id=s.id and v.company_id=c and v.person_id=auth.uid() and public.is_member(c)
    and public.can_see_agent(c, v.agent_id)
   returning v.id;
 $$;
 
-ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone, shown timestamp with time zone[]) OWNER TO postgres;
 
 --
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12284,7 +12312,7 @@ CREATE FUNCTION public.start_engine_conversation(c uuid, conversation uuid, agen
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare existing public.conversations; chosen public.hermes_agents; held text;
+declare existing public.conversations; chosen public.hermes_agents; held text; made boolean:=false;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or message is null then raise exception 'conversationNotFound' using errcode='22023'; end if;
@@ -12303,16 +12331,21 @@ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
    values(conversation,c,auth.uid(),agent,chosen.name,'gtmworks-'||gen_random_uuid()::text,now())
    returning * into existing;
-  held := existing.hermes_session_id;
+  held := existing.hermes_session_id; made := true;
  else
   -- Writing in an archived Conversation brings it back in its Engine (lib/conversation-session-marks.ts, unarchiveOnWrite).
+  -- #3028: a send that finds the row always moves last_message_at past created_at, even when its transaction began no
+  -- later than the send that wrote the row (now() is the transaction's start, not the lock's), so a refused first send
+  -- never lets go a row a later send took (drop_unsent_conversation).
   update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
-   last_message_at=greatest(last_message_at,now())
+   last_message_at=greatest(last_message_at,now(),created_at+interval '1 microsecond')
    where id=conversation returning hermes_session_id into held;
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,
   'note',(select n.note from public.member_notes n where n.company_id=c and n.person_id=auth.uid()),
-  'owner',public.may_use_lead_tools(c,agent,auth.uid()))
+  'owner',public.may_use_lead_tools(c,agent,auth.uid()),
+  -- #3028 (#2925): this call wrote the row, so a send refused before the Engine took it lets it go (drop_unsent_conversation).
+  'made',made)
   || case when existing.lead_opening then jsonb_build_object('opening',jsonb_build_object(
    'owner',(select split_part(p.name,' ',1) from public.people p where p.id=auth.uid()),
    'language',(select p.language from public.people p where p.id=auth.uid()),
@@ -21148,6 +21181,13 @@ REVOKE ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) FROM PUBLI
 GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenticated;
 
 --
+-- Name: FUNCTION drop_unsent_conversation(conversation uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) TO service_role;
+
+--
 -- Name: FUNCTION end_handovers_stopped(ids bigint[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22663,11 +22703,11 @@ REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
 
 --
--- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone, shown timestamp with time zone[]); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone) TO authenticated;
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone, shown timestamp with time zone[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean, server_now timestamp with time zone, shown timestamp with time zone[]) TO authenticated;
 
 --
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres

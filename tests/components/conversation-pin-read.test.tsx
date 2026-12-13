@@ -40,7 +40,7 @@ test('the open Conversation is never unread, its own menu cannot mark it unread,
  const screen = await draw('cv-new');
  await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();
  expect(screen.getByRole('link', { name: /Ad copy/ }).element().className).not.toContain('is-unread');
- await vi.waitFor(() => expect(mark).toHaveBeenCalledWith(company, 'read', ['cv-new'], true));
+ await vi.waitFor(() => expect(mark).toHaveBeenCalledWith(company, 'read', ['cv-new'], true, { 'cv-new': at(1) }));
  await screen.getByRole('button', { name: 'More: Ad copy for the March sale' }).click();
  const here = screen.getByRole('menuitem', { name: /Mark as unread/ });
  await expect.element(here).toHaveAttribute('aria-disabled', 'true');
@@ -51,24 +51,25 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  const screen = await draw();
  await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
  await screen.getByRole('menuitem', { name: /^Pin/ }).click();
- expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true);
+ expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true, {});
  await vi.waitFor(() => expect([...document.querySelectorAll('.thread-group--pin a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
  await expect.element(screen.getByText('Pinned', { exact: true }).last()).toBeInTheDocument();
  await screen.getByRole('button', { name: 'Undo' }).click();
- expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false);
+ expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false, {});
 
  await screen.getByRole('button', { name: 'More: Stockist outreach list' }).click();
  await screen.getByRole('menuitem', { name: /Mark as unread/ }).click();
- expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-old'], false);
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-old'], false, {});
  await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
 
  await screen.getByRole('button', { name: 'Mark all 3 as read' }).click();
- expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], true);
+ // A read takes the activity time each was shown with (#3028).
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], true, { 'cv-new': at(1), 'cv-mid': at(5), 'cv-old': at(60 * 24 * 5) });
  await expect.element(screen.getByText('3 marked as read')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /Mark all/ })).not.toBeInTheDocument();
  await vi.waitFor(() => expect(document.title).toBe('gtmworks'));
  await screen.getByRole('button', { name: 'Undo' }).click();
- expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], false);
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], false, {});
  await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
 });
 

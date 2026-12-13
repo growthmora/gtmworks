@@ -15,7 +15,8 @@
 //               reached the page; a placeholder is not a start) and its end line, as the live read brought them
 // The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
 // measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long,
-// `delayReadMs` holds each read of the Conversation's messages that long before it is sent. `holdLive` (set on the probe
+// `delayReadMs` holds each read of the Conversation's messages that long before it is sent (the page's own first read,
+// made on the server with the page, is held by holdConversationPages below). `holdLive` (set on the probe
 // by the workload, ms) holds the next live read once before it is sent: the recovery check's one delayed read.
 /** @param {{dropStart?:boolean,delayEndMs?:number,delayReadMs?:number}} fault */
 export function memberLoadProbe(fault) {
@@ -74,4 +75,14 @@ export function memberLoadProbe(fault) {
   });
   return new Response(stream,{status:response.status,statusText:response.statusText,headers:response.headers});
  };
+}
+
+// The delayed read's other half (#3028): a private Conversation's first messages come with its page, read on the server, so
+// the fault holds each such page that long before it is asked for, its first byte held with it. Run in the test process.
+/** @param {import('@playwright/test').BrowserContext} context @param {number} ms */
+export async function holdConversationPages(context,ms) {
+ await context.route(url=>/^\/c\/[^/]+\/conversations\/[^/]+$/.test(url.pathname),async route=>{
+  if(route.request().resourceType()==='document') await new Promise(resolve=>setTimeout(resolve,ms));
+  await route.fallback();
+ });
 }

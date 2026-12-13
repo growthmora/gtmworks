@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
@@ -7,7 +7,7 @@ import { useSentIntoNewChat } from '@/lib/arrivals';
 import { createConversationStore, type ConversationStore, type EngineRead, type Keep, type Refreshed } from '@/app/conversation/conversation-store';
 import type { Page } from '@/app/conversation/store-rows';
 
-export type { Refreshed } from '@/app/conversation/conversation-store';
+export type { EngineRead, Refreshed } from '@/app/conversation/conversation-store';
 
 // A Conversation whose messages are the Engine's (#875): the page draws its frame, Agent and composer from the database
 // and this reads the last 50 messages from the Agent's session on a request of its own (ADR 0030). Scroll to the top
@@ -18,6 +18,9 @@ export type { Refreshed } from '@/app/conversation/conversation-store';
 // is the Conversation store's (conversation-store.ts, ADR 0063): every read takes its number from the store when it is asked
 // for and hands its answer back with it.
 const engineReads=new Map<string,Page>();
+// Set by FirstPreview (first-preview.tsx) around a transcript it put in place of the server's HTML once hydrated: that
+// transcript mounts after hydration, yet it is the page's own load, not a chat reached inside the page.
+export const OpenedWithPage=createContext(false);
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):Page|null {
  const held=engineReads.get(storage);
@@ -58,10 +61,17 @@ const read=async(company:string,conversation:string,offset:number):Promise<Engin
  } catch { return {state:'unread'}; }
 };
 
+// What the server's read draws at once: a page of messages, or an empty Conversation. Any other answer (not read, refused,
+// gone) draws nothing of its own: the browser's read answers it as it did before.
+const servedPage=(read:EngineRead|null):Page|null=>read?.state==='found'&&read.messages.length?{messages:read.messages,nextOffset:read.nextOffset,hasMore:read.hasMore}
+ :read?.state==='none'?{messages:[],nextOffset:0,hasMore:false}:null;
+
 // The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
 // read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
 // `shared`: the page's own Conversation store; a part drawn alone (a component test) holds its own.
-export function useEnginePage(company:string,conversation:string,besides?:()=>void,shared?:ConversationStore) {
+// `served` (#3028): the newest page the server read as it drew the page (`firstMessagesOf`), so the first messages come with
+// the page rather than after the browser's code runs and asks; the browser's own read still follows and lands over it.
+export function useEnginePage(company:string,conversation:string,besides?:()=>void,shared?:ConversationStore,served?:Promise<EngineRead>) {
  const storage=engineKey(company,conversation);
  // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
  // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A
@@ -69,11 +79,17 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const sentInto=useSentIntoNewChat(conversation);
  // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
  // frame, rather than after it: the placeholder never stands while the answer is already here.
- const inPage=useHydrated();
+ const hydrated=useHydrated(); const withPage=useContext(OpenedWithPage); const inPage=hydrated&&!withPage;
+ // The server's page is waited for (the transcript's boundary shows its placeholder meanwhile) only where nothing is drawn
+ // sooner: a chat just started here, or reached inside the page with a read this browser kept, draws that at once.
+ // Only the page the transcript opened with: the page drawn again (a refresh) hands no newer one, and is never waited for.
+ const [opened]=useState(served);
+ const servedFirst=servedPage(opened&&!(sentInto&&sentHere(conversation))&&!(inPage&&rememberedPage(storage))?use(opened):null);
  const [store]=useState(()=>{
   const held=shared??createConversationStore(null,pageKeep(storage));
   const first=sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null;
   if(first) held.seed(first);
+  else if(servedFirst) held.seed(servedFirst);
   return held;
  });
  const view=useSyncExternalStore(store.subscribe,store.view,store.view);

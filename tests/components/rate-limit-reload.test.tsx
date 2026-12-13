@@ -9,12 +9,14 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+import { toast } from '@/app/toast';
 
 // A page opened after a provider's usage limit (#2520): the limit a Turn ended on is read again from the server, so a
 // reset three days away still shows its day and offers Retry; the press arms the retry and the page then follows it,
 // saying when it is sent. A reset today is retried by itself, so the page opened meanwhile follows the retry waiting.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
+vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // Noon of a fixed day, so a retry minutes ahead is today whenever the suite runs.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0)); });
@@ -66,6 +68,74 @@ test('a page opened while a retry today waits follows it and shows its time and 
  server([{ retry: { run: 't-near', in: 5 * 60_000 } }]);
  await render(page('en', { open: true }));
  await expect.poll(() => note('retry-at')?.querySelector('[data-left]') ?? null).toBeTruthy();
+});
+
+// #3028: the person's Turn a usage limit ended is read from the session as its line under their message, with its reset,
+// though the Engine's wake failed after it; that wake's end says it did not finish, never that anyone stopped it.
+test('a usage limit read from the session is drawn under the person\'s message, and a wake that failed after it is no stop', async () => {
+ const reset = Date.now() + 78 * hours;
+ const session = [asked,
+  { id: 2, author: 'engine', author_name: '', body: '', created_at: '2026-12-10T17:25:00Z', kind: 'limit', turn: '1', resets: new Date(reset).toISOString() },
+  { id: 3, author: 'engine', author_name: '', body: 'Facebook post', created_at: '2026-12-11T09:51:00Z', kind: 'notice', turn: '3', notice: { task: 't_45be8db8', title: 'Facebook post', state: 'gaveUp' } },
+  { id: 4, author: 'agent', author_name: 'Ads', body: '', created_at: '2026-12-11T09:54:00Z', turn: '3', cut: true, steps: { list: [], seconds: null } }];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: session, nextOffset: session.length, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(page('en', {}));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('ran out of its allowance');
+ const limit = note('rate-limit')!;
+ expect(limit.textContent).toContain(dayOf(reset, 'en'));
+ expect(limit.getAttribute('role'), 'a line of the thread, not an alert').toBeNull();
+ // Under the person's message, before the wake's line.
+ const kinds = [...document.querySelectorAll('.turns > li')].map(item => item.getAttribute('data-kind') ?? item.getAttribute('data-author'));
+ expect(kinds.slice(0, 3)).toEqual(['person', 'limit', 'notice']);
+ expect(document.querySelector('.turns > li[data-author="person"]')?.nextElementSibling?.getAttribute('data-kind')).toBe('limit');
+ expect(document.body.textContent).not.toContain('Stopped.');
+ expect(note('cut')?.textContent).toContain('Cut off');
+});
+
+// #3028 review: the limit is the Turn's line, not a message that answered: the person's message is still the one with no
+// reply, and Try again sends it once the limit has gone.
+test('a usage limit read from the session keeps Try again under the person\'s message', async () => {
+ const session = [asked, { id: 2, author: 'engine', author_name: '', body: '', created_at: '2026-12-10T17:25:00Z', kind: 'limit', turn: '1' }];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: session, nextOffset: session.length, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(page('en', {}));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('hit the rate limit');
+ await expect.poll(() => note('no-reply')?.querySelector('button')?.textContent).toBe('Try again');
+});
+
+// #2924: a Cancel of the retry that fails says the retry was not cancelled and why, never a send's words about a message
+// still in the box, in both languages.
+test.each([
+ ['en', 'conversationEngineNotReached', 'The retry was not cancelled: the agent engine could not be reached. Try again.'],
+ ['en', 'conversationFailed', 'The retry was not cancelled: the request did not go through. Try again.'],
+ ['ar', 'conversationEngineNotReached', 'ماقدرناش نلغي المحاولة: محرك الوكلاء مش متاح دلوقتي. جرّب تاني.'],
+] as const)('in the %s interface, a Cancel of the retry refused with %s says the retry was not cancelled', async (language, error, said) => {
+ const posts: Record<string, unknown>[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') { posts.push(JSON.parse(String(init.body))); return Promise.resolve(Response.json({ error }, { status: error === 'conversationFailed' ? 500 : 502 })); }
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ retry: { run: 't-near', in: 5 * 60_000 } })}\n`, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ vi.mocked(toast).mockClear();
+ const screen = await render(page(language, { open: true }));
+ await expect.poll(() => note('retry-at')).toBeTruthy();
+ await screen.getByRole('button', { name: language === 'en' ? 'Cancel' : 'إلغاء', exact: true }).click();
+ await expect.poll(() => vi.mocked(toast).mock.calls.length).toBe(1);
+ expect(posts).toEqual([{ company: 'co-1', conversation: expect.any(String), run: 't-near', intent: 'stop' }]);
+ const [text] = vi.mocked(toast).mock.calls[0];
+ expect(text).toBe(said);
+ expect(text).not.toMatch(/message|box|رسالت|المربع/);
 });
 
 // #2669: the Engine's wait line is the Turn's while it runs: the Turn's end line lets it go at once, not only once the

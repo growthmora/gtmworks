@@ -112,7 +112,7 @@ test('Stop ends the reading at once, says so, and gives the focus back to the re
 
 test('with the switch on, the next reply is read when it lands and none already there; the switch is the person\'s own', async () => {
  const screen = await page();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  const toggle = screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ });
  await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
  await expect.element(toggle).toHaveTextContent('Read replies aloudEach new reply from Mira, as it lands');
@@ -122,7 +122,7 @@ test('with the switch on, the next reply is read when it lands and none already 
  // Turn off in the box turns it off, and on again from the menu.
  await screen.getByRole('button', { name: 'Turn off' }).click();
  await expect.poll(() => document.querySelector('.composer__ctx--auto')).toBeNull();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  await expect.element(screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ })).toHaveAttribute('aria-checked', 'false');
  await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
  await expect.element(screen.getByText('Replies are read aloud as they land')).toBeVisible();
@@ -148,7 +148,7 @@ test('with the switch on, the next reply is read when it lands and none already 
 
 test('with the switch on and a message waiting its turn, each reply is read when its own turn ends, not only the last', async () => {
  const screen = await page();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-queued'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
@@ -173,7 +173,7 @@ test('with the switch on and a message waiting its turn, each reply is read when
 
 test('with the switch on, sending a message never reads the reply before it again, and the next reply still is', async () => {
  const screen = await page();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-send'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
@@ -194,7 +194,7 @@ test('with the switch on, sending a message never reads the reply before it agai
 
 test('while the person dictates, a new reply is not read, so the microphone never hears it', async () => {
  const screen = await page();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
  await screen.unmount();
  const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-dictating'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
@@ -241,7 +241,7 @@ test('on a phone only the newest reply shows its row; a tap on another reply ope
 
 test('turning the switch off while a reply is read stops it and still says the switch is off', async () => {
  const screen = await page();
- await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, add a link' }).click();
  await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
  await screen.getByRole('button', { name: 'Read aloud' }).click();
  await expect.poll(() => playing()).toHaveLength(1);

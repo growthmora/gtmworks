@@ -38,6 +38,9 @@ type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
 // account signed in from another tab never gets this reader's list.
 const shownLast=new Map<string,Chat[]>();
 const markAtMost=500;
+// The activity time each Conversation was shown with (#3028): a read takes it, so it is never older than what it read,
+// whichever clock timed that activity.
+const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
@@ -59,17 +62,20 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  useEffect(()=>()=>publishUnread(0),[]);
  // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read.
  const opened=useRef<string|undefined>(undefined);
+ // The list as last drawn, for the activity times a read takes (#3028): set before the read below, in the same commit.
+ const readNow=useRef(read);
+ useEffect(()=>{ readNow.current=read; },[read]);
  useEffect(()=>{
   const left=opened.current; opened.current=current;
   const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
   if(!ids.length||!company) return;
-  void markConversations(company,'read',ids,true).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
+  void markConversations(company,'read',ids,true,shownAt(readNow.current,ids)).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
  },[current,company,mark]);
  // A reply that lands in the open Conversation is read as the poll sees it.
  // Keyed by its last activity, so each newer reply the poll sees is read again.
  const openChat=current?read?.find(chat=>chat.id===current):undefined;
  const openReply=openChat?.unread?openChat.at:null;
- useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true).catch(()=>null); },[openReply,current,company]);
+ useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true,{[current]:openReply}).catch(()=>null); },[openReply,current,company]);
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const grouped=useGroupedConversations();
@@ -121,7 +127,7 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
   const done:string[]=[]; let failed=false;
   for(let from=0;from<ids.length;from+=markAtMost) {
    const part=ids.slice(from,from+markAtMost);
-   const answer=await markConversations(company,kind,part,on).catch(()=>null);
+   const answer=await markConversations(company,kind,part,on,kind==='read'&&on?shownAt(listed,part):{}).catch(()=>null);
    // A part the action changed only some of (an Agent the reader no longer sees) counts as failed for the rest.
    if(answer?.state==='done') { done.push(...answer.done); if(answer.done.length<part.length) failed=true; } else failed=true;
   }

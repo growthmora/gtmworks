@@ -1,8 +1,6 @@
--- #2904: a person's read mark takes the reading server's own time too, and is written only by its signed-in person, as
--- the owner with search_path empty.
+-- #2904: a person's read mark takes the reading server's own time too. The function is #3028's now, which keeps that
+-- time beside the activity time each Conversation was shown with (20270706030280_conversation_read_shown.verify.sql).
 select json_build_object(
- 'read_as_member',(select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.read_conversations(uuid,uuid[],boolean,timestamptz)'::regprocedure)
-  and has_function_privilege('authenticated','public.read_conversations(uuid,uuid[],boolean,timestamptz)','execute')
-  and not has_function_privilege('anon','public.read_conversations(uuid,uuid[],boolean,timestamptz)','execute'),
- 'one_read',(select count(*)=1 from pg_proc where proname='read_conversations' and pronamespace='public'::regnamespace)
+ 'server_now_kept',(select count(*)=1 from pg_proc where proname='read_conversations' and pronamespace='public'::regnamespace
+  and 'server_now'=any(proargnames))
 );

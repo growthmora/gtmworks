@@ -2,7 +2,7 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
 import { imageMarkerWords } from './attachments.mjs';
-import { isAsked, unanswered } from './conversations';
+import { isAside, unanswered } from './conversations';
 import { linkedAgain, linkedChatLines } from './conversation-links.mjs';
 import { startConversationTurn, type ConversationStart } from './conversation-start.mjs';
 
@@ -39,8 +39,8 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    const page=await conversationMessagesPage(db,company,target,{offset,limit:50});
    if(page.state==='agentMissing') return {state:'refused',error:'conversationAgentMissing',status:409};
    if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
-   // A question the Agent asked (#1328) is no message of the person's or reply of the Agent's.
-   const drawn=page.messages.filter(message=>!isAsked(message));
+   // A question the Agent asked (#1328), or a limit's line (#3028), is no message of the person's or reply of the Agent's.
+   const drawn=page.messages.filter(message=>!isAside(message));
    if(!stoppedSeen&&unanswered(drawn.at(-1))) { drawn.pop(); stoppedSeen=true; }
    said=drawn.at(-1)??null;
    if(said||!page.hasMore) break;

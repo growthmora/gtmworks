@@ -10,3 +10,4 @@ also guarded by, ready-made.test.mjs (every role's sentence)
 decision: new
 decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)
 decision, extended (#2784): the first message is drawn at once, so a suggestion or a pick meets no composer holding it.
+decision, extended (#3028, review of #3075): a ready-made role opened over the chat after another Agent was picked is still asked of Lead.
