@@ -16,7 +16,13 @@
 // reads nothing again, so what a spec counts of another page's reads and frames stays as it is.
 //
 // The same seed gives the same delays: each is drawn from the seed, what is held (a request's method and path with its
-// ids taken out) and how many of those came before, never from the clock, so a failure replays with its seed.
+// ids taken out) and how many of those came before in the same spec file, never from the clock, so a failure replays with
+// its seed. The Add-on runs for a lane's whole run, through many spec files: the count starts again with each file, which
+// the test stack names in `PLAN_BOARD_DISORDER_SPEC` (the lane's seed marker, tests/fresh-seed.ts, written as a file's first
+// test restores the lane's seed), so `npx playwright test <one file>` draws the delays that file drew in the run, as the
+// fake Engine started for each file does.
+
+import { readFileSync } from 'node:fs';
 
 /** The longest an answer is held, in milliseconds: inside a test's own waits, as a slow network's jitter is. */
 export const MOST = 250;
@@ -51,13 +57,17 @@ export const kindOfPath=path=>String(path??'').split('?')[0].replace(/[0-9a-f]{8
 /**
  * The mode for one seed, or null when the seed is null. `watched(store)` is the store the live socket watches boards
  * through, so a page's write can have that page read its board again; `hold(request, response)` holds one answer of the API.
- * @param {number|null} seed @param {{most?:number,timer?:(run:()=>void,ms:number)=>unknown}} [options] @returns {Disorder|null}
+ * `spec` names the spec file running now: the counts start again when it changes.
+ * @param {number|null} seed @param {{most?:number,timer?:(run:()=>void,ms:number)=>unknown,spec?:()=>string}} [options] @returns {Disorder|null}
  */
-export function disorder(seed,{most=MOST,timer=setTimeout}={}) {
+export function disorder(seed,{most=MOST,timer=setTimeout,spec=()=>''}={}) {
  if(seed===null) return null;
  const seen=new Map();
+ let counting=spec();
  /** The delay of the next of `kind`: none half the time, otherwise up to `most` milliseconds. @param {string} kind */
  function delay(kind) {
+  const now=spec();
+  if(now!==counting) { counting=now; seen.clear(); }
   const n=seen.get(kind)??0; seen.set(kind,n+1);
   const value=draw((seed^hash(`${kind}#${n}`))>>>0);
   return value<0.5?0:Math.round((value-0.5)*2*most);
@@ -97,5 +107,8 @@ export function disorder(seed,{most=MOST,timer=setTimeout}={}) {
  return {seed,delay,watched,hold};
 }
 
-/** The mode the environment asks for: `PLAN_BOARD_DISORDER` holds the seed, or it is off. */
-export const disorderFromEnvironment=()=>disorder(seedOf(process.env.PLAN_BOARD_DISORDER));
+/** The spec file a marker names (its first line), or '' while there is none. @param {string|undefined} marker */
+export const specIn=marker=>()=>{ if(!marker) return ''; try { return readFileSync(marker,'utf8').split('\n')[0]; } catch { return ''; } };
+
+/** The mode the environment asks for: `PLAN_BOARD_DISORDER` holds the seed, or it is off; `PLAN_BOARD_DISORDER_SPEC` the marker. */
+export const disorderFromEnvironment=()=>disorder(seedOf(process.env.PLAN_BOARD_DISORDER),{spec:specIn(process.env.PLAN_BOARD_DISORDER_SPEC)});

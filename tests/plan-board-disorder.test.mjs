@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MOST, disorder, kindOfPath, seedOf } from '../addons/plan-board/disorder.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MOST, disorder, kindOfPath, seedOf, specIn } from '../addons/plan-board/disorder.mjs';
 
 // The Plan board Add-on's disorderly test mode (#3082, addons/plan-board/disorder.mjs): off without a seed, the same
-// delays from the same seed, an answer of the API held whole, and every open board read again after a write's answer.
+// delays from the same seed, counted again with each spec file, an answer of the API held whole, and the page that wrote
+// told to read its board again.
 
 /** A timer the test runs by hand: each held run with its delay, in the order asked. */
 function handTimer() {
@@ -85,4 +89,22 @@ test('a page\'s write has that page read its board again, and no other page, nor
   assert.deepEqual(unwatched, ['b2']);
   written('DELETE', closed);
   assert.deepEqual(reads, ['mine'], 'a page whose socket closed reads nothing');
+});
+
+test('the count of each kind starts again with each spec file, so one file run alone draws the delays it drew in the run (#3082, CodeRabbit on #3135)', () => {
+  const marker = join(mkdtempSync(join(tmpdir(), 'plan-board-disorder-')), 'seeded-for');
+  const spec = specIn(marker);
+  assert.equal(spec(), '', 'no file has begun');
+  const kinds = ['GET /api/boards/#', 'PATCH /api/cards/#', 'GET /api/boards/#', 'GET /api/boards/#'];
+  // The checklists spec run alone.
+  writeFileSync(marker, 'run-1 tests/plan-board-checklists.spec.ts repeat 0\n0');
+  const alone = disorder(seedOf('r3082-1'), { spec });
+  const drawnAlone = kinds.map(kind => alone.delay(kind));
+  // The run: the card actions spec first on the lane, then the checklists spec.
+  writeFileSync(marker, 'run-2 tests/plan-board-card-actions.spec.ts repeat 0\n0');
+  const run = disorder(seedOf('r3082-1'), { spec });
+  for (const kind of kinds) run.delay(kind);
+  writeFileSync(marker, 'run-2 tests/plan-board-checklists.spec.ts repeat 0\n0');
+  assert.deepEqual(kinds.map(kind => run.delay(kind)), drawnAlone);
+  assert.equal(specIn(undefined)(), '', 'no marker named: one count for the server\'s life');
 });
