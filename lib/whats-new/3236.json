@@ -1,0 +1,6 @@
+{
+ "issue": 3236,
+ "date": "2026-12-13",
+ "en": { "title": "Ad apps warn that they spend money, and searching “ads” finds them", "body": "Meta Ads and TikTok Ads now say, on their card and their page, that every Member who talks to an Agent with the app on can spend through it, as Stripe and PayPal do; and searching Connect apps for “ads” lists the ad apps, not every app." },
+ "ar": { "title": "تطبيقات الإعلانات بتقولك إنها بتصرف فلوس، والبحث عن «اعلانات» بيلاقيها", "body": "Meta Ads وTikTok Ads بقوا بيقولوا في الكارت والصفحة بتاعتهم إن أي عضو بيكلم وكيل التطبيق ده شغال عنده يقدر يصرف من خلاله، زي Stripe وPayPal؛ والبحث في ربط التطبيقات عن «ads» بيعرض تطبيقات الإعلانات بس، مش كل التطبيقات." }
+}

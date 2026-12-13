@@ -30,6 +30,7 @@ export const googleAnalyticsGuide:string;
 export const metaPageGuide:string;
 export const customApp:(key:string,kind?:{command?:boolean})=>App;
 export const presetOf:(key:unknown)=>App|undefined;
+export const appSearchWords:(app:{name:string,style:string,category:string},catalogues:Record<string,string>[])=>string;
 export const serverKeyOf:(name:unknown)=>string;
 export const tokenKeyName:(key:string)=>string;
 export const tokenNameFits:(key:string)=>boolean;
