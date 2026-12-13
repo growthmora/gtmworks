@@ -147,3 +147,31 @@ test('each shape of a tool call\'s snippet is left out, an assistant\'s or a per
   hit('g', null, 'Weekly report')] }], conversations);
  assert.deepEqual(items.map(item => item.id), ['e', 'f', 'g']);
 });
+
+// The snippet's column is the Engine's own choice (`snippet(messages_fts, -1, …)`): the column holding more of the words.
+// A message whose tool call holds more of them than what it said is cut from the call and left out; one whose words hold
+// as many is cut from them and kept (#3285).
+test('a message matched in its words and its tool call is kept or left out by the column its snippet is cut from (#3285)', async () => {
+ const fake = await fakeHermes();
+ try {
+  const call = words => [{ id: 'call-1', type: 'function', function: { name: 'terminal', arguments: JSON.stringify({ command: `echo ${words}` }) } }];
+  fake.settings.sessions.set('session-mine', { profile, started_at: started, messages: [
+   { role: 'assistant', content: 'The report is next.', tool_calls: call('report weasyprint'), timestamp: started }] });
+  fake.settings.sessions.set('session-said', { profile, started_at: started, messages: [
+   { role: 'assistant', content: 'The report needs weasyprint.', tool_calls: call('report weasyprint'), timestamp: started }] });
+  const read = await searchSessions(connection(fake), 'report weasyprint');
+  const kept = ownMessageHits([read], [mine, { id: 'said', session: 'session-said', archived: false }]);
+  assert.deepEqual(kept, { items: [{ id: 'said', snippet: 'The report needs weasyprint.' }], failed: false });
+ } finally { await fake.close(); }
+});
+
+// The limits the shape has while the Engine names no column (the shortcut at lib/conversation-search.mjs): a window that
+// falls wholly on an argument's plain words is still listed, and an assistant's own words quoting an escaped string are
+// left out. Each is written for Omar on #3285; this test tells whoever upgrades it that both change.
+test('the tool-call shape\'s two limits while the Engine names no column (#3285)', () => {
+ const conversations = ['plain', 'quoted'].map(id => ({ id, session: `session-${id}`, archived: false }));
+ const { items } = ownMessageHits([{ state: 'found', hits: [
+  { session: 'session-plain', root: 'session-plain', role: 'assistant', snippet: '...1.5 python-pptx==1.0.2 reportlab==5.1.0 pypdf==5.4.0' },
+  { session: 'session-quoted', root: 'session-quoted', role: 'assistant', snippet: 'For the report, use \\"pdf\\".' }] }], conversations);
+ assert.deepEqual(items.map(item => item.id), ['plain']);
+});
