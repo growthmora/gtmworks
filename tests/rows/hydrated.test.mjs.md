@@ -1,5 +1,5 @@
 file: `hydrated.test.mjs`
-promise: Whether the page has hydrated is one hook, `useHydrated()` in `lib/hydrated.ts`, and a store that reads another value only the browser knows uses the no-op subscribe it exports; a file under `app/`, `lib/`, `components/` or `addons/` that writes its own no-op subscribe or `useSyncExternalStore(…, ()=>true, ()=>false)` fails, naming it (#2992, was #2935).
-runtime: 0.1 s
-also guarded by: components/hydrated.test.tsx (what the hook answers)
-decision: new (#2992)
+promise: Only `tests/hydrated.ts` reads the marks React leaves on a hydrated element (#1418): every other `.ts` file under `tests/` but the component tests waits for a control's handlers with its `hydrated(locator)`, so that detail lives in one place.
+runtime: 0.3 s
+also guarded by: none
+decision: new (#1418)
