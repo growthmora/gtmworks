@@ -5,8 +5,8 @@ import { addonStanding, type AddonRow } from '@/lib/addons.mjs';
 // An Add-on's sidebar entry (#1367) shows while the Add-on is on for the Company. The Shell draws it from the server's read
 // (public.addons_on), and the Add-ons page tells it what it reads back after an install, a removal or the updater's end
 // (app/settings-addons.tsx): at Settings' own address the page cannot draw the sidebar again (app/settings-redraw.ts,
-// #3035), and the entry must show at once all the same (#3141). What the page told holds only until the sidebar is drawn
-// again from the server (`drawn` changes), or the entry is gone (another Company's sidebar): then the server's read holds.
+// #3035), and the entry must show at once all the same (#3141). What the page told holds only until the server reads them
+// again (`drawn` changes; a failed read has no say), or the entry is gone (another Company's sidebar): then the server's read holds.
 const told=new Map<string,boolean>();
 const listeners=new Set<()=>void>();
 const keyOf=(company:string,addon:string)=>`${company} ${addon}`;
@@ -26,14 +26,14 @@ export function addonsShown(company:string,rows:AddonRow[]) {
 
 /**
  * `children` (the entry) while the Add-on is on for the Company: `on` as the server read it, or as the Add-ons page told
- * since. `drawn` marks the server's draw that read `on`, a new one for each.
+ * since. `drawn` marks the server's read of `on`, a new one for each, and is null when that read failed: it then has no say.
  */
-export function SidebarAddon({company,addon,on,drawn,children}:{company:string,addon:string,on:boolean,drawn:number,children:ReactNode}) {
+export function SidebarAddon({company,addon,on,drawn,children}:{company:string,addon:string,on:boolean,drawn:number|null,children:ReactNode}) {
  const key=keyOf(company,addon);
  const shown=useSyncExternalStore(subscribe,()=>told.get(key)??on,()=>on);
  const read=useRef(drawn);
  useEffect(()=>{
-  if(read.current===drawn) return;
+  if(drawn===null||read.current===drawn) return;
   read.current=drawn;
   forget(key);
  },[key,drawn]);

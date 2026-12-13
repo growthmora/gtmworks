@@ -6,7 +6,7 @@ import { addonsShown, SidebarAddon } from '@/app/sidebar-addons';
 // it (public.addons_on), and follows at once what the Add-ons page reads back after an install or a removal, even where the
 // page cannot draw the sidebar again (Settings at their own address, #3035). A later read of the server's is followed again.
 const row = (on: boolean, version: string | null = '0.4.0') => ({ addon: 'plan-board', on, removed: !on, erasing: false, version, state: 'idle' as const, changedAt: null });
-const entry = (company: string, on: boolean, drawn = 1) => <SidebarAddon company={company} addon="plan-board" on={on} drawn={drawn}><button type="button">Plan board</button></SidebarAddon>;
+const entry = (company: string, on: boolean, drawn: number | null = 1) => <SidebarAddon company={company} addon="plan-board" on={on} drawn={drawn}><button type="button">Plan board</button></SidebarAddon>;
 
 test('an entry off for the Company shows once the Add-ons page reads it on, and goes once it reads it off', async () => {
  const screen = await render(entry('c-install', false));
@@ -46,4 +46,14 @@ test('an entry drawn again after another Company\'s page shows the server\'s rea
  const again = await render(entry('c-back', false));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(again.container.textContent).toBe('');
+});
+
+test('a draw whose Add-on read failed leaves what the page told as it is', async () => {
+ const screen = await render(entry('c-unread', false));
+ addonsShown('c-unread', [row(true)]);
+ await expect.element(screen.getByRole('button', { name: 'Plan board' })).toBeVisible();
+ // The sidebar is drawn again but its Add-on read failed: it read nothing, so it has no say.
+ await screen.rerender(entry('c-unread', false, null));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ await expect.element(screen.getByRole('button', { name: 'Plan board' })).toBeVisible();
 });
