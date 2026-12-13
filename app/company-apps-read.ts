@@ -127,7 +127,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // Asked `now`, the read goes beside the ask for the kept list as before; otherwise it waits for that ask, and then, with a list
  // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
  // A retired read draws nothing (#3236): one still waiting is skipped and never goes, and the answer of one already sent is
- // dropped, since the read that retired it (a change's, or the next person's) is the one that answers.
+ // dropped, since the read that retired it (a change's, or the next person's) asks again and is the one that answers (#3247).
  let refused=false; let retired=false;
  control.retire=()=>{ retired=true; control.send(); };
  let asking:Promise<Response>|undefined;
@@ -144,18 +144,22 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  }
  const read=await sent
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
- if(retired) return;
+ const mineStill=()=>current(reader)&&!(reader.person&&asked!==signIns);
+ // The read refused this person (signed out, or no longer a Member): what the web process kept for them is no longer
+ // theirs to see, and is dropped, not kept as an Engine that could not be read.
+ const dropKept=()=>{ held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); };
+ // A retired read's refusal still says so (#3247), while the list held is only the one the web process kept: a newer read that
+ // drew a list of its own cleared `kept`, so an old refusal never erases it.
+ if(retired) { if(refused&&mineStill()&&held.get(key)?.kept) dropKept(); return; }
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
- if(!current(reader)||(reader.person&&asked!==signIns)) return;
+ if(!mineStill()) return;
  if(read&&!orderOf(listOrders,key).draw(mine)) return;
  // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
  if(read) landed=true; else await shown;
- if(!current(reader)||(reader.person&&asked!==signIns)) return;
+ if(!mineStill()) return;
  const last=held.get(key);
- // The read refused this person (signed out, or no longer a Member): what the web process kept for them is no longer
- // theirs to see, and is dropped, not kept as an Engine that could not be read.
- if(refused&&last?.kept) { held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); return; }
+ if(refused&&last?.kept) return dropKept();
  // A read that failed leaves a list this tab read as it is; one only the web process had read is tested as if it were
  // the read, so its apps never stay checking.
  if(!read&&last?.apps&&!last.kept) return;
@@ -211,14 +215,17 @@ export function retestApp(reader:Reader,app:string) {
  void testApp(reader,key,app,signIns,entry.list);
 }
 
-// Every language's read of this Company for this person is stale (no one else's copy is held).
-function staleFor(reader:Pick<Reader,'company'|'person'>) {
+// Every language's read of this Company for this person is stale (no one else's copy is held). Answers the languages whose
+// read on its way it retired: each is asked again, since a retired read draws nothing (#3247).
+function staleFor(reader:Pick<Reader,'company'|'person'>):string[] {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
- for(const key of [...going.keys()]) if(key.startsWith(prefix)) retire(key);
+ const retired=[...going.keys()].filter(key=>key.startsWith(prefix));
+ retired.forEach(retire);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  listeners.forEach(listener=>listener());
+ return retired.map(key=>key.slice(prefix.length));
 }
 // The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
 // shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
@@ -229,18 +236,23 @@ const appsChannel=()=>{
  channel=typeof BroadcastChannel==='function'?new BroadcastChannel('gtmworks-apps'):null;
  if(channel) channel.onmessage=({data}:MessageEvent<Heard>)=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
-  staleFor(data);
-  // A change heard follows a change, not a page load: the list it made stale is read at once (#3236).
-  for(const key of [...held.keys()]) if(key.startsWith(companyOf(data))) void readApps({...data,language:key.slice(companyOf(data).length)},{now:true});
+  const prefix=companyOf(data);
+  const retired=staleFor(data);
+  // A change heard follows a change, not a page load: the list it made stale, and each read it retired (a first read with
+  // nothing held yet among them, #3247), is read at once (#3236).
+  const languages=new Set([...retired,...[...held.keys()].filter(key=>key.startsWith(prefix)).map(key=>key.slice(prefix.length))]);
+  for(const language of languages) void readApps({...data,language},{now:true});
  };
  return channel;
 };
-// An app was connected or disconnected: this tab's reads of the Company are stale, this one is read now, and the other
-// tabs hear of it.
+// An app was connected or disconnected: this tab's reads of the Company are stale, this one is read now, so is each other
+// language's read the change retired (#3247), and the other tabs hear of it.
 export function appsChanged(reader:Reader) {
- staleFor(reader);
+ const retired=staleFor(reader);
  try { appsChannel()?.postMessage({company:reader.company,person:reader.person} satisfies Heard); } catch { /* a tab that cannot post still reads its own */ }
- return readApps(reader,{now:true});
+ const run=readApps(reader,{now:true});
+ for(const language of retired) if(language!==reader.language) void readApps({...reader,language},{now:true});
+ return run;
 }
 
 // Which Agents have which App on, as one string: what another tab's or browser's change can alter. Every Agent is listed

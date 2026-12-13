@@ -107,11 +107,14 @@ test('a change to an app lets go of every language\'s read still on its way, so 
  const arabic = { company, person: '', language: 'ar' };
  void readApps(arabic);
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
+ // The change reads its own language again, and the Arabic list whose read it retired (#3247): that is a read of its own,
+ // not the one begun before the change.
  void appsChanged({ company, person: '', language: 'en' });
- await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
- // The Arabic page asks again: that is a read of its own, not the one begun before the change.
- void readApps(arabic);
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
+ // The Arabic page asks again: it is given the read the change asked.
+ void readApps(arabic);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(lists.length).toBe(3);
  lists.forEach(answer => answer([item('linear', 'off')]));
 });
 
@@ -288,4 +291,54 @@ test('a read a sign-in retires while it waits behind Settings\' reads is never s
  } finally { part(); }
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(asked.lists, 'releasing the Settings part sends nothing for the read of the person before').toBe(lists);
+});
+
+// #3247: a change retires a read with nothing held yet, or another language's, and asks it again, so the list is never left
+// unread; and a retired read the server refuses still drops the list the web process kept.
+function answered(kept: AppItem[] | null) {
+ const lists: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json(kept ? { kept: true, apps: kept } : { kept: false }));
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ return lists;
+}
+test('a change heard from another tab while the first read is on its way reads the list again', async () => {
+ const lists = answered(null);
+ const company = `c-first-heard-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader, { shows: true }); return <p data-first>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000, message: 'the retired first read is asked again' }).toBe(2);
+  lists[1](Response.json({ apps: [item('linear', 'connected')] }));
+  await expect.poll(() => document.querySelector('[data-first]')?.textContent, { timeout: 2000 }).toBe('linear');
+  lists[0](Response.json({ apps: [] }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.querySelector('[data-first]')?.textContent, 'the retired read draws nothing').toBe('linear');
+ } finally { other.close(); }
+});
+
+test('a retired read the server refuses still drops the list the web process kept', async () => {
+ const lists = answered([item('linear', 'connected')]);
+ const company = `c-refused-kept-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader, { shows: true }); return <p data-kept>{held ? held.map(each => each.key).join(',') || 'none' : held === null ? 'unreadable' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-kept]')?.textContent, { timeout: 4000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[0](new Response(null, { status: 403 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  lists[1](new Response(null, { status: 500 }));
+  await expect.poll(() => document.querySelector('[data-kept]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ } finally { other.close(); }
 });
