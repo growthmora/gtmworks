@@ -149,6 +149,9 @@ test('an answered line whose title holds the source separator passes as the tick
   assert.match(changed.stderr, /#3012 does not list/);
   const longer = run(`Closes #3012\n\n- [ ] A — from B — from PR #30011: judged wrong, answered at ${answer}\n`, 'o/r', github);
   assert.equal(longer.status, 1, 'a source the ticket\'s only begins is another source');
+  const url = answered({ 'repos/o/r/issues/3012': { ...ticket([]), body: `${MARK}\n\n## Acceptance\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001 <!-- finding: a%20%E2%80%94%20from%20b -->\n` } });
+  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 0);
+  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001/files: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 1, 'a source the line extends is another source');
   // A line a person shortened to its title still passes by its title.
   assert.equal(run(`Closes #3012\n\n- [ ] The key field blurs — from the review: judged wrong, answered at ${answer}\n`, 'o/r', answered()).status, 0);
 });

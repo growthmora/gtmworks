@@ -22,21 +22,25 @@ export const needsState = labels => !labels.some(label => STATES.includes(label)
  * and written here because the workflow checks out this one file. */
 export const FINDINGS_TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
 
+/** Who may open a findings ticket: a person with write access (a session files with its owner's token) or a workflow's bot.
+ * An issue an outsider writes the mark into is triaged like any other (CodeRabbit's review of #3188). */
+const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const filedByTrusted = issue => TRUSTED.includes(issue.author_association) || issue.user?.type === 'Bot';
+
 const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
 
 /** 'labelled', 'left' or 'failed'. */
 export function run({ issue, repository, gh }) {
+  let read;
   let labels;
-  let body;
   try {
-    const read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
+    read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
     labels = labelNames(read);
-    body = String(read.body ?? '');
   } catch (error) {
     warn(`read #${issue}`, error);
     return 'failed';
   }
-  if (body.includes(FINDINGS_TICKET)) {
+  if (String(read.body ?? '').includes(FINDINGS_TICKET) && filedByTrusted(read)) {
     console.log(`#${issue} is a findings ticket: its filer (scripts/finding.mjs) gives it its state, so it is left as it is`);
     return 'left';
   }

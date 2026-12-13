@@ -31,13 +31,13 @@ test('an issue with any state, or a flaky one, is left as it is', () => {
   assert.equal(needsState(['flaky']), false);
 });
 
-const fakeGh = (labels, body = '') => {
+const fakeGh = (labels, body = '', author = { author_association: 'OWNER', user: { type: 'User' } }) => {
   const calls = [];
   const gh = args => {
     calls.push(args);
     assert.equal(args[0], 'api', 'REST only');
     const line = args.join(' ');
-    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, body, labels: labels.map(name => ({ name })) });
+    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, body, ...author, labels: labels.map(name => ({ name })) });
     if (line === 'api --method POST repos/o/r/issues/27/labels -f labels[]=needs-triage') return '[]';
     throw new Error(`unexpected call: ${line}`);
   };
@@ -70,6 +70,18 @@ test('a findings ticket opened with no state is read once and left, never labell
   const { gh, calls } = fakeGh(['area:ci', 'enhancement'], `${TICKET}\nThe findings of \`area:ci\` ready to build`);
   assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left');
   assert.deepEqual(calls.map(call => call.join(' ')), ['api repos/o/r/issues/27']);
+  const bot = fakeGh([], TICKET, { author_association: 'NONE', user: { type: 'Bot' } });
+  assert.equal(run({ issue: 27, repository: 'o/r', gh: bot.gh }), 'left', 'a workflow\'s bot files one too');
+});
+
+// CodeRabbit's review of #3188: the mark is text anyone can write into an issue, so only a filer with write access, or a
+// workflow's bot, takes the triage label off an issue.
+test('an issue an outsider opened with the findings-ticket mark still gets needs-triage', t => {
+  quiet(t);
+  for (const author_association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR']) {
+    const { gh } = fakeGh([], TICKET, { author_association, user: { type: 'User' } });
+    assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'labelled', author_association);
+  }
 });
 
 test('a failed read or write is a warning, and the command fails the job so the stateless issue is seen', t => {

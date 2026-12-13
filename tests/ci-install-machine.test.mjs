@@ -41,6 +41,7 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
 const installerTags = ['alpine:3.21', 'node:22.14.0-alpine3.21'];
 test('every Docker Hub image the proof lists is pinned by digest, the installer\'s own two tags aside', () => {
   const images = run('images').stdout.trim().split('\n');
+  for (const tag of installerTags) assert.ok(images.includes(tag), `${tag}, which the installer runs, is still loaded`);
   const dockerHub = images.filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
   for (const image of dockerHub) {
     if (installerTags.includes(image)) continue;

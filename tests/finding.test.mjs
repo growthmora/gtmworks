@@ -536,6 +536,23 @@ test('a new findings ticket whose label write landed though its answer was lost 
   assert.ok(!calls.some(({ args }) => args.join(' ') === `api --method PATCH repos/o/r/issues/${filed.number} --input -`), 'and nothing closes it');
 });
 
+test('a new findings ticket whose label write failed and whose labels cannot be read is left open, never closed on a guess', () => {
+  const { gh: base, issues } = fakeGithub();
+  let opened;
+  let reads = 0;
+  const unread = Object.assign((args, input) => {
+    const line = args.join(' ');
+    if (/\/labels --input -$/.test(line)) throw new Error('HTTP 502: label write failed');
+    if (opened && line === `api repos/o/r/issues/${opened}`) { reads += 1; throw new Error('HTTP 502: read failed'); }
+    const out = base(args, input);
+    if (line === 'api --method POST repos/o/r/issues --input -') opened = JSON.parse(out).number;
+    return out;
+  }, { settle: base.settle });
+  assert.throws(() => file(unread), /label write failed/);
+  assert.equal(issues[opened].state, 'open', 'its label state is unknown, so it is not closed');
+  assert.equal(reads, 3, 'read three times');
+});
+
 test('findingTexts lists each findings line as written, its identity left out, a title that holds the separator whole', () => {
   const body = `${TICKET}\n\n## Acceptance\n\n- [ ] A — from B — from PR #1 <!-- finding: a%20%E2%80%94%20from%20b -->\n- [x] C — from D <!-- finding: c -->\n\n## Hermes charter\n\n- [ ] **Home.** Each line names its own Home.\n`;
   assert.deepEqual(findingTexts(body), ['A — from B — from PR #1', 'C — from D']);

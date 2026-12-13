@@ -28,8 +28,11 @@ const reasons = [];
 /** Whether the ticket lists the line: one of its findings lines, as written (`findingTexts`), starts it, so a title that
  * holds ` — from ` itself is read whole (#3179); else, for a line a person shortened, its text before its first ` — from `
  * is a title the ticket lists. */
-const lists = (ticketBody, text, title) => findingTexts(ticketBody).some(written => text.startsWith(written) && !/^\w/.test(text.slice(written.length)))
+const lists = (ticketBody, text, title) => findingTexts(ticketBody).some(written => text.startsWith(written) && answerFollows(text.slice(written.length)))
   || listed(ticketBody, title);
+/** What may follow a written line: nothing, or the answer after a space or a `:`, `,` or `;` and a space, so a source the
+ * line extends (`#30011`, `…/pull/3001/files`) is another source. */
+const answerFollows = rest => rest === '' || /^(\s|[:,;](\s|$))/.test(rest);
 /** Why a link does not answer a findings line (`text`, its first ` — from ` cutting `title`), or nothing when it does: the
  * issue it names is a findings ticket that lists the line, and the comment is on that issue. */
 function refusal(text, title, name, number, id) {

@@ -348,6 +348,17 @@ function readIssue({ repository, number, gh }) {
   return { number, open: issue.state === 'open', body: issue.body, url: issue.html_url, labels: labelNames(issue), comments: Number(issue.comments ?? 0) };
 }
 
+/** Whether an issue carries every one of the labels: true or false from a read, undefined when three reads failed. */
+function labelsLanded({ repository, number, labels, gh }) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const now = readIssue({ repository, number, gh }).labels;
+      return labels.every(label => now.includes(label));
+    } catch { /* read again */ }
+  }
+  return undefined;
+}
+
 /** The issue as it is now, if it still fits; otherwise nothing. */
 function current({ repository, number, fits, gh }) {
   const now = readIssue({ repository, number, gh });
@@ -406,19 +417,21 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
   // A ticket whose label could not be added is closed too: no list would find it again, and the retry opens another.
-  // A label write whose answer was lost may have landed, though: the ticket is read again first and closed only while it
-  // still lacks its label; one that has it is ready, with its brief (the label follows it), and is kept (#3179).
+  // A label write whose answer was lost may have landed, though: the ticket is read again first (up to three times) and
+  // closed only when a read shows it still lacks its label; one that has it is ready, with its brief (the label follows
+  // it), and is kept; one that cannot be read is left open (#3179).
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
     if (!where.afterBrief.length) throw error;
-    let ready = false;
-    try { const { labels } = readIssue({ repository, number: opened.number, gh }); ready = where.afterBrief.every(label => labels.includes(label)); } catch { /* unread: closed as before */ }
-    if (!ready) {
+    const ready = labelsLanded({ repository, number: opened.number, labels: where.afterBrief, gh });
+    // A ticket whose labels could not be read is left open: it may be ready, with its brief, and another filing may have
+    // written to it, so only a read that shows the label missing closes it.
+    if (ready === false) {
       try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
-      throw error;
     }
+    if (ready !== true) throw error;
   }
   const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
