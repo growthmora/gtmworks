@@ -240,7 +240,9 @@ if action == 'collide':
     sys.exit(0)
 if action == 'crash':
     # The process ends right after the step's nth call, as an Engine stopped there would: nothing after it runs.
-    real = getattr(reserved, step)
+    # A step is one of the plugin's own, or Path.rename, the folder move itself, which the code before #3126 made too.
+    owner = pathlib.Path if step == 'Path.rename' else reserved
+    real = getattr(owner, step.split('.')[-1])
     calls = []
     def stop(*args, **kwargs):
         out = real(*args, **kwargs)
@@ -251,7 +253,7 @@ if action == 'crash':
             sys.stdout.flush()
             os._exit(9)
         return out
-    setattr(reserved, step, stop)
+    setattr(owner, step.split('.')[-1], stop)
     reserved.rename(target, ['task-drafts'], engine=engine)
     print(json.dumps({'finished': True}))
     sys.exit(0)
@@ -269,7 +271,7 @@ answer['kept'] = reserved.kept(target, engine=engine)
 print(json.dumps(answer))
 `;
 
-for(const [step,nth] of [['_record',1],['_unlock',1],['_untrack',1],['_rename_text',1],['_move_folder',1],['_record',2]]) {
+for(const [step,nth] of [['_record',1],['_unlock',1],['_untrack',1],['_rename_text',1],['_move_folder',1],['_record',2],['Path.rename',1]]) {
  test(`a rename the Engine stops after ${step} (call ${nth}) is finished at the next start, unlocked, untracked by the hub, and answered until it is logged`, async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
