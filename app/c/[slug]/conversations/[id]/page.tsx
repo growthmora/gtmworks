@@ -26,6 +26,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
 import { firstMessagesOf } from '@/lib/conversation-messages/first';
+import { FirstPreview } from '@/app/conversation/first-preview';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -96,5 +97,6 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
 function Loaded({frame,team,open,limited,owner,first}:{frame:ReturnType<typeof conversationFrame>,team:boolean,open:boolean,limited:number|null,owner:boolean,first?:ReturnType<typeof firstMessagesOf>}) {
  // Everything outside this boundary is drawn by now, so the page's first bytes leave next.
  markOpen('firstByte');
- return <EngineLoaded key={frame.conversation.id} initial={frame} team={team} open={open} limited={limited===null?undefined:new Date(limited).toISOString()} owner={owner} first={first}/>;
+ // The first messages read here are drawn in the page's HTML, and the transcript takes their place once hydrated (#3028).
+ return <FirstPreview key={frame.conversation.id} first={first}><EngineLoaded initial={frame} team={team} open={open} limited={limited===null?undefined:new Date(limited).toISOString()} owner={owner} first={first}/></FirstPreview>;
 }

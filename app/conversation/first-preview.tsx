@@ -1,0 +1,29 @@
+'use client';
+import { use, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { useHydrated } from '@/lib/hydrated';
+import type { EngineRead } from '@/app/conversation/engine-page';
+
+// A private Conversation's first messages, read on the server as its page is drawn (#3028), are in the page's first HTML:
+// a person opening it reads them before the page's code has loaded. Until the page has hydrated, they are drawn here as a
+// plain list, the same on the server and in the browser's first draw, since the transcript also draws what this browser
+// keeps (a send on its way, a Try again, the place it was read to) and the server knows none of it. Once hydrated, the
+// transcript (`children`) takes their place, opened with the same page, so the browser reads nothing more to draw it.
+export function FirstPreview({first,children}:{first?:Promise<EngineRead>,children:ReactNode}) {
+ const hydrated=useHydrated();
+ if(!first||hydrated) return children;
+ return <FirstMessages read={use(first)}/>;
+}
+
+function FirstMessages({read}:{read:EngineRead}) {
+ const {t}=useI18n();
+ const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim()):[];
+ // Nothing read (none, or a read that failed): the transcript's own placeholder and read follow once hydrated.
+ if(read.state!=='found'&&read.state!=='none') return null;
+ return <div className="transcript" aria-busy="true"><div className="transcript__col">
+  <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>message.author==='person'
+   ?<li key={message.id} className="turn turn--user msg" data-author="person"><div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
+   :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
+    <div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div></li>)}</ol>
+ </div></div>;
+}
