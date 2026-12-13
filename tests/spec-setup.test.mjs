@@ -23,7 +23,16 @@ const linesMatching = (files, pattern) => files.flatMap(({ path, text }) =>
 const noRecordedSpace = new Set(['tests/settings-engine-fanout.spec.ts']);
 test('no spec records a Company\'s shared space by hand: giveSharedSpace gives it', () => {
  assert.deepEqual(linesMatching(specs, /insert into public\.company_shared_spaces|record_shared_space\(/), []);
- assert.deepEqual(linesMatching(specs.filter(({ path }) => !noRecordedSpace.has(path)), /profiles\.set\(\s*(?:`cs-|space\b)/), []);
+ // The space's profile set by name, or in a loop over the Company's profiles that names it (learning.spec.ts did so).
+ assert.deepEqual(linesMatching(specs.filter(({ path }) => !noRecordedSpace.has(path)), handBuiltSpace), []);
+});
+
+const handBuiltSpace = /profiles\.set\(\s*(?:`cs-|space\b)|\[[^\]]*(?:`cs-|\bspace\b)[^\]]*\]\)\s*(?:\w+\.)*profiles\.set\(/;
+test('the shared-space check finds the space set by name and in a loop over profiles', () => {
+ assert.ok(handBuiltSpace.test(" fake.settings.profiles.set(space,{soul:''});"));
+ assert.ok(handBuiltSpace.test(" for(const name of [profile,writerProfile,space]) fake.settings.profiles.set(name,{key:name===space?null:key});"));
+ assert.ok(!handBuiltSpace.test(" for(const name of [profile,writerProfile]) fake.settings.profiles.set(name,{soul:''});"));
+ assert.ok(!handBuiltSpace.test(" fake.settings.profiles.set(profile,{config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});"));
 });
 
 test('no test turns gtmworks\'s plugin on: the fake Engine starts with it, as every install does', () => {
@@ -41,6 +50,17 @@ test('a spec holds an Engine read with holdManaged, and sets managedDelay itself
   // Each is one line: what follows `managedDelay=` to the line's end.
   [...text.matchAll(/managedDelay\s*=(?!=)(.*)$/gm)].map(match => ({ where: `${path}: ${match[0].trim().slice(0, 160)}`, value: match[1].trim() })));
  assert.ok(statements.length > 0, 'the specs that slow a read are read');
- const delays = /^null;|^\(\)\s*=>\s*\d+;|\?\s*\d+\s*:\s*null;|return \d+;/;
- assert.deepEqual(statements.filter(({ value }) => !delays.test(value)).map(({ where }) => where), []);
+ assert.deepEqual(statements.filter(({ value }) => !isDelay(value)).map(({ where }) => where), []);
+});
+
+// A delay is `null`, or a callback whose every answer is a number of milliseconds or null: a shape it takes, and no
+// `return` of anything else (a promise returned on one path is a hold, though another path returns a number).
+const delayShape = /^null;|^\(\)\s*=>\s*\d+;|\?\s*\d+\s*:\s*null;|return \d+;/;
+const isDelay = value => delayShape.test(value)
+ && [...value.matchAll(/\breturn\b([^;}]*)/g)].every(([, what]) => /^\s*(?:\d+|null)\s*$/.test(what));
+test('the delay check passes a number of milliseconds and refuses a promise on any path', () => {
+ for(const delay of ['null;', '()=>3000;', "(method,path)=>method==='GET'&&path.startsWith('/api/x')?5000:null;",
+  "(method,path)=>{ if(method==='GET') { held=true; return 5000; } return null; };"]) assert.ok(isDelay(delay), delay);
+ for(const hold of ["(method)=>{ if(method==='GET') return gate; return 100; };", "(method)=>method==='GET'?gate:null;",
+  "(method,path)=>{ if(match(method,path)) { held++; return wait; } return null; };"]) assert.ok(!isDelay(hold), hold);
 });

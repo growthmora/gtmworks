@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #28: Settings › Learning lists what each Agent learned: the Skills the Engine's learning graph marks, and no Skill is
@@ -25,7 +26,8 @@ test.beforeAll(async({browser},testInfo)=>{
  fake=await laneHermes();
  fake.settings.configDefaults=fixture.defaults;
  fake.settings.configSchema={fields:fixture.schema,category_order:[]};
- for(const name of [profile,writerProfile,space]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:name===space?null:fake.settings.key,config:{},credentials:{}});
+ for(const name of [profile,writerProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,company,{key:null});
  const skillMd=`---\nname: weekly-recap\ndescription: Writes the Friday recap.\n---\n\nDo the thing.\n`;
  fake.settings.skills.set(profile,new Map([['weekly-recap',skillMd]]));
  fake.settings.learnedSkills.set(profile,new Set(['weekly-recap']));
