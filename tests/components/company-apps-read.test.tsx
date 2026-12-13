@@ -108,10 +108,12 @@ test('a change to an app lets go of every language\'s read still on its way, so 
  void readApps(arabic);
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(1);
  void appsChanged({ company, person: '', language: 'en' });
- await expect.poll(() => lists.length, { timeout: 4000 }).toBe(2);
- // The Arabic page asks again: that is a read of its own, not the one begun before the change.
- void readApps(arabic);
+ // The change reads its own language and asks the Arabic read again (#3236): a read of its own, not the one begun before it.
  await expect.poll(() => lists.length, { timeout: 4000 }).toBe(3);
+ // The Arabic page asking now is given that new read, never the retired one.
+ void readApps(arabic);
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(lists.length).toBe(3);
  lists.forEach(answer => answer([item('linear', 'off')]));
 });
 
@@ -288,4 +290,52 @@ test('a read a sign-in retires while it waits behind Settings\' reads is never s
  } finally { part(); }
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(asked.lists, 'releasing the Settings part sends nothing for the read of the person before').toBe(lists);
+});
+
+// #3236 review: a change heard while a read is on its way retires it and asks again, and a retired read refused still drops
+// what the web process kept.
+function answeredByHand(kept: AppItem[] | null) {
+ const lists: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json(kept ? { apps: kept, readAt: 1, kept: true } : { kept: false }));
+  if (address.searchParams.has('test')) return Promise.resolve(tested('connected'));
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ return lists;
+}
+test('a change heard from another tab while the first read is on its way reads the list again', async () => {
+ const lists = answeredByHand(null);
+ const company = `c-heard-first-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-first>{held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000, message: 'the retired first read is asked again' }).toBe(2);
+  lists[0](Response.json({ apps: [item('notion', 'connected')] }));
+  lists[1](Response.json({ apps: [item('linear', 'connected')] }));
+  await expect.poll(() => document.querySelector('[data-first]')?.textContent, { timeout: 2000 }).toBe('linear');
+ } finally { other.close(); }
+});
+
+test('a retired read the server refuses still drops the list the web process kept', async () => {
+ const lists = answeredByHand([item('linear', 'connected')]);
+ const company = `c-retired-refused-${++companies}`;
+ const reader = { company, person: '', language: 'en' };
+ function Show() { const held = useCompanyApps(reader); return <p data-refused>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('linear');
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[0](new Response('{}', { status: 403 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  lists[1](new Response('{}', { status: 500 }));
+  await expect.poll(() => document.querySelector('[data-refused]')?.textContent, { timeout: 2000 }).toBe('unreadable');
+ } finally { other.close(); }
 });
