@@ -69,7 +69,9 @@ const offered=(picks:{text:string,claude:boolean}[])=>picks.map(pick=>pick.text.
 // One Provider's details on Settings, opened from its row.
 async function details(page:Page,entry:string) {
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(async()=>{ await page.locator(`#pv-row-${entry}`).click(); await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(async()=>{ if(await page.locator(`#pv-row-${entry}`).getAttribute('aria-expanded')!=='true') await page.locator(`#pv-row-${entry}`).click(); await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // Its models are closed until opened (#2705).
+ await page.locator(`#pv-d-${entry}-models-h`).click();
  return page.locator(`#pv-d-${entry}-models`);
 }
 const switches=()=>rows(`select entry,model,enabled from public.company_provider_models where company_id='${company}' order by entry,model`);

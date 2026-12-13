@@ -51,7 +51,8 @@ test('Models opened a second time after a reload shows what it read before, then
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the parts say they are reading, then fill in.
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(choices.nth(1)).toBeVisible({timeout:30000});
+ // The Fallback model is a closed row (#2705): its choices are there once the part read them.
+ await expect(choices.nth(1)).toBeAttached({timeout:30000});
  await expect(reading).toHaveCount(0);
  const before=await choices.count();
  // The Engine now lists one more model and answers every call in three seconds.
