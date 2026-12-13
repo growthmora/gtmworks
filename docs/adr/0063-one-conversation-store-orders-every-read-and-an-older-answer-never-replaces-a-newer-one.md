@@ -63,7 +63,10 @@ behind about 27 of the 76 flaky issues the spec counted (#2211, #2208, #1228, #1
 5. **The same rule for any read the page does not own.** Settings › Apps (`app/company-apps-read.ts`) reads a Company's
    apps through the same primitive, `lib/read-order.ts`: one read of the list per open, shared by every part of the
    page that shows the apps (the Shell's button, the sheet, Settings), and an app's test answer replaces the app's state
-   only when no test asked after it has already answered (closes #2634).
+   only when no test asked after it has already answered (closes #2634). The Kanban board's orchestration settings
+   (`app/board-orchestration.tsx`) and its archived list (`app/board-archive.tsx` `ArchivedList`) follow it too (#2984): a
+   read takes its number when it is asked for, a change of a setting is a cut (`fence`) that drops every read asked before
+   it, and the archived list's "Show more" never puts an older list back over the list read again after a restore.
 6. **The store keeps nothing Hermes keeps.** It is in the person's browser's memory, and the last read of each of the
    ten last Conversations stays in the tab's `sessionStorage` as before. It stores nothing in gtmworks's database (ADR
    0033), and the queue of ADR 0049 is not in it.

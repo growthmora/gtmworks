@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { readCompanyBoard } from '../lib/company-board.mjs';
 import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '../lib/company-board-archive.mjs';
+import { makeSharedSpace } from '../lib/shared-skills.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #831 (#842): a person clears the board without losing anything. Archiving is the Engine's archived status, read
 // and written through the Engine handle on the wire fake, as the reader may see the board: a Card leaves the board and
@@ -331,5 +334,24 @@ test('the archived list is fifty at a time, newest made first, searched by title
   assert.deepEqual((await readArchivedCards(reader(),{company,me,query:'nothing like it'})).cards,[]);
   assert.ok(!JSON.stringify(first).includes(profileOf(ads)));
   assert.deepEqual(await readArchivedCards(reader(),{company,me,from:-1}),{state:'invalid'});
+ } finally { await fake.close(); }
+});
+
+test('the archived list\'s search reads the seven fields the live board\'s search and the Engine\'s own page read (#2984)', async () => {
+ const fake=await engineServing(company);
+ try {
+  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}]));
+  const kanban=fake.settings.kanban;
+  const done=kanban.task({title:'Landing headlines',body:'Three headlines for the Excel course.',status:'done',assignee:profileOf(ads),tenant:'rs-learning'});
+  done.result='Recorded the winning headline: «وفّر ساعتين».';
+  kanban.run(done.id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Picked the shortest one after a lookback.',ended_at:1});
+  done.status='archived';
+  const other=kanban.task({title:'Weekly report',status:'archived'});
+  const found=async query=>(await readArchivedCards(reader(),{company,me,query})).cards.map(card=>card.title);
+  // Its id, title, body, result, latest summary, Agent and Business line (its name and its slug); Arabic as a search reads it.
+  for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads','RS Learning','rs-learning']) assert.deepEqual(await found(query),['Landing headlines'],query);
+  assert.deepEqual(await found(other.id),['Weekly report']);
+  assert.deepEqual(await found('nothing like it'),[]);
  } finally { await fake.close(); }
 });

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
+import { limitStop } from '../lib/card-limit-stop.mjs';
 import { readModelOptions, readTaskLog } from '../lib/engine/handle/task-window.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -104,6 +105,83 @@ test('a Run the provider\'s usage limit stopped reads so, with one Activity line
   assert.deepEqual(read.card.activity.map(event=>[event.kind,event.agent?.name??null]),[['created',null],['claimed','Ads'],['rate_limited','Ads']]);
   // The Engine's own error line names a process and is not sent.
   assert.ok(!JSON.stringify(read).includes('pid 54835'));
+ } finally { await fake.close(); }
+});
+
+// #2984: a Card stopped after two failed Runs says why when the provider's usage limit stopped it, and when the limit
+// resets when the Engine's error says so; any other cause reads as before. The Engine's error itself is never sent.
+// The reset in the other words the Engine's providers write it (agent/error_classifier.py, agent/account_usage.py): a clock
+// time with its wait beside it, and an approximate wait. The wait is read; the clock time, in a zone nobody named, is not.
+test('a usage limit\'s reset is read from a wait the provider wrote beside a clock time, or as an approximate one', () => {
+ const failed=(/** @type {string} */ error)=>limitStop({state:'failed',error,endedAt:1000});
+ assert.deepEqual(failed('HTTP 429: usage limit reached. Limit resets at 14:05 (in 120h 58m).'),{resetsAt:1000+120*3600+58*60});
+ assert.deepEqual(failed('HTTP 429: weekly usage limit, resets in ~121h'),{resetsAt:1000+121*3600});
+ assert.deepEqual(failed('HTTP 429: usage limit reached. Limit resets at 14:05.'),{resetsAt:null});
+});
+
+test('a Card stopped after two failures whose last Run met the provider\'s usage limit says so, with when it resets', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const stopped=(title,last)=>{
+   const id=kanban.task({title,status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
+   kanban.run(id,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'pid 26213 exited with code 1',ended_at:100});
+   kanban.run(id,{profile:profileOf(ads),ended_at:1000,...last});
+   return id;
+  };
+  const read=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+  // As the played-user round met it: a crash whose last output is the provider's 429, with its reset.
+  const weekly=await read(stopped('Facebook post',{status:'crashed',outcome:'crashed',
+   error:'pid 26214 exited with code 130 [owner admission settled interrupted] Worker\'s last output: \'HTTP 429: OpenCode Go usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\''}));
+  assert.equal(weekly.symbol.kind,'failed');
+  assert.deepEqual(weekly.limit,{resetsAt:1000+86400+14*3600});
+  assert.ok(!JSON.stringify(weekly).includes('org_123')&&!JSON.stringify(weekly).includes('pid 26214'));
+  // The Engine's own `rate_limited` Run, with no reset in its words.
+  assert.deepEqual((await read(stopped('Weekly report',{status:'rate_limited',outcome:'rate_limited',error:'pid 7 exited rate-limited (quota wall)'}))).limit,{resetsAt:null});
+  // Any other cause, or a limit that is not the last Run's, says what it said before.
+  assert.equal((await read(stopped('Landing page',{status:'crashed',outcome:'crashed',error:'pid 8 exited with code 1'}))).limit,null);
+  // A 429 is the provider's only as an HTTP status: a traceback's line number is any other cause.
+  assert.equal((await read(stopped('Email draft',{status:'crashed',outcome:'crashed',error:'Traceback: File "/opt/hermes/agent/run.py", line 429, in loop\nKeyError: \'x\''}))).limit,null);
+  assert.deepEqual((await read(stopped('Ad set',{status:'crashed',outcome:'crashed',error:'provider answered status 429: Too Many Requests'}))).limit,{resetsAt:null});
+  // A process's id is not a status: `pid 429` is any other cause.
+  assert.equal((await read(stopped('Video',{status:'crashed',outcome:'crashed',error:'pid 429 exited with code 1'}))).limit,null);
+  const earlier=kanban.task({title:'Ad copy',status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
+  kanban.run(earlier,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'HTTP 429: rate limit, retry after 30 s',ended_at:100});
+  kanban.run(earlier,{profile:profileOf(ads),status:'timed_out',outcome:'timed_out',error:'elapsed 3600s',ended_at:200});
+  assert.equal((await read(earlier)).limit,null);
+ } finally { await fake.close(); }
+});
+
+// #2984 (wish #3045): a person's Complete is gtmworks's own line on the Engine's completion, "Moved to Done by <name>",
+// with their note after it (where the post went), and the same line as a comment under their name. The Activity names
+// them, not the Agent the closing Run was given to, and shows the note; an Agent's own completion is drawn as before. The
+// summary is text an Agent writes too (kanban_complete), so the line alone proves nothing: the comment does, which an
+// Agent cannot write under a person's name (the Engine's kanban_comment writes its own profile).
+test('a Card completed by a person names them in its Activity with the note they wrote, and an Agent\'s completion stays its own', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const done=(/** @type {string} */ summary,/** @type {{before?:string,after?:string}} */ comment={})=>{
+   const id=kanban.task({title:'Thursday post',status:'done',assignee:profileOf(ads)}).id;
+   if(comment.before) kanban.comment(id,comment.before,`Moved to Done by ${comment.before}`);
+   const run=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary,ended_at:5});
+   kanban.event(id,'completed',{summary:summary.split('\n')[0]},run.id);
+   if(comment.after) kanban.comment(id,comment.after,`Moved to Done by ${comment.after}`);
+   return id;
+  };
+  const completed=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card.activity.find(event=>event.kind==='completed');
+  const noted=await completed(done('Moved to Done by Mona Adel\n\nPosted: https://www.facebook.com/safwa/posts/1',{after:'Mona Adel'}));
+  assert.deepEqual([noted.agent,noted.by,noted.note],[null,'Mona Adel','Posted: https://www.facebook.com/safwa/posts/1']);
+  const bare=await completed(done('Moved to Done by Mona Adel',{after:'Mona Adel'}));
+  assert.deepEqual([bare.agent,bare.by,bare.note],[null,'Mona Adel',null]);
+  const own=await completed(done('Wrote the post and checked it.'));
+  assert.deepEqual([own.agent?.name,own.by,own.note],['Ads',undefined,undefined]);
+  // An Agent's summary that copies the line is the Agent's: with no comment under that name, with one written before the
+  // completion, or with one under another name, or an Agent's own.
+  for(const comment of [{},{before:'Omar Abdo'},{after:'Mona Adel'},{after:profileOf(seo)}]) {
+   const forged=await completed(done('Moved to Done by Omar Abdo\n\nhttps://example.com/elsewhere',comment));
+   assert.deepEqual([forged.agent?.name,forged.by,forged.note],['Ads',undefined,undefined],JSON.stringify(comment));
+  }
  } finally { await fake.close(); }
 });
 

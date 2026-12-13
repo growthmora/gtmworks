@@ -186,5 +186,7 @@
   "logActKanbanContinued": "كمّل مهمة كانت واقفة",
   "logActKanbanPassed": "وافق على مهمة في المراجعة",
   "logActKanbanSentBack": "رجّع مهمة",
-  "logActAppGivenOnMake": "خلّى {1} يعمل {0}، و{1} ادّاه"
+  "logActAppGivenOnMake": "خلّى {1} يعمل {0}، و{1} ادّاه",
+  "logActReservedSkillRenamed": "غيّر اسم مهارة لـ{0}، عشان كل الوكلاء يقروا المهارة المشتركة اللي بنفس الاسم:",
+  "logActReservedSharedSkillRenamed": "غيّر اسم مهارة مشتركة للشركة كلها، عشان كل الوكلاء يقروا مهارة gtmworks المشتركة اللي بنفس الاسم:"
 }

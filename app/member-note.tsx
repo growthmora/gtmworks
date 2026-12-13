@@ -1,5 +1,6 @@
 'use client';
-import { useActionState, useState, useSyncExternalStore } from 'react';
+import { useActionState, useState } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { Label } from './settings-overlay-parts';
 import { SetCount } from './settings-count';
@@ -19,7 +20,7 @@ export default function MemberNote({company,note}:{company:string,note:string}) 
  const [value,setValue]=useState(note); const [message,save,pending]=useActionState(saveMemberNote,'');
  const [edited,setEdited]=useState(false);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
- const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false);
+ const hydrated=useHydrated();
  const local=value.trim().length>noteLimit?'memberNoteTooLong':secretLike(value)?'memberNoteSecret':'';
  const shown=edited?local:local||message;
  const count=(number:number)=>new Intl.NumberFormat(locale).format(number);

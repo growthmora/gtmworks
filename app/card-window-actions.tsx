@@ -12,7 +12,8 @@ import './card-window.css';
 
 // The Task window's acts (spec #2118, #2158): Hermes's own action row, → triage, → ready, Block, Unblock, Complete and
 // Archive, each calling the Engine's own move (app/api/board/card/edit, the archive route). A button is disabled where
-// Hermes disables it for the Task's status; Complete opens its summary, which the Engine keeps as the Task's result. On a
+// Hermes disables it for the Task's status; Complete opens an optional note (where the work went, a post's link), which the
+// Engine keeps as the Task's result and its completion summary, shown in the Activity (#2984). On a
 // Task in Triage the row starts with Specify and Decompose (#2159, app/api/board/card/triage), the Engine's own model
 // fleshing the idea out or breaking it up, with the person's name as its author; a model that does not answer well says
 // why under the row. A Viewer gets no row and the server refuses each write; an archived Task is read only.
@@ -53,7 +54,7 @@ export const statusActs=(column:string)=>({
 
 export function StatusActions({company,card,c,columnName,onDone,onArchive}:{company:string;card:CompanyCard;c:Say;columnName:(column:string)=>string;onDone:Done;onArchive?:()=>void}) {
  const [triaging,setTriaging]=useState<'specify'|'decompose'|null>(null); const [triaged,setTriaged]=useState<{ok:boolean,text:string}|null>(null);
- const [busy,setBusy]=useState(false); const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [empty,setEmpty]=useState(false); const [said,setSaid]=useState('');
+ const [busy,setBusy]=useState(false); const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [said,setSaid]=useState('');
  const column=card.column??''; const enabled=statusActs(column);
  const act=async(change:{column:string,summary?:string})=>{
   if(busy) return;
@@ -73,10 +74,7 @@ export function StatusActions({company,card,c,columnName,onDone,onArchive}:{comp
   setTriaged(say);
   if(changed&&body) onDone(body); else if(gone) onDone({});
  };
- const complete=()=>{
-  if(!summary.trim()) { setEmpty(true); return; }
-  void act({column:'done',summary});
- };
+ const complete=()=>void act({column:'done',summary});
  const button=(key:string,label:ReactNode,disabled:boolean,act:()=>void)=><button key={key} type="button" className="btn btn--secondary btn--sm cw-act" disabled={busy||!!triaging||disabled} onClick={act}>{label}</button>;
  if(card.archived) return null;
  return <div className="cw-actions" role="group" aria-label={c('cwActions')}>
@@ -93,11 +91,10 @@ export function StatusActions({company,card,c,columnName,onDone,onArchive}:{comp
   {completing&&column!=='review'&&<div className="cw-complete">
    <label className="sr-only" htmlFor="cw-complete">{c('cwCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="cw-complete" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')}
-    aria-describedby="cw-complete-err" aria-invalid={empty||undefined} onChange={event=>{ setSummary(event.target.value); if(event.target.value.trim()) setEmpty(false); }}/>
+    aria-describedby="cw-complete-hint" onChange={event=>setSummary(event.target.value)}/>
    <p className="cw-said" id="cw-complete-hint">{c('cwCompleteStored')}</p>
-   <span className="set-err" id="cw-complete-err" hidden={!empty}>{c('cwCompleteRequired')}</span>
    <div className="cw-edit-row">
-    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setEmpty(false); setSummary(''); }}>{c('cwCancel')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{c('cwCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={complete}>{c('cwCompleteSend')}</button>
    </div>
   </div>}

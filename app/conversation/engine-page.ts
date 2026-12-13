@@ -1,5 +1,6 @@
 'use client';
 import { use, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
 import { useSentIntoNewChat } from '@/lib/arrivals';
@@ -17,7 +18,6 @@ export type { EngineRead, Refreshed } from '@/app/conversation/conversation-stor
 // is the Conversation store's (conversation-store.ts, ADR 0063): every read takes its number from the store when it is asked
 // for and hands its answer back with it.
 const engineReads=new Map<string,Page>();
-const noChange=()=>()=>{};
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):Page|null {
  const held=engineReads.get(storage);
@@ -76,7 +76,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const sentInto=useSentIntoNewChat(conversation);
  // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
  // frame, rather than after it: the placeholder never stands while the answer is already here.
- const inPage=useSyncExternalStore(noChange,()=>true,()=>false);
+ const inPage=useHydrated();
  // The server's page is waited for (the transcript's boundary shows its placeholder meanwhile) only where nothing is drawn
  // sooner: a chat just started here, or reached inside the page with a read this browser kept, draws that at once.
  // Only the page the transcript opened with: the page drawn again (a refresh) hands no newer one, and is never waited for.

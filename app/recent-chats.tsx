@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
@@ -17,7 +18,6 @@ import { useConversationAddress } from './conversation-address';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
 export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
-const subscribe=()=>()=>{};
 const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
 // sidebar's poll, asked again after each change, brings the next list, which holds it.
@@ -76,7 +76,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const openChat=current?read?.find(chat=>chat.id===current):undefined;
  const openReply=openChat?.unread?openChat.at:null;
  useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true,{[current]:openReply}).catch(()=>null); },[openReply,current,company]);
- const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
+ const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const grouped=useGroupedConversations();
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };

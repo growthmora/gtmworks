@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { longestRecordings, turnEnds, type VoicePreferences } from '@/lib/voice-preferences.mjs';
 import { Label } from './settings-overlay-parts';
@@ -16,7 +17,6 @@ type Save=(state:string,form:FormData)=>Promise<string>;
 const limitWords:Record<number,string>={30:'yourVoiceLimit30',60:'yourVoiceLimit60',120:'yourVoiceLimit120',300:'yourVoiceLimit300'};
 const sounds=[['none','yourVoiceSoundNone'],['tick','yourVoiceSoundTick'],['hum','yourVoiceSoundHum']] as const;
 const pauseText=(value:number)=>`${value}s`;
-const noChange=()=>()=>{};
 const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
 // Listen plays the chosen sound for three seconds, made in the page (the reference's preview does the same).
 const LISTEN_MS=3000;

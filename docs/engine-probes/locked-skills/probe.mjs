@@ -120,7 +120,7 @@ await main(async()=>{
  for(const profile of [MAIN,OLD,SHADOW,madeEarly]) held[profile]=(await holdSharedSkill(hermes,{profile,skill:businessLines})).state;
  const again=await completeSharedSpace(handle,'11111111-1111-1111-1111-111111111111');
  const spaceRow=(await listed(SPACE))(businessLines);
- say(`the first start after the update: completeSharedSpace ${JSON.stringify(given)} (the space's business-lines locked there ${spaceRow?.locked}); holdSharedSkill on each profile ${Object.entries(held).map(([p,s])=>`${short(p)} ${s}`).join(', ')}; a second start: completeSharedSpace ${JSON.stringify(again)}, so it locks no profile (lib/profile-cleanup.mjs locks only on what the space was given)`);
+ say(`the first start after the update: completeSharedSpace ${JSON.stringify(given)} (the space's business-lines locked there ${spaceRow?.locked}); holdSharedSkill on each profile ${Object.entries(held).map(([p,s])=>`${short(p)} ${s}`).join(', ')}; a second start: completeSharedSpace ${JSON.stringify(again)}, and every profile already holds every lock, so it locks no profile (lib/profile-cleanup.mjs locks a profile only where its own lock record never held the lock, #2983)`);
 
  // --- 2. An Agent made before the Skill existed ----------------------------------------------------------------------
  say('question 2: an Agent made before the Skill existed, locked once by the first start after the update');
