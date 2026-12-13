@@ -84,8 +84,8 @@ let firstRead = hold('board');
  * draws it again) and the Dashboard (drawn from the board, every tile anew). Each is held busy from the ask until the
  * answer is drawn, so nothing that waits on one is told it settled while an answer on its way will draw over it.
  */
-export const redrawn = ['board', 'card', 'dashboard'];
-const holdRedrawn = () => { const holds = redrawn.map(name => hold(name)); return () => { for (const done of holds) done(); }; };
+const redrawnRegions = ['board', 'card', 'dashboard'];
+const holdRedrawn = () => { const holds = redrawnRegions.map(name => hold(name)); return () => { for (const done of holds) done(); }; };
 export const load = () => {
   clearTimeout(readAgain);
   if (held.gone) return;
@@ -177,7 +177,7 @@ Object.assign(held, { ownOnItsWay: 0 });
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
- * Each write holds the regions its answer draws anew busy (`redrawn`) from the moment it is made until its answer is
+ * Each write holds the regions its answer draws anew busy (`redrawnRegions`) from the moment it is made until its answer is
  * drawn (#3082, from #3068): its caller draws the answer as soon as it has it, in the reactions of the promise this
  * returns, so the regions are let go on the page's next task once the answer is read, refused or lost.
  * @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed;

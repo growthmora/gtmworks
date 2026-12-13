@@ -35,8 +35,9 @@ due tick, an archive, a merge (which then removed the list's last card), a write
 2. **One owner holds the board, and a card or list is taken by its id at use.** `held.board` holds the lists and cards.
    Code that writes or draws a card or a list after an `await`, a write's answer or a redraw takes it from the board at
    that moment, by its id (`current` and `currentList` in `board.js`); one the board no longer holds is the one kept.
-   #2546's lookup in `saveCard` is this rule, made general. A write's answer is the place it matters most: a write's
-   turn reads the board again, when it was asked for meanwhile, before its callers see its answer.
+   #2546's lookup in `saveCard` is this rule, made general. A write's answer is the place it matters most: a read of
+   the board asked for while writes wait starts once the last of them is answered, and lands while a later write may be
+   on its way, so that write's answer meets the new objects.
 3. **A write holds the regions its answer redraws.** `write` (`board.js`) holds the board, the open card and the
    Dashboard busy from its send until its answer is drawn (a task after its callers drew it), as a read of the board
    does. The Dashboard's own hold of #3088 is this one. A test waits for a region to settle (`tests/settled.ts`), never

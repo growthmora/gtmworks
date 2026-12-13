@@ -161,7 +161,8 @@ export function setList(list, field, value) {
   // A list pinned or unpinned goes to its place among the pinned ones or the others, as the board reads them.
   if (field === 'pinned') arrange(list);
   draw(`[data-list="${list.id}"] .list-menu-button, [data-list="${list.id}"] .expand`);
-  write('PATCH', () => `lists/${list.id}`, { [field]: value }).then(changed => { if (!changed) list[field] = before; });
+  // Put back on the list the board holds by the time a refusal comes (#3082).
+  write('PATCH', () => `lists/${list.id}`, { [field]: value }).then(changed => { if (!changed) currentList(list)[field] = before; });
 }
 /** Puts a list where its group (pinned or not) and its saved position place it. */
 function arrange(list) {

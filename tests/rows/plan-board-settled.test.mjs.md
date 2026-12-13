@@ -5,3 +5,4 @@ promise: A read of the board holds the board, the open card and the Dashboard bu
 runtime: 0.3 s
 also guarded by: plan-board-drawer-planner.spec.ts, plan-board-notifications.spec.ts, plan-board-inbox.spec.ts, plan-board-home.spec.ts and plan-board-board-menu.spec.ts (the regions waited on in the browser)
 decision: new (#2890)
+decision, extended (#3082)
