@@ -6,11 +6,16 @@ import type { i18n } from '@/lib/i18n.mjs';
 // install's model plan. The settings overlay's Usage section draws them in the browser (#898); the old usage page's
 // address opens that section (#900).
 type T=ReturnType<typeof i18n>['t'];
+//
+// A Company column only when the rows are of more than one Company (#3284): opened inside one, it would say the same name
+// on every row and push the figures off a phone. On a narrow panel (app/settings.css) the Company is drawn under the
+// Agent's name instead of in a column of its own, so every figure is beside its name with no sideways scroll.
 export function UsageTable({t,locale,rows}:{t:T,locale:string,rows:UsageRow[]}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const names=new Intl.ListFormat(locale,{type:'unit'});
- return <div className="panel table-wrap section-title"><table className="table usage-table"><thead><tr><th scope="col">{t('usageCompany')}</th><th scope="col">{t('usageAgent')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageSessions')}</th></tr></thead>
-  <tbody>{rows.map(row=><tr key={`${row.company_id}:${row.agents[0]?.id}`}><td dir="auto">{row.company_name}</td><td dir="auto">{names.format(row.agents.map(agent=>agent.name))}</td>
+ const several=new Set(rows.map(row=>row.company_id)).size>1;
+ return <div className="panel table-wrap section-title"><table className="table usage-table"><thead><tr>{several&&<th scope="col" className="usage-co">{t('usageCompany')}</th>}<th scope="col">{t('usageAgent')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageSessions')}</th></tr></thead>
+  <tbody>{rows.map(row=><tr key={`${row.company_id}:${row.agents[0]?.id}`}>{several&&<td dir="auto" className="usage-co">{row.company_name}</td>}<td dir="auto" className="usage-agent" data-company={several?row.company_name:undefined}>{names.format(row.agents.map(agent=>agent.name))}</td>
    {row.input===null||row.output===null||row.sessions===null?<td colSpan={3}>{t('usageUnknown')}</td>:<><td>{count(row.input)}</td><td>{count(row.output)}</td><td>{count(row.sessions)}</td></>}</tr>)}</tbody></table></div>;
 }
 

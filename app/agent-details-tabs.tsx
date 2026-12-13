@@ -29,7 +29,7 @@ export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,pe
   // design-reference: memoryHTML, without its Add button, which is not built: the notes, the search (#192), the edit
   // and the forget controls (#191).
   memory:memory??<section className="dp-sec"><Empty text={t('agentMemoryUnread')}/></section>,
-  log:<section className="dp-sec"><h3 className="dp-label"><span>{t('chatTabLog')} <span className="muted num">{logCount}</span></span><Link className="link-btn" href={`/c/${slug}/log?who=a:${agent}`}>{t('agentOpenLog')}</Link></h3>
+  log:<section className="dp-sec"><h3 className="dp-label"><span>{t('chatTabLog')} <span className="muted num">{logCount}</span></span><Link className="link-btn" href={`/c/${slug}/log?who=t:${agent}`}>{t('agentOpenLog')}</Link></h3>
    {log??<Empty text={t('agentLogEmpty')}/>}
    <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p>
   </section>,

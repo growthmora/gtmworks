@@ -16,9 +16,6 @@
   "numbersLeads": "Leads",
   "numbersCostPerLead": "Cost per lead",
   "numbersRevenue": "Revenue",
-  "numbersSales": "Sales",
-  "numbersRoas": "ROAS",
-  "numbersChannel": "Channel",
   "numbersNoSource": "No connected app reports this",
   "numbersSource": "From {0} · {1}",
   "numbersLeadsPerDay": "Leads per day",
@@ -30,8 +27,11 @@
   "numbersNothingWaiting": "Nothing waiting on you",
   "numbersNothingWaitingNote": "All agents are running on their own. We’ll tell you as soon as one needs you.",
   "numbersAgentsDid": "What the agents did this week",
-  "numbersAgentsNone": "No agent changed anything this week. Their work shows here as soon as they do.",
+  "numbersAgentsNone": "No agent finished or stopped a task this week. Their tasks show here as soon as one does.",
   "numbersNoApp": "No app connected yet",
   "numbersNoAppNote": "Connect an ads or analytics app and its numbers show here, each with its source and period.",
-  "numbersConnect": "Connect an app"
+  "numbersConnect": "Connect an app",
+  "numbersAgentFinished": "{0} finished",
+  "numbersAgentGaveUp": "{0} gave up after repeated failures on",
+  "numbersAgentAsks": "{0} stopped with a question on"
 }
