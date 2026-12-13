@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// The live stream of an Agent's Screen in its large view (#713, ADR 0029): one WebSocket to gtmworks's own
+// The live stream of an Agent's Screen in its large view (#713, ADR 0060): one WebSocket to gtmworks's own
 // /api/display/ws (lib/screen-stream.mjs), open while the view is open on an awake Screen. Its binary frames are the
 // Screen's RFB stream, drawn by noVNC into `target`; its text frames say who controls the Screen. Taking control and
 // giving it back are asked on the same socket, and closing it (the view closed, the page left) gives control back.

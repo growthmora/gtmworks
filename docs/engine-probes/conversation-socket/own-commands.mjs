@@ -66,7 +66,7 @@ const rowsOf=messages=>messages.filter(message=>message.role==='user'||message.r
 
 // A Skill write held for approval, as an Agent's own `skill_manage` holds one while its profile's skills.write_approval is
 // on (tools/skill_manager_tool.py `_apply_skill_write_gate`, tools/write_approval.py `stage_write`): the managed
-// configuration holds the approval off for every profile (ADR 0046, "Every Agent learns by itself"), so the probe writes
+// configuration holds the approval off for every profile (ADR 0062, "Every Agent learns by itself"), so the probe writes
 // the held file the Engine would have written before that, in the profile's own `pending/skills/` folder.
 function stageSkill(name,description) {
  const content=`---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nA Skill held for approval by the probe.\n`;

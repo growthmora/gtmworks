@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { areas, fileFinding } from '../scripts/finding.mjs';
+import { INTAKE, areas, fileFinding } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903: a finding a session or a workflow files lands in its area's one open `needs-triage` issue. An area is one of the
@@ -90,13 +90,56 @@ test('an area\'s triage issue is found by its labels, whatever its title, and an
   const { gh, issues } = fakeGithub({
     40: { title: 'Findings to triage: area:apps', body: 'labelled for another area', labels: ['needs-triage', 'area:settings'], state: 'open', comments: [] },
     41: { title: 'Findings to triage: area:apps', body: 'no area label', labels: ['needs-triage'], state: 'open', comments: [] },
-    42: { title: 'Renamed by a person', body: '## Acceptance\n\n- [ ] Old — from PR #1\n\n## Hermes charter\n', labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] },
+    42: { title: 'Renamed by a person', body: `${INTAKE}\n## Acceptance\n\n- [ ] Old — from PR #1\n\n## Hermes charter\n`, labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] },
   });
   const filed = fileFinding({ repository: 'o/r', finding: finding(), gh });
   assert.equal(filed.action, 'added');
   assert.equal(filed.number, 42);
   assert.deepEqual(lines(issues[42].body), ['- [ ] Old — from PR #1', '- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1']);
   assert.equal(issues[40].comments.length + issues[41].comments.length, 0);
+});
+
+// CodeRabbit's late review of #2915 (#2927): triage may give an ordinary report an `area:` label while it is still in
+// `needs-triage`. The intake is the issue this script opened, known by the mark it writes, so such a report is never it.
+test('an ordinary report labelled needs-triage and the area is not the area\'s triage issue: only an issue carrying the mark this script writes is', () => {
+  const report = '## What happens\n\nThe key field blurs.\n\n## Acceptance\n\n- [ ] The field keeps its focus — from a report\n';
+  const { gh, issues } = fakeGithub({ 30: { title: 'The key field blurs', body: report, labels: ['needs-triage', 'area:apps', 'bug'], state: 'open', comments: [] } });
+  const filed = fileFinding({ repository: 'o/r', finding: finding(), gh });
+  assert.equal(filed.action, 'opened', 'the finding opens the area\'s own triage issue');
+  assert.notEqual(filed.number, 30);
+  assert.equal(issues[30].body, report, 'the report\'s body is not changed');
+  assert.equal(issues[30].comments.length, 0, 'and nothing is commented on it');
+  assert.ok(issues[filed.number].body.includes(INTAKE), 'the issue it opens carries the mark');
+  assert.equal(fileFinding({ repository: 'o/r', finding: finding({ title: 'Second' }), gh }).number, filed.number, 'and the next finding finds it by that mark');
+  assert.equal(areas({ repository: 'o/r', gh }).find(({ name }) => name === 'area:apps').issue.number, filed.number, 'the areas list names it, not the report');
+  // The title is still never read: a report titled as the finder titles its issues is no intake either.
+  const { gh: other } = fakeGithub({ 31: { title: 'Findings to triage: area:apps', body: report, labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] } });
+  assert.notEqual(fileFinding({ repository: 'o/r', finding: finding(), gh: other }).number, 31);
+});
+
+// CodeRabbit's late review of #2915 (#2927): GitHub keeps 65,536 characters of an issue's body. A line that would pass it
+// is not written: the finding is still filed, as its comment, and says the list is full.
+test('a finding whose line would push the body past GitHub\'s 65,536 characters is still filed as its comment, which says the list is full, and the area keeps one triage issue', () => {
+  const { gh: working, issues } = fakeGithub();
+  const first = fileFinding({ repository: 'o/r', finding: finding(), gh: working });
+  const body = issues[first.number].body;
+  const at = body.indexOf('## Hermes charter');
+  issues[first.number].body = `${body.slice(0, at)}${'x'.repeat(65536 - body.length - 80)}\n\n${body.slice(at)}`;
+  const full = issues[first.number].body;
+  // GitHub refuses a longer body: the stand-in does as it does.
+  const gh = Object.assign((args, input) => {
+    if (args.includes('PATCH') && JSON.parse(input).body?.length > 65536) throw new Error('HTTP 422: body is too long (maximum is 65536 characters)');
+    return working(args, input);
+  }, { settle: working.settle });
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ title: 'A finding with a long enough title to pass the limit', body: 'Its details.' }), gh });
+  assert.deepEqual([filed.action, filed.number, filed.full], ['commented', first.number, true]);
+  assert.equal(issues[first.number].body, full, 'the body is not written');
+  assert.match(issues[first.number].comments.at(-1), /Its details\./);
+  assert.match(issues[first.number].comments.at(-1), /list .*is full/i, 'the comment says the list is full');
+  const later = fileFinding({ repository: 'o/r', finding: finding({ title: 'Yet another finding of the area, filed later on' }), gh });
+  assert.deepEqual([later.action, later.number, later.full], ['commented', first.number, true], 'a later finding is filed the same way, never refused');
+  assert.equal(Object.keys(issues).length, 1, 'one triage issue for the area');
+  assert.equal(issues[first.number].comments.length, 3);
 });
 
 for (const [moved, change] of [
@@ -197,7 +240,7 @@ test('a filing that opens the lowest issue of its area keeps it, and waits once 
 });
 
 test('an issue on a later page of the open list is still found', () => {
-  const crowd = Object.fromEntries(Array.from({ length: 150 }, (_, n) => [n + 1, { title: `old ${n}`, body: '', labels: ['needs-triage', 'area:apps', 'needs-info'], state: 'open', comments: [] }]));
+  const crowd = Object.fromEntries(Array.from({ length: 150 }, (_, n) => [n + 1, { title: `old ${n}`, body: INTAKE, labels: ['needs-triage', 'area:apps', 'needs-info'], state: 'open', comments: [] }]));
   const { gh, issues } = fakeGithub(crowd);
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh });
   assert.ok(first.number > 150);
@@ -250,7 +293,7 @@ test('a title that is the start of a listed one, up to its " — from ", is a fi
 });
 
 test('a line a person wrote without an identity still counts as listed by its title', () => {
-  const { gh } = fakeGithub({ 42: { title: 'x', body: '## Acceptance\n\n- [ ] The key field loses its focus on save — from a call\n\n## Hermes charter\n', labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] } });
+  const { gh } = fakeGithub({ 42: { title: 'x', body: `${INTAKE}\n## Acceptance\n\n- [ ] The key field loses its focus on save — from a call\n\n## Hermes charter\n`, labels: ['needs-triage', 'area:apps'], state: 'open', comments: [] } });
   assert.equal(fileFinding({ repository: 'o/r', finding: finding(), gh }).action, 'commented');
 });
 
@@ -304,6 +347,37 @@ else process.stdout.write('{"number":77,"html_url":"https://example.test/77"}');
     assert.match(unknown.stderr, /area:team-chat\s+The Team chat/);
     const wrong = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'x'], { encoding: 'utf8', env });
     assert.notEqual(wrong.status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the command files a finding into a full list with exit 0, and prints that the list is full', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finding-full-'));
+  try {
+    const log = join(dir, 'calls.jsonl');
+    const issue = { number: 50, state: 'open', title: 'Findings to triage: area:ci', html_url: 'https://example.test/50', labels: [{ name: 'needs-triage' }, { name: 'area:ci' }], body: `${INTAKE}\n## Acceptance\n\n- [ ] Old — from PR #1\n${'x'.repeat(65500)}\n\n## Hermes charter\n` };
+    writeFileSync(join(dir, 'issue.json'), JSON.stringify(issue));
+    writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const input = process.argv.includes('--input') ? fs.readFileSync(0, 'utf8') : undefined;
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');
+const line = process.argv.slice(2).join(' ');
+const issue = fs.readFileSync(${JSON.stringify(join(dir, 'issue.json'))}, 'utf8');
+if (line.includes('/labels?')) process.stdout.write(JSON.stringify([{ name: 'area:ci', description: 'CI' }]));
+else if (line.includes('/issues?')) process.stdout.write('[' + issue + ']');
+else if (line.includes('PATCH')) { process.stderr.write('HTTP 422: body is too long (maximum is 65536 characters)'); process.exit(1); }
+else if (line.endsWith('/comments --input -')) process.stdout.write('{"html_url":"https://example.test/50#c"}');
+else process.stdout.write(issue);
+`);
+    chmodSync(join(dir, 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
+    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A new finding', '--source', 'PR #3', '--body', 'Details.'], { encoding: 'utf8', env });
+    assert.equal(filed.status, 0, filed.stderr);
+    assert.match(filed.stdout, /^commented #50 https:\/\/example\.test\/50\nthe list of #50 is full/);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(calls.filter(call => call.args.includes('PATCH')).length, 0, 'no write of the body is tried');
+    assert.match(JSON.parse(calls.find(call => call.args.join(' ').endsWith('/comments --input -')).input).body, /Details\.[\s\S]*is full/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

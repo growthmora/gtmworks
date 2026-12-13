@@ -1,5 +1,5 @@
 file: `components/conversation-store.test.tsx`
-promise: The Conversation store (ADR 0055) gives the page one view of a Conversation's reads, fed answers out of order through its interface, and an answer from an older read never replaces rows a newer read drew (#2754).
+promise: The Conversation store (ADR 0063) gives the page one view of a Conversation's reads, fed answers out of order through its interface, and an answer from an older read never replaces rows a newer read drew (#2754).
 promise; an older read that holds what the page lacks, or no longer holds a drawn message, asks for a read again and changes nothing itself, and a failed older read replaces nothing (#2754).
 promise; a newest page after an older page keeps the older rows and the question a person scrolled back to (#2211).
 promise; a newest catch-up read during a scroll back does not take the window, and draws the newest page once the scroll's read has landed (#2208).

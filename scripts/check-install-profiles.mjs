@@ -835,7 +835,7 @@ try {
  writeProof({step:'sandbox',marker,asked:run.asked,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {
-// A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), with its key (#1021, ADR 0038), in
+// A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), with its key (#1021, ADR 0061), in
 // two steps around an Engine restart the install job makes. `sandbox-mcp-add`: added through gtmworks's driver as the
 // Owner's form adds it, the Engine holds ssh into the sandbox and never the command, the key's base64 value is in the
 // profile's own secrets and its entry holds only the reference, Test lists its tool and its card reads the command and key
@@ -955,7 +955,7 @@ try {
  assert.equal(rotatedKey,rotatedHash,'the Agent\'s next Run reads the replaced key, with no Engine restart');
  assert.equal(rotatedFile,fileHash,'the key not typed again keeps its value');
  // The new server holds its file key in a folder of its own; the job checks the first one went with the server the
- // restart stopped, and this one with the server Remove ends (ADR 0038).
+ // restart stopped, and this one with the server Remove ends (ADR 0061).
  assert.ok(rotatedPath&&rotatedPath!==path,'the restarted server reads its file key from a folder of its own');
  // The App is the first Agent's own: a Run on the second Agent is sent no tool of the server (#30, probe question 1).
  assert.ok(first.second&&first.secondProfile,'the first Company has a second Agent on a profile of its own');
@@ -1477,7 +1477,7 @@ if(step==='screen-sleep') {
  assert.equal(asleep.blocker,null,'an asleep Screen can wake again');
  writeProof({step,marker,profile:first.profile,screen:shownStatus(asleep)});
 } else if(step==='screen-live') {
- // screen-live (#713, ADR 0029): the awake Screen's live stream through gtmworks's own address only. The Owner signs in
+ // screen-live (#713, ADR 0060): the awake Screen's live stream through gtmworks's own address only. The Owner signs in
  // as a browser does (the session cookie the app reads), opens /api/display/ws on the gateway, the install's one public
  // address, with the Origin a browser sends (the app refuses one whose host is not the Host the gateway passed on), and
  // holds the stream: the real Xvnc's RFB handshake to its framebuffer of 1440 by 900, then a full picture.

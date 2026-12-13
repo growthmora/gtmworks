@@ -95,11 +95,11 @@ The model an Agent runs on, in every Conversation and on its work; a Conversatio
 _Avoid_: company model, inherited model, follows the company
 
 **Learning mode / طريقة التعلّم**:
-Removed (#1483, ADR 0046). Every Agent saves what it learns, its notes and its Skills, by itself, and every save is in the Activity log; no Agent asks first, and no one chooses how an Agent learns. It returns only if the Engine lets a person see and approve what an Agent held back.
+Removed (#1483, ADR 0062). Every Agent saves what it learns, its notes and its Skills, by itself, and every save is in the Activity log; no Agent asks first, and no one chooses how an Agent learns. It returns only if the Engine lets a person see and approve what an Agent held back.
 _Avoid_: approval mode, learning setting
 
 **Key / مفتاح**:
-A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. A key may be given **as a file / كملف**, for a server that wants a path: the server's variable then holds the path of a file with the value, kept in the sandbox's memory only while the server runs. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0038).
+A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. A key may be given **as a file / كملف**, for a server that wants a path: the server's variable then holds the path of a file with the value, kept in the sandbox's memory only while the server runs. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0061).
 _Avoid_: token, secret (a token is a remote server's sign-in, ADR 0021)
 
 **Project / بروجكت**:
@@ -107,7 +107,7 @@ A folder of one Agent's own folder of the Work sandbox, opened as one of the Eng
 _Avoid_: مشروع, workspace, folder (for the project itself), Business line
 
 **Work sandbox / صندوق الشغل**:
-A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0038). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
+A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0061). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
 _Avoid_: container, VM, workspace, environment
 
 **Screen / الشاشة**:
@@ -137,7 +137,7 @@ The person who runs the install from its server: installs and updates it, makes 
 _Avoid_: admin, super admin, agency, instance admin
 
 **Updater / المحدّث**:
-The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself. The app only asks it; it chooses the version (ADR 0020).
+The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself. The app only asks it; it chooses the version (ADR 0058).
 _Avoid_: auto-updater service, update daemon
 
 **Invite link / لينك دعوة**:
@@ -288,7 +288,7 @@ Work an Agent does again on a schedule: what to do, in a few words or a sentence
 _Avoid_: Recurring task, مهمة متكررة, cron job
 
 **Skill / مهارة**:
-Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. An Agent also learns, improves and removes its own Skills by itself (ADR 0046); each of those saves is in the Activity log under the Agent's name (#1568). A shared Skill's name (`company-knowledge`, `business-lines`, `task-drafts`, or any Business line's own `line-<slug>`) is never taken by an Agent's own skill written there, or it would hide the shared one from that Agent (#1206).
+Instructions in SKILL.md, kept only in the Engine (ADR 0017): in an Agent's own profile, or in the Company's shared Skills. An Administrator or a Manager writes one into an Agent's own profile or switches it off or on for that Agent; each change is checked on the server and written in the company's log. An Agent also learns, improves and removes its own Skills by itself (ADR 0062); each of those saves is in the Activity log under the Agent's name (#1568). A shared Skill's name (`company-knowledge`, `business-lines`, `task-drafts`, or any Business line's own `line-<slug>`) is never taken by an Agent's own skill written there, or it would hide the shared one from that Agent (#1206).
 
 **Skills hub / مكتبة المهارات**:
 The Engine's catalogue of Skills other people wrote: its own official ones and the online sources it searches. An Administrator alone searches it on the Skills screen, reads a Skill and the Engine's install check of it before installing, installs it for one Agent or for the Company (into the Company's shared Skills, so every Agent has it), takes its updates and removes it; each change is in the Activity log. A hub Skill, or the hub's update of one, that takes a shared Skill's name is refused before the Engine installs it, for one Agent and for the Company (#1301). An installed hub Skill is the Engine's: gtmworks keeps no list of them (#1259, docs/engine-probes/skills-hub.md).

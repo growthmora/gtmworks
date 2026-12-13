@@ -1,4 +1,4 @@
--- #1568: every save an Agent makes by itself is in the Activity log (ADR 0046), under the Agent's name. gtmworks's plugin
+-- #1568: every save an Agent makes by itself is in the Activity log (ADR 0062), under the Agent's name. gtmworks's plugin
 -- keeps each one as an act on the Agent's own profile (lib/engine/gtmworks-plugin/saves.py): a Skill it learned, improved
 -- or removed with Hermes's skill_manage, or a note it saved to one of its memory stores with Hermes's memory tool. The
 -- reader (lib/agent-acts.mjs) asks this function to write the row once; the Agent is the one whose Engine profile the act

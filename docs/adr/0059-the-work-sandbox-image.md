@@ -5,6 +5,8 @@ date: 2026-11-19
 
 # The work sandbox image
 
+Numbering: written as ADR 0020, a number two other records held ([full power first](0020-full-power-first-limits-only-after-a-real-problem.md), [Update now](0058-update-now-through-an-updater-on-the-host.md)); renumbered 0059 by #3043. A mention of "ADR 0020" about the work sandbox image, outside this repository, means this record.
+
 [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md) gives every Company a work sandbox: a second container, built on the Engine's own sandbox image with the work tools added. This record fixes what that image is, because the Company's sandbox template and the install job both build on it.
 
 ## Decision

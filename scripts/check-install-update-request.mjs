@@ -2,7 +2,7 @@
 // through the gateway, asks for an update exactly as /api/install-update does (request_install_update, as that person).
 // Run with node from the install machine's network: `request` asks and prints the state it left; `refused` expects the
 // switch to refuse it; `read` prints the state the install owner reads; `use` marks the install used, as the app's
-// middleware does on each of a person's actions (#2889). A request that tries to name a version is refused
+// proxy does on each of a person's actions (#2889). A request that tries to name a version is refused
 // by the database, whatever it says.
 import assert from 'node:assert/strict';
 

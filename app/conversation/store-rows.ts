@@ -1,7 +1,7 @@
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { isAsked } from '@/lib/conversations';
 
-// The rows rules of the Conversation store (ADR 0055): how a page the Engine read joins the rows already drawn. Pure: a
+// The rows rules of the Conversation store (ADR 0063): how a page the Engine read joins the rows already drawn. Pure: a
 // page and the rows in, the rows out. The store (conversation-store.ts) says which answer may take part, by its read's
 // number.
 export type Messages=ConversationRecord['messages'];

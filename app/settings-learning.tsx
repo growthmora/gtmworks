@@ -8,7 +8,7 @@ import { SettingsIcon } from './settings-icons';
 
 // Settings › Learning (#28; design-reference: sovLearnHTML, lnRowHTML): the Skills the Engine says each Agent learned on
 // its own, and the two lists of what an Agent changes by itself and only with the Owner's OK. Every Agent learns by itself
-// (#1483, ADR 0046): the reference's mode choice and its "Learning suggestions" are not drawn, since no management route
+// (#1483, ADR 0062): the reference's mode choice and its "Learning suggestions" are not drawn, since no management route
 // lists or approves a held write, and the opening line says every save is in the Activity log. The rules an Agent was told and the
 // Company's shared lessons left with the rule record (#929): an Agent keeps what it is told in its own memory, and what
 // the whole team shares is written in Company knowledge.
