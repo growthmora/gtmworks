@@ -154,7 +154,7 @@ test('a turn whose end is on a newer page that could not be read is not drawn as
  // read again as its context.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'}),'the older page is not read yet').toHaveCount(0);
  // The newest page came in the page's HTML (#3028): the transcript's own read of it lands before the newer page fails.
- await expect(page.locator('.transcript')).toHaveAttribute('aria-busy','false',{timeout:20000});
+ await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
  fake.settings.messagesFail=offset=>offset===0;
  await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
