@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, closedTicket, failingTests, fixCommit, jobName, lacksFix, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, jobName, lacksFix, onMain, pages, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
 // `ready-for-agent` ticket by itself, one per failing test or job, and a failure whose ticket is still open comments on it.
@@ -120,6 +120,28 @@ test('the fix of a closed ticket is the commit its close names, or the commit th
   assert.equal(fixCommit([]), undefined);
 });
 
+// #3039's review, point 2 (#2927): the fix is read only from a last close as completed. GitHub's events list writes no
+// reason on a completed close and `not_planned` or `duplicate` on the others (measured 2026-12-13).
+test('the fix is read only from a last close as completed: a reopen and a close as not planned or a duplicate since leaves no fix', () => {
+  const fix = 'c646c5e76c020727ea39485fe819969cfc090783';
+  const fixed = [{ event: 'referenced', commit_id: fix, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
+  assert.equal(fixCommit(fixed), fix);
+  assert.equal(fixCommit([...fixed.slice(0, 1), { ...fixed[1], state_reason: 'completed' }]), fix, 'a reason written out as completed');
+  for (const reason of ['not_planned', 'duplicate']) {
+    const later = [...fixed, { event: 'reopened', created_at: '2026-12-12T11:00:00Z' }, { event: 'referenced', commit_id: 'other', created_at: '2026-12-12T11:59:59Z' }, { event: 'closed', commit_id: null, state_reason: reason, created_at: '2026-12-12T12:00:00Z' }];
+    assert.equal(fixCommit(later), undefined, reason);
+    assert.equal(fixCommit([{ event: 'closed', commit_id: fix, state_reason: reason, created_at: '2026-12-12T12:00:00Z' }]), undefined, `${reason}, even with its own commit`);
+  }
+});
+
+// #3039's review, point 1 (#2927): `behind` proves only that the run's commit is an ancestor of the fix; `main` must hold
+// the fix too.
+test('main holds a fix only when GitHub\'s compare of the fix with main says ahead or identical', () => {
+  assert.equal(onMain('ahead'), true);
+  assert.equal(onMain('identical'), true);
+  for (const status of ['behind', 'diverged', '', undefined]) assert.equal(onMain(status), false, String(status));
+});
+
 test('a run lacks the fix only when its commit is behind it on main', () => {
   assert.equal(lacksFix('behind'), true);
   // A fix read from a branch's commit is not on main, so it holds no run back.
@@ -140,6 +162,120 @@ test('a job\'s name is read without the calling job\'s prefix, and a long title 
   assert.equal(long, ticketTitle('x'.repeat(400)));
 });
 
+// ---- filing on GitHub (#2927, #3039's review) ----
+
+const testTitle = 'Full suite after merge fails: frame.spec.ts › the sidebar opens';
+const fixSha = 'f1x000000000000000000000000000000000000f';
+const [testItem] = tickets({ jobs: [{ name: 'suite / integration (3)', conclusion: 'failure' }], shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl });
+const [jobItem] = tickets({ jobs: [{ name: 'suite / install-updater', conclusion: 'failure' }], shards: [], sha, runUrl });
+const closedIssue = (number, title, extra = {}) => ({ number, title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z', ...extra });
+const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, state_reason: null, created_at: '2026-12-12T10:45:24Z' }];
+
+/** A stand-in `gh` over the REST calls `fileTickets` makes: the open and closed p0 lists and an issue's events, a page at a
+ * time, GitHub's compare (`compare[\`${base}...${head}\`]` is its status), and the writes, which it records. `refuse` fails
+ * the writes whose path it matches. */
+function fakeGh({ open = [], closed = [], events = {}, compare = {}, refuse } = {}) {
+  const written = [];
+  const calls = [];
+  const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
+  const gh = (args, input) => {
+    const line = args.join(' ');
+    calls.push(line);
+    assert.equal(args[0], 'api');
+    let m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=open&per_page=100&page=(\d+)$/);
+    if (m) return paged(open, Number(m[1]));
+    m = line.match(/^api repos\/o\/r\/issues\?labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100&page=(\d+)$/);
+    if (m) return paged(closed, Number(m[1]));
+    m = line.match(/^api repos\/o\/r\/issues\/(\d+)\/events\?per_page=100&page=(\d+)$/);
+    if (m) return paged(events[m[1]] ?? [], Number(m[2]));
+    m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
+    if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
+    m = line.match(/^api --method POST (repos\/o\/r\/issues(?:\/\d+\/comments)?) --input -$/);
+    if (m) {
+      if (refuse && refuse.test(m[1])) throw Object.assign(new Error('failed'), { stderr: 'HTTP 502' });
+      written.push({ path: m[1], data: JSON.parse(input) });
+      return JSON.stringify({ html_url: `https://example.test/${written.length}` });
+    }
+    throw new Error(`unexpected call: ${line}`);
+  };
+  return { gh, written, calls };
+}
+const file = (github, items) => { const logged = []; const out = fileTickets({ repository: 'o/r', sha, items, gh: github.gh, log: line => logged.push(line) }); return { ...out, logged }; };
+const heldBack = { closed: [closedIssue(39, testTitle)], events: { 39: queueClose(fixSha) }, compare: { [`${fixSha}...${sha}`]: 'behind', [`${fixSha}...main`]: 'ahead' } };
+
+test('a new ticket opens labelled bug, priority:p0 and ready-for-agent, and an open one gets a comment', () => {
+  assert.deepEqual(TICKET_LABELS, ['bug', 'priority:p0', 'ready-for-agent']);
+  const github = fakeGh({ open: [{ number: 40, title: jobItem.title, body: '' }] });
+  assert.equal(file(github, [testItem, jobItem]).failed, false);
+  assert.deepEqual(github.written, [
+    { path: 'repos/o/r/issues', data: { title: testTitle, body: testItem.body, labels: ['bug', 'priority:p0', 'ready-for-agent'] } },
+    { path: 'repos/o/r/issues/40/comments', data: { body: jobItem.comment } },
+  ]);
+});
+
+test('a test\'s run older than the fix main holds comments on the closed ticket, naming the fix, and opens none (#3033)', () => {
+  const github = fakeGh(heldBack);
+  assert.equal(file(github, [testItem]).failed, false);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/39/comments']);
+  assert.match(github.written[0].data.body, new RegExp(`older than ${fixSha}, the fix that closed this ticket`));
+});
+
+// Point 1: a branch's commit that descends from the run's and mentioned the ticket as a person closed it is `behind` too.
+test('a fix main does not hold holds nothing back: the run opens its ticket', () => {
+  for (const status of ['behind', 'diverged']) {
+    const github = fakeGh({ ...heldBack, compare: { ...heldBack.compare, [`${fixSha}...main`]: status } });
+    file(github, [testItem]);
+    assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues'], status);
+  }
+  const unknown = fakeGh({ ...heldBack, compare: { [`${fixSha}...${sha}`]: 'behind' } });
+  file(unknown, [testItem]);
+  assert.deepEqual(unknown.written.map(item => item.path), ['repos/o/r/issues'], 'a compare with main that fails is no proof');
+});
+
+// Point 2.
+test('a closed ticket whose last close was not as completed holds nothing back', () => {
+  const events = [...queueClose(fixSha), { event: 'reopened', created_at: '2026-12-12T11:00:00Z' }, { event: 'closed', commit_id: null, state_reason: 'not_planned', created_at: '2026-12-12T11:00:30Z' }];
+  const github = fakeGh({ ...heldBack, events: { 39: events } });
+  file(github, [testItem]);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+});
+
+// Point 3: a job's title names the job, not the fault.
+test('a job\'s ticket is never held back by a closed one: a new fault of the same job is a new ticket', () => {
+  assert.equal(jobItem.olderThanFix, undefined);
+  const github = fakeGh({ ...heldBack, closed: [closedIssue(39, jobItem.title)] });
+  file(github, [jobItem]);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(!github.calls.some(call => call.includes('/events')), 'its closed ticket is not even looked at');
+});
+
+// Point 4.
+test('a comment on the closed ticket that fails opens the ticket instead, so the failure is recorded', () => {
+  const github = fakeGh({ ...heldBack, refuse: /issues\/39\/comments$/ });
+  const out = file(github, [testItem]);
+  assert.equal(out.failed, false);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(out.logged.some(line => /::warning::could not comment on #39/.test(line)));
+  const both = fakeGh({ ...heldBack, refuse: /issues/ });
+  assert.equal(file(both, [testItem]).failed, true, 'and when that fails too, the job is red');
+});
+
+// Point 5.
+test('every page of the closed p0 list is read, and events past their page cap fail instead of reading as whole', () => {
+  const crowd = Array.from({ length: 150 }, (_, n) => closedIssue(1000 + n, `Another ${n}`));
+  const later = fakeGh({ ...heldBack, closed: [...crowd, closedIssue(39, testTitle)] });
+  file(later, [testItem]);
+  assert.deepEqual(later.written.map(item => item.path), ['repos/o/r/issues/39/comments'], 'a ticket on the second page is found');
+  // 20 full pages of events, the close past them: the history is cut, so it is no proof of a fix.
+  const noise = Array.from({ length: 2000 }, (_, n) => ({ event: 'labeled', created_at: new Date(Date.parse('2026-12-01T00:00:00Z') + n * 1000).toISOString() }));
+  const cut = fakeGh({ ...heldBack, events: { 39: [...noise, ...queueClose(fixSha)] } });
+  const out = file(cut, [testItem]);
+  assert.deepEqual(cut.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(out.logged.some(line => /could not read the events of #39/.test(line)));
+  assert.throws(() => pages(fakeGh({ events: { 7: noise } }).gh, 'repos/o/r/issues/7/events', 20), /more than 20 pages/);
+  assert.equal(pages(fakeGh({ events: { 7: noise.slice(0, 1999) } }).gh, 'repos/o/r/issues/7/events', 20).length, 1999);
+});
+
 // The command lines the workflow's ticket job runs: the run's jobs and each shard's report in, one ticket a line out; and
 // the open issue that already holds a title, found by its title or its "## Also records" list as a flaky test's is.
 test('the command lines print each ticket and the open issue that holds a title', () => {
@@ -157,27 +293,34 @@ test('the command lines print each ticket and the open issue that holds a title'
     const printed = execFileSync(process.execPath, [script, jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8' })
       .trim().split('\n').map(line => JSON.parse(line));
     assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: frame.spec.ts › the sidebar opens', 'Full suite after merge fails: job install-proxy']);
-    const open = join(dir, 'open.jsonl');
-    writeFileSync(open, [
-      { number: 40, title: 'Full suite after merge fails: job install-proxy', body: '' },
-      { number: 41, title: 'Something else', body: '## Also records\n\n- Full suite after merge fails: frame.spec.ts › the sidebar opens (#39)\n' },
-    ].map(line => JSON.stringify(line)).join('\n'));
-    const issue = title => execFileSync(process.execPath, [script, '--issue', open, title], { encoding: 'utf8' }).trim();
-    assert.equal(issue(printed[1].title), '40');
-    assert.equal(issue(printed[0].title), '41');
-    assert.equal(issue('Full suite after merge fails: job image'), '');
-    // The newest ticket a fix closed for the title, the commit that closed it, and whether a run's compare lacks it.
-    const closedFile = join(dir, 'closed.jsonl');
-    writeFileSync(closedFile, JSON.stringify({ number: 39, title: printed[0].title, body: '', state: 'closed', state_reason: 'completed', closed_at: '2026-12-12T10:45:24Z' }));
-    assert.equal(execFileSync(process.execPath, [script, '--closed', closedFile, printed[0].title], { encoding: 'utf8' }).trim(), '39');
-    assert.equal(execFileSync(process.execPath, [script, '--closed', closedFile, printed[1].title], { encoding: 'utf8' }).trim(), '');
-    const eventsFile = join(dir, 'events.json');
-    writeFileSync(eventsFile, JSON.stringify([{ event: 'referenced', commit_id: 'fix1', created_at: '2026-12-12T10:45:22Z' }, { event: 'closed', commit_id: null, created_at: '2026-12-12T10:45:24Z' }]));
-    assert.equal(execFileSync(process.execPath, [script, '--fix', eventsFile], { encoding: 'utf8' }).trim(), 'fix1');
-    const lacks = status => spawnSync(process.execPath, [script, '--lacks', status]).status;
-    assert.equal(lacks('behind'), 0);
-    assert.equal(lacks('ahead'), 1);
-    assert.equal(lacks(''), 1);
+    // A job's ticket has no message for a closed ticket: only a test's may be held back by a fix (#2927).
+    assert.equal(typeof printed[0].olderThanFix, 'string');
+    assert.equal(printed[1].olderThanFix, undefined);
+    // `file` files them through a `gh` on PATH, and exits 1 when one could not be filed.
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const log = join(dir, 'calls.jsonl');
+    writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const input = process.argv.includes('--input') ? fs.readFileSync(0, 'utf8') : undefined;
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');
+const line = process.argv.slice(2).join(' ');
+if (line.includes('state=open')) process.stdout.write(JSON.stringify([{ number: 40, title: 'Full suite after merge fails: job install-proxy', body: '' }]));
+else if (line.includes('state=closed')) process.stdout.write('[]');
+else if (line.includes('/issues/40/comments')) process.stdout.write('{"html_url":"https://example.test/40#c"}');
+else if (process.env.REFUSE) { process.stderr.write('HTTP 500'); process.exit(1); }
+else process.stdout.write('{"html_url":"https://example.test/41"}');
+`);
+    chmodSync(join(bin, 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r' };
+    const filed = spawnSync(process.execPath, [script, 'file', jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8', env });
+    assert.equal(filed.status, 0, filed.stderr + filed.stdout);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.ok(calls.every(call => call.args[0] === 'api'), 'gh api alone');
+    const opened = calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues --input -');
+    assert.equal(JSON.parse(opened.input).title, printed[0].title);
+    assert.equal(JSON.parse(calls.find(call => call.args.join(' ').includes('/issues/40/comments')).input).body, printed[1].comment);
+    assert.equal(spawnSync(process.execPath, [script, 'file', jobsFile, join(dir, 'times'), sha, runUrl], { encoding: 'utf8', env: { ...env, REFUSE: '1' } }).status, 1, 'a ticket it could not open fails the job');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -203,18 +346,26 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.equal(tickets.if, "${{ !cancelled() && needs.suite.result == 'failure' && github.ref == 'refs/heads/main' }}");
   assert.equal(tickets.permissions.issues, 'write');
   const run = tickets.steps.map(step => step.run ?? '').join('\n');
-  assert.match(run, /node scripts\/full-suite-tickets\.mjs "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/browser-times"/);
-  // Every page of the open p0 issues is read, so a ticket on a later page is commented on and not opened twice.
-  assert.match(run, /labels=priority:p0&state=open&per_page=100&page=\$page/);
-  assert.match(run, /-f 'labels\[\]=priority:p0' -f 'labels\[\]=ready-for-agent'/);
-  // #3033: with no open ticket, the newest closed one is read, and a run whose commit lacks its fix comments there and
-  // opens none.
-  assert.match(run, /labels=priority:p0&state=closed&sort=updated&direction=desc&per_page=100/);
-  assert.match(run, /--closed "\$RUNNER_TEMP\/closed\.jsonl" "\$title"/);
-  assert.match(run, /--fix "\$RUNNER_TEMP\/events\.json"/);
-  assert.match(run, /--lacks "\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$fix\.\.\.\$GITHUB_SHA" --jq \.status/);
-  assert.match(run, /issues\/\$closed\/comments" -f body="\$\{older\/\/@FIX@\/\$fix\}"[^\n]*\n\s*continue/);
+  // The filing is the script's own (`fileTickets`, proved above over a stand-in gh): the workflow hands it the run's jobs
+  // and each shard's report.
+  assert.match(run, /node scripts\/full-suite-tickets\.mjs file "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/browser-times" "\$GITHUB_SHA" "\$RUN_URL"/);
+  assert.doesNotMatch(run, /gh api "repos\/\$GITHUB_REPOSITORY\/issues"/, 'no ticket is opened beside it');
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });
+});
+
+// CodeRabbit's late review of #2915 (#2927): an issue a workflow opens with GITHUB_TOKEN starts no issue-state run, so it
+// must open with a category and a state itself (docs/agents/triage-labels.md), as the full suite's tickets do.
+test('the issues the workflows open carry a category and a state: the budget-regression issue and the full suite\'s tickets', async () => {
+  const { STATES } = await import('../scripts/issue-state.mjs');
+  const categories = ['bug', 'enhancement', 'wish', 'flaky'];
+  const step = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.budgets.steps.find(item => item.name === 'open or update the budget-regression issue');
+  const create = step.run.split('\n').find(line => line.includes('gh issue create'));
+  const budgetLabels = [...create.matchAll(/--label (\S+)/g)].map(match => match[1]);
+  assert.deepEqual(budgetLabels, ['budget-regression', 'bug', 'priority:p0', 'ready-for-agent']);
+  for (const labels of [budgetLabels, TICKET_LABELS]) {
+    assert.equal(labels.filter(label => categories.includes(label)).length, 1, `one category: ${labels}`);
+    assert.equal(labels.filter(label => STATES.includes(label)).length, 1, `one state: ${labels}`);
+  }
 });

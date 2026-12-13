@@ -3250,7 +3250,7 @@ docker run -d --name gtmworks-image-in-use --network none --entrypoint sleep "$s
 gtmworks auto-update on | tee "$RUNNER_TEMP/auto-update-on.log" || fail 'gtmworks auto-update on'
 grep -F 'once an hour has passed with no one using gtmworks and no Agent working' "$RUNNER_TEMP/auto-update-on.log" \
   || fail "gtmworks auto-update on's help says automatic updates wait for a quiet hour"
-# The Owner uses gtmworks: the app marks the install used, as its middleware does on each of their actions (#2889).
+# The Owner uses gtmworks: the app marks the install used, as its proxy does on each of their actions (#2889).
 db -c "update public.install_updates set used_at=null" > /dev/null || fail 'no use recorded yet'
 [[ $(owner use) == used ]] || fail 'the Owner marks the install used'
 [[ $(db -c "select used_at > now() - interval '1 minute' from public.install_updates") == t ]] || fail 'the time of the last use is recorded'

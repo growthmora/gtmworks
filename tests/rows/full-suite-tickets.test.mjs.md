@@ -3,7 +3,9 @@ promise: Each failure of `Full suite after merge` opens a `priority:p0`, `ready-
 promise; past ten failing tests in one run, one ticket per failing job lists them, so one fault opens no wall of tickets; each ticket names the test's file and line, its first error line, the commit and the run, carries an acceptance list and the Hermes charter, and a later failure comments on the open ticket found by its title or its "## Also records" list
 promise; and the workflow is named exactly `Full suite after merge`, runs on a push to `main`, nightly and by hand, never for a pull request or the queue, calls CI with `full`, is never cancelled mid-run, and files its tickets only when the suite failed on `main` (a run by hand on another branch files none), after reading every page of the open p0 issues.
 promise; a run whose commit is behind the fix that closed the newest ticket closed as completed for its failure's title (the commit the close names, or the one that referenced it in the minute before) comments on that closed ticket and opens none (#3033)
-runtime: 0.4 s
+promise; the filing is the script's own, over a stand-in `gh` and REST alone: a new ticket opens labelled `bug`, `priority:p0` and `ready-for-agent`; only a test's ticket is held back by a closed one, only when `main` holds the fix (compare `ahead` or `identical`) read from a last close as completed, from every page of the closed list and the events, a history past the page cap holding nothing back; a comment on the closed ticket that fails opens the ticket; and the budget-regression issue opens with a category and a state too (#2927)
+runtime: 0.5 s
 also guarded by: `ci-draft.test.mjs` (which jobs the whole suite starts)
 decision: new (#2800)
 decision, extended (#3033)
+decision, extended (#2927)

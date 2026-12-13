@@ -565,7 +565,9 @@ jobs:
           path: playwright-report/html/
           if-no-files-found: ignore
           retention-days: 30
-      # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open.
+      # One open issue holds the latest failure on main: a new failure comments on it, or opens it when none is open. It opens
+      # with a category and a state, as every issue does (docs/agents/triage-labels.md), and at p0 like the full suite's
+      # tickets (#2927): GITHUB_TOKEN's issue starts no issue-state run that would give it one.
       - name: open or update the budget-regression issue
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
         env:
@@ -579,7 +581,7 @@ jobs:
           if [[ -n $issue ]]; then
             gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"
           else
-            gh issue create -R "$GITHUB_REPOSITORY" --label budget-regression --title "$title" --body "$body"
+            gh issue create -R "$GITHUB_REPOSITORY" --label budget-regression --label bug --label priority:p0 --label ready-for-agent --title "$title" --body "$body"
           fi
       # A green run on main closes the open issue, so it is open only while main's budgets fail (#1223).
       - name: close the budget-regression issue

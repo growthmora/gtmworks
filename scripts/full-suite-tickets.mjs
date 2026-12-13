@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,18 +10,16 @@ import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 // a shard that never reached its tests). A test that failed and then passed on its retry is not here: flaky-record files
 // it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
-// A run on a commit older than the fix that closed the title's ticket failed for the fault already fixed (#3033: a run on
+// A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
 // 4de5e86 ended after #3015 closed #3007 and opened #3033 for it), so it comments on that closed ticket and opens none.
+// Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
+// new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
+// comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <folder of browser-times-<shard>/times.json> <sha> <run url>
-// Prints one line of JSON per ticket: { title, body, comment }.
-//        node scripts/full-suite-tickets.mjs --issue <open issues jsonl> <title>
-// Prints the number of the open issue that holds the title, or nothing.
-//        node scripts/full-suite-tickets.mjs --closed <closed issues jsonl> <title>
-// Prints the number of the newest issue closed as completed that holds the title, or nothing.
-//        node scripts/full-suite-tickets.mjs --fix <issue events json>
-// Prints the commit that closed the issue, or nothing.
-//        node scripts/full-suite-tickets.mjs --lacks <status of GitHub's compare of the fix with the run's commit>
-// Exits 0 when the run's commit lacks the fix, 1 when it holds it or the status is unknown.
+//          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
+//        node scripts/full-suite-tickets.mjs file <jobs jsonl> <folder of browser-times-<shard>/times.json> <sha> <run url>
+//          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
+//          or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
 
 const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
@@ -33,6 +32,8 @@ const QUIET = new Set(['check', 'tickets', 'flaky-record', 'supabase-images', 'b
 // Past this many failing tests in one run the cause is rarely each test's own (a stack that did not start, a broken
 // build): each failing job gets one ticket that lists its tests, so one fault opens no wall of tickets.
 export const TEST_TICKET_LIMIT = 10;
+/** A ticket's labels: a category and a state, as every issue carries (docs/agents/triage-labels.md), and its priority. */
+export const TICKET_LABELS = ['bug', 'priority:p0', 'ready-for-agent'];
 
 /** A job's name inside this workflow: the caller's prefix (`suite / `) taken off. */
 export const jobName = name => String(name ?? '').replace(/^.+? \/ /, '');
@@ -80,7 +81,7 @@ export const charterWith = home => [
 
 export const charter = charterWith('The fault is in gtmworks\'s own code or test, named above; the session that fixes it writes here which of the four answers its fix is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal") before it starts.');
 
-function ticket({ title, what, detail, sha, runUrl, lines }) {
+function ticket({ title, what, detail, sha, runUrl, lines, perTest }) {
   const body = [
     `${what} failed in \`Full suite after merge\` on \`main\` at ${sha} ([run](${runUrl})). That workflow runs the whole suite after each merge and blocks nothing (decision 0175, ADR 0055, #2800), so this ticket is how its failure reaches a fix. Each later run where it fails again adds a comment below.`,
     '',
@@ -94,7 +95,8 @@ function ticket({ title, what, detail, sha, runUrl, lines }) {
     charter,
   ].join('\n');
   const comment = [`Failed again at ${sha} ([run](${runUrl})):`, '', ...lines].join('\n');
-  // The fix's commit is known only once the closed ticket's events are read, so the workflow puts it in place of @FIX@.
+  if (!perTest) return { title, body, comment };
+  // The fix's commit is known only once the closed ticket's events are read, so the filing puts it in place of @FIX@.
   const olderThanFix = [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this ticket: the run did not have the fix, so this ticket stays closed and no new one is opened (#3033).`, '', ...lines].join('\n');
   return { title, body, comment, olderThanFix };
 }
@@ -111,7 +113,7 @@ export function tickets({ jobs, shards, sha, runUrl }) {
   if (perTest) {
     for (const test of tests) {
       out.push(ticket({
-        title: ticketTitle(test.name), what: `The browser test \`${test.where}\``, detail: 'The test', sha, runUrl,
+        title: ticketTitle(test.name), what: `The browser test \`${test.where}\``, detail: 'The test', sha, runUrl, perTest: true,
         lines: [`- \`${test.name}\`, shard ${test.shard}: ${quote(test.failure)}`],
       }));
     }
@@ -138,21 +140,88 @@ export function closedTicket(title, issues) {
 // A pull request merged by the queue closes its issue with no commit on the close; its squash commit's "referenced" event
 // comes a second or two before it. A commit that referenced the issue earlier than this is no fix of the close.
 const FIX_WINDOW_MS = 60 * 1000;
+/** Whether a `closed` event is a close as completed. GitHub's events list writes `not_planned` and `duplicate` on the close
+ * itself, and no reason (null) on a completed one: of the 8 completed closes and 5 not-planned ones read on 2026-12-13,
+ * every completed close said null (#2927). `completed` written out is taken too. */
+const completedClose = event => event.state_reason == null || event.state_reason === 'completed';
 /** The commit that closed an issue, read from its events (oldest first): the last close's own commit, or the commit that
- * referenced the issue within a minute before it; undefined for a close no commit made, such as a person's. */
+ * referenced the issue within a minute before it; undefined for a close no commit made, such as a person's, and for a last
+ * close that was not as completed (a reopen and a close as not planned since the list was read). */
 export function fixCommit(events) {
   const close = events.findLast(event => event.event === 'closed');
-  if (!close) return undefined;
+  if (!close || !completedClose(close)) return undefined;
   if (close.commit_id) return close.commit_id;
   const at = Date.parse(close.created_at);
   return events.findLast(event => event.event === 'referenced' && event.commit_id
     && Date.parse(event.created_at) <= at && at - Date.parse(event.created_at) <= FIX_WINDOW_MS)?.commit_id;
 }
 
-/** Does a run lack the fix? GitHub's compare of the fix with the run's commit says `behind` when the run's commit is an
- * older commit of `main`. `diverged` means the commit read as the fix is not on `main` (a branch's commit that mentioned
- * the ticket as a person closed it), so it is no fix to wait for, and the run files its failure as before. */
+/** Does a run lack the fix? GitHub's compare of the fix with the run's commit (`compare/<fix>...<sha>`) says `behind` when
+ * the run's commit is an ancestor of the fix. Any other status, or none, is no fix the run lacks. */
 export const lacksFix = status => status === 'behind';
+/** Does `main` hold the fix? GitHub's compare of the fix with `main` (`compare/<fix>...main`) says `ahead` or `identical`.
+ * A fix read from a branch's commit that descends from the run's commit and mentioned the ticket as a person closed it is
+ * `behind` the run on `compare/<fix>...<sha>` too, so `behind` alone is no proof (#2927). */
+export const onMain = status => status === 'ahead' || status === 'identical';
+
+/** `gh` itself: the arguments, and what goes on its stdin. */
+export const realGh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+const say = error => String(error?.stderr || error?.message || error).trim().split('\n')[0];
+
+/** Every page of a REST list, up to `cap` pages; past the cap it fails, so a list cut short is never read as whole. */
+export function pages(gh, path, cap) {
+  const all = [];
+  for (let page = 1; page <= cap; page++) {
+    const items = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`]));
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+  throw new Error(`${path} has more than ${cap} pages of 100`);
+}
+
+/** Files each ticket (`tickets`' items) on GitHub through `gh api` alone: a comment on the open ticket that holds its title,
+ * or, for a test's ticket, on the newest closed one whose fix `main` holds and the run lacks; otherwise a new ticket. A
+ * failure that could not be filed is a warning, and `failed` is true. */
+export function fileTickets({ repository, sha, items, gh, log = console.log }) {
+  const notIssue = issue => !issue.pull_request;
+  const open = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=open`, 50).filter(notIssue);
+  let closed;
+  const closedList = () => {
+    if (closed) return closed;
+    try {
+      closed = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=closed&sort=updated&direction=desc`, 50).filter(notIssue);
+    } catch (error) {
+      log(`::warning::could not read the closed p0 issues (${say(error)}); each failure is filed as if none were closed`);
+      closed = [];
+    }
+    return closed;
+  };
+  const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
+  const post = (path, data) => JSON.parse(gh(['api', '--method', 'POST', path, '--input', '-'], JSON.stringify(data)) || '{}');
+  let failed = false;
+  for (const item of items) {
+    const number = recordingIssue(item.title, open);
+    if (number !== undefined) {
+      try { log(post(`repos/${repository}/issues/${number}/comments`, { body: item.comment }).html_url); }
+      catch (error) { log(`::warning::could not comment on #${number} for ${item.title}: ${say(error)}`); failed = true; }
+      continue;
+    }
+    // A test's run older than the fix that closed its ticket failed for the fault already fixed (#3033).
+    const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList());
+    if (held !== undefined) {
+      let fix;
+      try { fix = fixCommit(pages(gh, `repos/${repository}/issues/${held}/events`, 20)); }
+      catch (error) { log(`::warning::could not read the events of #${held} (${say(error)}); ${item.title} is filed as if it had no fix`); }
+      if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
+        try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
+        catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${say(error)}); a ticket is opened instead`); }
+      }
+    }
+    try { log(post(`repos/${repository}/issues`, { title: item.title, body: item.body, labels: TICKET_LABELS }).html_url); }
+    catch (error) { log(`::warning::could not open an issue for ${item.title}: ${say(error)}`); failed = true; }
+  }
+  return { failed };
+}
 
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */
 function readShards(folder) {
@@ -169,21 +238,10 @@ function readShards(folder) {
 const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === '--issue') {
-    const [, , , openFile, title] = process.argv;
-    const number = recordingIssue(title, readJsonLines(openFile));
-    if (number !== undefined) console.log(number);
-  } else if (process.argv[2] === '--closed') {
-    const [, , , closedFile, title] = process.argv;
-    const number = closedTicket(title, readJsonLines(closedFile));
-    if (number !== undefined) console.log(number);
-  } else if (process.argv[2] === '--fix') {
-    const commit = fixCommit(JSON.parse(readFileSync(process.argv[3], 'utf8')));
-    if (commit) console.log(commit);
-  } else if (process.argv[2] === '--lacks') {
-    process.exit(lacksFix(process.argv[3]) ? 0 : 1);
-  } else {
-    const [jobsFile, folder, sha, runUrl] = process.argv.slice(2);
-    for (const item of tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), sha, runUrl })) console.log(JSON.stringify(item));
-  }
+  const filing = process.argv[2] === 'file';
+  const [jobsFile, folder, sha, runUrl] = process.argv.slice(filing ? 3 : 2);
+  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), sha, runUrl });
+  if (!filing) for (const item of items) console.log(JSON.stringify(item));
+  else if (items.length === 0) console.log('No failure to file.');
+  else if (fileTickets({ repository: process.env.GITHUB_REPOSITORY, sha, items, gh: realGh }).failed) process.exit(1);
 }

@@ -13,12 +13,13 @@
 //   node scripts/flaky-shape.mjs stamp      (flaky-shape.yml, on `issues: closed`) stamps the closed issue, if it has a shape, with
 //                                           the time its fix closed it
 //   node scripts/flaky-shape.mjs count      (flaky-shape.yml, after the stamp, one at a time) counts the shapes of the stamped
-//                                           issues of the last 14 days and opens the design issue of a shape that reached 3,
-//                                           or adds to its open one
+//                                           issues whose test last failed within 14 days and opens the design issue of a
+//                                           shape that reached 3, or adds to its open one
 //   node scripts/flaky-shape.mjs backfill   (flaky-shape.yml) gives every open `flaky` issue with no `Shape:` line `Shape: unknown`
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { COMMENT_JQ, byRecorder } from './flaky-ledger.mjs';
 import { closedIssues } from './flaky-repeat.mjs';
 
 /** The shapes a flaky fault has, each with its example from the spec (#2749), the source that makes it and what a design
@@ -115,6 +116,23 @@ export function withStamp(body, closedAt) {
   return stampLine.test(text) ? text.replace(stampLine, `Fix closed: ${closedAt}`) : `${text.replace(/\s+$/, '')}\n\nFix closed: ${closedAt}\n`;
 }
 
+/** The recorder's own words for a recording: its comment on a test's open issue starts so, and each recording it lists (an
+ * issue's "recordings that made it due", a comment that readies it) is a line that starts with its time
+ * (scripts/flaky-ledger.mjs, `recordingLines`). */
+const RECORDING_COMMENT = /^Passed only on its retry at /;
+const RECORDING_LINE = /^- (\d{4}-\d\d-\d\d \d\d:\d\d) UTC, /gm;
+
+/** When an issue's test last failed: its newest recording, from the recorder's comments (`{ body, created_at, login }`) and
+ * the recordings its body and the recorder's comments list, as milliseconds; undefined when it has none. */
+export function lastFailedAt({ body, comments = [] }) {
+  const own = comments.filter(byRecorder);
+  const times = [
+    ...own.filter(comment => RECORDING_COMMENT.test(comment.body ?? '')).map(comment => Date.parse(comment.created_at)),
+    ...[body, ...own.map(comment => comment.body)].flatMap(text => [...String(text ?? '').matchAll(RECORDING_LINE)].map(match => Date.parse(`${match[1].replace(' ', 'T')}:00Z`))),
+  ].filter(Number.isFinite);
+  return times.length > 0 ? Math.max(...times) : undefined;
+}
+
 /** When an issue's fix closed it, as milliseconds, or undefined for an issue with no stamp. */
 export function stampOf(body) {
   const time = Date.parse(body ? String(body).match(stampLine)?.[1] ?? '' : '');
@@ -147,9 +165,16 @@ const markerOf = body => String(body ?? '').match(/<!-- flaky-shape: (.+?) -->/)
 /** The issue numbers a design issue's list names, `- #n` a line. */
 const named = body => [...String(body ?? '').matchAll(/^[-*]\s+#(\d+)\b/gm)].map(match => Number(match[1]));
 
+/** When a stamped issue counts: when its test last failed (`failedAt`, its last recording), else its stamp. A pull request
+ * that only proved an earlier fix held closes an issue long after its test last failed (#2982, #3060, #3073, #3086, #3093
+ * and #2780 on 2026-12-12), so the time of that close says nothing of when the shape was met (#2927). */
+export const countedAt = issue => issue.failedAt ?? stampOf(issue.body);
+
 /** What one close does to the design issues, from the flaky issues of the last 14 days as read (number, title, body, labels,
- * state) and the design issues as read (number, state, body):
- *  - the issues of the same shape with a stamp inside 14 days and a shape set are the shape's runs;
+ * state, and `failedAt`, when their test last failed) and the design issues as read (number, state, body, closed_at):
+ *  - the issues of the same shape with a stamp and a shape set, whose test last failed inside 14 days (`countedAt`) and
+ *    after the newest closed design issue of the shape closed, are the shape's runs: a test that last failed before that
+ *    close had its fault before the shape's source was fixed (#2927);
  *  - a shape with an open design issue adds the runs it does not name yet to it, so a fourth issue adds to the one and opens
  *    no other;
  *  - a shape with none open opens one when 3 or more of its runs are named by no design issue yet, naming them. A design
@@ -161,9 +186,10 @@ export function designPlan({ flaky, designs, now }) {
     const mine = designs.filter(design => markerOf(design.body) === shape);
     const open = mine.filter(design => design.state === 'open').sort((a, b) => a.number - b.number)[0];
     const counted = new Set(mine.flatMap(design => named(design.body)));
+    const fixedAt = Math.max(-Infinity, ...mine.filter(design => design.state === 'closed').map(design => Date.parse(design.closed_at ?? '')).filter(Number.isFinite));
     const stamped = flaky
-      .filter(issue => shapeOf(issue.body) === shape)
-      .filter(issue => { const at = stampOf(issue.body); return at !== undefined && now - at <= WINDOW_DAYS * DAY && at <= now + DAY; })
+      .filter(issue => shapeOf(issue.body) === shape && stampOf(issue.body) !== undefined)
+      .filter(issue => { const at = countedAt(issue); return now - at <= WINDOW_DAYS * DAY && at <= now + DAY && at > fixedAt; })
       .map(issue => issue.number)
       .sort((a, b) => a - b);
     if (open) {
@@ -178,7 +204,11 @@ export function designPlan({ flaky, designs, now }) {
   return plans;
 }
 
-const listLine = issue => `- #${issue.number} ${String(issue.title).replace(/^Flaky browser test: /, '')}${stampOf(issue.body) ? ` (fix closed ${new Date(stampOf(issue.body)).toISOString().slice(0, 10)})` : ''}`;
+const day = at => new Date(at).toISOString().slice(0, 10);
+const listLine = issue => {
+  const when = [...(issue.failedAt ? [`last failed ${day(issue.failedAt)}`] : []), ...(stampOf(issue.body) ? [`fix closed ${day(stampOf(issue.body))}`] : [])];
+  return `- #${issue.number} ${String(issue.title).replace(/^Flaky browser test: /, '')}${when.length > 0 ? ` (${when.join(', ')})` : ''}`;
+};
 
 /** The title, body and labels of the design issue of a shape that reached 3, naming its issues. */
 export function designIssue(shape, issues) {
@@ -218,7 +248,7 @@ const gh = args => {
   return result.stdout;
 };
 const ghLines = args => gh(args).split('\n').filter(Boolean).map(line => JSON.parse(line));
-const issueFields = '{number, title, body, state, labels: [.labels[].name], pull_request: (.pull_request // null)}';
+const issueFields = '{number, title, body, state, closed_at, labels: [.labels[].name], pull_request: (.pull_request // null)}';
 /** Sets an issue's body. */
 const patchBody = (repo, number, body) => gh(['api', '--method', 'PATCH', `repos/${repo}/issues/${number}`, '-f', `body=${body}`, '--jq', '.number']);
 /** Every issue (never a pull request) of a listing, read as `issueFields`; `filter` is more jq, `params` the query. */
@@ -274,11 +304,18 @@ function stamp(env) {
 }
 
 /** Counts the shapes of the last 14 days from every stamp and opens the design issue of a shape that reached 3, or adds to its
- * open one. It reads no event, so a run that GitHub dropped from the queue loses nothing: the next one counts the same. */
+ * open one. It reads no event, so a run that GitHub dropped from the queue loses nothing: the next one counts the same. Each
+ * stamped issue of a shape inside the window is read for when its test last failed (its recorder comments). */
 function count(env) {
   const now = Date.now();
   const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
-  const flaky = listIssues(env.REPO, { labels: 'flaky', state: 'all', since });
+  const flaky = listIssues(env.REPO, { labels: 'flaky', state: 'all', since }).map(issue => {
+    const stamp = stampOf(issue.body);
+    if (!SHAPE_NAMES.includes(shapeOf(issue.body)) || stamp === undefined || now - stamp > WINDOW_DAYS * DAY) return issue;
+    const comments = ghLines(['api', `repos/${env.REPO}/issues/${issue.number}/comments`, '--paginate', '--jq', COMMENT_JQ]);
+    const failedAt = lastFailedAt({ body: issue.body, comments });
+    return failedAt === undefined ? issue : { ...issue, failedAt };
+  });
   // A design issue keeps its marker, not its label: triage moves a priority, so each priority is read.
   const marked = '(.body // "") | contains("<!-- flaky-shape: ")';
   const designs = [...new Map(['priority:p0', 'priority:p1', 'priority:p2'].flatMap(labels => listIssues(env.REPO, { labels, state: 'all' }, marked)).map(item => [item.number, item])).values()];

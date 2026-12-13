@@ -14,7 +14,9 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 //
 // An area is one of the repository's `area:` labels (Omar's decision 0178 of 2026-12-12), read from GitHub: any other is
 // refused with the list, and a new area is a new label, made at triage. The area's issue is the open one labelled
-// `needs-triage` and that label, with none of the states triage moves it to; its title is never read. A finding whose
+// `needs-triage` and that label, with none of the states triage moves it to, that carries the mark this script writes in
+// each issue it opens (`INTAKE`): an ordinary report triage labels with an area while it is still in `needs-triage` is
+// never taken for it (#2927). Its title is never read. A finding whose
 // title is already a line of the issue is a comment there, not a second line. A finding may name its category, which the
 // issue it opens carries; triage sets the category of an issue opened without one.
 // Only `gh api` is called, with REST paths: a cloud session's `gh issue` and every GraphQL call fail. A body goes on
@@ -25,6 +27,8 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // four findings filed in a row, 2026-12-12, #2927), so a filing that opens an issue waits for the list to settle, lists
 // again, and when the area has a lower-numbered triage issue it files there and closes its own as a duplicate: two
 // filings that each opened one converge on the lowest.
+// GitHub keeps 65,536 characters of an issue's body: a finding whose line would pass that is filed as its comment alone,
+// which says the list is full, so the area keeps its one issue and no later finding is refused (#2927).
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
 //
@@ -37,6 +41,10 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
 export const TRIAGE = 'needs-triage';
+/** The mark an area's triage issue carries, written by this script in each one it opens: the labels alone also fit an
+ * ordinary report that triage gave an area while it waits (#2927). */
+export const INTAKE = '<!-- findings-to-triage: scripts/finding.mjs -->';
+const isIntake = body => String(body ?? '').includes(INTAKE);
 /** The states triage moves an issue to: an issue that carries one is no longer waiting, whatever else it carries. */
 const MOVED_ON = STATES.filter(state => state !== TRIAGE);
 /** The categories a finding may name; the issue it opens carries it (`docs/agents/triage-labels.md`). `flaky` is the recorder's. */
@@ -73,6 +81,7 @@ function listed(body, title) {
 
 function issueBody(area, finding) {
   return [
+    INTAKE,
     `The findings of \`${area}\` waiting for triage, each filed by \`scripts/finding.mjs\` (#2903): one line below with where it came from, and its full text in the comment that names it. Triage groups them into one ticket (this one, or another that lists each ask), sets its effort and moves this issue on (\`docs/agents/triage-labels.md\`); the next finding of the area then opens a new issue.`,
     '',
     '## Acceptance',
@@ -93,14 +102,18 @@ function withLine(body, line) {
 
 const cut = '\n\n… cut here: GitHub keeps 65,536 characters of a comment.';
 
-function commentOf({ title, source, body }, again) {
+const fullNote = '\n\nThe list of findings above is full (GitHub keeps 65,536 characters of an issue\'s body), so this finding has no line there: it is filed in this comment alone.';
+
+function commentOf({ title, source, body }, again, full = false) {
   const text = [
     `**${title}**${again ? ', met again' : ''}`,
     '',
     `From ${source}.`,
     ...(oneLine(body) ? ['', String(body).trim()] : []),
   ].join('\n');
-  return text.length > LIMIT ? `${text.slice(0, LIMIT - cut.length)}${cut}` : text;
+  const note = full ? fullNote : '';
+  const room = LIMIT - note.length;
+  return `${text.length > room ? `${text.slice(0, room - cut.length)}${cut}` : text}${note}`;
 }
 
 /** Every page of a REST list. */
@@ -120,12 +133,13 @@ export const areaLabels = ({ repository, gh }) => pages(gh, `repos/${repository}
   .map(({ name, description }) => ({ name, description: description ?? '' }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
-/** The open issues waiting for triage (`needs-triage` and, when given, the area's label, no state it was moved to), lowest first. */
+/** The open triage issues this script opened (its mark, `needs-triage` and, when given, the area's label, no state it was
+ * moved to), lowest first. */
 function waiting({ repository, area, gh }) {
   const filter = [TRIAGE, ...(area ? [area] : [])].map(encodeURIComponent).join(',');
   return pages(gh, `repos/${repository}/issues?state=open&labels=${filter}`)
     .map(issue => ({ number: issue.number, body: issue.body, url: issue.html_url, labels: labelNames(issue), pull: Boolean(issue.pull_request) }))
-    .filter(issue => !issue.pull && issue.labels.includes(TRIAGE) && !issue.labels.some(label => MOVED_ON.includes(label)))
+    .filter(issue => !issue.pull && isIntake(issue.body) && issue.labels.includes(TRIAGE) && !issue.labels.some(label => MOVED_ON.includes(label)))
     .sort((a, b) => a.number - b.number);
 }
 
@@ -154,7 +168,7 @@ function areaOf(given, labels) {
 function current({ repository, number, area, gh }) {
   const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   const labels = labelNames(issue);
-  const waitingNow = issue.state === 'open' && labels.includes(TRIAGE) && labels.includes(area) && !labels.some(label => MOVED_ON.includes(label));
+  const waitingNow = issue.state === 'open' && isIntake(issue.body) && labels.includes(TRIAGE) && labels.includes(area) && !labels.some(label => MOVED_ON.includes(label));
   return waitingNow ? { number, body: issue.body, url: issue.html_url } : undefined;
 }
 
@@ -164,15 +178,21 @@ const post = (gh, method, path, data) => JSON.parse(gh(['api', '--method', metho
 const SETTLE_MS = Number(process.env.FINDING_SETTLE_MS ?? 6000);
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Writes the finding into an issue waiting for triage: the details first, then its line unless it is listed already. */
+/** Writes the finding into an issue waiting for triage: the details first, then its line unless it is listed already or
+ * the body has no room for it (`full`: the comment alone, which says so). */
 function addTo({ repository, issue, clean, gh }) {
   const again = listed(issue.body, clean.title);
-  post(gh, 'POST', `repos/${repository}/issues/${issue.number}/comments`, { body: commentOf(clean, again) });
-  if (!again) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body: withLine(issue.body, lineOf(clean)) });
-  return { action: again ? 'commented' : 'added', number: issue.number, url: issue.url };
+  const body = again ? undefined : withLine(issue.body, lineOf(clean));
+  const full = body !== undefined && body.length > LIMIT;
+  post(gh, 'POST', `repos/${repository}/issues/${issue.number}/comments`, { body: commentOf(clean, again, full) });
+  if (body !== undefined && !full) post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { body });
+  return { action: again || full ? 'commented' : 'added', number: issue.number, url: issue.url, ...(full ? { full } : {}) };
 }
 
-/** Files one finding: `{ action: 'opened' | 'added' | 'commented', number, url }`. `settle` waits for GitHub's list to show
+/** What a filing did, in one line; a full list says so. */
+export const filedLine = ({ action, number, url, full }) => [`${action} #${number} ${url ?? ''}`.trim(), ...(full ? [`the list of #${number} is full (GitHub keeps 65,536 characters of an issue's body): the finding is filed as its comment alone`] : [])].join('\n');
+
+/** Files one finding: `{ action: 'opened' | 'added' | 'commented', number, url, full? }`. `settle` waits for GitHub's list to show
  * an issue just opened (a stand-in `gh` that does not lag carries its own, `gh.settle`). */
 export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (() => sleep(SETTLE_MS)) }) {
   const title = oneLine(finding.title);
@@ -208,7 +228,7 @@ export function fileFindings({ repository, findings, gh }) {
     try {
       const done = fileFinding({ repository, finding, gh });
       filed.push(done);
-      console.log(`${done.action} #${done.number}: ${finding.title}`);
+      console.log(`${done.action} #${done.number}: ${finding.title}${done.full ? ` (the list of #${done.number} is full: the finding is its comment alone)` : ''}`);
     } catch (error) {
       failed.push(finding.title);
       console.log(`::warning::could not file ${finding.title}: ${String(error.stderr || error.message).trim()}`);
@@ -244,7 +264,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const given = options(rest);
       const body = given['body-file'] !== undefined ? readFileSync(given['body-file'], 'utf8') : given.body ?? '';
       const filed = fileFinding({ repository: repositoryName(), finding: { area: given.area, title: given.title, source: given.source, body, category: given.category }, gh: realGh });
-      console.log(`${filed.action} #${filed.number} ${filed.url ?? ''}`.trim());
+      console.log(filedLine(filed));
     } else {
       console.error(usage);
       process.exit(2);
