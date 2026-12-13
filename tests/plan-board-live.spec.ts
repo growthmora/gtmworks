@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -118,7 +119,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const brief=(await (await answer).json()).id as string;
    await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Brief']);
    await listOf(mine,'Ideas').getByRole('textbox',{name:t.cardName}).press('Escape');
-   // Dragged into Doing.
+   // Dragged into Doing, once the add's answer is drawn: a drag pressed on a card drawn over under it drops nothing (#1911, #3082).
+   await settled(mine.locator('#canvas'),'the board');
    answer=saved(one.page,'PATCH','cards/');
    await drag(one.page,await middle(listOf(mine,'Ideas').locator('.card',{hasText:'Brief'})),await middle(listOf(mine,'Doing').locator('.cards')));
    await answer;
@@ -319,11 +321,11 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
   const {board,lists}=await boardWith(one.page.request,'Late frames',['Ideas','Doing']);
   // The second person's socket: what the Add-on sends it can be held back, and the socket dropped.
   let holding=false;
-  const heldBack:Array<()=>void>=[];
+  const heldBack:Array<{kind:string,send:()=>void}>=[];
   const open:Array<()=>Promise<void>>=[];
   await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
    const server=socket.connectToServer();
-   server.onMessage(message=>{ if(holding) heldBack.push(()=>socket.send(message)); else socket.send(message); });
+   server.onMessage(message=>{ if(holding) heldBack.push({kind:JSON.parse(String(message)).kind,send:()=>socket.send(message)}); else socket.send(message); });
    open.push(async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); });
   });
   // The board's reads, failed while `failing` says so.
@@ -346,9 +348,10 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
   await theirs.getByRole('textbox',{name:en.listName}).fill('Mine');
   await theirs.getByRole('textbox',{name:en.listName}).press('Enter');
   await answer;
-  await expect.poll(()=>heldBack.length).toBe(2);
+  // The two renames' changes are held back; the test stack's disorder may also hold a read again it asked for (#3082).
+  await expect.poll(()=>heldBack.filter(({kind})=>kind==='change').length).toBe(2);
   holding=false;
-  for(const send of heldBack.splice(0)) send();
+  for(const {send} of heldBack.splice(0)) send();
   await expect.poll(()=>held(one.page.request,board)).toEqual([['Mine',['One']],['Doing',[]]]);
   await expect.poll(()=>listNames(theirs)).toEqual(['Mine','Doing']);
   // Dropped, and its board read failing twice once it is back: the board stays shown, and is read again until it is.

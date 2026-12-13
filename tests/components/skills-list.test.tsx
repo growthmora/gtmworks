@@ -31,9 +31,9 @@ const agents: AgentSkills[] = [
   { name: 'humanizer', title: 'Write like a person', description: 'Makes drafts sound human', provenance: 'hub', shared: false, enabled: false, learned: false }] },
 ];
 const listWords = (text: Record<string, string>) => Object.fromEntries(listWordKeys.map(key => [key, (text as Record<string, string>)[key]]));
-function saves(ok = true) {
+function saves(ok = true, answer = '{"saved":{}}') {
  const posts: unknown[] = [];
- vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { posts.push(JSON.parse(String(init?.body))); return new Response(ok ? '{"saved":{}}' : '{"error":"agentPageFailed"}', { status: ok ? 200 : 502 }); }));
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { posts.push(JSON.parse(String(init?.body))); return new Response(ok ? answer : '{"error":"agentPageFailed"}', { status: ok ? 200 : 502 }); }));
  return posts;
 }
 function Shown({ manage = true, language = 'en', children }: { manage?: boolean, language?: 'en' | 'ar', children?: ReactNode }) {
@@ -78,6 +78,39 @@ test('one Agent picked: its switch saves at once through the Engine, with Saved,
  await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
  expect(posts.at(-1)).toEqual({ company: 'co-1', agent: 'a-lead', changes: { 'skill:humanizer': 'on' } });
  await expect.element(page.getByText('Write like a person turned on for Lead')).toBeVisible();
+});
+
+test('a switch saved while open Conversations kept their skills says so, and keeps Saved and Undo', async () => {
+ saves(true, '{"saved":{},"openKept":true}');
+ await render(<Shown/>);
+ await chips().getByRole('button', { name: 'Lead' }).click();
+ const toggle = page.getByRole('switch', { name: 'Write like a person for Lead' });
+ await toggle.click();
+ await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
+ await expect.element(page.getByText('Saved', { exact: true })).toBeVisible();
+ await expect.element(page.getByText('Write like a person turned off for Lead. Conversations already open keep the old skills until you start a new one.')).toBeVisible();
+ await expect.element(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+});
+
+test('Undo pressed twice while it saves is one save, and the toast\'s Undo is used up', async () => {
+ const posts: unknown[] = [];
+ const held: (() => void)[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+  posts.push(JSON.parse(String(init?.body)));
+  if (posts.length > 1) await new Promise<void>(done => held.push(done));
+  return new Response('{"saved":{}}', { status: 200 });
+ }));
+ await render(<Shown/>);
+ await chips().getByRole('button', { name: 'Lead' }).click();
+ const toggle = page.getByRole('switch', { name: 'Write like a person for Lead' });
+ await toggle.click();
+ const undo = page.getByRole('button', { name: 'Undo' });
+ await undo.click();
+ await expect.poll(() => posts.length).toBe(2);
+ if (undo.elements().length) await undo.click({ force: true });
+ held.splice(0).forEach(done => done());
+ await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
+ expect(posts).toEqual([{ company: 'co-1', agent: 'a-lead', changes: { 'skill:humanizer': 'off' } }, { company: 'co-1', agent: 'a-lead', changes: { 'skill:humanizer': 'on' } }]);
 });
 
 test('a switch the Engine did not save goes back, and says so', async () => {

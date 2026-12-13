@@ -29,6 +29,8 @@ export default function SkillsList({company,model,manage,words}:{company:string,
  // What a switch set, by `<agent>:<skill>`, over the state the page was drawn with.
  const [on,setOn]=useState<Record<string,boolean>>({});
  const [busy,setBusy]=useState<Record<string,boolean>>({});
+ // The switches saving now, read live: an Undo's closure keeps the busy state of the moment its toast was raised.
+ const saving=useRef(new Set<string>());
  const [saved,setSaved]=useState<string|null>(null);
  const savedClock=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>()=>clearTimeout(savedClock.current),[]);
@@ -42,22 +44,32 @@ export default function SkillsList({company,model,manage,words}:{company:string,
 
  async function flip(holder:string,skill:PageSkill,next:boolean,again=true) {
   const key=`${holder}:${skill.name}`;
-  if(busy[key]) return;
+  // The Skill in its holder's own words, when that Agent's SKILL.md of this name says others (PageSkill `as`).
+  const title=skill.as?.[holder]?.title??skill.title;
+  if(saving.current.has(key)) return;
+  saving.current.add(key);
   setBusy(was=>({...was,[key]:true})); setOn(was=>({...was,[key]:next}));
   let ok=false;
+  // Saved, but the Engine could not ask the open Conversations to read their skills again (the Settings save says so too).
+  let openKept=false;
   try {
    const answer=await fetch('/api/agent-page',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,agent:holder,changes:{[`skill:${skill.name}`]:next?'on':'off'}})});
    ok=answer.ok;
+   if(ok) openKept=await answer.json().then((said:{openKept?:unknown})=>said?.openKept===true,()=>false);
   } catch { ok=false; }
+  saving.current.delete(key);
   setBusy(was=>({...was,[key]:false}));
   if(!ok) {
    setOn(was=>({...was,[key]:!next}));
-   toast(s('switchFailed',skill.title,agentName(holder)),{icon:'x'});
+   toast(s('switchFailed',title,agentName(holder)),{icon:'x'});
    return;
   }
   clearTimeout(savedClock.current); setSaved(key);
   savedClock.current=setTimeout(()=>setSaved(was=>was===key?null:was),savedFor);
-  toast(s(next?'turnedOn':'turnedOff',skill.title,agentName(holder)),again?{action:{label:s('undo'),run:()=>void flip(holder,skill,!next,false)}}:{});
+  // A toast's Undo is used once: pressed again while it saves, or after, it does nothing.
+  let used=false;
+  const said=s(openKept?(next?'turnedOnOpenKept':'turnedOffOpenKept'):next?'turnedOn':'turnedOff',title,agentName(holder));
+  toast(said,again?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
  }
 
  // The control a Skill has for one Agent: its switch, or its state with the reason it has none.
@@ -115,7 +127,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
        </button>
        {shown&&<div className="sk-more">
         {skill.description&&<p className="sk-desc"><bdi>{skill.description}</bdi></p>}
-        <ul className="sk-agents">{has.map(one=><li key={one.id} className="sk-agent"><AgentFace agent={one.id} size={22}/><span className="sk-agent__n" dir="auto">{one.name}</span>{control(one,skill,s('switchFor',skill.title,one.name))}</li>)}</ul>
+        <ul className="sk-agents">{has.map(one=><li key={one.id} className="sk-agent"><AgentFace agent={one.id} size={22}/><span className="sk-agent__n" dir="auto">{one.name}</span>{control(one,skill,s('switchFor',skill.as?.[one.id]?.title??skill.title,one.name))}</li>)}</ul>
        </div>}
       </li>;
      })}</ul>}

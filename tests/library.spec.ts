@@ -173,3 +173,23 @@ test('the Library at 390 and 1440, English and Arabic, light and dark', async({p
  await page.emulateMedia({colorScheme:'light'});
  await chooseLanguageInSettings(page,'en');
 });
+
+test('a text file longer than its window draws is copied whole, and Download stays beside Copy',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ const long=`${'Row of the long export. '.repeat(8400)}The last line.`;
+ const listed=fake.settings.files.get(`/opt/data/work/${profile}`)??[];
+ fake.settings.files.set(`/opt/data/work/${profile}`,[...listed,{name:'long-export.txt',size:long.length}]);
+ fake.settings.fileBytes.set(`/opt/data/work/${profile}/long-export.txt`,{body:long,type:'text/plain'});
+ const kanban=fake.settings.kanban;
+ const id=kanban.task({title:'Export the leads',status:'done',assignee:profile}).id;
+ kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:Math.floor(Date.now()/1000)-60,summary:`Done.\nMEDIA:/work/${profile}/long-export.txt`});
+ query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
+ await signIn(page,'omar@example.com','/c/rs-learning/library');
+ await rows(page).filter({hasText:'long-export.txt'}).locator('.lib-open').click();
+ const sheet=page.getByRole('dialog');
+ await expect(sheet.locator('.pv-text')).toContainText('Row of the long export.');
+ expect(await sheet.locator('.pv-text').evaluate(node=>node.textContent?.length)).toBe(200000);
+ await expect(sheet.getByRole('link',{name:'Download'})).toBeVisible();
+ await sheet.getByRole('button',{name:'Copy'}).click();
+ await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(long);
+});
