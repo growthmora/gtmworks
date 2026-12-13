@@ -186,5 +186,7 @@
   "logActKanbanContinued": "let a stopped Task go on",
   "logActKanbanPassed": "passed a Task in review",
   "logActKanbanSentBack": "sent a Task back",
-  "logActAppGivenOnMake": "had {1} make {0}, and {1} gave it"
+  "logActAppGivenOnMake": "had {1} make {0}, and {1} gave it",
+  "logActReservedSkillRenamed": "renamed a skill of {0}, so every agent reads the shared skill of that name:",
+  "logActReservedSharedSkillRenamed": "renamed a skill the whole company shares, so every agent reads gtmworks’s shared skill of that name:"
 }

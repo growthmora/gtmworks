@@ -87,7 +87,9 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // Once the leave has run the gallery is taken out at once, scrim and all, as the reference's dialog.close() does.
  if(leaving.gone) return null;
  const needle=query.trim().toLowerCase();
- const shown=roles.filter(role=>(category==='all'||role.category===category)&&role.search.includes(needle));
+ // Each chip counts the roles the search finds (#2983): a search that finds nothing reads 0 on every chip.
+ const found=roles.filter(role=>role.search.includes(needle));
+ const shown=found.filter(role=>category==='all'||role.category===category);
  return <Dialog open onOpenChange={next=>{if(!next) leave();}}>
   <DialogContent showCloseButton={false} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
    <div className="modal__inner">
@@ -99,7 +101,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
     <div className="modal__tools">
      <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('search')}</span><input ref={search} id="tpl-q" type="search" autoComplete="off" placeholder={t('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
      <div className="tpl-cats" role="group" aria-label={t('categories')}>{(['all',...order.filter(kind=>roles.some(role=>role.category===kind))] as const).map(kind=>
-      <button key={kind} type="button" className="chip" aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{t(`category.${kind}`)}<span className="chip__n">{roles.filter(role=>kind==='all'||role.category===kind).length}</span></button>)}</div>
+      <button key={kind} type="button" className="chip" aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{t(`category.${kind}`)}<span className="chip__n">{found.filter(role=>kind==='all'||role.category===kind).length}</span></button>)}</div>
      {failure&&<p role="alert" className="composer-error">{failure}</p>}
     </div>
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}

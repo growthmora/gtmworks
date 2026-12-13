@@ -838,3 +838,15 @@ test('an Agent\'s name a row left out because it matches the secret check reads 
  assert.deepEqual(['en', 'ar'].map(line), ['changed the description in the settings of Withheld', 'غيّر الوصف في إعدادات محجوب']);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
 });
+
+// #2983 (decision 0192): a Skill renamed off a name gtmworks reserves for a shared Skill reads as gtmworks renaming the
+// Agent's (or the Company's shared) Skill so every Agent reads the shared one, with its name before and after.
+test('a Skill renamed off a reserved name says whose it was, why, and its two names, in both languages', () => {
+ const row = (subject, details) => ({ subject, action: 'reserved_skill_renamed', actor_kind: 'system', actor_id: null, agent_id: subject === 'agent' ? 'a-1' : null, details });
+ const agentRow = describeEntry(row('agent', { skill: 'task-drafts', renamed_to: 'task-drafts-own', agent_name: 'Faye', private: 'owners' }));
+ assert.deepEqual([agentRow.act, agentRow.from, agentRow.to], [['logActReservedSkillRenamed', { text: 'Faye' }], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
+ const spaceRow = describeEntry(row('company', { skill: 'task-drafts', renamed_to: 'task-drafts-own', private: 'owners' }));
+ assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
+ for (const language of ['en', 'ar']) for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n(language).t(words, 'Faye').trim() && i18n(language).t(words, 'Faye') !== words, `${language} ${words}`);
+ assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye, so every agent reads the shared skill of that name:$/);
+});

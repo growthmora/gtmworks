@@ -408,3 +408,16 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
   await expect.element(screen.getByRole('button', { name: 'Add Ad critic' })).not.toBeDisabled();
  } finally { write.mockRestore(); }
 });
+
+// #2983 (decision 0192): each category chip counts the roles the search finds, so a search that finds nothing reads 0 on
+// every chip instead of the whole gallery's counts.
+test('the category counts follow the search', async () => {
+ const screen = await gallery();
+ const chips = screen.getByRole('group', { name: 'Categories' });
+ const counts = async () => (await Promise.all(['All', 'Ads', 'Content', 'Numbers', 'Code'].map(name => chips.getByRole('button', { name: new RegExp(`^${name}`) }).element().textContent)));
+ await expect.poll(counts).toEqual(['All5', 'Ads2', 'Content1', 'Numbers1', 'Code1']);
+ await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'Buffer');
+ await expect.poll(counts).toEqual(['All0', 'Ads0', 'Content0', 'Numbers0', 'Code0']);
+ await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'meta ads');
+ await expect.poll(counts).toEqual(['All2', 'Ads1', 'Content0', 'Numbers1', 'Code0']);
+});

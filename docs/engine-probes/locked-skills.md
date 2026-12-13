@@ -52,6 +52,14 @@ ADR 0040 holds, and nothing checks a profile again:
   `GET /api/plugins/gtmworks/skill-locks`), and a later start locks the space or a profile only on a Skill whose record
   never held the lock (`lib/engine/skills.mjs` `finishSpaceLock`, `holdSharedSkill`). gtmworks keeps no record of its
   own.
+- **A Skill that already holds a shared Skill's name is renamed, never shadowed** (#2983, decision 0192). A profile's own
+  Skill beats the shared one of the same name in its sessions (question 6), so an Agent or a hub install that took
+  `task-drafts`, `business-lines` or `company-knowledge` before gtmworks reserved it would hide the shared rule. The first
+  start asks the plugin (`gtmworks-plugin/reserved.py`, `POST /api/plugins/gtmworks/reserved-skills`) to move that Skill,
+  on each profile and in the space, to `<name>-own` (`-own-2` and on, never over a Skill or folder already there), its
+  text kept but the one `name:` line, its lock taken off, and the hub's record of it dropped; the reserved name's own lock
+  record stays, so an Administrator's unlock still holds. One Activity log line tells the Administrators
+  (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing.
 
 **Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked; a
 lock a person took off is never put back.

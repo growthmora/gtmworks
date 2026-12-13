@@ -1,0 +1,5 @@
+file: `plugin-reserved-skills.test.mjs`
+promise: #2983 (decision 0192, option a): the plugin renames a profile's own Skill, or a hub Skill, that holds a name gtmworks reserves for a shared Skill (by its folder or by its front matter's name) to `<name>-own`, or `-own-2` and on, never over a Skill or folder already there; every file moves byte for byte but the one `name:` line; the renamed Skill's lock record is unlocked and the reserved name's own record stays, so an Administrator's unlock is kept; a hub Skill stops being tracked by the hub; the Engine's own record folders are not Skills; a second call renames nothing; only a reserved name on a `co-`, `ag-` or `cs-` profile is renamed. The plugin's Python runs with a stand-in scope, Skills folder, lock record and hub record, so no Engine is needed.
+runtime: 0.1 s
+also guarded by: `profile-cleanup.test.mjs` (the first start renames on a profile, from the hub and in the space, logs each once, and renames nothing at a second start), supabase/tests/reserved_skill_renamed.sql (the Activity log line)
+decision: new

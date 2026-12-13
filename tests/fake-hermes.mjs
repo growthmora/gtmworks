@@ -949,7 +949,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,lineSkillRemoveFail:false,
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,reservedRenameFail:false,reservedRenameCalls:/** @type {{target:string,names:string[]}[]} */([]),skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,lineSkillRemoveFail:false,
   // #1923: each refresh of the Agent profiles' stored prompts, by the profiles it reached; promptRefreshFail answers 500.
   promptRefreshes:/** @type {string[][]} */([]),promptRefreshFail:false,
   // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
@@ -2382,6 +2382,34 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     for(const [key,locked] of settings.skillLockRecords) if(own(key)) locks[own(key)]=locked;
     for(const key of settings.skillLocks) if(own(key)) locks[own(key)]=true;
     return send(response,200,{locks});
+   }
+   // #2983: a profile's own Skills on a name gtmworks reserves renamed, as the plugin's route does
+   // (gtmworks-plugin/reserved.py): the Skill held under its own folder, or by its front matter's name, moves to
+   // <name>-own (or -own-2 and on, never over a Skill already there), its text kept but that name, its lock record copied
+   // to the new name unlocked, the reserved name's record kept, and its hub tracking dropped.
+   if(url.pathname==='/api/plugins/gtmworks/reserved-skills'&&request.method==='POST') {
+    const target=String(body?.target??'');
+    const names=Array.isArray(body?.names)?body.names:[];
+    if(!/^(co|ag|cs)-[0-9a-f]{32}$/.test(target)||!names.length||names.some(name=>!['company-knowledge','business-lines','task-drafts'].includes(name))) return send(response,422,{detail:'names must be names gtmworks reserves for its shared Skills'});
+    if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
+    if(settings.reservedRenameFail) return send(response,500,{detail:'Permission denied'});
+    settings.reservedRenameCalls.push({target,names:[...names]});
+    const own=settings.skills.get(target)||new Map();
+    const frontName=content=>/^---\n[\s\S]*?^name:\s*(.+?)\s*$/m.exec(content)?.[1]??null;
+    const renamed=[];
+    for(const name of new Set(names)) for(const [folder,content] of [...own]) {
+     if(folder!==name&&frontName(content)!==name) continue;
+     let n=1, to=`${name}-own`;
+     while(own.has(to)||[...own.values()].some(text=>frontName(text)===to)) to=`${name}-own-${++n}`;
+     own.delete(folder);
+     own.set(to,content.replace(/^name:[^\n]*$/m,`name: ${to}`));
+     settings.skillLockRecords.set(`${target}:${to}`,false);
+     settings.skillLocks.delete(`${target}:${to}`);
+     settings.skillProvenance.delete(`${target}:${folder}`);
+     settings.hubInstalled.get(target)?.delete(folder);
+     renamed.push({from:name,to});
+    }
+    return send(response,200,{ok:true,renamed});
    }
    // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
    // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).

@@ -67,12 +67,12 @@ test('the section gtmworks kept is taken out of every Agent\'s instructions, the
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${section}\n`});
   // A person's text after the section by hand: the section goes, the lines around it stay as they were.
   fake.settings.profiles.set(agent,{...profile(),soul:`Brand: warm.\n${section}\nSign off as the team.\n`});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:2,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),person,'the person\'s text is exactly what it was');
   assert.equal(soulOf(fake,agent),'Brand: warm.\nSign off as the team.\n','the text around the section keeps its own line');
   // A second start, as after a restart: every profile is read and none is written.
   const puts=writes(fake,'PUT','/api/profiles/');
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),puts,'a clean profile is not written again');
  } finally { await fake.close(); }
 });
@@ -82,7 +82,7 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
  try {
   const legacy=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n<!-- /gtmworks:rules -->`;
   fake.settings.profiles.set(main,{...profile(),soul:`${person}\n${legacy}\n`});
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:1,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(soulOf(fake,main),`${person}\n## Rules the team gave you\nThe team told you the lasting rules below for your work in this company.\n\n- Be brief\n- Sign every post\n`,'the team\'s rules stay as ordinary text, the money rule alone goes with the section');
   assert.equal((await cleanUpProfiles(database([],[main]))).sections,0,'the kept rules are not a section the next start rewrites');
  } finally { await fake.close(); }
@@ -112,19 +112,19 @@ test('an empty plugins object is nothing to remove, and a Company whose Engine r
   fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,{...profile(),config:{plugins:{}}});
   const before=writes(fake,'PUT','/api/config');
-  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(writes(fake,'PUT','/api/config'),before,'an empty plugins object is not written again');
  } finally { await fake.close(); }
  // The update starts the worker before the app writes the Company's Engine record; a different Company has none here.
  const other='20000000-0000-0000-0000-000000001056';
- assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:2});
+ assert.deepEqual(await cleanUpProfiles(database([agent],[main],other)),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:2});
 });
 
 test('a profile the Engine no longer holds is left for the next start, written nothing', async () => {
  const fake=await engineServing(company);
  try {
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:2,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
  } finally { await fake.close(); }
 });
@@ -137,13 +137,13 @@ test('an Agent\'s profile that shows no Engine name gets the name its row keeps,
   fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,profile());
   fake.settings.profiles.set(agent,{...profile(),display_name:null});
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(fake.settings.profiles.get(agent).display_name,'Writer','the name gtmworks keeps is on the profile');
   assert.deepEqual(fake.settings.agentRenames,[{profile:agent,name:'Writer'}],'written once, through the plugin route the rename uses');
   // A person's own name is never written over, and the next start writes nothing.
   fake.settings.profiles.get(agent).display_name='Copywriter';
   fake.settings.agentRenames.length=0;
-  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.deepEqual(fake.settings.agentRenames,[],'the name a person gave is left as it is');
   assert.equal(fake.settings.profiles.get(agent).display_name,'Copywriter');
  } finally { await fake.close(); }
@@ -240,7 +240,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   }
   const calls=[];
   const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:name==='engine_agent_names'?{data:[],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
-  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   const kept=fake.settings.skills.get(space).get('company-knowledge');
   assert.equal(kept,knowledgeSkill({voice:'Warm, never pushy.'}),'the new head, the part byte for byte');
   assert.ok(kept.includes('Settings › Company knowledge'));
@@ -248,7 +248,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   assert.ok(fake.settings.skills.get(space).get('business-lines').endsWith('\nKept lines.\n'),'everything below the head stays');
   const skillWrites=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/content')).length;
   assert.equal(skillWrites(),2,'each Skill written once');
-  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
   assert.equal(skillWrites(),2,'a second start writes nothing');
   assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept);
   assert.deepEqual(calls.filter(name=>!['engine_tools_due','engine_agent_names'].includes(name)),[],'no edit is logged as a person\'s');
@@ -371,4 +371,71 @@ test('profiles whose lock failed past the start\'s wait are locked at the next s
   assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false);
   assert.ok(logged.some(line=>line.startsWith('Shared Skill lock not finished:')),'the worker\'s log says a later start tries again');
  } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFail=false; await fake.close(); }
+});
+
+// #2983 (decision 0192, option a): an Agent's own Skill on a reserved name, a hub Skill on the main Agent's profile, and an
+// Administrator's hub Skill in the shared space each hid the shared Skill. The first start renames each to <name>-own,
+// text kept, lock off, nothing written over, and writes one Activity log line per rename for the Administrators; the
+// shared Skill is then locked on each profile unless an Administrator took that lock off; a second start renames nothing.
+test('a Skill on a reserved name is renamed at the first start, on a profile, from the hub and in the space, each logged once', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const third=`ag-${'d'.repeat(28)}2983`;
+  const own='---\nname: task-drafts\ndescription: My own way with drafts\n---\nKeep drafts in drafts/.\n';
+  const hub='---\nname: business-lines\ndescription: A hub Skill on lines\n---\nHub lines.\n';
+  const theirs='---\nname: task-drafts\ndescription: A hub Skill an Administrator installed\n---\nTheirs.\n';
+  const taken='---\nname: task-drafts-own\ndescription: Already mine\n---\nAlready mine.\n';
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',theirs]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  fake.settings.hubInstalled.set(space,new Map([['task-drafts',{identifier:'skills-sh/acme/drafts/task-drafts',source:'skills-sh',trust_level:'community',version:1,edited:false}]]));
+  for(const name of [main,agent,third]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  // The Agent's own task-drafts, frozen by the lock an earlier start placed by name, and a Skill already on task-drafts-own.
+  fake.settings.skills.set(agent,new Map([['task-drafts',own],['task-drafts-own',taken]]));
+  fake.settings.skillLocks.add(`${agent}:task-drafts`);
+  // A hub Skill the main Agent's profile holds on business-lines.
+  fake.settings.skills.set(main,new Map([['business-lines',hub]]));
+  fake.settings.hubInstalled.set(main,new Map([['business-lines',{identifier:'skills-sh/acme/lines/business-lines',source:'skills-sh',trust_level:'community',version:1,edited:false}]]));
+  // An Administrator took the third Agent's task-drafts lock off; it holds no Skill of its own on the name.
+  fake.settings.skillLockRecords.set(`${third}:task-drafts`,false);
+  const logged=[];
+  const db={rpc:async(name,args)=>{
+   if(name==='record_reserved_skill_renamed') { logged.push(args); return {data:true,error:null}; }
+   return database([agent,third],[main]).rpc(name,args);
+  }};
+  const done=await cleanUpProfiles(db);
+  assert.deepEqual([done.renamed,done.pending],[3,0],'three Skills renamed, none pending');
+  assert.deepEqual(logged.map(({profile,old_name,new_name})=>[profile,old_name,new_name]).sort(),[
+   [agent,'task-drafts','task-drafts-own-2'],[main,'business-lines','business-lines-own'],[space,'task-drafts','task-drafts-own']].sort(),'one Activity log line each');
+  assert.ok(logged.every(args=>args.c===company));
+  assert.equal(fake.settings.skills.get(agent).get('task-drafts-own-2'),own.replace('name: task-drafts','name: task-drafts-own-2'),'the Agent\'s text is kept');
+  assert.equal(fake.settings.skills.get(agent).get('task-drafts-own'),taken,'nothing is written over');
+  assert.equal(fake.settings.skills.get(agent).has('task-drafts'),false);
+  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts-own-2`),false,'the renamed Skill\'s lock is off');
+  assert.equal(fake.settings.skills.get(main).get('business-lines-own'),hub.replace('name: business-lines','name: business-lines-own'));
+  assert.equal(fake.settings.hubInstalled.get(main).has('business-lines'),false,'no hub update brings the name back');
+  assert.equal(fake.settings.skills.get(space).get('task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'),'the Administrator\'s hub Skill keeps its text, still shared');
+  assert.equal(fake.settings.skills.get(space).get('task-drafts'),taskDraftsSkill,'the space holds the rule');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`));
+  for(const name of [main,agent]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} reads and holds the shared rule locked`);
+  assert.ok(fake.settings.skillLocks.has(`${main}:business-lines`),'the main Agent holds the shared Business lines locked');
+  assert.equal(fake.settings.skillLocks.has(`${third}:task-drafts`),false,'an Administrator\'s unlock is kept');
+  const before=fake.settings.managementRequests.length;
+  logged.length=0;
+  const again=await cleanUpProfiles(db);
+  assert.deepEqual([again.renamed,again.given,again.locked,again.pending],[0,0,0,0],'a second start renames, gives and locks nothing');
+  assert.deepEqual(logged,[],'and logs nothing');
+  assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method!=='GET'&&request.path.startsWith('/api/skills')),[],'nor writes any Skill or lock');
+  // A rename the Engine refuses leaves the profile pending, and nothing is logged.
+  fake.settings.reservedRenameFail=true;
+  const error=console.error; console.error=()=>{};
+  let refused;
+  try { refused=await cleanUpProfiles(db); } finally { console.error=error; }
+  assert.ok(refused.pending>0);
+  assert.deepEqual(logged,[]);
+ } finally { fake.settings.reservedRenameFail=false; await fake.close(); }
 });

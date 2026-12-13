@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { sharedSkillNames } from '../lib/shared-skills.mjs';
+
+// #2983 (decision 0192, option a): a profile's own Skill, or a hub Skill, holding a name gtmworks reserves for a shared
+// Skill hides the shared one from that profile's sessions (docs/engine-probes/locked-skills.md question 6). The plugin
+// renames it to <name>-own, never over a Skill or folder already there, its text kept but its front matter's name, its lock
+// taken off and its hub tracking dropped; the reserved name's own lock record stays, so an Administrator's unlock is kept.
+// The module runs with a stand-in profile scope, Skills folder, lock record and hub record, so no Engine is needed.
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const plugin=join(root,'lib/engine/gtmworks-plugin');
+const script=String.raw`
+import contextlib, importlib.util, json, pathlib, sys, tempfile, types
+
+spec = importlib.util.spec_from_file_location('reserved', pathlib.Path(sys.argv[1]) / 'reserved.py')
+reserved = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reserved)
+
+home = pathlib.Path(tempfile.mkdtemp())
+skills = home / 'skills'
+def write(folder, text):
+    (skills / folder).mkdir(parents=True, exist_ok=True)
+    (skills / folder / 'SKILL.md').write_text(text, encoding='utf-8')
+
+class Hub:
+    installed = {'task-drafts': {'source': 'skills-sh'}}
+    def get_installed(self, name): return self.installed.get(name)
+    def record_uninstall(self, name): self.installed.pop(name, None)
+
+scoped = []
+@contextlib.contextmanager
+def scope(target):
+    scoped.append(target)
+    yield
+@contextlib.contextmanager
+def held(*_):
+    yield
+engine = types.SimpleNamespace(scope=scope, root=lambda: skills, locks=held, usage_file=lambda: skills / '.usage.json',
+                               usage_lock=held, hub=Hub)
+
+mine = '﻿---\nname: task-drafts\ndescription: My own drafts rule\n---\nKeep drafts in drafts/.\n'
+write('task-drafts', mine)
+(skills / 'task-drafts' / 'references').mkdir()
+(skills / 'task-drafts' / 'references' / 'notes.md').write_text('a note', encoding='utf-8')
+# A Skill already called task-drafts-own and a stray folder task-drafts-own-2: neither is written over.
+write('task-drafts-own', '---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n')
+(skills / 'task-drafts-own-2').mkdir()
+# A Skill whose folder differs but whose front matter takes the name.
+write('notes/lines', '---\nname: business-lines\ndescription: An Agent wrote this\n---\nOur lines.\n')
+write('report', '---\nname: report\ndescription: Unrelated\n---\nReport.\n')
+(skills / '.hub').mkdir()
+write('.archive/task-drafts', '---\nname: task-drafts\ndescription: archived\n---\nOld.\n')
+(skills / '.usage.json').write_text(json.dumps({
+    'task-drafts': {'use_count': 4, 'locked': False},
+    'lines': {'use_count': 1, 'locked': True},
+    'report': {'use_count': 2}}), encoding='utf-8')
+
+target = 'ag-' + 'a' * 32
+first = reserved.rename(target, ['company-knowledge', 'business-lines', 'task-drafts'], engine=engine)
+usage = json.loads((skills / '.usage.json').read_text(encoding='utf-8'))
+answers = {
+    'first': first,
+    'own3': (skills / 'task-drafts-own-3' / 'SKILL.md').read_text(encoding='utf-8'),
+    'note': (skills / 'task-drafts-own-3' / 'references' / 'notes.md').read_text(encoding='utf-8'),
+    'taken': (skills / 'task-drafts-own' / 'SKILL.md').read_text(encoding='utf-8'),
+    'stray': [p.name for p in (skills / 'task-drafts-own-2').iterdir()],
+    'gone': (skills / 'task-drafts').exists(),
+    'lines': (skills / 'notes' / 'business-lines-own' / 'SKILL.md').read_text(encoding='utf-8'),
+    'archived': (skills / '.archive' / 'task-drafts' / 'SKILL.md').exists(),
+    'usage': usage,
+    'hub': Hub.installed,
+    'again': reserved.rename(target, ['task-drafts', 'business-lines'], engine=engine),
+}
+refused = []
+for t, names in [('default', ['task-drafts']), (target, ['report']), (target, []), ('cs-' + 'b' * 32, 'task-drafts')]:
+    try:
+        reserved.rename(t, names, engine=engine)
+    except ValueError:
+        refused.append(t)
+answers['refused'] = len(refused)
+answers['scoped'] = sorted(set(scoped))
+print(json.dumps(answers))
+`;
+
+test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept, nothing written over, its lock off, and a second call renames nothing', () => {
+ const run=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr||run.stdout);
+ const a=JSON.parse(run.stdout);
+ assert.deepEqual(a.first,[{from:'business-lines',to:'business-lines-own'},{from:'task-drafts',to:'task-drafts-own-3'}]);
+ assert.equal(a.own3,'﻿---\nname: task-drafts-own-3\ndescription: My own drafts rule\n---\nKeep drafts in drafts/.\n','only the name line changes');
+ assert.equal(a.note,'a note','every other file moves with it');
+ assert.equal(a.taken,'---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n','a Skill already on the next name is not written over');
+ assert.deepEqual(a.stray,[],'nor a folder there');
+ assert.equal(a.gone,false,'the reserved name is free for the shared Skill');
+ assert.equal(a.lines,'---\nname: business-lines-own\ndescription: An Agent wrote this\n---\nOur lines.\n','a Skill holding the name by its front matter alone');
+ assert.equal(a.archived,true,'the Engine\'s own record folders are not Skills');
+ assert.deepEqual(a.usage['task-drafts-own-3'],{use_count:4,locked:false},'the renamed Skill\'s lock is off');
+ assert.deepEqual(a.usage['business-lines-own'],{use_count:1,locked:false});
+ assert.deepEqual(a.usage['task-drafts'],{use_count:4,locked:false},'the reserved name\'s record stays: an Administrator\'s unlock is kept');
+ assert.deepEqual(a.usage.lines,{use_count:1,locked:true});
+ assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
+ assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
+ assert.deepEqual(a.again,[],'a second start renames nothing');
+ assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
+ assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
+ assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');
+ assert.match(readFileSync(join(plugin,'reserved.py'),'utf8'),/^RESERVED = \("company-knowledge", "business-lines", "task-drafts"\)$/m);
+});
