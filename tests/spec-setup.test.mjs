@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
 
 // #2939: browser specs each copied the same setup by hand, and one that forgot a copy failed for a reason that had nothing
 // to do with its test (#3019, #3020, #3053). Each piece is now said once, and a spec that copies it again fails here:
@@ -53,14 +54,29 @@ test('a spec holds an Engine read with holdManaged, and sets managedDelay itself
  assert.deepEqual(statements.filter(({ value }) => !isDelay(value)).map(({ where }) => where), []);
 });
 
-// A delay is `null`, or a callback whose every answer is a number of milliseconds or null: a shape it takes, and no
-// `return` of anything else (a promise returned on one path is a hold, though another path returns a number).
-const delayShape = /^null;|^\(\)\s*=>\s*\d+;|\?\s*\d+\s*:\s*null;|return \d+;/;
-const isDelay = value => delayShape.test(value)
- && [...value.matchAll(/\breturn\b([^;}]*)/g)].every(([, what]) => /^\s*(?:\d+|null)\s*$/.test(what));
+// A delay is `null`, or a callback written on its line whose every answer is a number of milliseconds or null: each
+// `return` and each branch of a `?:`, read by the TypeScript parser (a promise answered on any path is a hold, though
+// another path answers a number).
+const answers = node => ts.isConditionalExpression(node) ? [...answers(node.whenTrue), ...answers(node.whenFalse)]
+ : ts.isParenthesizedExpression(node) ? answers(node.expression) : [node];
+const isDelay = value => {
+ if (/^null;/.test(value)) return true;
+ const file = ts.createSourceFile('delay.ts', `const delay = ${value.replace(/;\s*$/, '')};`, ts.ScriptTarget.Latest, true);
+ const callback = file.statements.length === 1 && ts.isVariableStatement(file.statements[0])
+  ? file.statements[0].declarationList.declarations[0].initializer : undefined;
+ if (file.parseDiagnostics?.length || !callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
+ const results = [];
+ const visit = node => {
+  if (ts.isReturnStatement(node)) results.push(...(node.expression ? answers(node.expression) : [node]));
+  else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
+ };
+ if (ts.isBlock(callback.body)) ts.forEachChild(callback.body, visit); else results.push(...answers(callback.body));
+ return results.length > 0 && results.every(node => ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.NullKeyword);
+};
 test('the delay check passes a number of milliseconds and refuses a promise on any path', () => {
  for(const delay of ['null;', '()=>3000;', "(method,path)=>method==='GET'&&path.startsWith('/api/x')?5000:null;",
   "(method,path)=>{ if(method==='GET') { held=true; return 5000; } return null; };"]) assert.ok(isDelay(delay), delay);
  for(const hold of ["(method)=>{ if(method==='GET') return gate; return 100; };", "(method)=>method==='GET'?gate:null;",
-  "(method,path)=>{ if(match(method,path)) { held++; return wait; } return null; };"]) assert.ok(!isDelay(hold), hold);
+  "(method,path)=>{ if(match(method,path)) { held++; return wait; } return null; };",
+  "method=>method==='GET'?gate:method==='POST'?5000:null;", "method=>{"]) assert.ok(!isDelay(hold), hold);
 });
