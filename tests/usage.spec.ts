@@ -151,6 +151,10 @@ test('at 390 Per agent shows every figure beside its Agent with no sideways scro
    // On a narrow panel several Companies' rows name each Company under its Agent, which the cell's name then reads too.
    await expect(table.locator('td.usage-agent').filter({hasText:/^Lead$/}).first()).toBeVisible();
    await expect(table.getByRole('columnheader',{name:'Company',exact:true})).toHaveCount(0);
+   // Several Companies' rows draw each Company under its Agent's name; one Company's rows draw none.
+   const under=await table.locator('td.usage-agent').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell,'::after').content));
+   if(email==='omar@example.com') expect(under).toEqual(expect.arrayContaining(['"RS Learning"','"Aleem"']));
+   else expect(under.every(content=>content==='none'||content==='normal')).toBe(true);
    const wrap=table.locator('xpath=..');
    expect(await wrap.evaluate(element=>element.scrollWidth-element.clientWidth),`${email}: Per agent does not scroll sideways`).toBeLessThanOrEqual(1);
    for(const cell of await table.locator('tbody td:visible').all()) {

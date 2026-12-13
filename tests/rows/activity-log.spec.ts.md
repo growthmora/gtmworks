@@ -1,6 +1,7 @@
 file: `activity-log.spec.ts`
 promise: The Activity log filters by person and Agent, pages in a stable order, and shows a Member only their own Company.
 promise: Its Card filter left with the old board (#846).
+promise; Who set to an Agent counts only the rows it wrote, and About the Agent counts what was done to it too (#3284)
 runtime: 16.2 s
 also guarded by: activity-log.test.mjs (wording and filters, no browser)
 also guarded by, components/activity-log.test.tsx (a filter that matches nothing or is no longer listed)
