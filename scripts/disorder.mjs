@@ -7,10 +7,11 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 
 // The nightly run of the disorderly fake Engine (#2756, spec #2749; .github/workflows/disorder.yml): the Conversation and
 // Settings › Apps specs, each seed a run of its own with `FAKE_ENGINE_DISORDER` set to it (tests/fake-hermes-disorder.mjs),
-// so a race in the page fails with a seed that replays it. Each failing test is a finding of the `area:tests` area, a bug,
-// filed complete (what is wrong, naming the spec, the seed and the command that replays it; the fix; the proof; its Home)
-// as a line of the area's `ready-for-agent` findings ticket (scripts/finding.mjs, #2903, #3130): a new line there, or a
-// comment when the test is listed already. A fake Engine is started per spec file
+// so a race in the page fails with a seed that replays it. The Plan board's specs of a card's writes and reads run under
+// the same seed in `PLAN_BOARD_DISORDER`, the Add-on's own disorder (addons/plan-board/disorder.mjs, #3082). Each failing
+// test is a finding of the `area:tests` area, a bug, filed complete (what is wrong, naming the spec, the seed and the
+// command that replays it; the fix; the proof; its Home) as a line of the area's `ready-for-agent` findings ticket
+// (scripts/finding.mjs, #2903, #3130): a new line there, or a comment when the test is listed already. A fake Engine is started per spec file
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
 // whole file.
 // Usage: node scripts/disorder.mjs files            prints each spec file the run takes, one per line
@@ -25,7 +26,9 @@ export const SEEDS = 5;
 // What the run takes: every Conversation spec and every Settings › Apps spec. A Conversation spec named otherwise is named
 // here. The ones that measure a budget with the machine to themselves (chat-steps, message-drawn: playwright.config.ts's
 // `alone`) are left out: a delay of the Engine's would only fail their budget. The team chat is not a Conversation (GLOSSARY.md).
-const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/, /^(message-sending|chat-motion|empty-chat-picker)\.spec\.ts$/];
+// The Plan board's specs whose writes redraw a card, a list or the Dashboard while the board is read again (#3082).
+const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/, /^(message-sending|chat-motion|empty-chat-picker)\.spec\.ts$/,
+  /^plan-board-(card-actions|checklists|live|phones|timeline-dashboard)\.spec\.ts$/];
 
 /** The spec files of the run, from the names of the files under tests/. */
 export function disorderSpecs(names) {
@@ -38,8 +41,8 @@ export function nightSeeds(day) {
   return Array.from({ length: SEEDS }, (_, n) => `${day}-${n + 1}`);
 }
 
-/** The command that replays a failure: the whole spec file, as its fake Engine drew from the file's start. */
-export const replay = (seed, file) => `FAKE_ENGINE_DISORDER=${seed} npx playwright test ${file} --retries=0`;
+/** The command that replays a failure: the whole spec file, as its fake Engine and the Plan board drew from the file's start. */
+export const replay = (seed, file) => `FAKE_ENGINE_DISORDER=${seed} PLAN_BOARD_DISORDER=${seed} npx playwright test ${file} --retries=0`;
 
 export const AREA = 'area:tests';
 

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -729,6 +730,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
    await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
    await expect.poll(async()=>(await contents(request,board)).lists[0].cards.map(card=>card.name)).toContain('Fresh');
+   // Saved is not yet on the page: the board is busy until the add's answer, its id, is drawn (#3068, #3082); a card still
+   // waiting for it does not open.
+   await settled(inner.locator('#canvas'),'the board');
    await ideasList.locator('.card',{hasText:'Fresh'}).click();
    await inner.getByRole('dialog',{name:'Fresh'}).getByRole('button',{name:t.actions,exact:true}).click();
    await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();

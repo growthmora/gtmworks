@@ -72,7 +72,7 @@ holder() {
 worker_failed() { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
 plan_board_failed() { echo "the Plan board Add-on did not start on $PLAN_BOARD_ADDRESS$(holder "$plan_board_host" "$plan_board_port")" >&2; exit 1; }
 if answers "$plan_board_host" "$plan_board_port"; then plan_board_failed; fi
-PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=$plan_board_host PORT=$plan_board_port node addons/plan-board/server.mjs &
+PLAN_BOARD_DISORDER_SPEC="$PWD/supabase/.temp/lanes/$lane/seeded-for" PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=$plan_board_host PORT=$plan_board_port node addons/plan-board/server.mjs &
 plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!

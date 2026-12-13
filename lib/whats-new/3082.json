@@ -1,0 +1,6 @@
+{
+ "issue": 3082,
+ "date": "2026-12-13",
+ "en": { "title": "The Plan board keeps your newest view while it saves and reads", "body": "On a slow connection the Plan board no longer shows an older answer over a newer one: what you change on a card lands on the card you see, an item you are editing stays open when the board is read again, and the board, the open card and the Dashboard say they are busy until each change you saved is shown." },
+ "ar": { "title": "بورد الخطة بيفضل يوريك آخر حاجة وهو بيحفظ وبيقرا", "body": "لو النت بطيء، بورد الخطة مبقاش يعرض رد قديم فوق رد أحدث: اللي بتغيّره في الكارت بيتحفظ على الكارت اللي قدامك، والبند اللي بتعدّله بيفضل مفتوح لما البورد يتقري تاني، والبورد والكارت المفتوح والداشبورد بيقولوا إنهم مشغولين لحد ما كل تغيير حفظته يظهر." }
+}

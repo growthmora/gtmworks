@@ -52,12 +52,15 @@ case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; esac
   }
 }
 
-test('start removes what a reused runner kept, starts the machine on 127.0.0.1:2375 and waits for it', () => withDocker(({ call, calls }) => {
+// The machine reads Docker Hub through Google's mirror of it, as CI's builders do (#2817): on run 49057692723 Docker
+// Hub answered 502 to the machine's pull of the pinned proxy image and `install-sandbox-rollback` failed on it (#3159).
+// The daemon falls back to Docker Hub when the mirror cannot serve an image.
+test('start removes what a reused runner kept, starts the machine on 127.0.0.1:2375 reading Docker Hub through the mirror, and waits for it', () => withDocker(({ call, calls }) => {
   const out = call('start');
   assert.equal(out.status, 0, out.stderr);
   const [leftover, machine, ...waits] = calls();
   assert.equal(leftover, 'rm -fv install-docker', 'an earlier run\'s machine goes first');
-  assert.match(machine, /^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\.0\.0\.1:2375:2375 -v \S+ docker:28\.5\.1-dind$/);
+  assert.match(machine, /^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\.0\.0\.1:2375:2375 -v \S+ docker:28\.5\.1-dind --registry-mirror=https:\/\/mirror\.gcr\.io$/);
   assert.ok(waits.length > 0 && waits.every(line => line === '--host tcp://127.0.0.1:2375 info'), 'it waits for the machine');
 }));
 

@@ -255,8 +255,8 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
   ;;
  disorder)
-  # The disorderly fake Engine (#2756, tests/fake-hermes-disorder.mjs): the Conversation and Settings › Apps specs
-  # (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
+  # The disorderly fake Engine (#2756, tests/fake-hermes-disorder.mjs) and Plan board (#3082, addons/plan-board/disorder.mjs):
+  # the Conversation, Settings › Apps and Plan board specs (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
   # Its Playwright report is playwright-report/disorder-<seed>/report.json, which the nightly workflow turns into issues.
   shift
   seed=${1:-}
@@ -269,7 +269,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   wait_lanes
   LANE=0 bash scripts/web.sh build
   mkdir -p "playwright-report/disorder-$seed"
-  FAKE_ENGINE_DISORDER=$seed PLAYWRIGHT_JSON_OUTPUT_FILE="playwright-report/disorder-$seed/report.json" GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${files[@]}" --retries=0
+  FAKE_ENGINE_DISORDER=$seed PLAN_BOARD_DISORDER=$seed PLAYWRIGHT_JSON_OUTPUT_FILE="playwright-report/disorder-$seed/report.json" GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${files[@]}" --retries=0
   ;;
  smoke)
   # The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names

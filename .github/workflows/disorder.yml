@@ -4,7 +4,9 @@
 # as a plain failure with a seed, before it reaches the merge queue as a flake. Each night runs new seeds (the day and a
 # number, scripts/disorder.mjs seeds); a run by hand can name its own. On main each failing test is a finding filed
 # complete as a line of `area:tests`'s `ready-for-agent` findings ticket (scripts/finding.mjs, #2903, #3130), naming the
-# spec, the seed and the command that replays it. It blocks nothing: no ruleset requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
+# spec, the seed and the command that replays it. The Plan board's specs of a card's writes and reads run under the same
+# seed in its Add-on's own disorder, which holds its API's answers and has the page that wrote read its board again
+# (addons/plan-board/disorder.mjs, #3082). It blocks nothing: no ruleset requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
 name: Disorderly Engine
 
 on:
@@ -23,6 +25,7 @@ on:
       - scripts/disorder.mjs
       - scripts/finding.mjs
       - tests/fake-hermes-disorder.mjs
+      - addons/plan-board/disorder.mjs
 
 permissions:
   contents: read
