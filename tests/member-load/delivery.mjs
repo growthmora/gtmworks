@@ -60,10 +60,13 @@ export function deliveryFaults({conversations,sent,views}) {
  * a peek at another Member's Conversation). A verified fault (lost, duplicated, misrouted, disordered) fails it whatever
  * else is missing; otherwise anything missing leaves it `inconclusive`, never proven lost, since a view not had shows
  * nothing either way; with every required view had and no fault it is `verified`. A view had that drew none of what it
- * should (observed empty) is evidence, and its messages are lost.
- * @param {Parameters<typeof deliveryFaults>[0]&{missing?:{viewer:string,conversation:string,source:'page'|'engine',reason:string}[],seen?:ReturnType<typeof deliveryFaults>}} evidence
+ * should (observed empty) is evidence, and its messages are lost. A view read only in part (`partial`: its page's read never
+ * settled, or its history never read back to the start) is also listed as missing: what it lacks proves nothing, but a row
+ * it drew twice or to the wrong reader is still a verified fault.
+ * @param {Parameters<typeof deliveryFaults>[0]&{missing?:{viewer:string,conversation:string,source:'page'|'engine',reason:string}[],seen?:ReturnType<typeof deliveryFaults>,partial?:Parameters<typeof deliveryFaults>[0]['views']}} evidence
  */
-export function deliveryEvidence({conversations,sent,views,missing=[],seen=[]}) {
- const faults=[...seen,...deliveryFaults({conversations,sent,views})];
+export function deliveryEvidence({conversations,sent,views,missing=[],seen=[],partial=[]}) {
+ const shown=deliveryFaults({conversations,sent,views:partial}).filter(fault=>fault.kind==='duplicated'||fault.kind==='misrouted');
+ const faults=[...seen,...deliveryFaults({conversations,sent,views}),...shown];
  return {verdict:faults.length?'fail':missing.length?'inconclusive':'verified',faults,missing};
 }

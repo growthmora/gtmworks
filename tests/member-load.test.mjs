@@ -297,6 +297,16 @@ test('delivery not verified on every required view leaves a level inconclusive, 
  // Misrouted and out of order, seen by the workload itself, fail as well beside a missing read.
  const seen=deliveryEvidence({conversations:[],sent:[],views:[],missing:[{viewer:'Engine',conversation:'c',source:'engine',reason:'503'}],seen:[{kind:'misrouted',marker:'',viewer:'nour',conversation:'omar-own',detail:'3 rows drawn'}]});
  assert.equal(seen.verdict,'fail');
+ // A view read only in part (its read never settled, or its history not read to the start, CodeRabbit on #3221): what it
+ // lacks is no loss, so a reply it does not show leaves the level inconclusive; a row it drew twice still fails it.
+ const part={conversations:[{id:'omar-own',readers:['omar','Engine']}],sent:[{marker:'ml-000000f1',conversation:'omar-own'}],
+  missing:[{viewer:'omar',conversation:'omar-own',source:'page',reason:'its history was not read back to its start'}]};
+ const short=deliveryEvidence({...part,views:[],partial:[{viewer:'omar',conversation:'omar-own',rows:[person(said('ml-000000f1'))]}]});
+ assert.equal(short.verdict,'inconclusive');
+ assert.deepEqual(short.faults,[]);
+ const twice=deliveryEvidence({...part,views:[],partial:[{viewer:'omar',conversation:'omar-own',rows:[person(said('ml-000000f1')),person(said('ml-000000f1'))]}]});
+ assert.equal(twice.verdict,'fail');
+ assert.deepEqual(twice.faults.map(fault=>`${fault.kind} ${fault.detail}`),['duplicated drawn 2 times']);
  // A level with no delivery evidence taken at all (not started) is inconclusive too.
  assert.equal(runReport({levels:[{level:1,samples:levelOf(1).samples}],minimum:20}).levels[0].verdict,'inconclusive');
 });

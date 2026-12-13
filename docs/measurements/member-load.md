@@ -77,9 +77,14 @@ reply never drawn on the page that held its read back is lost work, whatever a l
 **Delivery check.** After each level, every Member reads again: their own Conversation (scrolling up for earlier rows),
 the Team chat, and the next Member's Conversation, of which they must see not one row. The Engine's stored session is read
 too. Each marker and its reply must be drawn exactly once, only where its readers are, and in order. Every one of these
-views is required: one the workload could not have (a page that did not answer or drew no real message within 15 s, an
-Engine read that failed, a Conversation with no Engine session recorded) is recorded as missing with its reason, and
-leaves the level inconclusive, never passed and never proven lost (#3104).
+views is required. A private Conversation is read only once its own read settled (the transcript's `aria-busy`), so rows a warm
+reload draws from its kept copy are never taken for the reread, and a read that settled empty is evidence of loss; the
+Team chat is drawn by the server from a fresh read on each open. One the
+workload could not have (a page that did not answer or settle within 15 s, a read that failed and left an earlier copy,
+an Engine read that failed, a Conversation with no Engine session recorded) is recorded as missing with its reason, and
+leaves the level inconclusive, never passed and never proven lost (#3104). So is the Member's own Conversation when it
+was not read back to its first message within 60 s; a row such a partial view drew twice or to the wrong reader still
+fails the level.
 
 **Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
 `--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start

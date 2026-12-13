@@ -24,6 +24,8 @@ import { compareMarkdown, levelReport, markdown, runReport } from './measure.mjs
 
 type Sample={level:number,round:number,member:string,kind:'private'|'team',stage:string,ms:number|null,state:'ok'|'failed'|'timedOut'|'unavailable',cold:boolean,mode:'live'|'replayed',delayed?:boolean,note?:string};
 export type Fault={dropStart?:boolean,delayEndMs?:number,delayReadMs?:number};
+// A view read only in part: why, and the rows it did draw.
+class Partial extends Error { constructor(why:string,readonly rows:Row[]) { super(why); } }
 export type WorkloadOptions={engine:'fake'|'pinned',levels:number[],samples:number,modelMs:number,fault:Fault,maxErrors:number,maxLoad?:number,levelLimitMs:number,out:string,name:string,baseline?:string,recovery:boolean};
 type Member={email:string,id:string,name:string};
 type Joined=Member&{context:BrowserContext,page:Page,agent:Agent,conversation:string,session:string};
@@ -168,35 +170,60 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
    progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
+   const partial:{viewer:string,conversation:string,rows:Row[]}[]=[];
    const missing:{viewer:string,conversation:string,source:'page'|'engine',reason:string}[]=[];
    const peeks:DeliveryFault[]=[];
    // A required view read, or why it could not be: a page that did not open or draw, an Engine read that failed. A view
-   // not had is no evidence of lost work, nor of none lost: it is kept as missing, and the level cannot pass (#3104).
+   // not had is no evidence of lost work, nor of none lost: it is kept as missing, and the level cannot pass (#3104). A view
+   // read only in part is missing too, its rows kept for what they show (a row drawn twice or to the wrong reader).
    const observe=async(viewer:string,conversation:string,source:'page'|'engine',read:()=>Promise<Row[]>)=>{
     try { const rows=await read(); views.push({viewer,conversation,rows}); return rows; }
-    catch(error) { missing.push({viewer,conversation,source,reason:error instanceof Error?error.message.split('\n')[0]:String(error)}); return null; }
+    catch(error) {
+     if(error instanceof Partial) partial.push({viewer,conversation,rows:error.rows});
+     missing.push({viewer,conversation,source,reason:error instanceof Error?error.message.split('\n')[0]:String(error)});
+     return null;
+    }
    };
-   // A page answered and drawn: the Conversation's transcript on the page, its own read settled.
+   // A private Conversation answered and its own read settled (the transcript's `aria-busy`, which holds while the newest read or an older
+   // one is out): rows a warm reload draws from its kept copy before the fresh read lands are never taken as the reread,
+   // and a read that settled with no row at all is evidence, not a page that did not draw (CodeRabbit on #3221). A read
+   // that failed leaves the kept copy and says so, and that copy proves nothing.
    const drawn=async(page:Page,url:string,what:string)=>{
     const response=await page.goto(url,{waitUntil:'commit'});
     if(!response?.ok()) throw new Error(`${what} answered ${response?.status()??'nothing'}`);
-    if(await waitProbe(page,probe=>probe.firstReal,openLimit)===null) throw new Error(`${what} drew no real message within ${openLimit/1000} s`);
+    const transcript=page.locator('.transcript:not(.sk-hold)');
+    await settled(transcript,what,{timeout:openLimit});
+    if(await page.locator('[data-refresh]').count()) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
+    return transcript;
    };
    await Promise.all(inLevel.map(async member=>{
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
     await observe(member.name,member.conversation,'page',async()=>{
-     await drawn(member.page,`/c/${slug}/conversations/${member.conversation}`,'their own Conversation');
-     // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read.
-     // What it shows then is evidence, every reply drawn or not: one never drawn is lost.
+     const transcript=await drawn(member.page,`/c/${slug}/conversations/${member.conversation}`,'their own Conversation');
+     // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read,
+     // until every reply is drawn or the first message the setup sent is: only a view read back to its start shows a
+     // reply it lacks as lost.
+     const first=`Earlier message 1 from ${member.name}`;
+     const complete=(rows:Row[])=>mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`)))||rows.some(row=>row.role==='person'&&row.text.includes(first));
      await expect.poll(async()=>{
-      const rows=await rowsOf(member.page);
-      if(mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`)))) return true;
-      await member.page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
+      if(complete(await rowsOf(member.page))) return true;
+      await transcript.evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
       return false;
      },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
+     await settled(transcript,'their own Conversation\'s earlier rows',{timeout:openLimit}).catch(()=>{});
+     const rows=await rowsOf(member.page);
+     if(!complete(rows)) throw new Partial('their own Conversation was not read back to its start within 60 s',rows);
+     return rows;
+    });
+    // The Team chat is drawn by the server from a fresh read of the Engine on each open, with no kept copy: a page that
+    // loaded without its "could not read" note shows the chat as it is now, an empty one included.
+    await observe(member.name,'team','page',async()=>{
+     const response=await member.page.goto(team,{waitUntil:'load'});
+     if(!response?.ok()) throw new Error(`the Team chat answered ${response?.status()??'nothing'}`);
+     await expect(member.page.locator('.transcript')).toBeVisible({timeout:openLimit});
+     if(await member.page.locator('.transcript .note[role=alert]').count()) throw new Error('the Team chat could not be read');
      return rowsOf(member.page);
     });
-    await observe(member.name,'team','page',async()=>{ await drawn(member.page,team,'the Team chat'); return rowsOf(member.page); });
     // Every Member of the run signed in has a private Conversation, so a level of one checks it too.
     const other=joined[(joined.indexOf(member)+1)%joined.length];
     if(other!==member) {
@@ -217,7 +244,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     });
    }));
    const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
-   const delivery=deliveryEvidence({conversations,sent,views,missing,seen:[...unrecovered,...peeks]});
+   const delivery=deliveryEvidence({conversations,sent,views,missing,partial,seen:[...unrecovered,...peeks]});
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
    notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
    // Each journey's opens told apart, cold and warm (each journey is judged on both together).
