@@ -247,7 +247,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250).
-  setFailedTurn(null); failedTurnRef.current=null; sends.current+=1; run.current=null;
+  setFailedTurn(null); failedTurnRef.current=null; sends.current+=1;
+  // The Run before stays named until the new one is: a send the server refuses leaves it followed, and its end still read.
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
