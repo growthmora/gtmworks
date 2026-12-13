@@ -5905,7 +5905,10 @@ CREATE FUNCTION public.install_update() RETURNS json
     SET search_path TO ''
     AS $$
  select case when public.is_install_owner() then
-  (select json_build_object('button',coalesce(u.button,true),'state',coalesce(u.state,'idle'),'version',u.version,'changedAt',u.changed_at)
+  (select json_build_object('button',coalesce(u.button,true),'state',coalesce(u.state,'idle'),'version',u.version,'changedAt',u.changed_at,
+    'attempt',coalesce(u.attempt,0),
+    'stage',case when u.stage is not null then json_build_object('name',u.stage,'done',u.stage_done,'total',u.stage_total,'unit',u.stage_unit,'at',u.stage_at) end,
+    'recovery',u.recovery,'reason',u.reason)
    from (select 1) one left join public.install_updates u on u.singleton)
  end;
 $$;
@@ -10821,7 +10824,8 @@ begin
  if exists(select 1 from public.install_updates where state='failed' and changed_at > now() - interval '1 hour') then
   raise exception 'updateFailedRecently' using errcode='42501';
  end if;
- update public.install_updates set state='requested', requested_by=auth.uid(), changed_at=now()
+ update public.install_updates set state='requested', requested_by=auth.uid(), changed_at=now(), attempt=attempt+1,
+  stage=null, stage_done=null, stage_total=null, stage_unit=null, stage_at=null, recovery=null, reason=null
   where state not in ('requested','updating');
  select state into now_state from public.install_updates;
  return now_state;
@@ -14532,7 +14536,23 @@ CREATE TABLE public.install_updates (
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
     auto_checked_at timestamp with time zone,
     used_at timestamp with time zone,
+    attempt integer DEFAULT 0 NOT NULL,
+    stage text,
+    stage_done integer,
+    stage_total integer,
+    stage_unit text,
+    stage_at timestamp with time zone,
+    recovery text,
+    reason text,
+    CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
+    CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text]))),
+    CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
+    CONSTRAINT install_updates_stage_check CHECK ((stage = ANY (ARRAY['download'::text, 'backup'::text, 'install'::text, 'start'::text, 'check'::text]))),
+    CONSTRAINT install_updates_stage_count_check CHECK ((((stage_done IS NULL) AND (stage_total IS NULL) AND (stage_unit IS NULL)) OR ((stage_done IS NOT NULL) AND (stage_total IS NOT NULL) AND (stage_unit IS NOT NULL) AND (stage_done <= stage_total)))),
+    CONSTRAINT install_updates_stage_done_check CHECK ((stage_done >= 0)),
+    CONSTRAINT install_updates_stage_total_check CHECK ((stage_total > 0)),
+    CONSTRAINT install_updates_stage_unit_check CHECK ((stage_unit = ANY (ARRAY['engines'::text, 'checks'::text]))),
     CONSTRAINT install_updates_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'updating'::text, 'updated'::text, 'current'::text, 'failed'::text]))),
     CONSTRAINT install_updates_version_check CHECK ((version ~ '^(v[0-9]+\.[0-9]+\.[0-9]+|main(@sha256:[a-f0-9]{64})?)$'::text))
 );

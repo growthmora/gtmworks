@@ -665,6 +665,7 @@ op_update() {
   if [ -n "$version" ]; then target=$version
   elif [ "$channel" = main ] || { [ -z "$channel" ] && [ "$previous" = main ]; }; then target=main
   else target=$(latest_release); fi
+  report_stage download
   new_stage
   download_release "$target" "$stage"
   if [ "$target" = main ] && not_newer "$release_ref"; then
@@ -726,8 +727,25 @@ automatic_quiet() {
 # (75 is the installer's: another install held the lock). A backup already taken is kept, and named.
 waits_status=76
 automatic_waits() {
+  [ -z "${1:-}" ] || keep_waiting_backup "$1"
   say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${1:+ The backup it took is kept: $1}"
   exit "$waits_status"
+}
+# An update that waits after its backup keeps the archive it took and checked, and each later try backs up again: one
+# kept archive per target, not one per try (#3084). The archive is never reused, since people wrote data after it, so a
+# try that waits again for the same target removes the archive the earlier wait kept, and records its own. Only an
+# archive gtmworks named in the install's backups folder (backup_archives) is ever removed: one a person named or took
+# by hand is never recorded here. The record is the target on its first line and the archive on its second.
+waiting_record=.gtmworks-deferred-backup
+keep_waiting_backup() {
+  earlier_target=$(sed -n 1p "$dir/$waiting_record" 2> /dev/null || true)
+  earlier=$(sed -n 2p "$dir/$waiting_record" 2> /dev/null || true)
+  if [ "$earlier_target" = "$target" ] && [ -n "$earlier" ] && [ "$earlier" != "$1" ] && [ "${earlier%/*}" = "$dir/backups" ] \
+    && backup_archives "$dir/backups" | grep -Fqx -- "${earlier##*/}"; then
+    if rm -f -- "$earlier"; then say "The backup an earlier wait kept for $target is removed: $earlier"
+    else printf 'Could not remove the backup an earlier wait kept: %s\n' "$earlier" >&2; fi
+  fi
+  printf '%s\n%s\n' "$target" "$1" > "$dir/$waiting_record" || printf 'Could not record the backup this wait keeps: %s\n' "$1" >&2
 }
 # The time someone last used gtmworks, in seconds, as the app wrote it into $used (empty when nobody has yet); fails when
 # the database does not answer.
@@ -748,6 +766,7 @@ update_to() {
   automatic_quiet || automatic_waits
   if [ "$backup" = yes ]; then
     say 'Backing up before the update: gtmworks keeps serving while it copies...'
+    report_stage backup
     take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated: the release you run keeps serving. See the lines above for why.'; install_lock_held; }
     archive=$archive_made
     say "Backup: $archive"
@@ -766,6 +785,7 @@ update_to() {
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" "$stage"
   place_release "$stage"
+  report_stage install
   if run_installer update; then :; else
     status=$?
     # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
@@ -790,7 +810,8 @@ update_to() {
       previous_files_back
       [ "$status" -ne 75 ] || exec 6>&-
       returned=0
-      run_installer update > "$stage/return.log" 2>&1 || returned=$?
+      # Putting the previous release back is no stage of this update's progress (#3098): its installer reports none.
+      GTMWORKS_UPDATE_PROGRESS= run_installer update > "$stage/return.log" 2>&1 || returned=$?
       if [ "$returned" -eq 0 ]; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
       elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
@@ -1096,11 +1117,44 @@ updates() {
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
-    updated|failed|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
+    updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
+    # A failed update also says the stage it failed in, whether the previous version was kept, put back or could not be
+    # confirmed, and a reason code (#3098). Those columns came with #3098: on a database from before it that statement
+    # fails alone, and the one after it records the failure as before.
+    failed) sql="\\set ON_ERROR_STOP off
+update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now(), stage=nullif(:'stage',''), stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=nullif(:'recovery',''), reason=nullif(:'reason','');
+\\set ON_ERROR_STOP on
+update public.install_updates set state='failed', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
+    # The stage an update the install owner asked for is in (#3098), with its count where it has a known total; only while
+    # that update runs, so a late write never lands on a later attempt.
+    stage) sql="update public.install_updates set stage=:'stage', stage_done=nullif(:'done','')::int, stage_total=nullif(:'total','')::int, stage_unit=nullif(:'unit',''), stage_at=now() where state='updating';";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
   # step names the statement in psql's own log (and to the tests' stand-in for the database); no statement reads it.
-  printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=${2:-}"
+  # A stage step's values are its stage, done, total and unit; any other step's its version, then a failed one's stage,
+  # recovery and reason.
+  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit=
+  if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
+  else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
+  printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=$v_version" \
+    -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit"
+}
+# Update now's progress (#3098): the stage this update is in, with what it has done of a known total where it has one
+# (`report_stage <stage> [done total unit]`). The updater asks for it in GTMWORKS_UPDATE_PROGRESS: `file` writes it to
+# .gtmworks-update-progress alone, which the updater reads when the update fails to say where; `row` also writes it on
+# the update row, where the install owner's browser reads it. A person's own gtmworks update asks for neither. A write
+# that fails changes nothing of the update. The release's installer reports its own stages the same way.
+progress_file=.gtmworks-update-progress
+report_stage() {
+  case "${GTMWORKS_UPDATE_PROGRESS:-}" in file|row) ;; *) return 0;; esac
+  printf '%s %s %s %s\n' "$1" "${2:-}" "${3:-}" "${4:-}" > "$dir/$progress_file" 2> /dev/null || true
+  [ "$GTMWORKS_UPDATE_PROGRESS" = row ] || return 0
+  updates stage "$1" "${2:-}" "${3:-}" "${4:-}" > /dev/null 2>&1 || true
+}
+# The stage the last update reported, empty when it reported none.
+reported_stage() {
+  reported=$(sed -n '1s/ .*//p' "$dir/$progress_file" 2> /dev/null || true)
+  case "$reported" in download|backup|install|start|check) printf '%s\n' "$reported";; esac
 }
 # The version running, as the updater reports it: a release's tag, or a main build by its digest.
 running_version() {
@@ -1367,8 +1421,9 @@ ROW
   failed_file=$dir/.gtmworks-auto-failed
   # This updater holds its lock, so an update still marked running belongs to one the machine stopped. It failed, so it
   # holds the automatic update for an hour from now, as any failed update does (ADR 0058).
+  # Where it stopped is the last stage it reported, and whether the previous version serves again cannot be told (#3098).
   if [ "$state" = updating ]; then
-    updates failed "$(running_version)" > /dev/null
+    updates failed "$(running_version)" "$(reported_stage)" unconfirmed interrupted > /dev/null
     date +%s > "$failed_file"
     return 0
   fi
@@ -1399,7 +1454,12 @@ ROW
   # It was decided when auto_due began to read the install (its `now`), before the registry and the row were read again.
   decided=
   [ "$why" != auto ] || decided=$now
-  GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # Its stages (#3098): each update writes them to its own file, read below when it fails; Update now's also go on the
+  # row the install owner's progress window reads.
+  rm -f "$dir/$progress_file"
+  progress=file
+  [ "$why" != request ] || progress=row
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
@@ -1444,16 +1504,28 @@ ROW
     say "gtmworks $(running_version) came up healthy, then the update stopped on a later step: see $log." >&2
     return 1
   fi
+  # How it ended, for the install owner (#3098), told only from what the update did: a failure before the release's
+  # installer ran switched nothing (kept); the previous release recorded again after it ran serves again, put back by
+  # the update itself (restored); no record means the updater puts the backup back, which restores it when it finishes,
+  # and anything else cannot be confirmed. A backup that found too little space says so.
+  failed_stage=$(reported_stage)
+  recovery=unconfirmed
+  reason=
+  ! grep -q '^Not enough free space in ' "$log" || reason=space
+  if [ -n "$after" ] && [ "$after" = "$before" ]; then
+    case "$failed_stage" in ''|download|backup) recovery=kept;; *) recovery=restored;; esac
+  fi
   if [ -z "$after" ]; then
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)
     if [ -n "$archive" ] && [ -n "$back" ] \
       && sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
+      recovery=restored
       say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2
     fi
   fi
-  updates failed "$(running_version)" > /dev/null || true
+  updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" > /dev/null || true
   say "The update failed; gtmworks $(running_version | grep . || echo '(unrecorded)') runs. See $log." >&2
   return 1
 }
