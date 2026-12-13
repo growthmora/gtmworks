@@ -104,6 +104,38 @@ test('two Agents on one profile are written once and each is logged; nothing els
  } finally { await fake.close(); }
 });
 
+// #3204: an Undo writes back only to the Agents its apply changed, and only where each still holds what the apply wrote.
+// An Agent changed alone since keeps its change and is named as changed; an Agent made since is never reached.
+test('a Company-wide Undo writes back only to the Agents its apply changed, and one changed since keeps its value', async () => {
+ const fake=await serving({[co]:[],[writer]:[],[ads]:[],[notes]:[gpt]});
+ try {
+  const first=await apply(session(),'anthropic/claude-sonnet-4-6');
+  assert.deepEqual(first.agents.map(row=>row.outcome),['written','written','written','written']);
+  // Notes held another value: an Undo of a Company that held two values is not offered, so it is left out of this one's
+  // writes as the page would leave it (only the Agents the apply wrote over one value are sent).
+  const written=first.agents.filter(row=>row.agent!=='a3').map(row=>row.agent);
+  // Ads is changed alone since the apply, and an Agent is made since.
+  fake.settings.profiles.get(ads).config.fallback_providers=[gpt];
+  const made='ag-0000000000000000000000000000a004';
+  fake.settings.profiles.set(made,profileOf([sonnet]));
+  const db=session({listed:[...agents,{agent:'a4',name:'New',profile:made}]});
+  const undone=await applyCompanySetting(db,{company,setting:'fallbackModel',value:null,access:offered,undo:{agents:written,holds:'anthropic/claude-sonnet-4-6'}});
+  assert.deepEqual(undone,{state:'applied',value:null,agents:[
+   {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'written'},{agent:'a2',name:'Ads',outcome:'changed'}]});
+  assert.deepEqual(chainAt(fake,co),[]); assert.deepEqual(chainAt(fake,writer),[]);
+  assert.deepEqual(chainAt(fake,ads),[gpt],'the Agent changed since keeps its change');
+  assert.deepEqual(chainAt(fake,notes),[sonnet],'an Agent the apply did not change is not undone');
+  assert.deepEqual(chainAt(fake,made),[sonnet],'an Agent made since is never reached');
+  assert.deepEqual(logged(db).map(row=>row.agent),['a0','a1']);
+  // An Undo whose Agents or held value are not of the shape is refused, writing nothing.
+  for(const undo of [{agents:'a0',holds:null},{agents:[7],holds:null},{agents:['a0'],holds:'claude-sonnet-4-6'},{agents:['a0']}]) {
+   const refused=session();
+   assert.deepEqual(await applyCompanySetting(refused,{company,setting:'fallbackModel',value:null,access:offered,undo}),{state:'invalid'},JSON.stringify(undo));
+   assert.deepEqual(logged(refused),[]);
+  }
+ } finally { await fake.close(); }
+});
+
 test('a Manager, a malformed value, a model no Provider offers, no Engine and an unread Agent list write nothing', async () => {
  const fake=await serving({[co]:[]});
  try {

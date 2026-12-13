@@ -97,7 +97,7 @@ test('stopped: how many, why and when the account is back, the stopped Agents fi
   // Undo, in the toast, applies what they held before: no Fallback model.
   await page.getByRole('button', { name: en.settingsUndo }).click();
   await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1]).toEqual({ company: 'c-stopped', value: null });
+  expect(sent[1]).toEqual({ company: 'c-stopped', value: null, undo: { agents: ['a1', 'a2', 'a3'], holds: 'openai-codex/gpt-5' } });
   await expect.element(page.getByText(en.settingsUndone)).toBeVisible();
 });
 

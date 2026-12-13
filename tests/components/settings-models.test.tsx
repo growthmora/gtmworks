@@ -164,18 +164,29 @@ test('an Administrator\'s pick applies a default model to every Agent at once, w
   await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(gptName);
   await undo().click();
   await expect.poll(() => engine.sent.length).toBe(3);
-  expect(engine.sent[2].body).toEqual({ company: applied, setting: 'model', value: opus });
+  // #3204: the Undo names the Agents its apply wrote and the model it wrote them, so only those still on it go back.
+  expect(engine.sent[2].body).toEqual({ company: applied, setting: 'model', value: opus, undo: { agents: ['dm-0', 'dm-1', 'dm-2'], holds: gpt } });
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
   await expect.element(screen.getByText(en.settingsUndone)).toBeVisible();
   await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(opusName);
-  // An Agent not written is named, and the picker keeps the value so picking it again retries it.
+  // An Agent changed alone since keeps its model: the Undo's toast names it, and it is no Agent left unwritten.
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
   await expect.poll(() => engine.sent.length).toBe(4);
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(gptName);
+  await undo().click();
+  await expect.poll(() => engine.sent.length).toBe(5);
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'changed' }] });
+  await expect.element(screen.getByText(en.settingsUndoneKept.replace('{0}', 'Ads'))).toBeVisible();
+  expect(document.querySelector('.set-err')).toBeNull();
+  // An Agent not written is named, and the picker keeps the value so picking it again retries it.
+  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  await expect.poll(() => engine.sent.length).toBe(6);
   engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'refused' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
-  await expect.poll(() => engine.sent.length).toBe(5);
+  await expect.poll(() => engine.sent.length).toBe(7);
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -603,7 +614,7 @@ test('an Administrator\'s Fallback pick is applied to every Agent at once, names
   await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(en.settingsFallbackNone);
   await undo().click();
   await expect.poll(() => engine.sent.length).toBe(4);
-  expect(engine.sent[3].body).toEqual({ company: fallback, value: opus });
+  expect(engine.sent[3].body).toEqual({ company: fallback, value: opus, undo: { agents: ['fb-0', 'fb-1', 'fb-2'], holds: null } });
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: ['fb-0', 'fb-1', 'fb-2'].map((agent, at) => ({ agent, name: ['Lead', 'Writer', 'Ads'][at], outcome: 'written' })) });
   await expect.element(screen.getByText(en.settingsUndone)).toBeVisible();
   await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(opusName);

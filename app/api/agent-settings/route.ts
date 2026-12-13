@@ -78,7 +78,8 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   timing.mark('signIn');
   if(!user) return reply({error:'settingNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'settingNotAllowed'},403);
-  const raw=await request.text(); if(raw.length>8000) return reply({error:'settingInvalid'},400);
+  // An Undo names each Agent its apply wrote (#3204): room for a Company of many Agents.
+  const raw=await request.text(); if(raw.length>40000) return reply({error:'settingInvalid'},400);
   const body=JSON.parse(raw);
   if(!isUuid(body?.company)) return reply({error:'settingInvalid'},400);
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.
@@ -94,7 +95,7 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
     ||['agent','setting','every','settings'].some(field=>body[field]!==undefined)) return reply({error:'settingInvalid'},400);
    if(!await routeAllowed(db,'app/api/agent-settings/route.ts','POST',body.company,user.id)) return reply({error:'settingNotAllowed'},403);
    timing.mark('allowed');
-   const applied=await applyCompanySetting(db,{company:body.company,setting:'sideJob',key:body.sideJob,value:body.value});
+   const applied=await applyCompanySetting(db,{company:body.company,setting:'sideJob',key:body.sideJob,value:body.value,undo:body.undo});
    if(applied.state!=='applied') return outcomeReply(applied);
    return outcomeReply({state:'written',sideJob:body.sideJob,value:applied.value,agents:applied.agents});
   }
@@ -119,7 +120,7 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   }
   const companyWide=body.agent===undefined&&body.settings===undefined&&body.setting==='model';
   if(companyWide) {
-   const applied=await applyCompanySetting(db,{company:body.company,setting:'defaultModel',value:body.value});
+   const applied=await applyCompanySetting(db,{company:body.company,setting:'defaultModel',value:body.value,undo:body.undo});
    if(applied.state!=='applied') return outcomeReply({state:applied.state==='unknown'?'invalid':applied.state});
    return outcomeReply({state:'written',value:applied.value,agents:applied.agents});
   }
