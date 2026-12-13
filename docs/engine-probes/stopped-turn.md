@@ -52,10 +52,15 @@ So gtmworks marks its own stops. When a Turn this process stopped (`lib/engine/t
 asks its plugin's route `POST /api/plugins/gtmworks/turn-stops` (`lib/engine/turns/events.mjs`, `lib/engine/plugin.mjs`
 `markStop`). The Engine sends `message.complete` only after `run_conversation` returns, and the boundary is written and
 flushed before it returns (`tui_gateway/prompt_turn.py`, `agent/conversation_loop.py`), so the boundary is there to
-mark. The plugin (`lib/engine/gtmworks-plugin/stops.py`) sets `display_metadata` to `{"interrupted": true}` on the
-session's newest active row, only when that row is a bare `failed_turn` boundary, in the store's own write transaction
+mark. The plugin (`lib/engine/gtmworks-plugin/stops.py`) sets `display_metadata` to `{"interrupted": true}` on that
+Turn's own closing row (the last row before the next person's message after the row of the message the Turn answered,
+which gtmworks was told at its send; the session's newest row when it was not), only when it is a bare `failed_turn`
+boundary, in the store's own write transaction
 (`SessionDB._execute_write`, as `set_message_reaction` writes a reaction into the same column). `lib/stopped-turn.ts`
-then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again.
+then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
+Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the
+read that follows the Turn's end draws it stopped. A mark the plugin could not write leaves the bare row, drawn as did
+not finish: the honest reading when gtmworks cannot prove the stop, never a guess.
 
 What it leans on, checked again at each Engine pin bump: `hermes_cli.profiles.list_profiles`,
 `hermes_state_registry.acquire`/`release`, `SessionDB._execute_write`, the `messages` columns `session_id`, `role`,

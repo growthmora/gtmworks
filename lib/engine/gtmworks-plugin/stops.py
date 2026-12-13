@@ -11,9 +11,10 @@ has ended (lib/engine/turns/events.mjs): its boundary takes `display_metadata.in
 puts on a Turn stopped mid-reply (agent/message_sanitization.py), and the Conversation reads the Turn as stopped on every
 read after. A boundary nobody asked to mark stays bare and reads as a Turn that did not finish (lib/stopped-turn.ts).
 
-The mark goes only on the session's newest row, and only when that row is a bare failed-turn boundary: a reply, a
-failure that names its error, a boundary already marked or a newer person's message are left as they are, so a late
-or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
+The mark goes only on the stopped Turn's own closing row: the last row before the next person's message after the row of
+the message that Turn answered (`after`, the Engine's row id gtmworks was told at its send), else the session's newest
+row; and only when that row is a bare failed-turn boundary. A reply, a failure that names its error, a boundary already
+marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
 reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
 docs/engine-probes/stopped-turn.md."""
 from __future__ import annotations
@@ -29,6 +30,8 @@ SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 MARK = json.dumps({"interrupted": True})
 NEWEST = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 "
           "ORDER BY id DESC LIMIT 1")
+AFTER = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 AND id > ? "
+         "ORDER BY id")
 
 
 def _engine():
@@ -50,13 +53,28 @@ def _bare(metadata) -> bool:
     return read in (None, {}, "")
 
 
-def mark(profile: str, session_id: str, *, engine=None) -> bool:
-    """The session's newest row marked as its person's stop when it is a bare failed-turn boundary. Answers whether it
-    was marked; a profile or session that is not there marks nothing."""
+def _closing(conn, session_id, after):
+    """The stopped Turn's closing row: with `after`, the last row before the next person's message after it (none when
+    the Turn wrote nothing after it); without, the session's newest row."""
+    if after is None:
+        return conn.execute(NEWEST, (session_id,)).fetchone()
+    last = None
+    for row in conn.execute(AFTER, (session_id, after)):
+        if row[1] == "user":
+            break
+        last = row
+    return last
+
+
+def mark(profile: str, session_id: str, after=None, *, engine=None) -> bool:
+    """The stopped Turn's closing row marked as its person's stop when it is a bare failed-turn boundary. Answers whether
+    it was marked; a profile or session that is not there marks nothing."""
     if not isinstance(profile, str) or not AGENT.match(profile):
         raise ValueError("an Agent profile is named")
     if not isinstance(session_id, str) or not SESSION.match(session_id):
         raise ValueError("a stored session is named")
+    if after is not None and (isinstance(after, bool) or not isinstance(after, int) or after <= 0):
+        raise ValueError("the row the stopped Turn answered is a positive whole number")
     engine = engine or _engine()
     found = next((one for one in engine.profiles() if str(getattr(one, "name", "")) == profile), None)
     if found is None:
@@ -66,7 +84,7 @@ def mark(profile: str, session_id: str, *, engine=None) -> bool:
         return False
 
     def _do(conn):
-        row = conn.execute(NEWEST, (session_id,)).fetchone()
+        row = _closing(conn, session_id, after)
         if row is None or row[1] != "assistant" or row[2] != "failed_turn" or not _bare(row[3]):
             return False
         conn.execute("UPDATE messages SET display_metadata = ? WHERE id = ?", (MARK, row[0]))

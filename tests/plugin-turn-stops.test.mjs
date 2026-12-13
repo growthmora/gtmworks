@@ -32,6 +32,12 @@ add('s-stopped', 'user', 'Make the gallery ad'); add('s-stopped', 'assistant', n
 add('s-failed', 'user', 'Again'); add('s-failed', 'assistant', notice, 'failed_turn', json.dumps({"error": "429"}))
 add('s-replied', 'user', 'Hi'); add('s-replied', 'assistant', 'Hello', None)
 add('s-newer', 'user', 'One'); add('s-newer', 'assistant', notice, 'failed_turn'); add('s-newer', 'user', 'Two')
+# Two Turns closed bare: the first stopped by its person, the second cut by the Engine; and a Turn that wrote nothing yet.
+first = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-two', 'user', 'A')").lastrowid; conn.commit()
+add('s-two', 'assistant', notice, 'failed_turn')
+second = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-two', 'user', 'B')").lastrowid; conn.commit()
+add('s-two', 'assistant', notice, 'failed_turn')
+open_turn = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-open', 'user', 'C')").lastrowid; conn.commit()
 conn.close()
 
 class Store:
@@ -49,9 +55,11 @@ engine = types.SimpleNamespace(profiles=lambda: [types.SimpleNamespace(name=agen
 out = {}
 for name in ('s-stopped', 's-stopped', 's-failed', 's-replied', 's-newer', 's-missing'):
     out.setdefault(name, []).append(stops.mark(agent, name, engine=engine))
+out['first'] = [stops.mark(agent, 's-two', first, engine=engine), stops.mark(agent, 's-two', first, engine=engine)]
+out['open'] = stops.mark(agent, 's-open', open_turn, engine=engine)
 out['no-store'] = stops.mark('ag-' + 'b' * 32, 's-stopped', engine=engine)
 out['unknown'] = stops.mark('ag-' + 'c' * 32, 's-stopped', engine=engine)
-for name, args in (('default', ('default', 's-stopped')), ('session', (agent, 'a b')), ('empty', (agent, ''))):
+for name, args in (('default', ('default', 's-stopped')), ('session', (agent, 'a b')), ('empty', (agent, '')), ('zero', (agent, 's-two', 0)), ('text', (agent, 's-two', '3')), ('flag', (agent, 's-two', True))):
     try:
         stops.mark(*args, engine=engine); out[name] = 'accepted'
     except ValueError:
@@ -72,12 +80,17 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
   assert.deepEqual([out['s-failed'],out['s-replied'],out['s-newer'],out['s-missing']],[[false],[false],[false],[false]]);
   assert.equal(out['no-store'],false,'a profile with no state.db yet holds no session');
   assert.equal(out.unknown,false,'a profile the Engine does not have');
-  assert.deepEqual([out.default,out.session,out.empty],['ValueError','ValueError','ValueError']);
+  assert.deepEqual([out.default,out.session,out.empty,out.zero,out.text,out.flag],Array(6).fill('ValueError'));
+  // Bound to the stopped Turn by the row it answered: its own boundary is marked, never the later Turn's (#3194 review).
+  assert.deepEqual(out.first,[true,false]);
+  assert.equal(out.open,false,'a Turn that wrote nothing after its message has no boundary to mark');
   assert.deepEqual(out.rows,[
    ['s-stopped','user',null],['s-stopped','assistant','{"interrupted": true}'],
    ['s-failed','user',null],['s-failed','assistant','{"error": "429"}'],
    ['s-replied','user',null],['s-replied','assistant',null],
    ['s-newer','user',null],['s-newer','assistant',null],['s-newer','user',null],
+   ['s-two','user',null],['s-two','assistant','{"interrupted": true}'],['s-two','user',null],['s-two','assistant',null],
+   ['s-open','user',null],
   ]);
   assert.deepEqual(out.released,out.acquired,'each shared store borrowed is given back');
  } finally { rmSync(folder,{recursive:true,force:true}); }

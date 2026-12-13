@@ -397,15 +397,17 @@ async def prompt_refresh(request: Request):
 class Stopped(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     session_id: str = Field(min_length=1, max_length=200)
+    after: Optional[int] = Field(default=None, gt=0)
 
 
-# A Turn its person stopped (#3194, stops.py): the bare failed-turn boundary the Engine closed the session's newest Turn
-# with takes the stop's mark, once gtmworks has seen that Turn end; anything else on the session's tail is left alone.
+# A Turn its person stopped (#3194, stops.py): the bare failed-turn boundary the Engine closed that Turn with (the Turn
+# after the row `after` names, else the session's newest) takes the stop's mark, once gtmworks has seen it end; anything
+# else is left alone.
 @router.post("/turn-stops")
 async def turn_stop(stopped: Stopped):
     try:
         # The profile's state.db is written off the event loop, as a plain route of the dashboard runs.
-        return {"ok": True, "marked": await run_in_threadpool(stops.mark, stopped.profile, stopped.session_id)}
+        return {"ok": True, "marked": await run_in_threadpool(stops.mark, stopped.profile, stopped.session_id, stopped.after)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 

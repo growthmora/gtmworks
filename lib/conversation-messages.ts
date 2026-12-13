@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import { agentEngine, companyEngine, heldSession, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
+import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
@@ -453,6 +453,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // Conversation holds no message yet: it is never missing.
   const socket=heldSession(found.id);
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
+  // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
+  if(offset===0) await stopMarked(found.id);
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves

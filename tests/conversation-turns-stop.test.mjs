@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurn, openTurns, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { openTurn, openTurns, sendTurn, stopMarked, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 import { isCutRow, isStopRow } from '../lib/stopped-turn.ts';
 
@@ -84,9 +84,13 @@ test('a Stop before any step leaves the boundary marked as the person\'s stop, d
  assert.equal(await stopTurn({conversation}),'stopped');
  await ended(conversation);
  const tail=()=>fake.settings.sessions.get(session).messages.at(-1);
- await until(()=>tail()?.display_metadata?.interrupted===true,'the boundary to take the stop\'s mark');
+ // A read of the session once the end is told waits for the mark, so it reads the Turn stopped (lib/conversation-messages.ts).
+ await stopMarked(conversation);
+ assert.equal(tail()?.display_metadata?.interrupted,true,'the boundary carries the stop\'s mark');
  assert.equal(tail().display_kind,'failed_turn');
- assert.deepEqual(fake.settings.turnStops.slice(before),[{profile:'chat',session}]);
+ // Bound to the Turn's own message row, so a later Turn's boundary is never taken for it.
+ const asked=fake.settings.sessions.get(session).messages.findLast(row=>row.role==='user').id;
+ assert.deepEqual(fake.settings.turnStops.slice(before),[{profile:'chat',session,after:asked}]);
  assert.equal(closing(session),'stopped');
 });
 

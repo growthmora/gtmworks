@@ -18,6 +18,8 @@ promise: (#1481)
 promise: "/" lists an Administrator `/agent` alone, in English and Arabic, and opens nothing for anyone else or outside a Company (#1097, #1202).
 promise: (#159)
 promise: An early Enter (#1417) on text too large to send says why and keeps the text; one whose words were changed before hydration sends nothing and keeps the box; a reference picked with "@" goes after a command typed in the box, so it still runs as one, and before plain words; an undo of a picked reference takes its chip back with it, and a redo puts both back, and a chip taken off with its cross or Backspace is an undo step of its own that gives the chip back and keeps the words (#1501).
+promise: Dictation's clock and wave start once the microphone is open: until then the bar says it is opening the microphone and no second is counted, and a stop before it opens says nothing was heard, starts no recorder and lets the late microphone go.
+promise: (#3194)
 runtime: 4.5 s
 also guarded by: conversations.spec.ts
 also guarded by, lead-creates-agent.spec.ts (sending inside whole journeys)
@@ -29,3 +31,4 @@ also guarded by; job-commands.test.mjs (the list itself)
 decision: new
 decision; extended (#218, #128, #154, #159, #160, #1481, #1501)
 decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)
+decision, extended (#3194)
