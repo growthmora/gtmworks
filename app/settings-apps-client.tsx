@@ -226,8 +226,8 @@ function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,
 // Each picked Agent's outcome of an Add of the Owner's own server that did not end connected for every one of them (#2608),
 // with the App it added. `log` says its Activity log line was not written though the server is on (`missing`), or that
 // this Add wrote the line an earlier one could not (`written`, #3042), or that the line was finished from these outcomes
-// (`finished`, #3111).
-type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'|'finished'};
+// (`finished`, #3111), or that it was not, the log holding a newer line for it (`present`).
+type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'|'finished'|'present'};
 type AddResults={of:string,list:Outcome[],added:string};
 const resultWord=(one:Outcome)=>one.state==='connected'?'ownResultConnected':one.state==='waiting'?'ownResultWaiting':one.state==='attention'?'ownResultAttention'
  :one.state==='had'?one.log==='written'?'ownResultLogWritten':'ownResultHad':one.state==='failed'?'ownResultFailed':'ownResultUnchecked';
@@ -245,8 +245,8 @@ function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:A
   const answer=await ask({company,agent,app:results.added,action:'record'});
   setWriting(null);
   if(!answer.ok) { setRefused(was=>({...was,[agent]:`error.${String(answer.body.error||'appsFailed')}`})); return; }
-  // `present`: the log holds a line saying it is on already, written meanwhile in another tab.
-  setResults({...results,list:results.list.map(one=>one.agent===agent?{...one,log:answer.body.log==='written'?'finished':undefined}:one)});
+  // `present`: the log holds a newer line for it, written meanwhile in another tab: an On, or an Off since this step began.
+  setResults({...results,list:results.list.map(one=>one.agent===agent?{...one,log:answer.body.log==='written'?'finished':'present'}:one)});
  };
  return <section ref={panel} className="apps-sec" id="own-results" tabIndex={-1} role="status" aria-labelledby="own-results-h"><h4 className="apps-sec__h" id="own-results-h">{say('ownResults')}</h4>
   <ul className="panel-card own-results">{results.list.map(one=><li key={one.agent} id={`own-result-${one.agent}`} className={one.state==='failed'||one.log==='missing'?'is-off':one.state==='connected'||one.state==='had'?undefined:'is-wait'}>
@@ -254,7 +254,7 @@ function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:A
    {one.log==='missing'&&results.added&&<><br/><span id={`own-result-log-${one.agent}`}>{named(say('ownResultLogMissing'),nameOf(one.agent))}</span>{' '}
     <button type="button" className="btn btn--secondary btn--sm" id={`own-result-write-${one.agent}`} aria-describedby={`own-result-log-${one.agent}`} aria-disabled={writing!==null||undefined} aria-busy={writing===one.agent||undefined} onClick={()=>void write(one.agent)}>{say(writing===one.agent?'ownResultLogWriting':'ownResultLogWrite')}</button>
     {refused[one.agent]&&<><br/><span className="set-err" role="alert" id={`own-result-write-err-${one.agent}`}>{named(say(refused[one.agent]),nameOf(one.agent))}</span></>}</>}
-   {one.log==='finished'&&<><br/><span id={`own-result-log-${one.agent}`}>{say('ownResultLogFinished')}</span></>}</li>)}</ul>
+   {(one.log==='finished'||one.log==='present')&&<><br/><span id={`own-result-log-${one.agent}`}>{say(one.log==='finished'?'ownResultLogFinished':'ownResultLogPresent')}</span></>}</li>)}</ul>
   {open&&results.added&&<div><button type="button" className="btn btn--secondary btn--sm" id="own-results-open" onClick={()=>open(results.added)}>{named(say('takenOpen'),results.added)}</button></div>}</section>;
 }
 

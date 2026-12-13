@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(78);
+select plan(79);
 -- Only the Owner connects and disconnects a Company's apps (#30); a Manager, a Contributor and a Viewer are refused.
 -- Each connect and disconnect is one row of the Company's log with who did it and the app; a refusal writes none. A
 -- sign-in is finished only by the person who started it while they are still the Company's Owner, and nobody writes
@@ -173,7 +173,9 @@ select is((select public.record_app_connected_missing('10000000-0000-0000-0000-0
  'a step that began before that Off writes no line');
 select is((select action from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app'='docs' order by created_at desc, id desc limit 1),'app_disconnected',
  'the log still ends with the Off');
-select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '1 second')),true,
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '3 seconds')),false,
+ 'a step whose clock reads a little after the Off still writes none: the two clocks may differ');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '1 minute')),true,
  'a step that began after the Off writes the line');
 select is((select details->'recorded_later' from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app'='docs' order by created_at desc, id desc limit 1),'true'::jsonb,
  'a line written later is marked so');

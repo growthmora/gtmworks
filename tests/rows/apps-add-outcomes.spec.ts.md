@@ -6,8 +6,10 @@ promise: A preset (Open Design) whose Activity log line could not be written bec
 runtime: —
 also guarded by: components/settings-apps.test.tsx (the panel and the groups alone)
 also guarded by; company-apps.test.mjs (the Add's answer and the retry's line)
-also guarded by; supabase/tests/company_apps.sql (record_app_connected_missing, its start time and its mark)
+also guarded by; supabase/tests/company_apps.sql (record_app_connected_missing)
+also guarded by; supabase/tests/company_apps.sql (record_app_connected_missing's start time and its mark, #3111)
 decision: new (#3042)
+decision, extended (#3111)
 
 ## Cases
 

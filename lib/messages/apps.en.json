@@ -470,6 +470,7 @@
  "ownResultLogWrite": "Write the line",
  "ownResultLogWriting": "Writing…",
  "ownResultLogFinished": "Its line in the Activity log is written now.",
+ "ownResultLogPresent": "No line was written: the Activity log already has a newer line for it.",
  "error.appsLogNotOn": "{0} doesn’t have it on anymore, so there’s no line to write.",
  "addressSplit": "These agents hold different servers under this name:",
  "tokenReplace": "Replace for every agent",

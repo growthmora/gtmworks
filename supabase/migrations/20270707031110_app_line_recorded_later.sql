@@ -9,7 +9,10 @@
 -- The step reads the Agent's profile in the Engine and finds the server on, then asks for the line. Between the two,
 -- another tab or Administrator can turn it off and log that; the line would then say On after an Off while the server
 -- stays off. The step passes when it began (`began`, before its profile read), and a turn-off or removal for that Agent
--- logged at or after it writes no line. The four-argument form the previous release calls has no start time, and keeps
+-- logged at or after it writes no line. `began` is the web process's clock and the log's time the database's: an Off
+-- logged up to five seconds before `began` counts as after it, so a web clock a little ahead never lets a stale On
+-- through. A step that finds the server on just after an Off is the doubtful case anyway; its line is written by a later
+-- press. The four-argument form the previous release calls has no start time, and keeps
 -- deciding by the latest line alone. The log's own rows decide (ADR 0033); nothing new is stored but the mark.
 
 alter table public.company_audit
@@ -61,7 +64,7 @@ begin
   order by g.created_at desc, g.id desc limit 1;
  if latest.action='app_connected' then return false; end if;
  -- A turn-off or removal logged since the step began came after its profile read: the App may be off now.
- if latest.action='app_disconnected' and began is not null and latest.created_at>=began then return false; end if;
+ if latest.action='app_disconnected' and began is not null and latest.created_at>=began-interval '5 seconds' then return false; end if;
  insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later)
   values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
    case when latest.now in ('off','absent') then latest.now else 'absent' end,true);

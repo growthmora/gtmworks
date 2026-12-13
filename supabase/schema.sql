@@ -9530,7 +9530,7 @@ begin
   order by g.created_at desc, g.id desc limit 1;
  if latest.action='app_connected' then return false; end if;
  -- A turn-off or removal logged since the step began came after its profile read: the App may be off now.
- if latest.action='app_disconnected' and began is not null and latest.created_at>=began then return false; end if;
+ if latest.action='app_disconnected' and began is not null and latest.created_at>=began-interval '5 seconds' then return false; end if;
  insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later)
   values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
    case when latest.now in ('off','absent') then latest.now else 'absent' end,true);

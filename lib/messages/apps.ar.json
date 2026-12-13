@@ -470,6 +470,7 @@
  "ownResultLogWrite": "اكتب السطر",
  "ownResultLogWriting": "بيكتب…",
  "ownResultLogFinished": "سطرها في سجل النشاط اتكتب دلوقتي.",
+ "ownResultLogPresent": "ماتكتبش سطر: سجل النشاط فيه سطر أحدث ليها.",
  "error.appsLogNotOn": "{0} مبقاش شغّال عنده، فمفيش سطر يتكتب.",
  "addressSplit": "الوكلاء دول عندهم سيرفرات مختلفة بالاسم ده:",
  "tokenReplace": "غيّره لكل الوكلاء",
