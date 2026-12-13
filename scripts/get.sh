@@ -778,7 +778,7 @@ automatic_images() {
   # Each is pinned by digest, so one Docker already holds is exactly the image the release names: a warm host's update
   # does not wait on the registry for it, nor fail while the registry does not answer (#3195).
   for one in $helpers $gateway_image $engine_image; do
-    case "$one" in *@sha256:*) ! docker image inspect --format present "$one" > /dev/null 2>&1 || continue;; esac
+    case "$one" in *@sha256:*) if docker image inspect --format present "$one" > /dev/null 2>&1; then continue; fi;; esac
     docker pull "$one" || return 1
   done
 }

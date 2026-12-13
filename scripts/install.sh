@@ -183,7 +183,7 @@ work_sandbox_tag=gtmworks-work-sandbox:local
 # a registry that is slow or does not answer neither widens the gap before the Engines' recreation nor fails the run
 # (#3195). A reference without a digest is pulled as before.
 pull_unless_held() {
-  case "$1" in *@sha256:*) ! docker image inspect --format present "$1" > /dev/null 2>&1 || return 0;; esac
+  case "$1" in *@sha256:*) if docker image inspect --format present "$1" > /dev/null 2>&1; then return 0; fi;; esac
   docker pull "$1"
 }
 work_sandbox_image() {
