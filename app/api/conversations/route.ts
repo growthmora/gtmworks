@@ -269,7 +269,7 @@ async function respond(request:NextRequest) {
   if(!writing) body=Object.fromEntries(request.nextUrl.searchParams);
   else if(form) {
    // A message no Conversation could take is refused before its bytes are read: one request is at most what the app's
-   // middleware passes on whole (a Turn's limit, #1494), and a chunked form, which declares no length, is refused too rather than read without a bound.
+   // proxy passes on whole (a Turn's limit, #1494), and a chunked form, which declares no length, is refused too rather than read without a bound.
    if(bodyLengthRefused(request.headers.get('content-length'),turnRequestBytes)) return refuse('attachFilesRequestRefused',413);
    const fields=await request.formData();
    const field=(name:string)=>{ const value=fields.get(name); return typeof value==='string'?value:undefined; };

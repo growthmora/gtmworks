@@ -18,7 +18,7 @@ import { storedChoiceNames, storedChoiceTables } from './switched-off.mjs';
 // The names are listed in tests/switched-off.mjs.
 
 // The product: what the install runs for a person or an Agent. Tests, fixtures, the install proof and migrations are not.
-const product = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
+const product = ['app', 'components', 'lib', 'worker', 'proxy.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
 const code = /\.(?:[cm]?[jt]sx?|py)$/;
 function* files(path) {
  if (!existsSync(path)) return;

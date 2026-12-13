@@ -9497,6 +9497,36 @@ end $_$;
 ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) OWNER TO postgres;
 
 --
+-- Name: record_app_connected_missing(uuid, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare latest record;
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names)) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected_missing.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||agent::text,0));
+ -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
+ select g.action, g.details->>'now' as now into latest from public.company_log g
+  left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
+  where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
+   and coalesce(g.agent_id,a.agent_id)=record_app_connected_missing.agent
+  order by g.created_at desc, g.id desc limit 1;
+ if latest.action='app_connected' then return false; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was)
+  values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
+   case when latest.now in ('off','absent') then latest.now else 'absent' end);
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+
+--
 -- Name: record_app_disconnected(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -22487,6 +22517,13 @@ GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uu
 
 REVOKE ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env_names text[], was text) TO authenticated;
+
+--
+-- Name: FUNCTION record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_disconnected(c uuid, app_key text); Type: ACL; Schema: public; Owner: postgres

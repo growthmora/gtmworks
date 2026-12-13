@@ -86,7 +86,7 @@ test('a screen together with a file of the journeys\' area runs no browser suite
 // The request layer and server code under app/ (route handlers and server actions, where the server checks
 // permissions): its journeys drive them and no component test does, so the queue's browser suite is what proves them.
 for (const [path, components] of [
-  ['middleware.ts', 'false'], ['instrumentation.ts', 'false'], ['postcss.config.mjs', 'true'],
+  ['proxy.ts', 'false'], ['instrumentation.ts', 'false'], ['postcss.config.mjs', 'true'],
   ['app/api/health/route.ts', 'true'], ['app/sign-in/actions.ts', 'true'],
 ]) {
   test(`${path} runs only the light stage on a pull request`, () => assert.deepEqual(areas(path), light(components)));

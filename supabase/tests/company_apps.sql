@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(65);
+select plan(72);
 -- Only the Owner connects and disconnects a Company's apps (#30); a Manager, a Contributor and a Viewer are refused.
 -- Each connect and disconnect is one row of the Company's log with who did it and the app; a refusal writes none. A
 -- sign-in is finished only by the person who started it while they are still the Company's Owner, and nobody writes
@@ -153,7 +153,21 @@ select is((select jsonb_agg(jsonb_build_array(action,details) order by id) from 
   jsonb_build_array('app_disconnected',jsonb_build_object('app','docs','agent_name','Writer','was','off','now','absent'))),
  'each line carries what the profile held before and after');
 select throws_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',env_names=>'{}',was=>'absent',now=>'absent')$$,'22023','appsInvalid','nothing is removed from a profile that held nothing');
+-- #3042: an Add whose line could not be written is finished by the next Add, which writes the line only when the log holds
+-- none saying the App is on for that Agent; an ordinary repeated Add writes none. The line's `was` is what the log last
+-- left the profile at.
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}')),true,'after a removal, the missing line is written');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}')),false,'once written, a repeated Add writes none');
+select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',env_names=>'{}',was=>'on',now=>'off')$$,'the App is switched off for Writer');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','crm-lost','3a000000-0000-0000-0000-000000000021',array['CRM_KEY'])),true,'an App with no line at all for that Agent gets its line');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}')),true,'after a switch-off, the missing line is written again');
+select is((select jsonb_agg(jsonb_build_array(details->>'app',action,details->>'was',details->'keys') order by id) from (select * from public.company_log
+  where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app' in ('docs','crm-lost') order by id desc limit 4) last),
+ jsonb_build_array(jsonb_build_array('docs','app_connected','absent',null),jsonb_build_array('docs','app_disconnected','on',null),
+  jsonb_build_array('crm-lost','app_connected','absent',jsonb_build_array('CRM_KEY')),jsonb_build_array('docs','app_connected','off',null)),
+ 'each missing line says what the log last left the profile at, and names its keys');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000021',array['ODOO_API_KEY'])$$,'42501','appsNotAllowed','a Manager cannot replace a key');
+select throws_ok($$select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}')$$,'42501','appsNotAllowed','a Manager cannot write an Add''s missing line');
 select * from finish();
 rollback;

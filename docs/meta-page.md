@@ -58,5 +58,5 @@ In gtmworks, open Apps, pick **Meta Page**. The card is filled in:
 
 Paste the Page token beside `FB_PAGE_TOKEN` and the Page's id beside `FB_PAGE_ID`. Pick the Agents who get it and press
 **Test**: it lists the server's tools (the reads of posts, comments and insights; no write tool). Press **Add**. Keys stay
-in the Engine (ADR 0038, spec #1019). If Test lists nothing, the token lacks one of the four permissions or belongs to
+in the Engine (ADR 0061, spec #1019). If Test lists nothing, the token lacks one of the four permissions or belongs to
 another Page.
