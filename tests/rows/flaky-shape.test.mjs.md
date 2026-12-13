@@ -1,5 +1,6 @@
 file: `flaky-shape.test.mjs`
 promise: Each `flaky` issue names its shape (#2757): the recorder opens it with `Shape: unknown`, a shape is read case and spacing apart, and a line that is missing, empty or names none of the five shapes is unknown.
+promise: The count reads an issue stamped before the window when the ledger holds a retry of its test inside it, and counts it by that retry; an issue closed as a duplicate sits out, unread, so it and the issue it duplicates are one vote (#3179).
 promise; `check-pr` fails a pull request that closes a `flaky` issue with its shape unknown, one error per issue naming the five shapes and the command that sets one; a set shape, an issue that is not `flaky`, a pull request's number and a number that is no issue pass (#2757).
 promise; `Shape: other: <cause>` is the shape other with its cause and passes `check`, `Shape: other` with no cause fails it with a message naming the form, a cause is written as it is and on one line, and an `other` issue counts toward no design issue (#2902).
 promise; the third issue of one shape closed within 14 days opens one design issue at `priority:p0`, naming the three and what the shape asks for; two do not, nor an issue closed longer ago, one with no stamp or one with its shape unknown, and each shape is counted alone (#2757).
@@ -18,3 +19,4 @@ decision: new (#2757)
 decision, extended (#2902)
 decision, extended (#2927)
 decision, extended (#3113)
+decision, extended (#3179)

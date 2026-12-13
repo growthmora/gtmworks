@@ -8,6 +8,8 @@ promise: Every Agent loads the rule that a draft has one copy, its Task's descri
 promise: A profile's or a space's own lock record, read through the plugin, says which locks landed: a person's unlock is kept, a lock never placed is placed, and a space the Engine does not have is missing (#2983).
 promise: A task-drafts Skill the space held before the name was reserved is renamed to task-drafts-own with its text kept, unlocked and no longer the hub's, and the space is given the rule locked; gtmworks's rule is told by its front matter, so an Administrator's edit of it stays under its name, unrenamed and unlocked; a second start renames nothing; an Administrator's unlock of the name in the space is kept for the rule written there; a Skill the plugin could not move leaves the name unfinished, its text in place, until a later start renames it (#2983, vault decision 0192).
 promise: The space's rename is answered at each start until the Activity log has it and never after, and a rename an earlier start stopped part way in the space is finished first, before a Skill is written on its name (#3126).
+promise: A rename in the space that still cannot be finished leaves its name unwritten and the space unfinished, and a space whose rename record the Engine does not answer is left to a later start (#3126).
+promise: More renames than the Engine takes in one call are told in parts, each taken off its record (#3126).
 runtime: 0.5 s
 also guarded by: supabase/tests/shared_skills.sql (the readiness in the database)
 also guarded by, install job (the made Agent's shared Skills on the pinned Engine)

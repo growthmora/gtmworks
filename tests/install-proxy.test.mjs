@@ -189,7 +189,7 @@ test('the install job runs first run and the Invite link through an HTTPS proxy 
  at("services=$(compose config --services) || fail 'read the install services'");
  at("grep -q '^Invite link joined proxy-joined@example.com in ' complete-setup.log");
  // The local install on http://localhost:3000 is checked first, as before.
- const proxyReset='reset_install\ndocker run --rm -v "$root/lib:/code:ro" node:22.14.0-alpine3.21 node /code/install-env.mjs generate > .env.install';
+ const proxyReset='reset_install\ndocker run --rm -v "$root/lib:/code:ro" "$node_image" node /code/install-env.mjs generate > .env.install';
  assert.ok(at("install_source first-install.log || fail 'first install'") < at(proxyReset));
  // The proxy area makes its own fresh install (#406): no earlier area's install is needed, and the public origin is in
  // the settings file before the first install runs.

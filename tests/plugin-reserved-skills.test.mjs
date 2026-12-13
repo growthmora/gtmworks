@@ -220,6 +220,9 @@ if action == 'setup':
     (skills / 'task-drafts' / 'references' / 'notes.md').write_text('a note', encoding='utf-8')
     (skills / '.usage.json').write_text(json.dumps({'task-drafts': {'use_count': 3, 'locked': True}}), encoding='utf-8')
     hub_file.write_text(json.dumps({'task-drafts': {'source': 'skills-sh'}}), encoding='utf-8')
+    if step == 'long':
+        # A front matter longer than 4000 characters, which the Engine takes: it bounds the description, not the rest.
+        (skills / 'task-drafts' / 'SKILL.md').write_text('---\nname: task-drafts\ndescription: Mine\nnotes: ' + 'x' * 5000 + '\n---\nMine.\n', encoding='utf-8')
     sys.exit(0)
 if action == 'collide':
     # Two Skills on the reserved name, both written down and stopped before their moves, and the first's new name taken
@@ -296,6 +299,22 @@ for(const [step,nth] of [['_record',1],['_unlock',1],['_untrack',1],['_rename_te
   assert.deepEqual(a.kept,{renamed:[],unfinished:[]});
  });
 }
+
+// #3126 (review): the Skill a stopped rename moved is found under its new name whatever the length of its front matter,
+// so its rename is finished and answered for the Activity log, not dropped.
+test('a rename stopped after the move of a Skill with a long front matter is still finished and answered', async () => {
+ const { mkdtempSync } = await import('node:fs');
+ const { tmpdir } = await import('node:os');
+ const home=mkdtempSync(join(tmpdir(),'reserved-long-'));
+ const run=(...args)=>spawnSync('python3',['-c',crashing,plugin,home,...args],{encoding:'utf8'});
+ assert.equal(run('setup','long','0').status,0);
+ assert.equal(run('crash','Path.rename','1').status,9);
+ const next=run('resume','-','0');
+ assert.equal(next.status,0,next.stderr||next.stdout);
+ const a=JSON.parse(next.stdout);
+ assert.deepEqual(a.start,{renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]});
+ assert.deepEqual(a.folders,['task-drafts-own']);
+});
 
 // #3126 (review): a rename whose new name was taken since it was written down is given the next free name, never one
 // another written rename goes to, so the second is not counted done without its Skill moving.

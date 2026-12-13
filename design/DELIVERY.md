@@ -76,9 +76,18 @@ The pull request is the one that added the screen to the tool, with its side-by-
 | `numbers-loading` | #253 |
 | `standing-activity` | #499 |
 | `standing-settings` | #499 |
-| `skills` | #3182 |
-| `library` | #3182 |
-| `settings-providers` (Settings › Providers against the approved draft on #2705, no `design-reference/` screen; captures in `design/compare/2705/`) | #3191 |
+
+## Screens from a design approved on their issue
+
+A screen `design-reference/` does not hold is built from the design Omar approved on its issue, not through the comparison
+tool: its pull request carries the approved pictures and its own captures side by side under `design/compare/<issue>/`, at
+each width, language and theme the issue names, with its delivery record in the pull request's body.
+
+| Screen | Approved design | Delivered in |
+| --- | --- | --- |
+| The Skills page (`/c/<slug>/skills`) | #2039 | #3182 |
+| The Library (`/c/<slug>/library`) | #2786 | #3182 |
+| Settings › Providers (`/c/<slug>/settings?section=models`; captures in `design/compare/2705/`) | #2705 | #3191 |
 
 ## Motion
 

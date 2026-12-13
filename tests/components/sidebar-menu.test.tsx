@@ -5,6 +5,7 @@ import { page } from 'vitest/browser';
 import SidebarChats, { type SidebarAgent } from '@/app/sidebar-chats';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { AgentAboutsValue } from '@/app/agent-abouts';
+import { agentRenamed } from '@/app/agent-renames';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -67,4 +68,29 @@ test('a Viewer\'s menu has the faces and no pen', async () => {
  expect(document.querySelectorAll('.agent-tile[data-agent]')).toHaveLength(2);
  expect(document.querySelector('.agent-cell__pen')).toBeNull();
  expect(document.querySelector('a[href^="/c/rs/chat/"]')).toBeNull();
+});
+
+// #3139: Settings at their own address re-read only their page after a rename, so the menu, drawn by the Company's layout,
+// still lists the old name. The name the save kept is drawn at once and a second rename follows it; each new read of the
+// layout stands over it, whatever name it carries: a later name, or the old name given back by someone since.
+test('a name saved in this tab is drawn in the menu at once, until the layout is read again', async () => {
+ const listed = (name: string): SidebarAgent[] => [{ id: 'renamed', name, is_default: false, fresh: false }];
+ const frame = (name: string) => <LanguageProvider language="en"><AgentAboutsValue abouts={{}}><div className="gw"><aside className="sidebar is-open">
+  <SidebarChats slug="rs" company="co-1" agents={listed(name)} owner={false} writer team={{}}/>
+ </aside></div></AgentAboutsValue></LanguageProvider>;
+ const screen = await render(frame('FAQ Tuesday'));
+ const name = () => document.querySelector('.agent-tile[data-agent=renamed] .agent-tile__name')?.textContent;
+ expect(name()).toBe('FAQ Tuesday');
+ agentRenamed('renamed', 'Docs Desk');
+ await expect.poll(name).toBe('Docs Desk');
+ await expect.element(screen.getByRole('link', { name: 'Team chat with Docs Desk · Idle' })).toBeVisible();
+ agentRenamed('renamed', 'Docs Corner');
+ await expect.poll(name).toBe('Docs Corner');
+ // The layout read again, after someone gave the Agent its old name back: that read is drawn, not this tab's save.
+ await screen.rerender(frame('FAQ Tuesday'));
+ await expect.poll(name).toBe('FAQ Tuesday');
+ agentRenamed('renamed', 'Docs Desk');
+ await expect.poll(name).toBe('Docs Desk');
+ await screen.rerender(frame('Someone Else\'s Name'));
+ await expect.poll(name).toBe('Someone Else\'s Name');
 });

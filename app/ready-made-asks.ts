@@ -12,7 +12,11 @@ import { useSyncExternalStore } from 'react';
 //   maybe: it went, and no answer could be read (lost on the way, unreadable, or the page was reloaded first).
 //   refused: the server answered that nothing was sent; the same key is sent again.
 type ReadyAskState='sending'|'asked'|'maybe'|'refused';
-export type ReadyAsk={conversation:string,sendKey:string,state:ReadyAskState,at:number};
+// `row` and `failedAt`: an ask asked again (#3193), the Engine's row of the person's ask that the press runs again in its
+// Conversation (Regenerate), so a second press of a lost answer runs that row again with the same key, and the end of the
+// failed Turn it answered, in the Engine's own time, so the press counts over that failure and no later one whatever this
+// browser's clock says.
+export type ReadyAsk={conversation:string,sendKey:string,state:ReadyAskState,at:number,row?:number,failedAt?:number};
 export type ReadyAsks=Partial<Record<string,ReadyAsk>>;
 
 // A mark is kept a day: long enough for every way back to the gallery the same visit has, short enough that a role
@@ -74,6 +78,17 @@ export function setReadyAsk(scope:string,role:string,ask:ReadyAsk) {
  const next=JSON.stringify({...parsed(raw(scope)),[role]:ask});
  memory.set(scope,next);
  try { localStorage.setItem(storeKey(scope),next); unsaved.delete(scope); } catch { unsaved.set(scope,{...unsaved.get(scope),[role]:ask}); }
+ changed();
+}
+
+/** The role's mark let go (#3193): an ask asked again whose row the session no longer ends on is the Engine's to say. */
+export function forgetReadyAsk(scope:string,role:string) {
+ live.delete(liveKey(scope,role));
+ const rest=parsed(raw(scope)); delete rest[role];
+ const next=JSON.stringify(rest);
+ memory.set(scope,next);
+ const mine=unsaved.get(scope); if(mine) delete mine[role];
+ try { localStorage.setItem(storeKey(scope),next); unsaved.delete(scope); } catch { /* Memory holds it. */ }
  changed();
 }
 

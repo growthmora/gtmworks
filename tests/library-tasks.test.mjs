@@ -73,3 +73,21 @@ test('a board that cannot be read leaves its files out and says so', async () =>
   assert.deepEqual(await library(reader(),omar),{files:[],failed:true});
  } finally { fake.settings.managementStatus=200; await fake.close(); }
 });
+
+test('a Task given to an Agent hidden from the reader after the board was read is not listed', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
+  kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md`});
+  // The board shows Ads's Card; before the Library reads the Task, a member gives it to Seo, hidden from this reader.
+  const db=reader();
+  const files=await readTaskLibrary(db,{company,boards:['default'],read:async board=>{
+   const shown=await readCompanyBoard(db,{company,me:omar,board});
+   kanban.tasks.find(task=>task.id===report).assignee=profileOf(seo);
+   return shown;
+  }});
+  assert.deepEqual(files,{files:[],failed:false},'the Task is read as it is now, and its Agent is hidden from the reader');
+ } finally { await fake.close(); }
+});
