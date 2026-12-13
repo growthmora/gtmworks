@@ -13,7 +13,7 @@ What a caller can ask of it is named here, and nothing else passes:
 - the attach is made by the route itself (`session.resume`, then, for a turn already running, `session.events.since` from
   its first frame, so a viewer that joins mid-turn is sent what came before as well as what follows);
 - the frames sent are the chat's own events, each as `{"method":"event","params":{...}}`, the first of them
-  `watch.attached` with the session's state, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
+  `watch.attached` with the session's state and id, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
 - a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
   method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation, and
   `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
@@ -125,7 +125,8 @@ def state(snapshot: dict) -> dict:
 async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None]]) -> dict:
     """`session.resume` of the chat, its state sent, and a running turn's earlier frames sent after it. The frames before
     the attach are asked of the Engine's own stream from sequence 0; when the stream no longer holds them the state says
-    `replayed: false` and the caller reads what follows only."""
+    `replayed: false` and the caller reads what follows only. The state names the chat's session (#3122), so who stopped or
+    answered through this watch is kept against the session the Engine answered from."""
     snapshot = await client.rpc("session.resume", session_id=session, omit_messages=True)
     held = state(snapshot if isinstance(snapshot, dict) else {})
     replayed = False
@@ -145,7 +146,7 @@ async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None
             generation = held["execution_generation"]
             earlier = [one for one in since["events"] if isinstance(one, dict) and one.get("execution_generation") in (None, generation)]
             replayed = True
-    await send(event("watch.attached", {**held, "replayed": replayed}))
+    await send(event("watch.attached", {**held, "replayed": replayed, "session": session}))
     for frame in earlier:
         await send(json.dumps({"method": "event", "params": frame}))
     return held

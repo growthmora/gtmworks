@@ -73,19 +73,19 @@ test('who answered each is read from the rows since the first card and joined by
  assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false],'the answered question, the request allowed and the one denied may be named; the closed one takes part and names nobody');
  // Omar answered the question 1 s after the Engine took it; Nour allowed the first command; the denial came from elsewhere.
  const db=rows([[41,'Omar'],[69,'Nour']]);
- const named=await answeredNames(db,{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ const named=await answeredNames(db,{company:'c',agent:'a',session:'s',messages,waits,older:false,newer:false});
  assert.deepEqual(shown(named).slice(1,5),[
   'question Which plan?: answered Team · Omar',
   'permission delete in root path: allowed · Nour',
   'permission rm -rf /work/older: decided deny',
   'permission rm -rf /work/oldest: closed',
  ]);
- assert.deepEqual(db.calls,[{name:'team_chat_answers_since',args:{c:'c',agent:'a',since:new Date((start+5)*1000-answerWindow).toISOString()}}],'one read, from the first card\'s ask less the window');
+ assert.deepEqual(db.calls,[{name:'team_chat_answers_since',args:{c:'c',agent:'a',since:new Date((start+5)*1000-answerWindow).toISOString(),session:'s'}}],'one read, of the page\'s session (#3122), from the first card\'s ask less the window');
 });
 
 test('a read of who answered that fails leaves every card unnamed',async()=>{
  const {messages,waits}=read(turn());
- const named=await answeredNames({async rpc() { return {data:null,error:{message:'down'}}; }},{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ const named=await answeredNames({async rpc() { return {data:null,error:{message:'down'}}; }},{company:'c',agent:'a',session:'s',messages,waits,older:false,newer:false});
  assert.ok(named.every(message=>!message.answeredBy));
 });
 
@@ -113,6 +113,6 @@ test('a card nobody answered keeps the answer nearest it from naming the card be
   result('q2','clarify',{responses:[{question:'Post it now?',choices_offered:['Yes','No'],status:'answered',user_response:'Yes'}],outcome:'submitted'},410),
   reply('Posted.',412)];
  const {messages,waits}=read(session);
- const named=await answeredNames(rows([[396,'Omar']]),{company:'c',agent:'a',messages,waits,older:false,newer:false});
+ const named=await answeredNames(rows([[396,'Omar']]),{company:'c',agent:'a',session:'s',messages,waits,older:false,newer:false});
  assert.deepEqual(shown(named).slice(4,6),['permission rm -rf /work/oldest: closed','question Post it now?: answered Yes'],'neither the closed card nor the next one is named');
 });

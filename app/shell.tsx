@@ -31,7 +31,7 @@ import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
 import UpdateReady from './update-ready';
-import InstallUpdate from './install-update';
+import UpdateProgress from './update-progress';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
@@ -39,6 +39,7 @@ import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
 import { approvalQueue } from '@/lib/approval-queue';
 import { addonCatalogue } from '@/lib/addons.mjs';
+import { SidebarAddon } from './sidebar-addons';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
@@ -104,9 +105,10 @@ export default async function Shell({company,companies,personId,personName,role,
     <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
-   {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
+   {/* Each Add-on's entry, while it is on: as read here, or as the Add-ons page reads it back after a change (#3141). */}
+   {addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)}><div className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
-   </div>)}</div>
+   </div></SidebarAddon>)}</div>
    <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>
    {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the Agents and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
@@ -118,8 +120,6 @@ export default async function Shell({company,companies,personId,personName,role,
    </SidebarRegion>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
-  {/* Update now (#443, #917): the update the install owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
-  {installOwner&&<InstallUpdate/>}
   <div className="sb-foot sidebar-bottom">{company?<><UpdateReady person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
  </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
@@ -131,7 +131,9 @@ export default async function Shell({company,companies,personId,personName,role,
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
- const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
+ // Update now's progress window (#443, #917, #3098): the update the install owner asked for, and how it ended, read by
+ // the browser so the page waits for nothing, under the page so it covers none of it.
+ const framedPage=<><Frame sidebar={sidebar} foot={installOwner?<UpdateProgress/>:undefined}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar, the account menu and every composer's "+" open it (#202).

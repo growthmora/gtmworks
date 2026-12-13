@@ -1,8 +1,9 @@
--- #2083: who answered a Team chat prompt is one row by the prompt's id, with no text of the chat; a Member reads only the
+-- #2083: who answered a Team chat prompt is one row by the prompt's id, with no text of the chat (its session's id, #3122, is
+-- the Engine's id of the chat); a Member reads only the
 -- rows of Agents they may see, and only the server's function writes one and a reader's function names its Member.
 select json_build_object(
  'table',to_regclass('public.team_chat_answers') is not null,
- 'textless',(select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema='public' and table_name='team_chat_answers' and data_type in ('text','character varying','jsonb','json'))=array['prompt_id'],
+ 'textless',(select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema='public' and table_name='team_chat_answers' and data_type in ('text','character varying','jsonb','json'))=array['prompt_id','session_id'],
  'guarded',(select relrowsecurity from pg_class where oid='public.team_chat_answers'::regclass)
   and not exists(select 1 from pg_policies where schemaname='public' and tablename='team_chat_answers' and cmd<>'SELECT'),
  'read_policy',exists(select 1 from pg_policies where schemaname='public' and tablename='team_chat_answers' and policyname='team_chat_answers_read' and cmd='SELECT'),
