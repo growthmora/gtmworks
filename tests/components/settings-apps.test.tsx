@@ -981,36 +981,45 @@ test('Connected holds only a working App, Waiting for you the App that waits, an
   expect(running.container.querySelector('.apps-count')?.textContent).toBe('Checking…');
   expect(running.container.querySelector('.apps-count .num')).toBeNull();
   expect(running.container.textContent).not.toMatch(/\d+ connected/);
-  expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
+  // #3042: an App still being checked waits for nothing from the person: it stays under Connected, and Waiting for you
+  // holds only the App that waits, counted alone.
+  expect(running.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
+  expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
+  expect(running.getByRole('heading', { level: 4, name: /^Waiting for you/ }).element().querySelector('.num')?.textContent).toBe('1');
+  await running.unmount();
+  const checking = await render(<AppsList company={company} place={settings} owner items={items.map(entry => entry.key === 'notion' || entry.key === 'klaviyo' ? { ...entry, state: 'checking' as const } : entry)} text={text}/>);
+  expect(checking.container.querySelector('#apps-h-wait'), 'no group says an App waits while every App on is still checked').toBeNull();
 });
 
 // #2513 review: the Connected heading's own number waits for the tests too, and a card that moves to another group when its
 // test answers keeps the keyboard it had.
 test('the Connected heading names no number while an app is checked, and a card moved by its test keeps the keyboard', async () => {
   const settle = (klaviyo: AppItem['state']) => items.map(entry => entry.key === 'klaviyo' ? { ...entry, state: klaviyo, agents: entry.agents.map(each => ({ ...each, state: each.own ? klaviyo as AppAgent['state'] : each.state })) } : entry.key === 'notion' ? { ...entry, state: 'checking' as const } : entry);
+  // #3042: an App being checked sits under Connected, so the card moves when its test says it waits.
   const screen = await render(<AppsList company={company} place={settings} owner items={settle('checking')} text={text}/>);
-  const heading = screen.getByRole('heading', { level: 4, name: /^Waiting for you/ });
+  const heading = screen.getByRole('heading', { level: 4, name: /^Connected/ });
   await expect.element(heading).toBeVisible();
+  expect(heading.element().querySelector('.num'), 'Notion and Klaviyo are still checked').toBeNull();
   const button = document.getElementById('app-btn-klaviyo') as HTMLElement;
   button.focus();
   expect(document.activeElement).toBe(button);
-  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('connected')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('attention')} text={text}/>);
   expect(screen.getByRole('region', { name: /^Connected/ }).element().querySelector('.apps-sec__h .num'), 'Notion is still checked').toBeNull();
   await expect.poll(() => document.activeElement?.id).toBe('app-btn-klaviyo');
-  expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-on');
+  expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-wait');
   // A person who clicked elsewhere keeps the keyboard where it is.
   await userEvent.click(screen.getByRole('searchbox', { name: 'Search apps' }));
-  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('attention')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('connected')} text={text}/>);
   expect(document.activeElement?.id).toBe('apps-q');
   // Nor does a click on the sheet's line under its title, which holds no focus of its own, send it back to a card.
   await screen.unmount();
   const sheet: AppsPlace = { kind: 'sheet', open: vi.fn(), back: vi.fn(), close: vi.fn() };
-  const again = await render(<AppsList company={company} place={sheet} owner items={settle('attention')} text={text}/>);
+  const again = await render(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
   document.getElementById('app-btn-klaviyo')?.focus();
   expect(document.activeElement?.id).toBe('app-btn-klaviyo');
   await userEvent.click(document.querySelector('.apps-sub') as HTMLElement);
   expect(document.activeElement).toBe(document.body);
-  await again.rerender(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
+  await again.rerender(<AppsList company={company} place={sheet} owner items={settle('attention')} text={text}/>);
   expect(document.activeElement?.id).not.toBe('app-btn-klaviyo');
 });
 
@@ -1099,6 +1108,53 @@ test('an Add for several Agents goes on past a failing one and says what happene
   expect(screen.getByRole('alert').elements()).toHaveLength(0);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
   expect(replace.mock.calls.map(([href]) => href)).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
+});
+
+// #3042: an Agent's server that is on though its Activity line could not be written reads added, with its line missing and
+// how to write it, never "not added"; the Apps are read again, since the Engine step was made, and the App's page does not
+// open over the outcome. The next Add writes the line and says so.
+test('an Add whose Activity line was not written says added with its line missing, reads the Apps again, and a retry says the line is written', async () => {
+  const replies = [{ key: 'my-crm', state: 'connected', log: 'missing' }, { key: 'my-crm', state: 'had', log: 'written' }];
+  vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
+    ? Promise.resolve(new Response(JSON.stringify(replies.shift()), { status: 200 }))
+    : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Add it again for Lead to write it.');
+  expect(redrawn(), 'the Apps are read again').toBe(1);
+  expect(replace.mock.calls.map(([href]) => href), 'the App\'s page does not open over the outcome').toEqual([here()]);
+  expect(toast).not.toHaveBeenCalled();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: had it already; its line in the Activity log is written now');
+});
+
+// #3042: a preset (Odoo) added for two Agents, one failing, keeps each Agent's outcome when the list read after the Add
+// turns its card into the added server's own and the form gives way to the App's page.
+test('a preset\'s per-Agent Add results stay when its card becomes the added server\'s', async () => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body));
+      return Promise.resolve(body.agent === writer ? new Response(JSON.stringify({ error: 'appsFailed' }), { status: 503 }) : new Response(JSON.stringify({ key: 'odoo', state: 'connected' }), { status: 200 }));
+    }
+    if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('odoo')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
+  // The list read after the Add holds the server under Odoo's name: the card is the server's own now.
+  const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
+  expect(document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
+  expect(document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered');
+  expect(document.getElementById('own-results-open'), 'the page is that App\'s already').toBeNull();
 });
 
 // #2607: a name another App holds is refused before anything is written, and that App's page is offered.

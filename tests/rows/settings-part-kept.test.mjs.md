@@ -6,3 +6,4 @@ also guarded by: settings-part-kept.spec.ts (the memory in the running app)
 decision: new
 decision, extended (#2498)
 decision, extended (#2498): a list naming an Agent the view does not hold is not kept
+decision, extended (#3042): a read with a part that failed (partFailed) is not kept; company-apps.test.mjs reads one profile failing
