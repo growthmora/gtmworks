@@ -177,8 +177,8 @@ test('on a phone every row is closed and shows its value, the page is under 2500
 
 // The delivery record's screenshots: 390 and 1440, English and Arabic, light and dark, with ChatGPT out of usage so the
 // status, the accounts and the rows all show.
-test('the delivery screenshots', async({page})=>{
- test.skip(!process.env.DELIVERY_SHOTS,'only when recording the delivery');
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if(process.env.DELIVERY_SHOTS) test('the delivery screenshots', async({page})=>{
  outOfUsage(back());
  mkdirSync('design/compare/2705',{recursive:true});
  await signIn(page,'omar@example.com',models);
@@ -193,7 +193,9 @@ test('the delivery screenshots', async({page})=>{
    // picture holds all of it.
    const tall=await page.evaluate(()=>{ const main=document.querySelector('.sov-main'); return main?main.scrollHeight-main.clientHeight:0; });
    await page.setViewportSize({width,height:(width===390?844:900)+tall});
-   await page.waitForTimeout(500);
+   // Drawn in its own fonts, with every logo loaded.
+   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+   await expect.poll(()=>page.locator('.sov img.tool-logo').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete))).toBe(true);
    await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`});
   }
  }

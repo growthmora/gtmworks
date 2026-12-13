@@ -20,7 +20,7 @@ import { holdSaved, savedAt, send, useSavedEach } from './settings-saved';
 type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
 export type ApplyAgent={id:string,name:string};
 // How long the "Saved" tick stays beside the row.
-const savedFor=2400;
+const savedFor=2500;
 export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
  valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null}) {
  const {t}=useI18n();
