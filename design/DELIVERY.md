@@ -76,7 +76,7 @@ The pull request is the one that added the screen to the tool, with its side-by-
 | `numbers-loading` | #253 |
 | `standing-activity` | #499 |
 | `standing-settings` | #499 |
-| `settings-providers` (Settings › Providers against the approved draft on #2705, no `design-reference/` screen; captures in `design/compare/2705/`) | #2705 |
+| `settings-providers` (Settings › Providers against the approved draft on #2705, no `design-reference/` screen; captures in `design/compare/2705/`) | #3191 |
 
 ## Motion
 
