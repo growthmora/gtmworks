@@ -90,8 +90,9 @@ export const noHello = () => { helloComes = false; letGoForHello(); };
 const helloAwaited = () => helloComes && held.socketFrom === null;
 export const busy = () => held.dragging || held.renaming !== null;
 // The board's own work on its way, which a page drawn by another Add-on waits for before it reloads (#3074, upgraded.js):
-// a write waiting its turn, a drag or a rename, and an editor of the open card (a popover's, or its description's).
-holdsReload(() => held.waiting > 0 || busy() || Boolean(held.editing) || Boolean(held.describing));
+// a write waiting its turn, a drag or a rename, an editor of the open card (a popover's, or its description's), and a rule
+// or a button open in the Automation editor, whose choices are kept on the page until Save or Cancel (automation.js).
+holdsReload(() => held.waiting > 0 || busy() || Boolean(held.editing) || Boolean(held.describing) || Boolean(held.ruleDraft));
 /**
  * The order of the board's reads (#3082, ADR 0064): one is open at a time, and one asked while it is open is asked once it
  * is back (`loadAgain`), so a read that holds more is never drawn over by one that holds less. Each takes its number as it

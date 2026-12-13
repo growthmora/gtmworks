@@ -199,6 +199,8 @@ function startProfile() {
       if (answer.ok) {
         fields.username.value = sent.username ?? fields.username.value;
         fields.bio.value = sent.bio ?? '';
+        // What was saved is what each box holds as drawn: nothing in it is waiting to be saved (upgraded.js).
+        for (const field of Object.values(fields)) field.defaultValue = field.value;
         say(t('profileSaved'));
         return;
       }

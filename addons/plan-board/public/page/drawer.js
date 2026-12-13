@@ -287,7 +287,11 @@ function moveForm(card) {
       (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
     } catch (error) {
       // Moved out of the Drawer in another tab since the form opened (#3074): said, and the Drawer read again without it.
-      if (error?.reason === 'cardMoved') { moving = null; afterMove = false; say(leftWith(card, error)); await readDrawer(); return; }
+      if (error?.reason === 'cardMoved') {
+        moving = null; afterMove = false; say(leftWith(card, error)); await readDrawer();
+        (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
+        return;
+      }
       note.textContent = failedWith(error); submit.disabled = false;
     }
   } },

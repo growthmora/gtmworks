@@ -205,7 +205,8 @@ function apply({ entry, spreadOut }) {
       const person = (entry.after ?? entry.before)?.person;
       // With Hide votes on, another's vote names nobody (#3074, live.mjs): a page that holds the card's voters (its person
       // voted) reads the board again for them, and one that holds none has nothing to change.
-      if (!person) { if (found.voters.includes(myself)) return false; break; }
+      // The board read again does not read the open Activity panel, so it is read here for the vote.
+      if (!person) { if (found.voters.includes(myself)) { if (held.menuPanel === 'activity') readActivity(); return false; } break; }
       // With Hide votes on, a person who has not voted holds no voters, as the store sends them none (#2825): another's
       // vote is not put on the card, and their own from another page reads the board again, which sends them every voter.
       if (held.board.settings?.votesHidden && !found.voters.includes(myself)) { if (person === myself && entry.kind === 'card.voted') return false; break; }
