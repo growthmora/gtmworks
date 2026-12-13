@@ -49,7 +49,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   asking at the time) and `landed` (routes another part of the same page had asked of the Engine since the page was drawn,
   taken as answered); the rest of `ms` is the server's own work. It names the call the read waited on (#3266): `calls`
   (its own calls of the Engine: the plugin's batch, and each route it read one by one), `slowest` (the route of the
-  longest of them, its path alone: no profile, app, query or id) with `slowestMs`, written only when it made a call, and
+  longest of them, its path alone: no profile, app, query or id, each put as `:name`) with `slowestMs` (from when it was
+  asked, its wait for a turn on the Engine's listener included), written only when it made a call, and
   `dropped` (its batches a write to the Engine overlapped, whose answers were dropped and read one by one; an app's
   connection test, a reveal and a board's ticket are no write). The answer carries the same in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part

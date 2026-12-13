@@ -463,5 +463,12 @@ test('a read counts its own Engine calls, names the slowest by its route alone, 
   assert.equal(dropped.dropped,1,'the batch a write overlapped is counted');
   assert.equal(dropped.slowest,'/api/plugins/gtmworks/reads');
   assert.equal(await inReadScope(async()=>readStats()?.slowest),'','a read that made no call names none');
+  // A route that names a profile, an app or a session in its path is written with each name put as `:name`.
+  fake.settings.managedDelay=null;
+  const named=async path=>inReadScope(async()=>{ await manage(connectionOf(fake,agent),path).catch(()=>null); return readStats()?.slowest; });
+  assert.equal(await named(`/api/profiles/${agent}/soul`),'/api/profiles/:name/soul');
+  assert.equal(await named('/api/profiles/marketing/soul'),'/api/profiles/:name/soul','a profile named with plain words too');
+  assert.equal(await named(`/api/mcp/servers/notion/test?profile=${agent}`),'/api/mcp/servers/:name/test');
+  assert.equal(await named(`/api/x/${main}`),'/api/x/:name','a Company profile anywhere');
  } finally { fake.settings.managedDelay=null; await fake.close(); }
 });
