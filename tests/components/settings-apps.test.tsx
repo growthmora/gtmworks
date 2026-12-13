@@ -1,8 +1,9 @@
-import { afterEach, expect, test, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/settings-apps-client';
+import { redrawMark } from '@/app/settings-redraw';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
 import { apps, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
@@ -13,13 +14,28 @@ const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 vi.mock('@/app/toast', () => ({ toast }));
-afterEach(() => { replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals(); });
-afterEach(() => { expect(refresh, 'Apps never call router.refresh() (#3063)').not.toHaveBeenCalled(); });
-// #3063: Settings at their address draw again by a replace to the address they show (here, the test page's own), never
-// with router.refresh(); a move to another address is one replace, read afresh there only once the address shows it,
-// which the test page's address never does.
+// #3063, #3035: Settings at their own address, over the Company's frame (app/c/[slug]/[[...section]] at `settings`), draw again by a replace
+// to the address they show with a one-off `redrawn` parameter, never with router.refresh(), which reloads the whole page
+// there; a move to another address is one such replace. The test page stands at that address, over that frame.
+const testPage = `${location.pathname}${location.search}`;
+let frame: HTMLElement | null = null;
+beforeEach(() => {
+ history.replaceState(null, '', '/c/rs-learning/settings?section=apps');
+ frame = document.body.appendChild(Object.assign(document.createElement('div'), { hidden: true }));
+ frame.setAttribute('data-settings-frame', '');
+});
+// The page leaves Settings after each case: once a redraw has been read afresh that is where the router's kept copies are
+// refreshed (app/settings-redraw.ts), so the case waits for that frame before the next begins.
+afterEach(async () => {
+ expect(refresh, 'Apps never call router.refresh() at Settings\' own address (#3063)').not.toHaveBeenCalled();
+ frame?.remove(); history.replaceState(null, '', testPage);
+ await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+ replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals();
+});
 const here = () => `${location.pathname}${location.search}${location.hash}`;
-const redrawn = () => replace.mock.calls.filter(([href]) => href === here()).length;
+// Each address a replace asked for, without its one-off mark, which every replace carries.
+const asked = () => replace.mock.calls.map(([href]) => { const url = new URL(href, location.href); expect(url.searchParams.get(redrawMark), `${href} is read afresh`).toBeTruthy(); url.searchParams.delete(redrawMark); return `${url.pathname}${url.search}${url.hash}`; });
+const redrawn = () => asked().filter(href => href === here()).length;
 const moved = (href: string) => [href];
 
 const text: Record<string, string> = en;
@@ -237,7 +253,7 @@ test('Disconnect asks first, naming the Agents that lose it, then turns the app 
   await expect.element(screen.getByText('Disconnect Klaviyo? Lead won’t be able to reach it until you connect it again.')).toBeVisible();
   expect(sent).toEqual([]);
   await screen.getByRole('button', { name: 'Disconnect', exact: true }).click();
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps'));
+  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps'));
   expect(sent).toEqual([{ company: 'c-1', app: 'klaviyo', action: 'disconnect' }]);
   expect(toast.mock.calls).toEqual([['Klaviyo disconnected', { icon: 'x' }]]);
   expect(reads).toBe(1);
@@ -476,7 +492,7 @@ test('the own-tool card tests a server and adds it with no sign-in', async () =>
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, action: 'add', name: 'My CRM', url: 'https://crm.example/mcp', kind: 'none' });
   // #2696: the new App's own page opens, not the list's bottom.
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-crm'));
+  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-crm'));
   expect(toast.mock.calls).toEqual([['My CRM added']]);
 });
 
@@ -506,7 +522,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], keys: [] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ action: 'add', kind: 'command', command: 'od' });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=design-tool'));
+  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=design-tool'));
   expect(toast.mock.calls).toEqual([['Design tool added']]);
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
@@ -558,7 +574,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=odoo'));
+  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=odoo'));
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
@@ -819,7 +835,7 @@ test('the own-tool card keeps its form when the engine cannot reach the server i
   await expect.element(screen.getByText('Lead: added, but the tool did not answer the engine')).toBeVisible();
   expect(toast).not.toHaveBeenCalled();
   // The page is drawn again where it is, never moved to the App's page.
-  await expect.poll(() => replace.mock.calls.map(([href]) => href)).toEqual([here()]);
+  await expect.poll(() => asked()).toEqual([here()]);
   await expect.element(screen.getByRole('heading', { name: 'Your own tool (MCP)' })).toBeVisible();
 });
 
@@ -938,7 +954,7 @@ test('the own-tool OAuth queue retries a failed Agent first and finishes after e
   await screen.getByRole('button', { name: 'Add for Lead' }).click();
   await expect.element(screen.getByRole('button', { name: 'Add for Writer' })).toBeVisible();
   await screen.getByRole('button', { name: 'Add for Writer' }).click();
-  await expect.poll(() => replace.mock.calls.map(([href]) => href), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
+  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
   expect(adds).toEqual([lead, lead, writer]);
 });
 
@@ -969,7 +985,8 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
 });
 
 // #2513: a working App and one waiting for its sign-in sit in two groups, and the count claims no number while a test runs.
-test('Connected holds only a working App, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
+// #3042: an App still being checked stays under Connected.
+test('Connected holds a working App and one being checked, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
   const settle = (keys: string[], state: AppItem['state']) => items.map(entry => keys.includes(entry.key) ? { ...entry, state, agents: entry.agents.map(each => ({ ...each, state: each.own ? state as AppAgent['state'] : each.state })) } : entry);
   const list = settle(['notion'], 'waiting');
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
@@ -981,36 +998,45 @@ test('Connected holds only a working App, Waiting for you the App that waits, an
   expect(running.container.querySelector('.apps-count')?.textContent).toBe('Checking…');
   expect(running.container.querySelector('.apps-count .num')).toBeNull();
   expect(running.container.textContent).not.toMatch(/\d+ connected/);
-  expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
+  // #3042: an App still being checked waits for nothing from the person: it stays under Connected, and Waiting for you
+  // holds only the App that waits, counted alone.
+  expect(running.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
+  expect(running.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
+  expect(running.getByRole('heading', { level: 4, name: /^Waiting for you/ }).element().querySelector('.num')?.textContent).toBe('1');
+  await running.unmount();
+  const checking = await render(<AppsList company={company} place={settings} owner items={items.map(entry => entry.key === 'notion' || entry.key === 'klaviyo' ? { ...entry, state: 'checking' as const } : entry)} text={text}/>);
+  expect(checking.container.querySelector('#apps-h-wait'), 'no group says an App waits while every App on is still checked').toBeNull();
 });
 
 // #2513 review: the Connected heading's own number waits for the tests too, and a card that moves to another group when its
 // test answers keeps the keyboard it had.
 test('the Connected heading names no number while an app is checked, and a card moved by its test keeps the keyboard', async () => {
   const settle = (klaviyo: AppItem['state']) => items.map(entry => entry.key === 'klaviyo' ? { ...entry, state: klaviyo, agents: entry.agents.map(each => ({ ...each, state: each.own ? klaviyo as AppAgent['state'] : each.state })) } : entry.key === 'notion' ? { ...entry, state: 'checking' as const } : entry);
+  // #3042: an App being checked sits under Connected, so the card moves when its test says it waits.
   const screen = await render(<AppsList company={company} place={settings} owner items={settle('checking')} text={text}/>);
-  const heading = screen.getByRole('heading', { level: 4, name: /^Waiting for you/ });
+  const heading = screen.getByRole('heading', { level: 4, name: /^Connected/ });
   await expect.element(heading).toBeVisible();
+  expect(heading.element().querySelector('.num'), 'Notion and Klaviyo are still checked').toBeNull();
   const button = document.getElementById('app-btn-klaviyo') as HTMLElement;
   button.focus();
   expect(document.activeElement).toBe(button);
-  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('connected')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('attention')} text={text}/>);
   expect(screen.getByRole('region', { name: /^Connected/ }).element().querySelector('.apps-sec__h .num'), 'Notion is still checked').toBeNull();
   await expect.poll(() => document.activeElement?.id).toBe('app-btn-klaviyo');
-  expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-on');
+  expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-wait');
   // A person who clicked elsewhere keeps the keyboard where it is.
   await userEvent.click(screen.getByRole('searchbox', { name: 'Search apps' }));
-  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('attention')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('connected')} text={text}/>);
   expect(document.activeElement?.id).toBe('apps-q');
   // Nor does a click on the sheet's line under its title, which holds no focus of its own, send it back to a card.
   await screen.unmount();
   const sheet: AppsPlace = { kind: 'sheet', open: vi.fn(), back: vi.fn(), close: vi.fn() };
-  const again = await render(<AppsList company={company} place={sheet} owner items={settle('attention')} text={text}/>);
+  const again = await render(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
   document.getElementById('app-btn-klaviyo')?.focus();
   expect(document.activeElement?.id).toBe('app-btn-klaviyo');
   await userEvent.click(document.querySelector('.apps-sub') as HTMLElement);
   expect(document.activeElement).toBe(document.body);
-  await again.rerender(<AppsList company={company} place={sheet} owner items={settle('connected')} text={text}/>);
+  await again.rerender(<AppsList company={company} place={sheet} owner items={settle('attention')} text={text}/>);
   expect(document.activeElement?.id).not.toBe('app-btn-klaviyo');
 });
 
@@ -1098,7 +1124,57 @@ test('an Add for several Agents goes on past a failing one and says what happene
   await expect.poll(() => document.activeElement?.id).toBe('own-results');
   expect(screen.getByRole('alert').elements()).toHaveLength(0);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
-  expect(replace.mock.calls.map(([href]) => href)).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
+  expect(asked()).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
+});
+
+// #3042: an Agent's server that is on though its Activity line could not be written reads added, with its line missing and
+// how to write it, never "not added"; the Apps are read again, since the Engine step was made, and the App's page does not
+// open over the outcome. The next Add writes the line and says so.
+test('an Add whose Activity line was not written says added with its line missing, reads the Apps again, and a retry says the line is written', async () => {
+  const replies = [{ key: 'my-crm', state: 'connected', log: 'missing' }, { key: 'my-crm', state: 'had', log: 'written' }];
+  vi.stubGlobal('fetch', (url: string) => url === '/api/company-servers'
+    ? Promise.resolve(new Response(JSON.stringify(replies.shift()), { status: 200 }))
+    : Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Add it again for Lead to write it.');
+  expect(redrawn(), 'the Apps are read again').toBe(1);
+  expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
+  expect(toast).not.toHaveBeenCalled();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: had it already; its line in the Activity log is written now');
+});
+
+// #3042: a preset (Odoo) added for two Agents, one failing, keeps each Agent's outcome when the list read after the Add
+// turns its card into the added server's own and the form gives way to the App's page.
+test('a preset\'s per-Agent Add results stay when its card becomes the added server\'s', async () => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body));
+      return Promise.resolve(body.agent === writer ? new Response(JSON.stringify({ error: 'appsFailed' }), { status: 503 }) : new Response(JSON.stringify({ key: 'odoo', state: 'connected' }), { status: 200 }));
+    }
+    if (url.includes('&history=')) return Promise.resolve(new Response(JSON.stringify({ history: { added: null, connected: null } }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('odoo')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
+  // The list read after the Add holds the server under Odoo's name: the card is the server's own now.
+  const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
+    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
+  await screen.rerender(<AppDetail place={settings} company="c-1" owner rtl={false} item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
+  expect(document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
+  expect(document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered');
+  expect(document.getElementById('own-results-open'), 'the page is that App\'s already').toBeNull();
+  // A step taken on the App's page changes what the Add's outcomes told: they go.
+  await screen.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => document.getElementById('own-results')).toBeNull();
 });
 
 // #2607: a name another App holds is refused before anything is written, and that App's page is offered.
@@ -1114,7 +1190,7 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
   await expect.poll(() => document.getElementById('own-err')?.textContent).toBe(`${text['error.appsNameTaken']} Open client-docs`);
   await expect.poll(() => document.activeElement?.id).toBe('own-err');
   await screen.getByRole('button', { name: 'Open client-docs' }).click();
-  expect(replace.mock.calls.map(([href]) => href)).toEqual(moved('/c/rs-learning/settings?section=apps&app=client-docs'));
+  expect(asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=client-docs'));
 });
 
 // #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with

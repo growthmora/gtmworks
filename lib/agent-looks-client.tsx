@@ -24,6 +24,11 @@ export function LooksProvider({looks,change,outlines=true,children}:{looks:Compa
  return <Looks value={looks}><Changer value={change===undefined?outer:change}><Drawn value>{!drawn&&outlines&&<FaceDefs/>}{children}</Drawn></Changer></Looks>;
 }
 
+// The looks a part was drawn with, given again below it as they were (app/settings-lazy.tsx `Held`, #3035): only the looks,
+// so the outer provider's changer and outlines stay.
+export const useCompanyLooks=()=>useContext(Looks);
+export function HeldLooks({looks,children}:{looks:CompanyLooks,children:ReactNode}) { return <Looks value={looks}>{children}</Looks>; }
+
 // The look the database keeps for an Agent, with this tab's changes not yet read back (lib/agent-look-saves); null for
 // an Agent with none in hand, or under a provider of sample faces.
 export function useKeptLook(agent:string|null|undefined):KeptLook|null {

@@ -128,6 +128,7 @@ test('supabaseSettings reads the local URL from supabase/config.toml and holds n
   ['--input-type=module', '-e', `import { supabaseSettings } from '${settingsUrl}'; process.stdout.write(supabaseSettings({}).url);`],
   { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
  assert.equal(run(dir, {}), '');
- // Middleware loads this module on the Edge runtime, which throws on a Node.js API: there it reads no config (#2203).
- assert.equal(run(resolve('.'), { NEXT_RUNTIME: 'edge' }), '');
+ // The request proxy loads this module on the Node.js runtime (Next 16's proxy.ts, #2955): it reads the checkout's config
+ // there as everywhere else.
+ assert.equal(run(resolve('.'), { NEXT_RUNTIME: 'nodejs' }), `http://127.0.0.1:${portOf('api')}`);
 });

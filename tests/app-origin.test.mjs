@@ -118,7 +118,7 @@ test('no file in app/ or lib/ but the one helper reads the host, origin or forwa
   const path=`${directory}/${entry.name}`;
   return entry.isDirectory()?source(path):/\.(?:[cm]?[jt]s|tsx)$/.test(entry.name)?[path]:[];
  });
- const files=[...source('app'),...source('lib'),'middleware.ts'];
+ const files=[...source('app'),...source('lib'),'proxy.ts'];
  for(const route of ['app/first-run/submit/route.ts','app/auth/callback/route.ts','app/password/submit/route.ts','app/api/conversations/route.ts']) assert.ok(files.includes(route),`the scan sees ${route}`);
  assert.ok(files.includes(helper),'the scan sees the helper');
  const forbidden=/['"`](?:host|origin|x-forwarded-host|x-forwarded-proto)['"`]|nextUrl\.(?:origin|host|protocol)\b|\breq(?:uest)?\.url\b/i;

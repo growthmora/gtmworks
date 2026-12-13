@@ -27,6 +27,7 @@ export function summarise(service,text,{appDirectory,packages,envNames}) {
   const [,path,line,column]=at, place=`:${line}:${column}`;
   const page=path.match(/^\.next\/server\/app\/(.+)\/([a-z-]+\.js)$/);
   if(page&&nextFiles.has(page[2])&&routeExists(page[1])) return `.next/server/app/${page[1]}/${page[2]}${place}`;
+  // Next 16 still builds the request proxy (`proxy.ts`, #2955) to .next/server/middleware.js.
   if(/^\.next\/server\/(chunks\/(ssr\/)?\d{1,6}|webpack-runtime|middleware|instrumentation)\.js$/.test(path)) return path+place;
   // Turbopack (Next 16) names a chunk after the modules in it, so the name is a field only as a kind, never as written.
   if(/^\.next\/server\/chunks\/(ssr\/)?\[turbopack\]_runtime\.js$/.test(path)) return path+place;

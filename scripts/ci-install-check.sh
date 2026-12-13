@@ -36,7 +36,7 @@ reset_install
 install_source first-install.log || fail 'first install'
 # The install sends no email (#948, ADR 0019).
 no_mailbox
-# The work sandbox image every Company's sandbox runs (#392, ADR 0020): the source install built it from
+# The work sandbox image every Company's sandbox runs (#392, ADR 0059): the source install built it from
 # sandbox/Dockerfile (or CI loaded it), and its own check proves in a container of it what an install owner and an Agent see.
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
@@ -974,7 +974,7 @@ second_pwd=$(sed -n 's/.*"pwd":"\/work\/\([^"]*\)".*/\1/p' sandbox-proof.log | t
 if docker exec "$engine_id" sh -ec "test -e /work/$sandbox_marker-terminal.txt -o -e /work/$sandbox_marker-file.txt -o -e /work/$sandbox_marker-code.txt"; then
   fail 'nothing an Agent wrote is on the Engine'
 fi
-# A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0038): a small stdio server placed
+# A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0061): a small stdio server placed
 # in the Company's work folder is added as the Owner's own command server with a key value that has a line break and Arabic
 # letters, and Test lists its tool. The Engine is then restarted, which connects every configured server at its start (its
 # MCP reconcile tick otherwise took from 23 s to over 4 min here), and an Agent calls the tool from a Conversation. The tool
@@ -1033,7 +1033,7 @@ fi
 awk '$1 == "ssh" && /pn@sandbox/ && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<< "$engine_ps" \
   || { printf '%s\n' "$engine_ps" >&2; fail 'the Engine reaches the command server over ssh into the sandbox'; }
 # Neither key's value, decoded or base64, is on a command line in either container, or anywhere on the Company's work disk
-# (#1021, #1022, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
+# (#1021, #1022, ADR 0061). A failure names the place, never the lines that matched, so the value is not printed.
 key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" -v file_mark="$mcp_file_mark" -v file_value="$mcp_file_b64" \
   'index($0,mark) || index($0,value) || index($0,file_mark) || index($0,file_value) {found=1} END {exit !found}'; }
 if key_leaks <<< "$sandbox_ps"; then fail 'the key value is on no command line in the work sandbox'; fi
@@ -1058,7 +1058,7 @@ cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
 grep -Fq "\"file_hash\":\"$mcp_file_hash\"" sandbox-mcp-proof.log || fail "the command server read the key file's exact value at the path its name holds"
 grep -Fq "\"rotated_key_hash\":\"$mcp_new_key_hash\"" sandbox-mcp-proof.log || fail "a key replaced with no Engine restart reaches the Agent's next Run"
-# The key file's folder goes when its server ends (ADR 0038). The first server was stopped by the restart that followed
+# The key file's folder goes when its server ends (ADR 0061). The first server was stopped by the restart that followed
 # its key's replacement (#1108): its folder must be gone already. The replacement server reads its file key from a folder
 # of its own. Remove took it out of the profile; the Engine stops a removed server on its own MCP reconcile tick (23 s to
 # over 4 min here), so the job ends it as a stop does: SIGTERM to the helper alone, which passes it on to the server and
@@ -1237,7 +1237,7 @@ engine_node "$engine_key" - screen-wake "$screen_marker" < scripts/check-install
   || { screen_logs; fail "the Agent's next use wakes the Screen"; }
 grep -q '"screen":{"running":true,"display":":20","placement":"terminal:ssh"}' screen-wake.log || fail 'display.status reads the Screen awake again'
 screen_xvnc "$sandbox" || fail "the woken Screen's X server runs in the sandbox again"
-# #713 (ADR 0029): a browser holds the awake Screen's live stream through gtmworks's own address, the gateway, and never
+# #713 (ADR 0060): a browser holds the awake Screen's live stream through gtmworks's own address, the gateway, and never
 # the Engine's: the RFB handshake from the sandbox's Xvnc, a full picture held for ten seconds, a take and a give-back
 # that move the Engine's lease and write the Owner's log rows, and a socket ended in control that gives it back.
 engine_node "$engine_key" - screen-live "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-live.log \
@@ -3005,7 +3005,7 @@ cd "$fresh"
 probe 'after the --version run'
 }
 
-# updater: Update now and automatic updates (#443, ADR 0020) on a real install of the test releases: the line puts the
+# updater: Update now and automatic updates (#443, ADR 0058) on a real install of the test releases: the line puts the
 # updater in cron, the first run's Owner asks for an update, and one run of the updater installs the newest release and
 # records it; with the button off a request is refused and one already recorded is ignored; a release whose app never
 # comes up healthy, after its migration ran, is rolled back from the update's own backup and the failure is shown; and
@@ -3074,7 +3074,8 @@ owner() {
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
 engine_key=$(sed -n 's/^ENGINE_KEY=//p' .engines/first/.env)
 # An Engine held busy (#2119): the root profile points at a fake model inside the web container, one streamed Run waits
-# on the model's answer, and the pinned Engine's own /health/detailed reports gateway_busy. It prints "busy" once the
+# on the model's answer, and the pinned Engine's own /health/detailed reports gateway_busy, as its live active-work
+# answer, which the updater reads (#3096), reports the Run. It prints "busy" once the
 # Engine reports the work, then "idle" after the answer lands and the Run is done.
 busy_log="$RUNNER_TEMP/engine-busy.log"
 busy_helper=
@@ -3096,6 +3097,41 @@ end_busy_engine() {
   busy_helper=
   grep -qx idle "$busy_log" || { cat "$busy_log"; fail 'the Engine reports no working Agent again'; }
 }
+# A stale saved count on a live, idle Engine (#3096): the Engine's own gateway_state.json keeps saying one Agent works,
+# as an installed Engine's did after its last Agent finished, while its gateway runs nothing. A loop inside the Engine,
+# as its own user, puts the 1 back whenever the gateway writes its own count, until its marker goes; the pinned Engine
+# itself, its code and its settings are untouched. /health/detailed then reports the 1, as it did there.
+stale_marker=/opt/data/cache/scratch/gtmworks-stale-count
+saved_count() {
+  engine_node "$engine_key" - <<'JS'
+const health=await fetch(`${process.env.HERMES_ADDRESS}/health/detailed`,{headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`}}).then(answer=>answer.json());
+console.log(`${health.gateway_busy} ${health.active_agents}`);
+JS
+}
+start_stale_count() {
+  docker exec -u hermes gtmworks-engine-first touch "$stale_marker" || fail 'mark the stale count'
+  docker exec -d -u hermes gtmworks-engine-first /opt/hermes/.venv/bin/python -c '
+import json, os, sys, time
+path, marker = "/opt/data/gateway_state.json", sys.argv[1]
+while os.path.exists(marker):
+    try:
+        with open(path) as saved:
+            state = json.load(saved)
+        if state.get("active_agents") != 1:
+            state["active_agents"] = 1
+            with open(path + ".stale", "w") as stale:
+                json.dump(state, stale)
+            os.replace(path + ".stale", path)
+    except (OSError, ValueError):
+        pass
+    time.sleep(0.1)' "$stale_marker" || fail 'keep a stale count in the Engine'
+  for attempt in $(seq 1 30); do
+    [[ $(saved_count) == 'true 1' ]] && return 0
+    sleep 1
+  done
+  fail "the Engine's saved count says an Agent works"
+}
+stop_stale_count() { docker exec -u hermes gtmworks-engine-first rm -f "$stale_marker" || true; }
 forget_busy_engine() {
   [ -z "$busy_helper" ] || wait "$busy_helper" 2> /dev/null || true
   busy_helper=
@@ -3232,7 +3268,7 @@ if grep -Eq '^Removed [0-9]+ old gtmworks images?' .gtmworks-updater.log; then f
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_before_failure" ]] || fail 'a failed update leaves every work sandbox image it met'
 probe 'after the broken update was put back'
 # Automatic updates on: the next good release is installed without a click. The failed Update now above holds the
-# automatic update for an hour from when it failed (ADR 0020); here that hour has passed.
+# automatic update for an hour from when it failed (ADR 0058); here that hour has passed.
 [[ $(cat .gtmworks-auto-failed) =~ ^[0-9]+$ ]] || fail 'a failed Update now holds the automatic update for an hour'
 echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
@@ -3250,7 +3286,7 @@ docker run -d --name gtmworks-image-in-use --network none --entrypoint sleep "$s
 gtmworks auto-update on | tee "$RUNNER_TEMP/auto-update-on.log" || fail 'gtmworks auto-update on'
 grep -F 'once an hour has passed with no one using gtmworks and no Agent working' "$RUNNER_TEMP/auto-update-on.log" \
   || fail "gtmworks auto-update on's help says automatic updates wait for a quiet hour"
-# The Owner uses gtmworks: the app marks the install used, as its middleware does on each of their actions (#2889).
+# The Owner uses gtmworks: the app marks the install used, as its proxy does on each of their actions (#2889).
 db -c "update public.install_updates set used_at=null" > /dev/null || fail 'no use recorded yet'
 [[ $(owner use) == used ]] || fail 'the Owner marks the install used'
 [[ $(db -c "select used_at > now() - interval '1 minute' from public.install_updates") == t ]] || fail 'the time of the last use is recorded'
@@ -3274,12 +3310,25 @@ grep -F 'The automatic update waits for a quiet hour: an Agent is working (Engin
 [[ $(grep -c '^The automatic update waits' .gtmworks-updater.log) == 1 ]] || fail 'the log keeps one line saying why it waits'
 # The Agent is done: the quiet hour counts from the last time one was seen working.
 end_busy_engine
+# ...though the Engine's saved count stays at 1 (#3096). The previous failure: read alone, as the updater before #3096
+# read it, that count is an Agent working on every run, so the quiet hour never began.
+start_stale_count
+legacy_busy=$(printf 'gtmworks-engine-first\t%s\n' "$engine_key" | compose exec -T web node scripts/engines-busy.mjs) || fail 'read the saved count alone'
+[[ $legacy_busy == 'Engine gtmworks-engine-first: 1 Agent working' ]] || fail "the saved count alone reads as an Agent working (it read: $legacy_busy)"
+# The Engine's own live answer, the same gateway asked again on each run, lets the hour count on, and the log names the
+# disagreement and the time left.
 GTMWORKS_UPDATE_QUIET_WAIT=600 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater just after the Agent'; }
 [[ $(cat .install-release) == "$next" ]] || fail 'an automatic update waits for an hour after an Agent worked'
-grep -F 'The automatic update waits for a quiet hour: the Engines have been idle for' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour'
+grep -E 'The automatic update waits for a quiet hour: the Engines have been idle for [0-9]+ minutes?, [0-9]+ minutes? to go\.' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour, and how long is left'
+grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live check, though its saved count says 1 Agent working' .gtmworks-updater.log \
+  || { cat .gtmworks-updater.log; fail 'the log names the stale saved count'; }
+gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
-# The quiet hour (shortened) has passed: the update runs on that run.
+[[ $(saved_count) == 'true 1' ]] || fail 'the saved count still says an Agent works'
+# The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
+# the saved count still at 1.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+stop_stale_count
 [[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
 [[ $(state) == 'updated v0.0.3' ]] || fail 'the automatic update is recorded'
@@ -3321,7 +3370,7 @@ fallback_updater || { cat .gtmworks-updater.log; fail 'the fallback update'; }
 grep -F "The automatic update runs at $fallback_hour:00: it waited" .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the fallback runs once the Agent is idle'; }
 [[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the fallback update ran'
 [[ ! -e .gtmworks-auto-due ]] || fail 'the fallback update is no longer due'
-# An Engine that does not answer is not busy (#2119): an update cannot cut work on an Engine that is already down.
+# A stopped Engine is not busy (#2119, #3096): an update cannot cut work on an Engine that is already down.
 db -c "update public.install_updates set used_at=null, auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'no use recorded'
 # The Agent the fallback waited for worked a moment ago; this check is about an Engine that does not answer, so the
 # updater's record says the Engines were last seen working two hours ago.
@@ -3802,7 +3851,7 @@ for sandbox in "$first_sandbox" "$second_sandbox"; do
   [[ $(docker inspect -f '{{.HostConfig.Memory}}' "$sandbox") == "$(sandbox_memory_bytes)" ]] || fail "the sandbox $sandbox has the install's default memory"
   [[ $(docker inspect -f '{{.HostConfig.NanoCpus}}' "$sandbox") == "$(sandbox_nano_cpus)" ]] || fail "the sandbox $sandbox has the install's default CPU"
 done
-# The work sandbox image on disk, as the README states it (ADR 0020): the size Docker gives the image every Company's
+# The work sandbox image on disk, as the README states it (ADR 0059): the size Docker gives the image every Company's
 # sandbox runs, in GB, without Open Design since #911 (decision 0079; about 3.81 GB with it).
 image_bytes=$(docker image inspect -f '{{.Size}}' "$sandbox_image") || fail 'read the size of the work sandbox image'
 echo "sizes: the work sandbox image is $(awk -v b="$image_bytes" 'BEGIN { printf "%.2f", b / 1e9 }') GB on disk ($image_bytes bytes)"

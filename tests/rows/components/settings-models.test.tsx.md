@@ -6,8 +6,10 @@ promise: Speech-to-text and the Fallback model are marked at once with "Saving",
 promise: A save the Engine kept whose Company log row the database did not take says so instead of a success, offers the same save again, and an older save overtaken by a newer one still says its row is missing (#1545).
 promise: The image backend (#1131) names the ChatGPT sign-in row in words, starts the picker on it when no Agent holds one, applies it to every Agent after the confirmation, shows what a member reads, and tells a Company with no backend what would add one, in both languages; a backend the Agents hold that the Company cannot use now stays in the current-value line with no checked choice and a blocked apply, and an Agent the Engine says cannot use the applied backend gets its own line with no success toast.
 promise: The side jobs (#1262) are listed as the Engine describes them, a made-up one too, each saying the Engine chooses until a model is applied; an Administrator applies a model, or the Engine's choice after a confirmation, to every Agent through the one settings route, an Agent not written is named and a side job the Engine no longer has says so; a member reads each with no control, and an unread or empty description and an unread Agent each have their line, in both languages.
+promise, choices that could not be read are said by their own pickers while each model and the sub-agent limit are drawn, and each Agent's picker reads its own choices once reached for, none before (#2997, #3020).
 runtime: 7.4 s
 also guarded by: agent-models.test.mjs (the calls)
 also guarded by, agent-models.spec.ts (the section on the app)
 also guarded by, image-provider.test.mjs (the Engine route and the apply)
 also guarded by, side-jobs.test.mjs (the side jobs' apply)
+decision: extended (#2997)

@@ -1,6 +1,6 @@
 -- #1367 (spec #1365, ADR 0045 item 3): Add-ons. An Administrator installs, removes and updates an Add-on of gtmworks's
 -- official catalogue (lib/addons.mjs) from the Add-ons page of their Company's settings. The web app never controls
--- Docker (ADR 0020): a press only records a request, and the updater on the host (`gtmworks updater`, scripts/get.sh)
+-- Docker (ADR 0058): a press only records a request, and the updater on the host (`gtmworks updater`, scripts/get.sh)
 -- pulls or builds the Add-on's image, starts its container and writes the outcome back here, as postgres, as it does for
 -- Update now. Which Companies have an Add-on on is about people (who turned it on, who sees it), so it is gtmworks's own.
 --

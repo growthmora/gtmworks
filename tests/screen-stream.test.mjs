@@ -7,7 +7,7 @@ import { withEngineContract } from '../lib/engine/handle.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 import { screenStreams, screenStreamPath } from '../lib/screen-stream.mjs';
 
-// #713, ADR 0029: the live stream of an Agent's Screen on gtmworks's own web server, against the fake Engine. The person
+// #713, ADR 0060: the live stream of an Agent's Screen on gtmworks's own web server, against the fake Engine. The person
 // is the stream's `people` seam (in the app, the session cookie and the database): who they are when the socket opens,
 // and what they may do now, asked again on each take and on each periodic check of an open socket.
 const company='10000000-0000-0000-0000-000000000001', agent='e1000000-0000-0000-0000-000000000713';

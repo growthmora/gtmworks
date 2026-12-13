@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// gtmworks's web server (#713, ADR 0029): Next.js serves every page and route through its own custom-server API, and
+// gtmworks's web server (#713, ADR 0060): Next.js serves every page and route through its own custom-server API, and
 // this server takes the WebSockets gtmworks carries itself on its own address: the live stream of an Agent's Screen
 // (lib/screen-stream.mjs), an open board's live changes (lib/board-stream.mjs, #840), the wake word's listener
 // (lib/wake-stream.mjs, #1506), and the sockets of each Company's

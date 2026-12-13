@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { createConversationStore, type EngineRead, type Keep } from '@/app/conversation/conversation-store';
 import type { Messages } from '@/app/conversation/store-rows';
 
-// The Conversation store (ADR 0055) through its interface: answers fed out of order, and the view it gives back. The
+// The Conversation store (ADR 0063) through its interface: answers fed out of order, and the view it gives back. The
 // store never asks the Engine: each case numbers its reads as the page does (`read()`), then lands the answers in the order
 // the Engine might.
 const at = '2026-06-10T09:41:00Z';

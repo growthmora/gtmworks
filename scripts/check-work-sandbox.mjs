@@ -206,7 +206,7 @@ echo "secrets=$found"
   for (const setting of ['passwordauthentication no', 'kbdinteractiveauthentication no', 'pubkeyauthentication yes', 'permitrootlogin no']) {
     if (!config.split('\n').includes(setting)) throw new Failed(`sshd's effective configuration does not hold "${setting}"`);
   }
-  // A command MCP server's keys reach the sandbox by name (#1021, ADR 0038): sshd takes only gtmworks's prefixed names,
+  // A command MCP server's keys reach the sandbox by name (#1021, ADR 0061): sshd takes only gtmworks's prefixed names,
   // and a value sent that way arrives in the session's environment, never in the command.
   if (!config.split('\n').some(line => /^acceptenv\b.*\bGTMW_KEY_\*/.test(line))) throw new Failed('sshd does not accept the GTMW_KEY_* names');
   inside('cat > /tmp/check/id && chmod 600 /tmp/check/id', { input: readFileSync(key) });

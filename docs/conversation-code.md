@@ -39,7 +39,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
 | A Team chat's question and Permission request: the prompt the watch reads from the stream or the attach, drawn as the Conversation's card, and answered with the watch's `clarify` or `approve` call on the plugin's route (`answerTeamChatPrompt`), the first answer counting; the route that checks the Member and keeps who answered (`app/api/team-chat-answer/route.ts`, `lib/team-chat.ts`) (#2083) | `turns/watch.mjs` |
 | A Team chat's past question and Permission request: drawn from the Bot Chat's session as settled cards once the Turn moved on (`lib/team-chat-cards.ts`), each named for who answered it, joined by the moment to the rows kept (`lib/team-chat-answers.mjs`, the join a stop's name shares in `lib/team-chat-moments.mjs`) (#2834) | `lib/team-chat-cards.ts` |
-| A Team chat's watch where the Agent is now: one held on a profile or Engine the Agent left opened again there, its readers with it (#2844), and a call made while the watch attaches waiting for its attach (#2838) | `turns/watch.mjs` |
+| A Team chat's watch where the Agent is now: one held on a profile or Engine the Agent left opened again there, its readers with it (#2844), and a call made while the watch attaches waiting for its attach (#2838); a move hands the old chat's readers to the new one from where they were, a place read before the watch's own never moves it back, and a call on its way keeps the old connection until answered (#2957) | `turns/watch.mjs` |
 | A Team chat message's files: written with the Engine's `file.attach` on a socket session that resumed the Bot Chat, their `@file:` lines opening the Run's words (`attachTeamChatFiles`), sent from the page as a form (`app/api/team-chat/route.ts`), a send tried again staging them once (`lib/team-chat-sends.mjs`), and the Engine's blocks taken off the words drawn (`lib/team-chat-words.mjs`) (#2084) | `turns/team-files.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
@@ -65,7 +65,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
-| The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0055, #2754) | `conversation-store.ts` | |
+| The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0063, #2754) | `conversation-store.ts` | |
 | A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `lib/turn-filing.ts` | |
 | The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
 | The order of reads (`next`, `draw`), shared by the store and Settings › Apps (`app/company-apps-read.ts`, #2634) | `lib/read-order.ts` | |
@@ -110,7 +110,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 |---|---|
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
-| The Conversation store: answers fed out of order, the view it gives (ADR 0055, #2754) | `components/conversation-store.test.tsx` |
+| The Conversation store: answers fed out of order, the view it gives (ADR 0063, #2754) | `components/conversation-store.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |

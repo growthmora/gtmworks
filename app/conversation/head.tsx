@@ -23,7 +23,7 @@ import { useView } from '@/app/conversation/chat-view';
 // started is opened before the Engine's list holds it (lib/conversation-list.ts waits only so long for it), and the page
 // is not drawn again, so its head and its menu take the sidebar's title of it, as its row shows. A title the page read
 // is the session's own and stays. The sidebar's list is a read of the Conversation like any other: it takes its number
-// from the Conversation's store (ADR 0055), which keeps the newest title a list held, so a list that does not hold the
+// from the Conversation's store (ADR 0063), which keeps the newest title a list held, so a list that does not hold the
 // session yet never takes one back.
 function useTitleFeed(conversation:string,agentName:string) {
  const {store}=useView(); const chats=useSidebarChats();
