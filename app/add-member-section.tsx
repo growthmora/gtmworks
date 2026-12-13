@@ -1,11 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
+import { useSettingsRedraw } from './settings-redraw';
 
 export type AddMember=(person:string,role:string,agents:string[])=>Promise<{error?:string}>;
 type Person={person_id:string,name:string,company:string};
@@ -17,7 +17,7 @@ const fresh=(people:Person[]):State=>({step:'form',person:people[0]?.person_id||
 // Companies, each with the Company they come from, a Role that is never Administrator and the Agents they will see here,
 // with no link. It takes its add as a prop, so its component test renders it with no server action.
 export function AddMemberSection({people,agents,add}:{people:Person[],agents:LinkAgent[],add:AddMember}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [state,setState]=useState<State>({step:'closed'});
  const focusNext=useRef<string|null>(null);
  useEffect(()=>{ if(focusNext.current) { document.getElementById(focusNext.current)?.focus(); focusNext.current=null; } });
@@ -31,7 +31,7 @@ export function AddMemberSection({people,agents,add}:{people:Person[],agents:Lin
   if(answer.error) { go({...state,error:answer.error,pending:false},'addm-person'); return; }
   toast(t('addMemberAdded',people.find(person=>person.person_id===state.person)?.name||''));
   go({step:'closed'},'addm-toggle');
-  router.refresh();
+  redraw.inPlace();
  };
  if(state.step==='closed') return <section className="inv-sec" aria-labelledby="addm-h"><h3 className="sr-only" id="addm-h">{t('addMemberFromCompany')}</h3>
   <button type="button" className="btn btn--secondary inv-open" id="addm-toggle" onClick={()=>go(fresh(people),'addm-person')}><SettingsIcon name="plus"/><span>{t('addMemberFromCompany')}</span></button></section>;

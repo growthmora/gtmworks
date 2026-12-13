@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { afterDrawn, toast, toastTime } from '@/app/toast';
 import { InfoTip } from '@/app/settings-info';
 import type { MemoryNote } from '@/lib/engine.mjs';
+import { useSettingsRedraw } from './settings-redraw';
 
 // One Agent's memory (#350; design-reference: memoryHTML, memNoteHTML): the notes its own Engine profile holds, or the
 // empty state, and what the Company keeps apart from them. It is drawn in the Agent's details panel and in Settings, so
@@ -25,7 +25,7 @@ export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes
 // The action's accessible name carries the note's first line, as the reference's does (design-reference: memNoteHTML).
 const short=(text:string)=>text.length>40?`${text.slice(0,40)}…`:text;
 export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
- const {t}=useI18n(); const router=useRouter(); const again=()=>{ if(reread) reread(); else router.refresh(); };
+ const {t}=useI18n(); const redraw=useSettingsRedraw(); const again=()=>{ if(reread) reread(); else redraw.inPlace(); };
  const [asking,setAsking]=useState(false); const [pending,setPending]=useState(false); const [failed,setFailed]=useState(false);
  const [editing,setEditing]=useState<string|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
  const [hidden,setHidden]=useState<string[]>([]); const [forgetError,setForgetError]=useState(false);
