@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 # The helpers the install proof's areas share (#402), sourced by scripts/ci-install-check.sh: each is written once, here,
 # so a change to how the install is reached, to an Engine's address or to the key of its Engine is made in one place.
-# The file defines functions and two addresses; it prints no check of its own.
+# The file defines functions, two addresses and the checks' helper images; it prints no check of its own.
+#
+# The helper images the checks run, each pinned by digest and named once here (#3164): CI's install machine reads
+# Docker Hub through mirror.gcr.io first (scripts/ci-install-machine.sh), and a digest lets no registry change what runs,
+# as the install's own images are pinned. scripts/ci-install-machine.sh images lists them from these lines.
+node_image='node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944'
+alpine_image='alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab'
+curl_image='curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6'
+registry_image='registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'
 #
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).
@@ -24,7 +32,7 @@ fail_update() { cat update.log >&2; fail "$1"; }
 # root's by then and the file goes through a container.
 remove_failing_migration() {
   rm -f supabase/migrations/99999999999999_failure.sql 2> /dev/null \
-    || docker run --rm -v "$PWD/supabase/migrations:/migrations" alpine:3.21 rm -f /migrations/99999999999999_failure.sql
+    || docker run --rm -v "$PWD/supabase/migrations:/migrations" "$alpine_image" rm -f /migrations/99999999999999_failure.sql
 }
 area_setup() {
   fail_prefix='install check failed: '
@@ -153,7 +161,7 @@ lifecycle() { engine_node "$(first_engine_key)" - "$1" < scripts/check-install.m
 outside_assistant_check() {
   docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) "${@:2}" \
     -e APP_ORIGIN="$1" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password -e COMPANY='Proxy Company' \
-    node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-outside-assistant.mjs"
+    "$node_image" node --input-type=module - < "$root/scripts/check-install-outside-assistant.mjs"
 }
 # Each Engine is its own Compose project (ADR 0018), so removing the install removes every one of them: the first
 # Engine, every Company's Engine under .engines/, and the one container a release before #385 ran an Engine in. Each
@@ -220,7 +228,7 @@ reset_install() {
   for fixture in release-install stable-release-install sandbox-release-install staged-release-install rollback-release-install; do
     [ -f "$fixture/.env.install" ] || continue
     (cd "$fixture" && remove_install) || return 1
-    rm -f "$fixture/.env.install" 2> /dev/null || docker run --rm -v "$PWD/$fixture:/fixture" alpine:3.21 rm -f /fixture/.env.install
+    rm -f "$fixture/.env.install" 2> /dev/null || docker run --rm -v "$PWD/$fixture:/fixture" "$alpine_image" rm -f /fixture/.env.install
   done
   if [ -f .env.install ]; then remove_install || return 1; else remove_engine; fi
   rm -f .env.install
@@ -246,7 +254,7 @@ install_source() { sh scripts/install.sh 2>&1 | tee "$1"; }
 complete_setup() {
   docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
     -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
-    node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs && main_agent_plugin_settled
+    "$node_image" node --input-type=module - < scripts/check-install-proxy.mjs && main_agent_plugin_settled
 }
 # The Plan board Add-on driven through gtmworks's gate as first run's Owner (scripts/check-install-plan-board.mjs), step $1
 # (request or gate) on the app origin $2; the rest are docker run options, such as the proxy area's certificate. The proxy
@@ -256,7 +264,7 @@ plan_board_check() {
   shift 2
   docker run --rm -i --network host "$@" --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
     -e PLAN_BOARD_STEP="$step" -e APP_ORIGIN="$origin" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
-    node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-plan-board.mjs"
+    "$node_image" node --input-type=module - < "$root/scripts/check-install-plan-board.mjs"
 }
 # What an Agent was told, and the sign-in its Company made, written in an Engine's own data before an update (#385,
 # #483): the code word $3 in the memory of profile $2 on the Engine container $1, and a Claude sign-in on that Engine.
@@ -389,14 +397,14 @@ keep_release_image() {
 # files ($3), the last two through a container, as root's containers write in them.
 clear_release_fixture() {
   git worktree remove --force "$RUNNER_TEMP/$1" > /dev/null 2>&1 || true
-  docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" alpine:3.21 rm -rf "/temp/$1" "/root-folder/$2" "/root-folder/$3"
+  docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" "$alpine_image" rm -rf "/temp/$1" "/root-folder/$2" "/root-folder/$3"
   git worktree prune
 }
 # The local registry a release area serves its test releases from: each area that needs one starts its own (#406).
 start_registry() {
   docker rm -f install-registry > /dev/null 2>&1 || true
-  docker run -d --name install-registry -p 127.0.0.1:5000:5000 registry:2.8.3 > /dev/null || fail 'local registry'
-  for attempt in $(seq 1 30); do docker run --rm --network host curlimages/curl:8.12.1 -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+  docker run -d --name install-registry -p 127.0.0.1:5000:5000 "$registry_image" > /dev/null || fail 'local registry'
+  for attempt in $(seq 1 30); do docker run --rm --network host "$curl_image" -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
 }
 # This release and the next as registry images and release files, from the app image this checkout built (or CI loaded
 # and tagged): the update and the one-line areas each make what they need from the same steps (#406).
@@ -439,8 +447,8 @@ DOCKERFILE
 # Hermes. The staged-update area updates the release before the work sandbox to it, and the update area the release
 # before the Engines (#502); publish_releases runs first.
 publish_broken_engine_release() {
-  docker image inspect alpine:3.21 > /dev/null 2>&1 || docker pull -q alpine:3.21 > /dev/null || fail 'pull the image the Engine that does not start is made of'
-  docker tag alpine:3.21 gtmworks-engine-broken:0.0.4 || fail 'tag an Engine image that does not start'
+  docker image inspect "$alpine_image" > /dev/null 2>&1 || docker pull -q "$alpine_image" > /dev/null || fail 'pull the image the Engine that does not start is made of'
+  docker tag "$alpine_image" gtmworks-engine-broken:0.0.4 || fail 'tag an Engine image that does not start'
   docker build -q -t localhost:5000/gtmworks:0.0.4-broken-engine - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Engine does not start'
 FROM localhost:5000/gtmworks:0.0.0-ci
 RUN sed -i '0,/^\( *image:\).*/s//\1 gtmworks-engine-broken:0.0.4/' /app/install/scripts/engine-template.yml
@@ -466,7 +474,7 @@ work_network_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-work-/'
 sandbox_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-sandbox-/'; }
 probe() {
   for path in /api/health /sign-in; do
-    status=$(docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") || fail "$path request ($1)"
+    status=$(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") || fail "$path request ($1)"
     echo "http://127.0.0.1:3000$path $status"
     [[ $status == 200 ]] || fail "$path returned HTTP $status $1 (expected 200)"
   done
