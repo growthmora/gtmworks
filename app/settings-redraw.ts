@@ -102,3 +102,11 @@ function redrawsOf(router:Router) {
 
 // The same redraws for as long as the router is the same, so an effect may depend on them.
 export function useSettingsRedraw() { const router=useRouter(); return useMemo(()=>redrawsOf(router),[router]); }
+
+type Save<A extends unknown[]>=(...args:A)=>Promise<string>;
+// A save that answers '' once kept, or what went wrong, whose kept change the page draws in place (#3121): the person's
+// language, look and voice, saved by server actions that revalidate nothing.
+export function useRedrawnSave<A extends unknown[]>(save:Save<A>):Save<A> {
+ const {inPlace}=useSettingsRedraw();
+ return async(...args:A)=>{ const failure=await save(...args); if(!failure) inPlace(); return failure; };
+}

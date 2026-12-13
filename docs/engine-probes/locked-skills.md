@@ -59,7 +59,11 @@ ADR 0040 holds, and nothing checks a profile again:
   on each profile and in the space, to `<name>-own` (`-own-2` and on, never over a Skill or folder already there), its
   text kept but the one `name:` line, its lock taken off, and the hub's record of it dropped; the reserved name's own lock
   record stays, so an Administrator's unlock still holds. One Activity log line tells the Administrators
-  (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing.
+  (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing. The plugin
+  writes each rename on the profile's own record in the Engine (`skills/.gtmworks-renames.json`, #3126) before its first
+  step and moves the folder off the name last, so an Engine stopped part way has the rename finished by the next start;
+  a rename stays on that record, answered at every start (`GET /api/plugins/gtmworks/reserved-skills` for the space),
+  until the worker says it logged it (`POST /api/plugins/gtmworks/reserved-skills/logged`), so each gets one line.
 
 **Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked; a
 lock a person took off is never put back.
