@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mePage } from '../addons/plan-board/account-pages.mjs';
 import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 
-// #3082 (ADR 0058): the person's own cards (mine) take each read's number when it is asked, and the cards read for filters
+// #3082 (ADR 0064): the person's own cards (mine) take each read's number when it is asked, and the cards read for filters
 // changed since are never drawn over the ones read for the filters now. The page is the Add-on's own HTML for the person's
 // cards, its modules imported in their order (plan-board-page.mjs), with the API answered in the order each test chooses.
 

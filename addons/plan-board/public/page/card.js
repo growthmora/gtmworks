@@ -154,7 +154,7 @@ function showFeatures() {
  * answer the card all the same); `headers`: go with a file sent as it is (#1375)
  */
 export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, path: at, headers } = {}) {
-  // The card the board holds now, as board.js's `current` says (#2546, ADR 0058).
+  // The card the board holds now, as board.js's `current` says (#2546, ADR 0064).
   card = current(card);
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);

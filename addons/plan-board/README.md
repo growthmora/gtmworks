@@ -111,7 +111,7 @@ new area named by the rule adds no row.
   how a region that reads says it settled (`aria-busy`, #2890, `DESIGN.md`'s Settled Rule), a write's regions held until its
   answer is drawn (`write` in `page/board.js`, #3068); `page/read-order.js` the one order of every read that can be asked
   again while one is open, and `current`/`currentList` in `page/board.js` the card or list the board holds now, by id
-  (#2546, #3082, ADR 0058).
+  (#2546, #3082, ADR 0064).
 
 Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
 `public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0054).

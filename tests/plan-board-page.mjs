@@ -3,7 +3,7 @@ import { pageAreas } from '../addons/plan-board/areas.mjs';
 // The Plan board's page in node (#3082): the Add-on's own HTML for a page (pages.mjs, account-pages.mjs) read into a small
 // DOM of its own, and the page's modules imported in the order the page reads them, with the Add-on's API answered by the
 // test. A test of a read's owner asks for two reads and lands their answers in the order it chooses, so the order rule
-// (ADR 0058, read-order.js) is held where each owner draws, not in a browser spec. The DOM is enough for what the page's
+// (ADR 0064, read-order.js) is held where each owner draws, not in a browser spec. The DOM is enough for what the page's
 // modules do as they are read and draw: elements, attributes, `data-` names, classes, children, events, and the simple
 // selectors the page uses (a tag, an id, a class, an attribute, each of the last compound alone). No area is started
 // (start.js): a test calls the owner it tests. One page per node process: a test file is one page.

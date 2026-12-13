@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mePage } from '../addons/plan-board/account-pages.mjs';
 import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 
-// #3082 (ADR 0058): the search page's results take each read's number when it is asked, and Show more's answer, of more
+// #3082 (ADR 0064): the search page's results take each read's number when it is asked, and Show more's answer, of more
 // cards, is never replaced by an older answer of fewer that lands after it (#1878). The page is the Add-on's own HTML for a
 // search, its modules imported in their order (plan-board-page.mjs), with the API answered in the order the test chooses.
 

@@ -1,4 +1,4 @@
-// The order of the Plan board page's reads (#3082, ADR 0058, the Add-on's port of lib/read-order.ts, ADR 0055): a read takes
+// The order of the Plan board page's reads (#3082, ADR 0064, the Add-on's port of lib/read-order.ts, ADR 0055): a read takes
 // the next number when it is asked for, never when it lands, and its answer carries it. `draw` says whether an answer may
 // replace what a newer read already drew, so the last read to land never wins just for landing last. A read of a new
 // question (another card, day, filter or query: `anew`) fences every read asked before it, so an answer to a question no

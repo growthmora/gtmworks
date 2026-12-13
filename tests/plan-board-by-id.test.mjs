@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { boardPage } from '../addons/plan-board/pages.mjs';
 import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 
-// #3082 (ADR 0058), #2546's rule made general: a control drawn before the board was read again holds the card the board
+// #3082 (ADR 0064), #2546's rule made general: a control drawn before the board was read again holds the card the board
 // then had, and a read puts new objects in the board's place. What the control writes or draws is put on the card the
 // board holds when it is used, taken by its id, or nothing on the page shows it. Each test draws the open card, reads the
 // board again (new objects, the same card), then uses the control the first drawing made.

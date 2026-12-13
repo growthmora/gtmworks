@@ -23,7 +23,7 @@ const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
 let cardHistory = null, historyFailed = false, details = false, composing = false;
 /**
- * The order of the open card's history (#3082, ADR 0058): each read takes its number as it is asked, a card opened anew
+ * The order of the open card's history (#3082, ADR 0064): each read takes its number as it is asked, a card opened anew
  * fences the last card's, and a change of it drawn from a write's answer (a comment posted, edited, deleted, a reaction) is
  * drawn as the newest, so a read asked before it, which may not hold it, is never drawn over it.
  */

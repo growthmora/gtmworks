@@ -45,7 +45,7 @@ const at = clock => { const [hours, minutes] = clock.split(':').map(Number); con
 const isToday = () => day.getTime() === midnight(new Date()).getTime();
 
 /**
- * The order of the Planner's reads (#3082, ADR 0058): each read and each Plan my day (whose answer is the day's Planner)
+ * The order of the Planner's reads (#3082, ADR 0064): each read and each Plan my day (whose answer is the day's Planner)
  * takes its number as it is asked, and an answer older than one drawn is not drawn. Another day or view shown asks anew,
  * so a day's answer never lands over the days ahead (or the other way).
  */

@@ -45,7 +45,7 @@ function openMore(which = 'menu') {
 }
 
 /**
- * The order of each panel's reads (#3082, ADR 0058): a read takes its number as it is asked, and an answer older than one
+ * The order of each panel's reads (#3082, ADR 0064): a read takes its number as it is asked, and an answer older than one
  * drawn is not drawn. The address made again (Make a new address) is the newest answer of the address: a read asked before
  * it, which may hold the old address, never replaces it.
  */

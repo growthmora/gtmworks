@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readOrder } from '../addons/plan-board/public/page/read-order.js';
 
-// #3082 (ADR 0058, extending ADR 0055 to the Plan board): a read takes its number when it is asked for, and an answer older
+// #3082 (ADR 0064, extending ADR 0055 to the Plan board): a read takes its number when it is asked for, and an answer older
 // than one already drawn never replaces it. A read of a new question (another day, filter or query) fences every read
 // asked before it, so an answer to a question no longer asked is never drawn.
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { boardPage } from '../addons/plan-board/pages.mjs';
 import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 
-// #3082 (ADR 0058): each owner of a read on a board's page takes its read's number when it is asked, and an answer older
+// #3082 (ADR 0064): each owner of a read on a board's page takes its read's number when it is asked, and an answer older
 // than one already drawn never replaces it. The board's page is the Add-on's own HTML, its modules imported in their order
 // (plan-board-page.mjs), and each test asks one owner for two reads and lands their answers out of order.
 

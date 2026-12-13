@@ -30,7 +30,7 @@ region('bell', () => panel);
  */
 const held = { notes: [], more: false, unread: 0, heard: 0 };
 /**
- * The order of the panel's reads (#3082, ADR 0058): each takes its number as it is asked, and an answer older than one
+ * The order of the panel's reads (#3082, ADR 0064): each takes its number as it is asked, and an answer older than one
  * drawn is not drawn, so a first page read before a next page was drawn never takes the next page's place, nor a next page
  * one read anew. A filter changed asks anew: an answer to the filter before is never drawn.
  */

@@ -69,7 +69,7 @@ const suggestBoard = board => el('li', { class: 'search-board', 'data-board': bo
 
 // ---------- the box at the top ----------
 let typing = 0, dismissed = false, offeredFor = null;
-// The order of the drop's reads (#3082, ADR 0058): each is of what the box holds as it is asked, a new question, so an
+// The order of the drop's reads (#3082, ADR 0064): each is of what the box holds as it is asked, a new question, so an
 // answer to words no longer in the box is never drawn; closed, every read asked before is fenced too.
 const suggestReads = readOrder();
 // Closed, an answer or a wait still pending does not open them again (#1878); closed by Escape, neither does the focus
@@ -199,7 +199,7 @@ if (searchPage) {
     // As typing does, so what listens to the box (the save button, page/saved-searches.js) reads its new words.
     input.dispatchEvent(new Event('input'));
   });
-  // The order of the results' reads (#3082, ADR 0058): Show more asks for more of the same search, and an older answer,
+  // The order of the results' reads (#3082, ADR 0064): Show more asks for more of the same search, and an older answer,
   // of fewer cards, that comes after a newer one is drawn is not drawn (#1878).
   let limit = shownAtOnce;
   const pageReads = readOrder();

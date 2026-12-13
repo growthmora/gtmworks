@@ -1,4 +1,4 @@
-// The Plan board Add-on's disorderly test mode (#3082, ADR 0058, after the fake Engine's of #2756): from a seed, it holds
+// The Plan board Add-on's disorderly test mode (#3082, ADR 0064, after the fake Engine's of #2756): from a seed, it holds
 // each answer of the board's API a moment, so two reads in flight are answered in either order and a write's answer may
 // come after the change it made reached the page on the live socket, and it has the page that wrote read its board again after each
 // write, so a page's controls and its writes' answers meet a board made of new objects. A race in the page then fails with

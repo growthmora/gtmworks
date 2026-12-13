@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { disorder, kindOfPath, seedOf } from '../addons/plan-board/disorder.mjs';
+import { MOST, disorder, kindOfPath, seedOf } from '../addons/plan-board/disorder.mjs';
 
 // The Plan board Add-on's disorderly test mode (#3082, addons/plan-board/disorder.mjs): off without a seed, the same
 // delays from the same seed, an answer of the API held whole, and every open board read again after a write's answer.
@@ -29,7 +29,8 @@ test('the same seed draws the same delays, none half the time, never more than t
   const one = disorder(seedOf('20261213-1'), { timer: () => {} }), again = disorder(seedOf('20261213-1'), { timer: () => {} });
   const drawn = Array.from({ length: 200 }, () => one.delay('GET /api/boards/#'));
   assert.deepEqual(Array.from({ length: 200 }, () => again.delay('GET /api/boards/#')), drawn);
-  assert.ok(drawn.every(ms => ms >= 0 && ms <= 250));
+  assert.ok(drawn.every(ms => ms >= 0 && ms <= MOST));
+  assert.equal(MOST, 250, 'inside a test\'s own waits');
   const none = drawn.filter(ms => ms === 0).length;
   assert.ok(none > 60 && none < 140, `about half are not held: ${none} of 200`);
   assert.equal(kindOfPath('/api/cards/6f1c2a4e-1b2c-4d3e-8f90-123456789abc/checklists?at=3'), '/api/cards/#/checklists');

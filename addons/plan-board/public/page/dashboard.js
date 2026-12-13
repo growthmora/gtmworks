@@ -27,7 +27,7 @@ const partColours = ['blue', 'teal', 'violet', 'amber', 'rose', 'indigo', 'sky',
 const cardsText = count => count === 1 ? t('tileCard', '1') : t('tileCards', String(count));
 const dueWords = { complete: 'tileDueComplete', soon: 'tileDueSoon', later: 'tileDueLater', overdue: 'tileDueOverdue', none: 'tileDueNone' };
 
-// The order of the tiles' reads (#3082, ADR 0058): each read of them, and each change whose answer is the board's tiles,
+// The order of the tiles' reads (#3082, ADR 0064): each read of them, and each change whose answer is the board's tiles,
 // takes its number as it is asked, and an answer older than one drawn is not drawn. Each opening of the view asks anew: an
 // answer that comes once the view is left, or opened again, is not this opening's, and is dropped, so the next opening
 // reads the tiles afresh (CodeRabbit on #1871).

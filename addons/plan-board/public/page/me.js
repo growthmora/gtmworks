@@ -54,7 +54,7 @@ const shownAtOnce = 50;
 const asked = new URLSearchParams(location.search);
 const filters = Object.fromEntries(['q', 'board', 'sort', 'complete', 'due', 'active'].map(name => [name, asked.get(name) ?? '']));
 let typing = 0, shown = shownAtOnce, read = null;
-// The order of the cards' reads (#3082, ADR 0058): each is asked for the filters as they are then, a new question, so an
+// The order of the cards' reads (#3082, ADR 0064): each is asked for the filters as they are then, a new question, so an
 // answer to filters changed since is never drawn.
 const cardReads = readOrder();
 
@@ -111,7 +111,7 @@ function drawCards() {
 
 // ---------- their activity ----------
 let entries = [], more = false;
-// The order of the activity's reads (#3082, ADR 0058): its first page and each next page in turn, each a new question, so
+// The order of the activity's reads (#3082, ADR 0064): its first page and each next page in turn, each a new question, so
 // a page asked before another is never drawn after it.
 const activityReads = readOrder();
 const readMine = (next = false) => reading('mine', async () => {

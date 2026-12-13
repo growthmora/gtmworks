@@ -21,7 +21,7 @@ export const openedHere = new Set();
 Object.assign(held, { dragged: false, dragging: false });
 export const listOf = id => held.board.lists.find(list => list.id === id);
 /**
- * The card, or the list, the board holds now, by the id of one a control or a write's caller kept (#2546, #3082, ADR 0058):
+ * The card, or the list, the board holds now, by the id of one a control or a write's caller kept (#2546, #3082, ADR 0064):
  * a board read again since that control was drawn, or since the write was sent, put new objects in the board's place, and
  * what is written or drawn on the copy the page dropped is shown nowhere. Code that writes or draws a card or a list after
  * an `await` or a redraw takes it here at that moment; one the board no longer holds is the one kept.
@@ -70,7 +70,7 @@ export const boardGone = () => {
 };
 export const busy = () => held.dragging || held.renaming !== null;
 /**
- * The order of the board's reads (#3082, ADR 0058): one is open at a time, and one asked while it is open is asked once it
+ * The order of the board's reads (#3082, ADR 0064): one is open at a time, and one asked while it is open is asked once it
  * is back (`loadAgain`), so a read that holds more is never drawn over by one that holds less. Each takes its number as it
  * is sent and is drawn through the order, so a read the board's end fenced (`boardGone`) is never drawn.
  */
