@@ -253,7 +253,7 @@ class Reserved(BaseModel):
 @router.post("/reserved-skills")
 def reserved_skills(body: Reserved):
     try:
-        return {"ok": True, "renamed": reserved.rename(body.target, body.names)}
+        return {"ok": True, **reserved.rename(body.target, body.names)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:

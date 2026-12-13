@@ -332,6 +332,27 @@ test('a shared Skill\'s space lock refused at one start is finished at the next,
  } finally { fake.settings.skillLockFailOn.clear(); await fake.close(); }
 });
 
+// #2983 review: a Skill the space holds whose lock the Engine refuses at first is tried again inside the same start, the
+// space asked again on the next pass, while its other Skills are locked on the profiles meanwhile.
+test('a space lock refused at a start\'s first pass is finished by a later pass of the same start', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  fake.settings.profiles.set(space,profile());
+  // The rule is in the space, written by an earlier start whose space lock never landed.
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',taskDraftsSkill]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+  fake.settings.skillLockFailOn.add(space);
+  let clock=0, passes=0;
+  const done=await cleanUpProfiles(database([agent],[main]),{waitMs:3,now:()=>clock,pause:async()=>{ clock+=1; passes++; fake.settings.skillLockFailOn.clear(); }});
+  assert.equal(passes,1,'one pass more');
+  assert.equal(done.pending,0,'nothing left once the Engine takes the lock');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`),'the space\'s lock is finished in the same start');
+  for(const name of [main,agent]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} holds it locked`);
+ } finally { fake.settings.skillLockFailOn.clear(); await fake.close(); }
+});
+
 test('profiles whose lock failed past the start\'s wait are locked at the next start, and a lock an Administrator took off stays off', async () => {
  const fake=await engineServing(company);
  try {
@@ -363,14 +384,17 @@ test('profiles whose lock failed past the start\'s wait are locked at the next s
   // A lock record the Engine cannot read locks nothing: the start waits for it rather than put back an unlock.
   await unlock(fake,agent,'task-drafts');
   fake.settings.skillLockRecords.delete(`${agent}:task-drafts`);
-  fake.settings.skillLockRecordFail=true;
+  // Only the Agent's record is unreadable: the space's lock is read and finished, and the Agent is not locked.
+  fake.settings.skillLockRecordFailOn.add(agent);
   const error=console.error; const logged=[]; console.error=(...line)=>{ logged.push(line.join(' ')); };
   let unread;
   try { unread=await cleanUpProfiles(database([agent,third],[main])); } finally { console.error=error; }
   assert.equal(unread.locked,0,'an unread record is never taken for a lock that never landed');
-  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false);
-  assert.ok(logged.some(line=>line.startsWith('Shared Skill lock not finished:')),'the worker\'s log says a later start tries again');
- } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFail=false; await fake.close(); }
+  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false,'no lock is written on the Agent whose record was not read');
+  assert.equal(fake.settings.skillLockRecords.has(`${agent}:task-drafts`),false,'nor an unlock');
+  assert.ok(unread.pending>0,'the start ends with the Agent\'s lock still to finish');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`),'the space, whose record was read, keeps its lock');
+ } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFailOn.clear(); await fake.close(); }
 });
 
 // #2983 (vault decision 0192, option a): an Agent's own Skill on a reserved name, a hub Skill on the main Agent's profile, and an
@@ -438,4 +462,38 @@ test('a Skill on a reserved name is renamed at the first start, on a profile, fr
   assert.ok(refused.pending>0);
   assert.deepEqual(logged,[]);
  } finally { fake.settings.reservedRenameFail=false; await fake.close(); }
+});
+
+test('a Skill the plugin could not move off a reserved name leaves the profile pending, unlocked on the name, and is renamed by a later start', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const own='---\nname: task-drafts\ndescription: My own way with drafts\n---\nKeep drafts in drafts/.\n';
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',taskDraftsSkill]]));
+  for(const skill of ['company-knowledge','business-lines','task-drafts']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  fake.settings.skills.set(agent,new Map([['task-drafts',own]]));
+  fake.settings.reservedRenameUnfinished.add('task-drafts');
+  const logged=[];
+  const db={rpc:async(name,args)=>{
+   if(name==='record_reserved_skill_renamed') { logged.push(args); return {data:true,error:null}; }
+   return database([agent],[main]).rpc(name,args);
+  }};
+  const first=await cleanUpProfiles(db,{waitMs:1});
+  assert.equal(first.renamed,0);
+  assert.ok(first.pending>0,'the start ends with the rename still to do');
+  assert.deepEqual(logged,[],'nothing is logged for a rename that did not happen');
+  assert.equal(fake.settings.skills.get(agent).get('task-drafts'),own,'the Agent\'s Skill is as it was');
+  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false,'its own Skill is not frozen by a lock on the name');
+  assert.ok(fake.settings.skillLocks.has(`${main}:task-drafts`),'another profile is locked on the shared rule');
+  fake.settings.reservedRenameUnfinished.clear();
+  const next=await cleanUpProfiles(db);
+  assert.deepEqual([next.renamed,next.pending],[1,0],'the next start renames it once');
+  assert.deepEqual(logged.map(({profile,old_name,new_name})=>[profile,old_name,new_name]),[[agent,'task-drafts','task-drafts-own']]);
+  assert.ok(fake.settings.skillLocks.has(`${agent}:task-drafts`),'and locks the Agent on the shared rule');
+ } finally { fake.settings.reservedRenameUnfinished.clear(); await fake.close(); }
 });

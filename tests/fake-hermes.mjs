@@ -949,7 +949,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,reservedRenameFail:false,reservedRenameCalls:/** @type {{target:string,names:string[]}[]} */([]),skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,lineSkillRemoveFail:false,
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,reservedRenameFail:false,reservedRenameCalls:/** @type {{target:string,names:string[]}[]} */([]),skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,skillLockRecordFailOn:/** @type {Set<string>} */(new Set()),reservedRenameUnfinished:/** @type {Set<string>} */(new Set()),lineSkillRemoveFail:false,
   // #1923: each refresh of the Agent profiles' stored prompts, by the profiles it reached; promptRefreshFail answers 500.
   promptRefreshes:/** @type {string[][]} */([]),promptRefreshFail:false,
   // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
@@ -2376,7 +2376,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const target=url.searchParams.get('target')??'';
     if(!/^(co|ag|cs)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:'target must be a Company\'s or an Agent\'s profile, or a Company\'s shared space'});
     if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
-    if(settings.skillLockRecordFail) return send(response,500,{detail:'The profile\'s lock record cannot be read: Expecting value'});
+    if(settings.skillLockRecordFail||settings.skillLockRecordFailOn.has(target)) return send(response,500,{detail:'The profile\'s lock record cannot be read: Expecting value'});
     const locks={};
     const own=key=>key.startsWith(`${target}:`)?key.slice(target.length+1):null;
     for(const [key,locked] of settings.skillLockRecords) if(own(key)) locks[own(key)]=locked;
@@ -2396,9 +2396,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.reservedRenameCalls.push({target,names:[...names]});
     const own=settings.skills.get(target)||new Map();
     const frontName=content=>/^---\n[\s\S]*?^name:\s*(.+?)\s*$/m.exec(content)?.[1]??null;
-    const renamed=[];
+    const renamed=[], unfinished=new Set();
     for(const name of new Set(names)) for(const [folder,content] of [...own]) {
      if(folder!==name&&frontName(content)!==name) continue;
+     // A Skill the plugin could not move (a test names the reserved name) is put back as it was, and reported.
+     if(settings.reservedRenameUnfinished.has(name)) { unfinished.add(name); continue; }
      let n=1, to=`${name}-own`;
      while(own.has(to)||[...own.values()].some(text=>frontName(text)===to)) to=`${name}-own-${++n}`;
      own.delete(folder);
@@ -2409,7 +2411,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      settings.hubInstalled.get(target)?.delete(folder);
      renamed.push({from:name,to});
     }
-    return send(response,200,{ok:true,renamed});
+    return send(response,200,{ok:true,renamed,unfinished:[...unfinished]});
    }
    // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
    // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).

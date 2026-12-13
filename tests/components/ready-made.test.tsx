@@ -449,6 +449,25 @@ test('an ask the Engine holds opens its Conversation', async () => {
  expect(sent).not.toHaveBeenCalled();
 });
 
+// #2983 review: an App installed whose connection was not tested yet (read unchecked, then checking while Connect apps
+// tests it) is not called unconnected.
+test('an App tile names an App not tested yet without calling it unconnected', async () => {
+ const screen = await gallery({ company: 'c-untested', apps: [{ key: 'google-analytics', state: 'unchecked' }] });
+ const meta = screen.getByRole('article', { name: 'Meta ads manager' });
+ await expect.element(meta.getByRole('button', { name: 'Google Analytics: open it in Connect apps' })).toBeVisible();
+});
+
+// #2983 review: a role whose every ask made an Agent since removed can be added again, the browser's memory of that ask no
+// longer counting; an ask this browser made in another Conversation (after the marks were read) still does.
+test('a role whose Agent was removed offers Add it again, unless this browser asked again since', async () => {
+ const ask = { sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: Date.now() };
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ writer: { ...ask, conversation: 'conv-old' }, hook: { ...ask, conversation: 'conv-new' } }));
+ const screen = await gallery({ marks: { writer: { state: 'removed', conversations: ['conv-old'] }, hook: { state: 'removed', conversations: ['conv-gone'] } } });
+ const card = (name: string) => screen.getByRole('article', { name });
+ await expect.element(card('SEO content writer').getByRole('button', { name: 'Add SEO content writer' })).toBeVisible();
+ await expect.element(card('Ad critic').getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
+});
+
 // #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list
 // is read.
 test('an App tile says whether the Company connected its App', async () => {

@@ -239,15 +239,37 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
   fake.settings.hubInstalled.set(space(rs),new Map([['task-drafts',{identifier:'skills-sh/acme/drafts/task-drafts',source:'skills-sh',trust_level:'community',version:1,edited:false}]]));
   // A text that only shares the rule's front matter is not gtmworks's either.
   assert.equal(isTaskDraftsSkill(taskDraftsSkill.replace(/\n[^\n]*$/,'\nAnd one more line of theirs.\n')),false);
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}]});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]});
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'),'their text is kept under the new name');
   assert.equal(skillOf(fake,rs,'task-drafts'),taskDraftsSkill,'the space holds the rule');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),'locked there');
   assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts-own`),false,'the renamed Skill is not locked');
   assert.equal(fake.settings.hubInstalled.get(space(rs)).has('task-drafts'),false,'no hub update brings the name back');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[]},'a second start renames nothing');
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a second start renames nothing');
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'));
  } finally { await fake.close(); }
+});
+
+// #2983 review: a hub Skill the plugin could not move off the name is left as it was: the name is unfinished, nothing is
+// written over it, and the next start renames it.
+test('a task-drafts Skill the plugin could not move leaves the name unfinished, its text in place, until a later start', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  const theirs='---\nname: task-drafts\ndescription: A hub Skill an Administrator installed\n---\nTheirs.\n';
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',theirs]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space(rs)}:${skill}`);
+  fake.settings.reservedRenameUnfinished.add('task-drafts');
+  const error=console.error; console.error=()=>{};
+  let first;
+  try { first=await completeSharedSpace(await companyEngine(rs),rs); } finally { console.error=error; }
+  assert.deepEqual(first,{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[],unfinished:['task-drafts']});
+  assert.equal(skillOf(fake,rs,'task-drafts'),theirs,'their Skill is as it was');
+  assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),false,'and not locked');
+  fake.settings.reservedRenameUnfinished.clear();
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]});
+ } finally { fake.settings.reservedRenameUnfinished.clear(); await fake.close(); }
 });
 
 // #2983 review: an Administrator who took the lock off their own task-drafts in the space keeps it off once it is renamed:
@@ -260,7 +282,7 @@ test('a task-drafts Skill unlocked in the space is renamed and the rule written 
   fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts','---\nname: task-drafts\ndescription: Theirs\n---\nTheirs.\n']]));
   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space(rs)}:${skill}`);
   fake.settings.skillLockRecords.set(`${space(rs)}:task-drafts`,false);
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}]});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]});
   assert.equal(skillOf(fake,rs,'task-drafts'),taskDraftsSkill,'the space holds the rule');
   assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),false,'and the Administrator\'s unlock is kept');
  } finally { await fake.close(); }
@@ -274,12 +296,12 @@ test('a head that cannot be written does not drop the Skills the space was given
   const old='---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept.\n';
   fake.settings.skills.set(space(rs),new Map([['business-lines',old]]));
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge','task-drafts'],held:['company-knowledge','business-lines','task-drafts'],renamed:[]});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge','task-drafts'],held:['company-knowledge','business-lines','task-drafts'],renamed:[],unfinished:[]});
   assert.equal(skillOf(fake,rs),knowledgeSkill({}),'the Company knowledge is given');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),'and locked on the space');
   assert.equal(skillOf(fake,rs,'business-lines'),old,'the Skill it could not write keeps its text');
   fake.settings.skillWriteFail.clear();
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[]});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]});
   assert.match(skillOf(fake,rs,'business-lines'),/Settings › Business lines/,'the next start writes the head');
  } finally { fake.settings.skillWriteFail.clear(); await fake.close(); }
 });
@@ -341,13 +363,13 @@ test('an unreadable lock record or an unread Skill leaves only that Skill for th
   fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})]]));
   fake.settings.skillLockRecordFail=true;
   const logged=[]; const error=console.error; console.error=(...line)=>{ logged.push(line.join(' ')); };
-  try { assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['business-lines','task-drafts'],held:['business-lines','task-drafts'],renamed:[]}); }
+  try { assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['business-lines','task-drafts'],held:['business-lines','task-drafts'],renamed:[],unfinished:['company-knowledge']}); }
   finally { console.error=error; }
   assert.deepEqual(logged,[`Shared Skill lock not finished: ${space(rs)} company-knowledge failed`]);
   assert.equal(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),false,'nothing locked over a record not read');
   for(const skill of ['business-lines','task-drafts']) assert.ok(fake.settings.skillLocks.has(`${space(rs)}:${skill}`),`${skill} given and locked`);
   fake.settings.skillLockRecordFail=false;
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[]},'the next start finishes it');
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'the next start finishes it');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`));
  } finally { fake.settings.skillLockRecordFail=false; await fake.close(); }
 });
@@ -361,7 +383,7 @@ test('a held Skill whose text was not read is not locked', async () => {
   finishSpaceLock:async({skill})=>{ asked.push(skill); return {state:'unchanged'}; },
   lockSpace:async()=>({state:'locked'})};
  const error=console.error; console.error=()=>{};
- try { assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[]}); }
+ try { assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[],unfinished:['task-drafts']}); }
  finally { console.error=error; }
  assert.deepEqual(asked,['company-knowledge','business-lines'],'no lock is asked for the Skill not read');
 });

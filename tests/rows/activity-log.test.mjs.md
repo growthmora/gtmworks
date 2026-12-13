@@ -33,6 +33,7 @@ promise: A Task taken back from its Agent, handed to another Agent (or to none) 
 promise: A move, change, comment, stop, continue, pass or send back an Outside assistant made on a Card of the Kanban board reads as its own words in both languages, naming the Card's Agent when it has one (#2138).
 promise: A Task deleted for good says so with its title as it was, in both languages (#2161).
 promise: (#2593, #2609) An App the main Agent gave as it made an Agent names the main Agent and the Agent made, a give by name reads as before; an App line written since reads the profile's state before and after (Not connected, Off, On), its keys named under Off or On, and an older row reads as it did; in both languages.
+promise: A Skill gtmworks renamed off a name it reserves for a shared Skill reads as gtmworks renaming it, naming the Agent or the Company's shared space it was in, why, and its old and new names, in both languages (#2983, vault decision 0192).
 runtime: 1.6 s
 also guarded by: activity-log.spec.ts
 decision: keep

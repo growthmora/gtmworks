@@ -23,6 +23,7 @@ profile, or a Company's shared space, is asked, and only a reserved name is rena
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 
@@ -33,6 +34,8 @@ RESERVED = ("company-knowledge", "business-lines", "task-drafts")
 # How many `-own-<n>` names are tried before giving up: a profile never holds that many.
 TRIES = 100
 # A front matter's fences and lines, with either line end: the SKILL.md is rewritten byte for byte but its name.
+logger = logging.getLogger(__name__)
+SUPPORT = frozenset({"references", "templates", "assets", "scripts"})
 _FRONT = re.compile(r"\A(﻿?---[^\n]*\n)(.*?)(\r?\n---[ \t]*\r?(?:\n|\Z))", re.S)
 _NAME = re.compile(r"^name:[^\r\n]*", re.M)
 
@@ -60,7 +63,17 @@ def _front_name(skill_md) -> str | None:
     line = _NAME.search(front.group(2))
     if not line:
         return None
-    return line.group(0)[5:].strip().strip("\"'") or None
+    return _yaml_scalar(line.group(0)[5:])
+
+
+def _yaml_scalar(raw: str) -> str | None:
+    """A front matter's plain value as YAML reads it (the Engine parses its front matter as YAML): a quoted value without
+    its quotes, a plain one without a trailing ` # comment`."""
+    value = raw.strip()
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        return value[1:end] if end > 1 else None
+    return re.sub(r"\s+#.*$", "", value).strip() or None
 
 
 def _own_skills(root) -> list:
@@ -72,6 +85,10 @@ def _own_skills(root) -> list:
     for skill_md in root.rglob("SKILL.md"):
         parts = skill_md.relative_to(root).parts
         if any(part.startswith(".") for part in parts):
+            continue
+        # An example SKILL.md inside a Skill's own support folder (references/, templates/, assets/, scripts/) is part of
+        # that Skill, not a Skill the Engine finds (agent/skill_utils.py is_excluded_skill_path).
+        if any(parts[at] in SUPPORT and (root.joinpath(*parts[:at]) / "SKILL.md").is_file() for at in range(1, len(parts) - 1)):
             continue
         found.append((skill_md.parent, _front_name(skill_md)))
     return found
@@ -120,45 +137,60 @@ def _unlock(engine, old: str, new: str) -> None:
         tmp.replace(path)
 
 
-def rename(target: str, names, *, engine=None) -> list:
+def _move(engine, name: str, folder, front, skills) -> str:
+    """One Skill moved off `name` to the first free `<name>-own`, put back whole if any step stops part way."""
+    new = _free(name, skills, folder.parent)
+    # The Engine keys a Skill's lock record and its hub record by the Skill's name, its front matter's when it has one,
+    # else its folder's.
+    known = list(dict.fromkeys(key for key in (front, folder.name) if key))
+    with engine.locks([folder.name, new]):
+        destination = folder.parent / new
+        if destination.exists():
+            raise RuntimeError(f"{new} appeared while renaming {name}")
+        folder.rename(destination)
+        skill_md = destination / "SKILL.md"
+        original = skill_md.read_bytes()
+        try:
+            _replace(skill_md, _renamed_text(original.decode("utf-8"), new).encode("utf-8"))
+            _unlock(engine, known[0], new)
+            hub = engine.hub()
+            for key in known:
+                if hub.get_installed(key):
+                    hub.record_uninstall(key)
+        except BaseException:
+            # A rename that stops part way is put back: the SKILL.md as it was, byte for byte, in the folder it was in,
+            # so the next start finds it under the reserved name and renames it once, records included. A record
+            # already written under the new name is written again then.
+            if skill_md.read_bytes() != original:
+                _replace(skill_md, original)
+            destination.rename(folder)
+            raise
+    return new
+
+
+def rename(target: str, names, *, engine=None) -> dict:
+    """{"renamed": [{"from", "to"}], "unfinished": [name]}: each Skill renamed, and each reserved name a Skill still holds
+    because its rename stopped and was put back, for the next start. One Skill that cannot be renamed never loses the
+    renames done beside it."""
     if not isinstance(target, str) or not TARGET.match(target):
         raise ValueError("target must be a Company's or an Agent's profile, or a Company's shared space")
     if not isinstance(names, list) or not names or any(name not in RESERVED for name in names):
         raise ValueError("names must be names gtmworks reserves for its shared Skills")
     engine = engine or _engine()
-    done = []
+    done, unfinished = [], []
     with engine.scope(target):
         root = engine.root()
         for name in dict.fromkeys(names):
             skills = _own_skills(root)
             held = [(folder, front) for folder, front in skills if folder.name == name or front == name]
             for folder, front in held:
-                new = _free(name, skills, folder.parent)
-                # The Engine keys a Skill's lock record and its hub record by the Skill's name, its front matter's when it
-                # has one, else its folder's.
-                known = list(dict.fromkeys(key for key in (front, folder.name) if key))
-                with engine.locks([folder.name, new]):
-                    destination = folder.parent / new
-                    if destination.exists():
-                        raise RuntimeError(f"{new} appeared while renaming {name}")
-                    folder.rename(destination)
-                    skill_md = destination / "SKILL.md"
-                    original = skill_md.read_bytes()
-                    try:
-                        _replace(skill_md, _renamed_text(original.decode("utf-8"), new).encode("utf-8"))
-                        _unlock(engine, known[0], new)
-                        hub = engine.hub()
-                        for key in known:
-                            if hub.get_installed(key):
-                                hub.record_uninstall(key)
-                    except BaseException:
-                        # A rename that stops part way is put back: the SKILL.md as it was, byte for byte, in the folder
-                        # it was in, so the next start finds it under the reserved name and renames it once, records
-                        # included. A record already written under the new name is written again then.
-                        if skill_md.read_bytes() != original:
-                            _replace(skill_md, original)
-                        destination.rename(folder)
-                        raise
+                try:
+                    new = _move(engine, name, folder, front, skills)
+                except Exception as error:  # noqa: BLE001 - one Skill's failure is reported, the others go on
+                    logger.warning("gtmworks: %s on %s not renamed: %s", name, target, error)
+                    if name not in unfinished:
+                        unfinished.append(name)
+                    continue
                 done.append({"from": name, "to": new})
                 skills = _own_skills(root)
-    return done
+    return {"renamed": done, "unfinished": unfinished}

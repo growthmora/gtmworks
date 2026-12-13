@@ -26,8 +26,11 @@ const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe'
 // What a card shows of its role's ask (#2983): a press on its way or taken on this page is this page's own; otherwise an
 // ask the Engine holds in one of the reader's Conversations with Lead (lib/ready-role-marks.ts) is asked, whatever this
 // browser remembers; otherwise what this browser remembers of its own press.
+// An ask the Engine says made an Agent since removed no longer counts, so the role can be added again; a press still
+// sending, or an ask in another Conversation (one made after the marks were read), still does.
 const askOf=(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined=>
- own?.state==='sending'||own?.state==='asked'?own:mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
+ own?.state==='sending'?own:mark?.state==='removed'&&own&&mark.conversations.includes(own.conversation)?undefined
+ :own?.state==='asked'?own:mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
 // The time of a press's ask, read only in its handler: the compiler takes `add`, handed to a card's foot, for render code.
 const clock=()=>Date.now();
 // The chat's failures that say the message is still in the box, in the gallery's own words (#2879).
@@ -75,7 +78,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // An App's state as Connect apps holds it: unknown until its list is read and while the App is still being checked.
  const appLabel=(app:ReadyRole['apps'][number])=>{
   const state=apps?apps.find(item=>item.key===app.key)?.state??'off':undefined;
-  return state===undefined||state==='checking'?{on:false,label:t('appOpen',app.name)}:state==='connected'?{on:true,label:t('appOn',app.name)}:{on:false,label:t('appOff',app.name)};
+  return state===undefined||state==='checking'||state==='unchecked'?{on:false,label:t('appOpen',app.name)}:state==='connected'?{on:true,label:t('appOn',app.name)}:{on:false,label:t('appOff',app.name)};
  };
  // "Add it" sends Lead the role's message; Lead makes the Agent with the Engine's own make-Agent tool, which the plugin offers on its profile alone (#1057).
  async function add(role:ReadyRole) {

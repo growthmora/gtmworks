@@ -135,7 +135,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
 // #2983 (vault decision 0192): what the gallery says of a role is what the Engine holds, never one browser's memory. Another
 // browser of the same Owner sees the role asked for, opening the Conversation that asked, and, once Lead made the Agent
 // there with its make tool, sees it added, opening that Agent; neither offers Add it.
-test('a role asked for in one browser is marked asked in another, and added once Lead made its Agent',async({page,browser})=>{
+test('a role asked for in one browser is marked asked in another, added once Lead made its Agent, and offered again once that Agent is removed',async({page,browser})=>{
  test.setTimeout(180000);
  await open(page,'omar@example.com','/c/rs-learning/chat?new=ready');
  await gallery(page).getByRole('button',{name:'Add Ad critic'}).click();
@@ -164,6 +164,16 @@ test('a role asked for in one browser is marked asked in another, and added once
   await made.getByRole('button',{name:'Open Critic'}).click();
   await expect(second).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   await expect(second.locator('.chat #btn-details')).toHaveAccessibleName(/Critic/);
+  // Once Critic is removed (its profile goes in the Engine too), the role can be added again, in this browser too, whose
+  // memory of the press no longer counts.
+  const critic=new URL(second.url()).pathname.split('/').pop()!;
+  expect((await second.request.post('/api/hermes-agents',{data:{company,agent:critic}})).status()).toBe(200);
+  for(const each of [second,page]) {
+   await each.goto('/c/rs-learning/chat?new=ready');
+   const again=gallery(each).getByRole('article',{name:'Ad critic'});
+   await expect(again.getByRole('button',{name:'Add Ad critic'})).toBeVisible();
+   await expect(again.locator('.tpl__added')).toHaveCount(0);
+  }
  } finally { await other.close(); }
 });
 

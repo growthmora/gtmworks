@@ -50,7 +50,9 @@ write('task-drafts', mine)
 write('task-drafts-own', '---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n')
 (skills / 'task-drafts-own-2').mkdir()
 # A Skill whose folder differs but whose front matter takes the name: the Engine keys its records by that name.
-write('notes/lines', '---\nname: business-lines\ndescription: An Agent wrote this\n---\nOur lines.\n')
+write('notes/lines', '---\nname: business-lines  # an Agent\'s copy\ndescription: An Agent wrote this\n---\nOur lines.\n')
+# An example inside a Skill's own support folder is part of that Skill, not a Skill the Engine finds.
+write('report/templates/task-drafts', '---\nname: task-drafts\ndescription: An example\n---\nExample.\n')
 write('report', '---\nname: report\ndescription: Unrelated\n---\nReport.\n')
 (skills / '.hub').mkdir()
 write('.archive/task-drafts', '---\nname: task-drafts\ndescription: archived\n---\nOld.\n')
@@ -88,18 +90,18 @@ ours = b'---\r\nname: company-knowledge\r\ndescription: Mine\r\n---\r\nOurs.\r\n
 (skills / 'company-knowledge').mkdir()
 (skills / 'company-knowledge' / 'SKILL.md').write_bytes(ours)
 (skills / 'company-knowledge' / 'SKILL.md.gtmworks').mkdir()
-def attempt():
-    try:
-        return reserved.rename(target, ['company-knowledge'], engine=engine)
-    except Exception as error:
-        return [type(error).__name__, (skills / 'company-knowledge' / 'SKILL.md').read_bytes() == ours, (skills / 'company-knowledge-own').exists()]
-answers['unwritten'] = attempt()
+def attempt(names=['company-knowledge']):
+    return [reserved.rename(target, names, engine=engine), (skills / 'company-knowledge' / 'SKILL.md').read_bytes() == ours, (skills / 'company-knowledge-own').exists()]
+# A Skill renamed beside one that cannot be is still renamed and reported.
+write('drafts2', '---\nname: task-drafts\ndescription: Another copy\n---\nMore.\n')
+answers['unwritten'] = attempt(['task-drafts', 'company-knowledge'])
+answers['example'] = (skills / 'report' / 'templates' / 'task-drafts' / 'SKILL.md').read_text(encoding='utf-8')
 (skills / 'company-knowledge' / 'SKILL.md.gtmworks').rmdir()
 records = (skills / '.usage.json').read_text(encoding='utf-8')
 (skills / '.usage.json').write_text('{not json', encoding='utf-8')
 answers['unrecorded'] = attempt()
 (skills / '.usage.json').write_text(records, encoding='utf-8')
-answers['retried'] = attempt()
+answers['retried'] = reserved.rename(target, ['company-knowledge'], engine=engine)
 answers['crlf'] = (skills / 'company-knowledge-own' / 'SKILL.md').read_bytes().decode('utf-8')
 answers['scoped'] = sorted(set(scoped))
 print(json.dumps(answers))
@@ -109,7 +111,7 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  const run=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr||run.stdout);
  const a=JSON.parse(run.stdout);
- assert.deepEqual(a.first,[{from:'business-lines',to:'business-lines-own'},{from:'task-drafts',to:'task-drafts-own-3'}]);
+ assert.deepEqual(a.first,{renamed:[{from:'business-lines',to:'business-lines-own'},{from:'task-drafts',to:'task-drafts-own-3'}],unfinished:[]});
  assert.equal(a.own3,'﻿---\nname: task-drafts-own-3\ndescription: My own drafts rule\n---\nKeep drafts in drafts/.\n','only the name line changes');
  assert.equal(a.note,'a note','every other file moves with it');
  assert.equal(a.taken,'---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n','a Skill already on the next name is not written over');
@@ -123,10 +125,11 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual(a.usage['business-lines'],{use_count:1,locked:true},'the Engine keys a record by the Skill\'s front matter name (tools/skill_usage.py read_skill_name), and the reserved name\'s own record stays');
  assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
  assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
- assert.deepEqual(a.again,[],'a second start renames nothing');
- assert.deepEqual(a.unwritten,['IsADirectoryError',true,false],'a SKILL.md whose new text could not be written is left whole, in its folder');
- assert.deepEqual(a.unrecorded,['JSONDecodeError',true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
- assert.deepEqual(a.retried,[{from:'company-knowledge',to:'company-knowledge-own'}],'and the next start renames it once');
+ assert.deepEqual(a.again,{renamed:[],unfinished:[]},'a second start renames nothing');
+ assert.deepEqual(a.unwritten,[{renamed:[{from:'task-drafts',to:'task-drafts-own-4'}],unfinished:['company-knowledge']},true,false],'a SKILL.md whose new text could not be written is left whole, in its folder, and the rename beside it is kept');
+ assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
+ assert.equal(a.example,'---\nname: task-drafts\ndescription: An example\n---\nExample.\n','an example in a Skill\'s support folder is not a Skill');
+ assert.deepEqual(a.retried,{renamed:[{from:'company-knowledge',to:'company-knowledge-own'}],unfinished:[]},'and the next start renames it once');
  assert.equal(a.crlf,'---\r\nname: company-knowledge-own\r\ndescription: Mine\r\n---\r\nOurs.\r\n','every byte but the name kept, line ends included');
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
  assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
