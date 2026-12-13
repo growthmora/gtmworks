@@ -6,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
+import { openRow } from './settings-row';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { frequentLoops, workerPasses } from './server-time';
 
@@ -163,7 +164,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnetName} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Opening the row writes nothing; picking the model most of them run on writes over the one that differs.
- await page.locator('#md-default-head').click();
+ await openRow(page,'default');
  expect(modelAt(criticProfile)).toBe(gpt);
  await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
  await expect(page.locator('#md-default-held')).toHaveCount(0);
@@ -197,7 +198,7 @@ test('a Manager reads the default model with no control, and cannot apply it', a
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-default');
  await expect(page.locator('#md-default-value')).toHaveText(sonnetName,{timeout:30000});
- await page.locator('#md-default-head').click();
+ await openRow(page,'default');
  await expect(section.getByText('Only an Administrator changes a model.')).toBeVisible();
  await expect(section.getByRole('radio')).toHaveCount(0);
  const from=fake.settings.managementRequests.length;

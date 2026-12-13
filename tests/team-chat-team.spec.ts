@@ -82,7 +82,11 @@ test('two messages sent at the same moment are answered one after the other, eac
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  // A third Member only reads the chat: no Run of theirs, so the page knows an open turn only by the chat's own last message.
+ // Their page's live read is let through only once the first turn ended, as a page opened last on a loaded machine reads
+ // the second turn alone: the first one's reply, which it never held while a turn was drawn live, is still drawn (#2695).
  const reader=await browser.newPage();
+ let letLiveGo=()=>{}; const liveHeld=new Promise<void>(resolve=>{ letLiveGo=resolve; });
+ await reader.route(/\/api\/team-chat-live\?/,async route=>{ await liveHeld; await route.continue(); });
  await signIn(reader,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await Promise.all([send(page,'Plan the launch'),send(second,'Write the ad')]);
  // Each sender sees their own message at once, before its turn starts.
@@ -98,6 +102,7 @@ test('two messages sent at the same moment are answered one after the other, eac
  // Only once the first turn ended does the second start.
  await expect.poll(()=>next.turnStarted===true,{timeout:15000}).toBe(true);
  expect(first.liveEnded).toBe(true);
+ letLiveGo();
  // The second turn is still open, and the first one's reply is drawn once on every page: its live words go when the session
  // holds the reply, whatever turn is queued behind it, so no page draws that reply twice (a bubble of the live words is
  // marked `data-writing`).
