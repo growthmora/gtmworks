@@ -17,6 +17,11 @@ import { useRouter } from 'next/navigation';
 // the change, and the router would show it as it was. So once one is made, each later move inside Settings is read afresh
 // at the address reached, and once the address leaves Settings, where nothing is drawn over the frame, router.refresh()
 // reads the page and the sidebar (a Company's new name) and drops every copy kept from before.
+// The fresh read gives the page a new address to key it by, so React mounts every part drawn under the frame afresh: what a
+// part held is gone, the focus with it (#3142). A part that moves the focus after its change names where it goes
+// (`focus`, an element's id), and once the fresh read is drawn the redraw puts it there, unless the person has put it
+// on a control since; a container of it holding the focus (the page, or the Settings dialog drawn again) is no control. Off
+// the frame the part stays mounted and moves the focus itself.
 // Next drops a replace that a newer one overtakes, so a move and its fresh read are never sent together, and a person who
 // moves on meanwhile is never pulled back: a read waiting for the address is given up after `settle`.
 const settle=10000;
@@ -40,18 +45,28 @@ function whenAddress(ready:(at:string)=>boolean,then:(at:string)=>void,gaveUp=()
  look();
 }
 
+// The focus put on `id` once it is drawn, if what holds it is only a container of it: the control that had it left with
+// the part drawn before.
+function focusOnceDrawn(id:string) {
+ whenAddress(()=>document.getElementById(id)!==null,()=>{
+  const target=document.getElementById(id); const active=document.activeElement;
+  if(target&&(!active||(active!==target&&active.contains(target)))) target.focus({preventScroll:true});
+ });
+}
+
 type Router=ReturnType<typeof useRouter>;
+type RedrawOptions={focus?:string};
 // The copies the router keeps, behind since a fresh read over the frame (one per page): the address last read afresh, and
 // until its mark shows, that read's mark and the address it was asked at, which is the router's, not a move of the person's.
 let behind:{router:Router,read:string,mark:string|null,from:string|null}|null=null;
 // Over the frame: the page at `href` is read afresh under a one-off address, then the address is given back without it.
-function fresh(router:Router,href:string) {
+function fresh(router:Router,href:string,{focus}:RedrawOptions={}) {
  const mark=`${Date.now().toString(36)}${(marksMade++).toString(36)}`;
  const following=behind!==null;
  behind={router,read:withMark(href,null),mark,from:withMark(here(),null)};
  router.replace(withMark(href,mark),{scroll:false});
  const done=()=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; } };
- whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); },done);
+ whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); if(focus) focusOnceDrawn(focus); },done);
  if(!following) requestAnimationFrame(followMoves);
 }
 // Each frame while the router's copies are behind: a move to an address not read since is read afresh there, inside
@@ -67,9 +82,10 @@ function followMoves() {
 }
 
 function redrawsOf(router:Router) {
- const inPlace=()=>{ if(overFrame()) fresh(router,here()); else router.refresh(); };
+ const inPlace=(options?:RedrawOptions)=>{ if(overFrame()) fresh(router,here(),options); else router.refresh(); };
  return {
-  // The page draws the address it shows again, where it is, and every layout over it (the sidebar).
+  // The page draws the address it shows again, where it is, and every layout over it (the sidebar); over the frame, the
+  // focus goes to `options.focus` once drawn.
   inPlace,
   // The page moves to `href` as a link does, and reads it afresh there.
   to:(href:string)=>{

@@ -16,7 +16,7 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 
 // One part of the Company knowledge as an Owner or a Manager sees it (#27; design-reference: sovKnowHTML, saveKnow): the
 // page with its Edit button, which turns it into a text field. Escape cancels and Ctrl or Cmd+S saves; focus goes back to
-// Edit either way. The server checks the Role again, and the page is read again once it has saved. The save says what
+// Edit either way, after a save too when Settings at their own address mount the part afresh (#3142). The server checks the Role again, and the page is read again once it has saved. The save says what
 // text the editor opened: when someone else changed the page meanwhile the server refuses it (#1359), the person's words
 // stay in the field, and the page is read again and shown under it; the next save is made over that text. Edit is offered
 // only on this visit's own read (`fresh`); an editor already open stays when a read again fails. The page is shown as it
@@ -79,7 +79,7 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode once the text is read again after the save, so the old text is never shown in between.
-  kept.clear(); moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); redraw.inPlace();
+  kept.clear(); moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); redraw.inPlace({focus:'know-edit-btn'});
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }
