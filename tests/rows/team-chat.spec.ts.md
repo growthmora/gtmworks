@@ -6,6 +6,7 @@ promise; since #2082 any Member who may write stops a Turn through the watch and
 promise; since #2083 an Agent's question and Permission request are drawn as cards for every Member and answered there, the first of two answers at once counts and both Members see who answered, a Viewer sees the cards with no way to answer and the route refuses one; since #2084 a Member attaches, pastes or drops a file with a message, the Agent reads it, every Member sees it, a Viewer cannot and gtmworks keeps no copy.
 promise; since #3122 the stored stop and answer rows name the Bot Chat session the Engine took them in.
 promise; since #3250 a failed turn is said under the message its Run delivered, never under another Member's newer one, which goes on being answered.
+promise; since #3282 a read of an earlier Run answered after a newer send never lets go of the newer Run.
 runtime: 60 s
 also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
 also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
@@ -20,6 +21,7 @@ decision, extended (#2082)
 decision, extended (#2083)
 decision, extended (#2084)
 decision, extended (#3250)
+decision, extended (#3282)
 decision, extended (#2725)
 decision, extended (#2745)
 decision, extended (#3244)
@@ -37,6 +39,7 @@ decision, extended (#3244)
 | `team-chat.spec.ts` "a Member attaches, pastes and drops a file with a Team chat message: the Agent reads each, every Member sees it, a Viewer cannot, and gtmworks keeps no copy" | stays | New (#2084): a file by the attach button, by a paste and by a drop, each read by the Agent's reply; the Run's words open with the Engine's `@file:` line; both Members see each file chip, after a reload too, never the line; a send tried again with its key, and two tries of one send at once, are the same Run with its file not put on the Engine twice; a Viewer has no composer and the route refuses a Viewer's form with no file written; no stored object, attachment row or text column holds a file's words. Extended (#3255): the Run's words end with where the Agent's tools open each file's copy, which the Agent's own folder of the work folder holds with the same bytes; a retried send and two tries at once copy once, and a Viewer's refused form copies nothing. |
 | `team-chat.spec.ts` "a turn the Agent could not answer stops saying it is writing, and says it was not answered" | stays | New (#1027): a failed Run's state, named by the sender's page, ends the writing line and shows one line that it was not answered. |
 | `team-chat.spec.ts` "a failed turn is said under its own message, while another Member's newer message goes on being answered" | stays | New (#3250): the failed Run is tied to its own message by its delivery, so another Member's newer message is neither called not answered nor kept from its writing line. |
+| `team-chat.spec.ts` "a read of the earlier Run answered after a newer send keeps following the newer Run, whose failure is said" | stays | New (#3282): a read naming the first Run, held until the second send's Run is taken, is let go of by the poll only for the Run it read, so the second Run, failed, is said under its own message. |
 | `team-chat.spec.ts` "the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other" | stays | New (#2081): an Agent that is no Agent of the Company answers 404, a Company the reader is not in is refused, a malformed id is 400, and the Engine holds no watch for any of them. |
 | `team-chat.spec.ts` "a Viewer reads the team chat and cannot write in it" | stays | New (#1027), changed by #1477: the View-only line, no composer, and the route refused with no Run started; the Viewer copies the Agent's reply by keyboard and a Member's message, each as written. |
 | `team-chat.spec.ts` "a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden" | stays | New (#1027), changed by #1031: a message from a profile that is no Agent of the Company is a line naming its handle, with no head of the Engine's; a user turn of no shape gtmworks draws is a plain line, not dropped and not a person's message (a Routine's result was the example until #1029 drew it as that Routine's). |

@@ -437,6 +437,44 @@ test('a failed turn is said under its own message, while another Member\'s newer
  await second.close();
 });
 
+// #3282: a read that named the earlier Run, answered after a newer send's Run was taken, never lets go of the newer one, so
+// its failure is still said under its own message.
+test('a read of the earlier Run answered after a newer send keeps following the newer Run, whose failure is said',async({page})=>{
+ test.setTimeout(150000);
+ fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const runOf=(words:string)=>runsIn().find(run=>String(run.input).endsWith(words));
+ await send(page,'First of two');
+ await expect.poll(()=>runOf('First of two')?.turnStarted,{timeout:20000}).toBe(true);
+ const first=runOf('First of two')!;
+ // Every read of the chat and the second send's answer wait until the test lets them go.
+ let readsGo:()=>void=()=>{}; const readsGate=new Promise<void>(resolve=>{ readsGo=resolve; });
+ let sendGo:()=>void=()=>{}; const sendGate=new Promise<void>(resolve=>{ sendGo=resolve; });
+ const named:string[]=[];
+ const chat=(url:URL)=>url.pathname==='/api/team-chat';
+ await page.route(chat,async route=>{
+  if(route.request().method()==='GET') { named.push(new URL(route.request().url()).searchParams.get('run')??''); await readsGate; }
+  else await sendGate;
+  await route.continue();
+ });
+ await send(page,'Second of two');
+ // A read made after the send still names the first Run, while the second's answer waits.
+ const before=named.length;
+ await expect.poll(()=>named.slice(before).includes(first.id),{timeout:20000}).toBe(true);
+ // The first Run fails; the second's answer then comes, naming its own Run; only then is the first Run's end read.
+ fake.settings.ending='failed';
+ fake.settings.release(first.id);
+ await expect.poll(()=>first.liveFailed,{timeout:20000}).toBe(true);
+ const answered=page.waitForResponse(response=>chat(new URL(response.url()))&&response.request().method()==='POST');
+ sendGo(); await answered;
+ readsGo();
+ // The second Run fails too: its note is under its own message, read by the Run the page still follows.
+ await expect.poll(()=>runOf('Second of two')?.turnStarted,{timeout:20000}).toBe(true);
+ fake.settings.release(runOf('Second of two')!.id);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Second of two'}).locator('[data-outcome=not-answered]')).toHaveCount(1,{timeout:20000});
+ await page.unroute(chat);
+});
+
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
