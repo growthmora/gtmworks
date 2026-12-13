@@ -178,10 +178,18 @@ remove_old_mailbox() {
 # run is in flight and only moved to .work-sandbox-image when the run succeeds (#393), so a run that failed records no
 # image it did not finish with. Every sandbox of an install reads that one file.
 work_sandbox_tag=gtmworks-work-sandbox:local
+# A reference pinned by digest that Docker already holds is exactly the image the release names, so it is not asked of
+# the registry again: an automatic update downloaded it before its last quiet check (scripts/get.sh automatic_images), and
+# a registry that is slow or does not answer neither widens the gap before the Engines' recreation nor fails the run
+# (#3195). A reference without a digest is pulled as before.
+pull_unless_held() {
+  case "$1" in *@sha256:*) ! docker image inspect --format present "$1" > /dev/null 2>&1 || return 0;; esac
+  docker pull "$1"
+}
 work_sandbox_image() {
   if [ -n "$sandbox_image" ]; then
     echo "Pulling the work sandbox image: $sandbox_image"
-    docker pull "$sandbox_image" || return 1
+    pull_unless_held "$sandbox_image" || return 1
     printf '%s\n' "$sandbox_image" > .install-lock/work-sandbox-image
   else
     # Tests only (#401): CI's install areas load the run's one sandbox image under this tag, as they load the app image.
@@ -2651,7 +2659,7 @@ fi
 # replaced.
 if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; refuse_one_engine_update || exit 1; fi
 if [ -n "$release_image" ]; then
-  docker pull "$release_image"
+  pull_unless_held "$release_image"
   # The app image this update replaces (#2110), read before the record goes: the clean-up at the end keeps it for a
   # go-back, and a restore's own final update runs the release it just put back, so it has no other release to remove.
   if [ "$operation" = update ]; then previous_release_image=$(cat .install-release 2> /dev/null || true); fi

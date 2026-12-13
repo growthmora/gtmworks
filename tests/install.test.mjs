@@ -351,6 +351,57 @@ esac
  }
 });
 
+// #3195: an automatic update downloads its images before its last quiet check (scripts/get.sh automatic_images), so the
+// installer it runs pulls neither the release image nor the work sandbox image when Docker already holds it by the
+// digest the release pins: a pull by digest still asks the registry, which would widen the gap before the Engines'
+// recreation and fail the update while the registry does not answer. An image Docker lacks is pulled as before.
+test('a release update pulls neither the release image nor the work sandbox image Docker already holds by digest', t => {
+ const image=`ghcr.io/${repository}:1.2.3@sha256:${'a'.repeat(64)}`;
+ const sandboxImage=`ghcr.io/${repository}-sandbox:1.2.3@sha256:${'b'.repeat(64)}`;
+ const update=held=>{
+  const directory=mkdtempSync(join(tmpdir(),'gtmworks-held-images-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  for(const folder of ['bin','lib','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+  for(const name of ['install-env.mjs','setup-code.mjs','setup-link.mjs','settings.mjs','supabase-settings.mjs']) copyFileSync(join('lib',name),join(directory,'lib',name));
+  writeFileSync(join(directory,'.env.install'),'existing secrets\nHERMES_API_KEY='+'a1'.repeat(32)+'\n');
+  writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
+  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ # Whether Docker holds an image, answered from HELD.
+ 'image inspect --format present '*) case " $HELD " in *" $5 "*) exit 0;; esac; exit 1;;
+ *' ps -q --status running worker') echo worker-id;;
+ *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'.State.Health.Status'*) echo healthy;;
+ *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+ *'count(*) from public.companies'*) echo 1;;
+ *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+ *'moved main agents'*) echo 0;; *'moved main companies'*) :;;
+ *'exec -T db psql'*) cat > /dev/null;;
+esac
+`,{mode:0o755});
+  const installer=readFileSync('scripts/install.sh','utf8');
+  writeFileSync(join(directory,'install.sh'),installer.replace('release_image=','release_image='+image).replace('sandbox_image=','sandbox_image='+sandboxImage));
+  writeFileSync(join(directory,'docker-compose.install.yml'),`name: gtmworks-install\nservices:\n  db:\n    image: ${image}\n`);
+  const commands=join(directory,'commands');
+  writeFileSync(commands,'');
+  const result=spawnSync('sh',['install.sh','update'],{cwd:directory,encoding:'utf8',
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GH_TOKEN:'',HELD:held.join(' ')}});
+  return {...result,lines:readFileSync(commands,'utf8').split('\n')};
+ };
+ const extracted=line=>line.startsWith('run --rm --user ')&&line.includes(` ${image} sh -ec `);
+ const started=line=>/ -f docker-compose\.install\.yml .*\bup -d --wait /.test(line);
+ const warm=update([image,sandboxImage]);
+ assert.equal(warm.status,0,warm.stderr);
+ assert.deepEqual(warm.lines.filter(line=>line.startsWith('pull ')),[],'nothing Docker holds is pulled');
+ assert.ok(warm.lines.some(extracted),`the release's files are still extracted: ${warm.lines.join(' | ')}`);
+ assert.ok(warm.lines.some(started),`the app still starts: ${warm.lines.join(' | ')}`);
+ const cold=update([]);
+ assert.equal(cold.status,0,cold.stderr);
+ assert.deepEqual(cold.lines.filter(line=>line.startsWith('pull ')),[`pull ${image}`,`pull ${sandboxImage}`],'an image Docker lacks is pulled');
+ assert.ok(cold.lines.findIndex(line=>line===`pull ${image}`)<cold.lines.findIndex(extracted),'the release image is pulled before its files are extracted');
+});
+
 // #1058: a source update to v0.3.0, the newest release whose worker still moves Agents, must be allowed to pass through
 // the refusal; the downloaded installer that already has the new files says how to recover.
 test('a source update to the release that moves Agents skips the profile guard, and the downloaded installer says how to recover', () => {
@@ -360,7 +411,7 @@ test('a source update to the release that moves Agents skips the profile guard, 
  // source one to the releases that move it; a release install's update and a plain install run refuse it the same way.
  assert.match(install,/refuse_moved_main_agent \|\| return 1\n  refuse_one_engine_update \|\| return 1\nelif \[ "\$operation" = update \] && \[ "\$GTMWORKS_UPDATE_DOWNLOADED" = 1 \]/);
  assert.match(install,/if \[ "\$operation" = install \] && previous_release_engine; then [^\n]*refuse_one_engine_update \|\| exit 1; fi/);
- assert.ok(install.indexOf('refuse_one_engine_update || return 1')<install.indexOf('  docker pull "$release_image"'),'refused before the pull');
+ assert.ok(install.indexOf('refuse_one_engine_update || return 1')<install.indexOf('  pull_unless_held "$release_image"'),'refused before the pull');
  assert.match(install,/Run sh scripts\/install\.sh update v0\.3\.0 first, then run this update again\./);
  assert.match(install,/No migration ran: the release you run still serves\./);
  assert.match(install,/compose up -d --wait --wait-timeout 300 db\n  # An archive whose Agents still share[\s\S]*?refuse_agents_on_company_profile \|\| return 1\n  refuse_moved_main_agent \|\| return 1\n  apply_migrations \|\| return 1/);

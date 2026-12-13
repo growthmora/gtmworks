@@ -30,6 +30,8 @@ case "$*" in
   *'cp -R /app/install/.'*) sh "$BRING_NEXT";;
   *alpine:3.21*'Extracting update source'*) sh "$BRING_NEXT"; exit "\${EXTRACTION_EXIT:-0}";;
   *alpine:3.21*) exit 0;;
+  # A machine that holds no image pulls each the release pins (#3195).
+  'image inspect --format present '*) exit 1;;
   *'pull '*sandbox*) exit "\${SANDBOX_PULL_EXIT:-0}";;
   *'build --tag gtmworks-work-sandbox:local sandbox'*) exit "\${SANDBOX_BUILD_EXIT:-0}";;
   *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
