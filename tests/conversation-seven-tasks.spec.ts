@@ -215,6 +215,16 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  await expect(panel).toHaveCount(0);
 });
 
+// The page's recorders (as tests/conversation-live-voice.spec.ts keeps them): the composer's clock runs from the press,
+// before the browser hands over the microphone (app/composer-mic.tsx), so the clock alone does not say a word was heard.
+const recordersStub=()=>{
+ const recorders:MediaRecorder[]=[];
+ (window as unknown as {recorders:MediaRecorder[]}).recorders=recorders;
+ const Recorder=window.MediaRecorder;
+ window.MediaRecorder=class extends Recorder { constructor(...made:ConstructorParameters<typeof MediaRecorder>) { super(...made); recorders.push(this); } } as typeof MediaRecorder;
+};
+const recording=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.some(made=>made.state==='recording'));
+
 // The page's sounds, each one's source and state; the test ends one by hand (as tests/conversation-read-aloud.spec.ts).
 const soundsStub=()=>{
  const sounds:{src:string,state:string,end:()=>void}[]=[];
@@ -239,6 +249,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  fake.settings.transcriptionTranscript=arabic;
  const conversation=fresh();
  await page.addInitScript(soundsStub);
+ await page.addInitScript(recordersStub);
  await opening(page,conversation);
  await box(page).fill(`CALL skills_list {}\nHOLD\nREPLY ${reply}\n`);
  await box(page).focus();
@@ -247,7 +258,13 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  await page.keyboard.press('Control+Shift+Space');
  expect((await (await listening).json()).language).toBe('ar');
  await expect(page.locator('.composer.is-rec')).toBeVisible();
- await expect(page.locator('.composer__rec')).toContainText('0:01',{timeout:20000});
+ const clock=page.locator('.composer__rec');
+ await expect(clock).toContainText('0:01',{timeout:20000});
+ // The microphone records, and the clock moves on once more after it did: a stop before then has heard nothing to
+ // write, and the box gets no words (#2050's repeats in `specs`, run 49090100851).
+ await expect.poll(()=>recording(page),{timeout:20000}).toBe(true);
+ const shown=await clock.textContent();
+ await expect(clock).not.toHaveText(shown??'',{timeout:20000});
  await page.keyboard.press('Control+Shift+Space');
  await expect(box(page)).toHaveValue(new RegExp(`${arabic}$`),{timeout:20000});
  expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
