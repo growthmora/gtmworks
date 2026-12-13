@@ -16,7 +16,7 @@ create function pg_temp.connect(name text) returns void language sql as $$
  select extensions.dblink_connect(name,format('host=%s port=%s dbname=%s user=%s password=postgres',
   coalesce(host(inet_server_addr()),'127.0.0.1'),current_setting('port'),current_database(),current_user))::text $$;
 -- Waits until the session's query is held on a lock or has finished: its answer then says which.
-create function pg_temp.held(name text) returns text language plpgsql as $$
+create function pg_temp.wait_state(name text) returns text language plpgsql as $$
 begin
  for i in 1..200 loop
   if extensions.dblink_is_busy(name)=0 then return 'finished'; end if;
@@ -77,7 +77,7 @@ select extensions.dblink_exec('deletion','set local role authenticated');
 select * from extensions.dblink('deletion','select public.delete_my_account()::text') t(r text);
 select extensions.dblink_exec('company','begin');
 select extensions.dblink_send_query('company',$q$/*company*/ select public.create_company_with_owner('a3127000-0000-4000-8000-000000000011','Lock first','a3127000-0000-4000-8000-000000000001',null,null,'lock-3127-first')$q$);
-select is(pg_temp.held('company'),'waiting','a Company add naming a person whose Delete account is under way waits for it');
+select is(pg_temp.wait_state('company'),'waiting','a Company add naming a person whose Delete account is under way waits for it');
 select extensions.dblink_exec('deletion','commit');
 select matches(pg_temp.outcome('company'),'accountClosed','and is then refused for the closed account');
 select extensions.dblink_exec('company','commit');
@@ -91,7 +91,7 @@ select extensions.dblink_exec('deletion','begin');
 select extensions.dblink_exec('deletion',$q$set local "request.jwt.claim.sub" to 'a3127000-0000-4000-8000-000000000002'$q$);
 select extensions.dblink_exec('deletion','set local role authenticated');
 select extensions.dblink_send_query('deletion',$q$/*deletion*/ select public.delete_my_account()$q$);
-select is(pg_temp.held('deletion'),'waiting','a Delete account while a Company add naming the person is under way waits for it');
+select is(pg_temp.wait_state('deletion'),'waiting','a Delete account while a Company add naming the person is under way waits for it');
 select extensions.dblink_exec('company','commit');
 select is(pg_temp.outcome('deletion'),'OK','and then goes through');
 select extensions.dblink_exec('deletion','commit');

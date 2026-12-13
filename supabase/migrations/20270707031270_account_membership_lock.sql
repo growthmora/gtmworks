@@ -116,8 +116,7 @@ begin
  -- The person's lock (#3127), read under it: a Delete account of theirs waits for this seat or Guest standing, or this
  -- reads its ban.
  select u.banned_until into banned from auth.users u where u.id=person for share;
- if banned>now() then
-  raise exception 'accountClosed' using errcode='42501'; end if;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  if not exists(select 1 from public.people p where p.id=person) then
   if person_name is null then
    select split_part(u.email,'@',1) into person_name from auth.users u where u.id=person;
