@@ -1,0 +1,6 @@
+{
+ "issue": 3028,
+ "date": "2026-12-13",
+ "en": { "title": "Search finds apps and ready-made agents, and chats open faster", "body": "Ctrl K and the sidebar’s search now find an app or a ready-made agent by its name, and a chat shows its messages and lets you send sooner, while a reply your agent gives a task’s update can be stopped like any other." },
+ "ar": { "title": "البحث بيلاقي التطبيقات والوكلاء الجاهزين، والشاتات بتفتح أسرع", "body": "Ctrl K والبحث اللي في الشريط الجانبي بقوا بيلاقوا التطبيق أو الوكيل الجاهز باسمه، والشات بيعرض رسايله ويخليك تبعت أسرع، والرد اللي وكيلك بيرده على تحديث مهمة بقى ينفع يتوقف زي أي رد." }
+}
