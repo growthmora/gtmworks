@@ -67,6 +67,20 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .tpl__hand .gw-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--gw-text-2); }
 .gw .tpl__foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
 .gw .tpl__tools { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; }
+/* Each App tile is a button that opens Connect apps on it (#2983): one the Company connected carries a check at its corner,
+   one it did not is drawn faded until hovered or focused; its name and state are its label. */
+.gw .tpl__app { position: relative; display: inline-flex; flex: none; border-radius: var(--gw-r-xs); cursor: pointer; }
+.gw .tpl__app:not(.is-on) .tool-tile { opacity: .55; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .tpl__app:is(:hover, :focus-visible) .tool-tile { opacity: 1; }
+.gw .tpl__app-on {
+  position: absolute; inset-block-end: -3px; inset-inline-end: -3px; width: 12px; height: 12px; border-radius: var(--gw-r-full);
+  display: inline-flex; align-items: center; justify-content: center; background: var(--gw-primary); color: var(--gw-on-primary);
+  outline: 1.5px solid var(--gw-bg-pane); --od-icon-size: 8px;
+}
+.gw .tpl__app-on .gw-icon { width: 8px; height: 8px; }
+/* A role asked for, or made into an Agent (design-reference: .tpl__added). */
+.gw .tpl__added { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; --od-icon-size: 13px; }
+.gw .tpl__added .gw-icon { width: 13px; height: 13px; }
 .gw .ac-card .pp-tools { display: inline-flex; gap: 4px; margin-inline-end: 6px; vertical-align: -6px; }
 /* An app's tile (design-reference: .tool-tile; components/app-tile.tsx): the brand mark or the app's letters, on the
    gallery's cards and in Settings, Apps. A brand mark keeps a white tile in the dark theme, as the reference does. */

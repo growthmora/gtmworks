@@ -12,6 +12,7 @@ import { useLineWords } from '@/app/card-line';
 import { boardChoice, boardQuery, useBoardChoice } from '@/app/board-read';
 import './board-archive.css';
 import { counted } from '@/lib/i18n.mjs';
+import { readOrder } from '@/lib/read-order';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
 // cwRestore, cwConfirm, the board's archive icon, .arch-list). One Card from its window's More menu, several from select
@@ -141,12 +142,16 @@ type Page={cards:Archived[],total:number,next:number|null};
  * The archived Cards in place of the columns: fifty at a time, "Show more" for the next fifty, the search asking the
  * server for every archived title. Each row opens the Card over the board; a Member who may write restores it. `version`
  * reads the list again from its start; `total` tells the board how many there are.
+ * Each read, from the start or the next fifty, takes its number when it is asked for (the store ADR's point 5,
+ * lib/read-order.ts): an answer older than one drawn is dropped, so a "Show more" asked before the list is read again
+ * never puts the older list back over the newer one (#2984). A failed read draws nothing.
  */
 export function ArchivedList({company,writer,query,version,cardHref,openCard,restore,total}:{company:string,writer:boolean,query:string,version:number,
  cardHref:(id:string)=>string,openCard:(event:MouseEvent<HTMLAnchorElement>,id:string)=>void,restore:(ids:string[])=>void,total:(count:number)=>void}) {
  const {t,locale}=useI18n(); const lineWords=useLineWords(); const board=useBoardChoice(company);
  const [page,setPage]=useState<(Page&{query:string})|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const said=useRef(total); useEffect(()=>{ said.current=total; });
+ const [order]=useState(readOrder);
  async function read(from:number,keep:Archived[]) {
   setState('reading');
   const answer=await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&from=${from}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
@@ -155,11 +160,21 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  }
  useEffect(()=>{
   let live=true;
-  const timer=setTimeout(()=>void read(0,[]).then(found=>{ if(!live) return; if(found) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }),query?250:0);
+  // A read again fences every read asked before it: a "Show more" still out would answer onto the list before, and the
+  // list waits for the read again (its `reading`), so no "Show more" is asked from that list either (#2984).
+  order.fence();
+  const timer=setTimeout(()=>{ const asked=order.next(); void read(0,[]).then(found=>{
+   if(!live||order.older(asked)) return;
+   if(found&&order.draw(asked)) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }); },query?250:0);
   return ()=>{ live=false; clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` is this render's; the list reads again on these
  },[company,board,query,version]);
- const more=async()=>{ if(!page?.next) return; const found=await read(page.next,page.cards); if(found) { setPage({...found,query}); setState('read'); } else setState('failed'); };
+ const more=async()=>{
+  if(!page?.next) return;
+  const asked=order.next(); const found=await read(page.next,page.cards);
+  if(order.older(asked)) return;
+  if(found&&order.draw(asked)) { setPage({...found,query}); setState('read'); } else setState('failed');
+ };
  const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>
   :<span className="arch-none" aria-hidden="true"/>;

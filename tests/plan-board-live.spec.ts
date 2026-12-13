@@ -683,6 +683,75 @@ test('a Plan card added between the board\'s read and its socket\'s watch is on 
  } finally { holdRead(); await Promise.all([one.context.close(),other.context.close(),third.context.close()]); }
 });
 
+test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good, drops or says no newest change settles (#3119)',async({browser})=>{
+ let closedBoard='';
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Shows a mirror',['Ideas']);
+  const elsewhere=await boardWith(one.page.request,'Mirrored from',['Shown']);
+  expect((await call(one.page.request,'POST',`cards/${elsewhere.card}/mirror`,{board,list:lists.Ideas,position:2**47})).status).toBe(201);
+  const shut=await boardWith(one.page.request,'Closed for good',['Ideas']);
+  expect((await call(one.page.request,'POST',`cards/${elsewhere.card}/mirror`,{board:shut.board,list:shut.lists.Ideas,position:2**47})).status).toBe(201);
+  closedBoard=shut.board;
+  const socket=await heldSocket(other.context);
+  socket.connect();
+  const reads=boardReads(other.page,board);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  // Drawn at once, the mirror with it, while the hello waits: the hello reads it again, so it is not settled yet.
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','true');
+  expect(reads).toHaveLength(1);
+  // The hello: the board is read once more, and settles once that read is drawn.
+  socket.release();
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  expect(reads).toHaveLength(2);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+ // A socket the gate refuses for good (the person's session over) never says hello: the board drawn is settled as it is.
+ const third=await signedIn(browser,'manager@example.com');
+ try {
+  await third.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ socket.close(); });
+  await third.context.route(url=>url.pathname===`${addon}/api/me`,route=>route.fulfill({status:404,body:'{}'}));
+  await third.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(third.page);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','closed');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await third.context.close(); }
+ // A socket that drops before its hello and is opened again, and again: the page says it is reconnecting, and the board
+ // drawn is settled as it is, not held for a hello that may be long in coming.
+ const fourth=await signedIn(browser,'manager@example.com');
+ try {
+  await fourth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ socket.close(); });
+  await fourth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fourth.page);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fourth.context.close(); }
+ // A hello that says no newest change (a store that keeps none): the board is read again, and settles once it is drawn.
+ const fifth=await signedIn(browser,'manager@example.com');
+ try {
+  await fifth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    let read:{kind?:string,lastChange?:number}|null=null;
+    try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+    if(read?.kind==='hello') { delete read.lastChange; socket.send(JSON.stringify(read)); } else socket.send(message);
+   });
+  });
+  await fifth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fifth.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fifth.context.close(); }
+});
+
 test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

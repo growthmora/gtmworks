@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
+import { useSettingsRedraw } from './settings-redraw';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
 
@@ -21,7 +21,7 @@ const recent=10*60*1000;
 // does (#1367).
 export function AddonsSection({company,companyName,initial,available,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,bySource?:boolean}) {
  const {t}=useI18n();
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const [rows,setRows]=useState<AddonRow[]|null>(initial);
  // When the rows were last read: how recently the updater ended a request is judged against it.
  const [readAt,setReadAt]=useState(()=>Date.now());
@@ -29,29 +29,29 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
  const busy=(list:AddonRow[])=>list.some(row=>addonStanding(row).working||row.erasing);
  const working=!!rows&&busy(rows);
  // While the updater has a request or the Add-on has data to delete, the page reads it again; once it ends, the
- // Company's navigation is drawn again too.
+ // Company's navigation is drawn again too: at once, or at Settings' own address once they are left (#3035).
  useEffect(()=>{
   if(!working) return;
   let live=true;
   const timer=setInterval(()=>void readAddons(company).then(answer=>{
    if(!live||!answer.rows) return;
    take(answer.rows);
-   if(!busy(answer.rows)) router.refresh();
+   if(!busy(answer.rows)) redraw.inPlace();
   }).catch(()=>{}),poll);
   return ()=>{ live=false; clearInterval(timer); };
- },[working,company,router]);
+ },[working,company,redraw]);
  if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread">{t('addonActionFailed')}</p></div>;
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
    {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
-    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); router.refresh(); }}/>)}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }} onDone={()=>redraw.inPlace()}/>)}
   </ul>
  </section>;
 }
 
 type CatalogueAddon = typeof addonCatalogue[number];
-function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void}) {
+function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows,onDone}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void,onDone:()=>void}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition();
  const [error,setError]=useState('');
@@ -61,13 +61,14 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
  const standing=addonStanding(row);
  const name=t(addon.name);
  const id=`addon-${addon.key}`;
- type Answer={rows?:AddonRow[],outcome?:string};
- // The database's reason for a refusal is said (a name typed wrong, the Add-on still on); anything else is a failure.
+ type Answer={rows?:AddonRow[],outcome?:string,done?:boolean};
+ // The database's reason for a refusal is said (a name typed wrong, the Add-on still on); anything else is a failure. A
+ // change made whose rows were not read again after it still draws the page again, so the navigation follows it.
  const act=(run:()=>Promise<Answer>,after?:()=>void)=>startTransition(async()=>{
   setError(''); setDeleted(false);
   const answer:Answer=await run().catch(()=>({outcome:'addonActionFailed'}));
   if(answer.rows) { onRows(answer.rows); after?.(); }
-  else setError(answer.outcome??'addonActionFailed');
+  else { setError(answer.outcome??'addonActionFailed'); if(answer.done) onDone(); }
  });
  // What the updater is doing or last did: an install when the install has no version yet. How an update ended is said
  // for a few minutes after it, a failure until the next request.
