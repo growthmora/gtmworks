@@ -140,7 +140,7 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
 });
 
 // Class B (#3284): at 390 every figure of Per agent lies inside the viewport with no sideways scroll, one Company's rows
-// with no Company column, and several Companies' with each Company under its Agent's name.
+// with no Company column, and several Companies' with each Company under its Agent's name, each row its own and shown (#3300).
 test('at 390 Per agent shows every figure beside its Agent with no sideways scroll',async({browser})=>{
  for(const email of ['manager@example.com','omar@example.com']) {
   const context=await browser.newContext({viewport:{width:390,height:844}}); const viewer=await context.newPage();
@@ -153,12 +153,12 @@ test('at 390 Per agent shows every figure beside its Agent with no sideways scro
    await expect(table.getByRole('columnheader',{name:'Company',exact:true})).toHaveCount(0);
    // Each Agent row, found by its own Company and name, draws that Company under the name and shows it (#3300); one
    // Company's rows draw none. The hidden Company cell still holds the row's Company, so the row is found by it.
-   const under=(company:string,agent:string)=>table.locator('tbody tr').filter({hasText:company})
-    .locator('td.usage-agent').filter({hasText:new RegExp(`^${agent}$`)})
+   const companyLabel=(company:string,agent:string)=>table.locator('tbody tr').filter({hasText:company})
+    .locator('td.usage-agent').filter({hasText:new RegExp(`^${agent.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`)})
     .evaluate(cell=>{ const after=getComputedStyle(cell,'::after'); return {content:after.content,display:after.display}; });
    if(email==='omar@example.com') {
     for(const [company,agent] of [['RS Learning','Lead'],['RS Learning','Writer'],['Aleem','Lead']]) {
-     const label=await under(company,agent);
+     const label=await companyLabel(company,agent);
      expect(label.content,`${company}'s ${agent} names its own Company`).toBe(`"${company}"`);
      expect(label.display,`${company}'s ${agent} shows its Company`).not.toBe('none');
     }
