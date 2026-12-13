@@ -375,6 +375,22 @@ test('a second ChatGPT account is added beside the first, each subscription keep
   // Signing the first account in again renews it in place.
   await signIn('said');
   assert.deepEqual((await read()).accounts.map(row=>row.account),both.accounts.map(row=>row.account));
+  // #3205: Sign in again on a named account asks with its id, and the approval answers the provider's accounts as the
+  // Engine now lists them, so the page sees whether the login was the named account (no new id) or another one (added).
+  const again=async(account,login)=>{
+   const {body:{session}}=await ask(owner,driver,{intent:'start'});
+   fake.settings.approve(session,login);
+   return ask(owner,driver,{intent:'poll',session,account});
+  };
+  const codex=both.accounts.filter(row=>row.provider==='openai-codex').map(row=>row.account);
+  assert.deepEqual(await again(codex[0],'said'),{status:200,body:{status:'approved',accounts:codex}},'the named account signed in again: no new id');
+  const other=await again(codex[0],'someone-else');
+  assert.equal(other.status,200);
+  assert.equal(other.body.accounts.length,3);
+  assert.deepEqual(other.body.accounts.slice(0,2),codex,'another login is added beside the named one');
+  assert.deepEqual(await ask(owner,driver,{intent:'poll',session:'abcdefgh',account:'not an id'}),{status:400,body:{error:'signInInvalid'}});
+  // The other login leaves again, as the Engine would remove it, so the rest of the test reads the two it had.
+  fake.settings.defaultPool['openai-codex'].pop();
   // A disconnect of the whole provider would take both accounts: it is refused, and both stay.
   assert.deepEqual(await ask(owner,driver,{intent:'disconnect'}),{status:409,body:{error:'signInAccountNeeded'}});
   assert.equal((await read()).accounts.length,3);

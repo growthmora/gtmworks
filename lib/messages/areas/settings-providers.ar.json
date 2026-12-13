@@ -141,5 +141,6 @@
   "settingsStatusAnd": "، ",
   "settingsStatusNoModel": "لسه ما عندهمش موديل يردّوا بيه.",
   "settingsStatusAgentNoModel": "لسه من غير موديل",
-  "providersRemoveUnknown": "ماقدرناش نتأكد مين من الوكلاء هيبطّل يرد."
+  "providersRemoveUnknown": "ماقدرناش نتأكد مين من الوكلاء هيبطّل يرد.",
+  "providersSignedInOther": "تسجيل الدخول ده كان بحساب ChatGPT تاني، فاتضاف لوحده. {0} لسه محتاج تسجّل دخول تاني."
 }

@@ -452,6 +452,30 @@ test('two ChatGPT accounts and a Claude one are rows of their own beside a key, 
   expect(document.body.innerHTML).not.toMatch(/sk-|token/);
 });
 
+// #3205: Sign in again on a named ChatGPT account checks the account it signed in to. The approval names the provider's
+// accounts as the Engine lists them now: an id the list did not show is another login, added beside the named one, so the
+// row says the named account still needs its sign-in, never "Signed in". The same account again adds no id.
+test('Sign in again on a named ChatGPT account says when the login was another account, and the named one still needs a sign-in', async () => {
+  for (const [login, listed] of [['other', ['86c091', '61b59d', 'f00ba7']], ['same', ['86c091', '61b59d']]] as const) {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body);
+      const answer = body.intent === 'start' ? { session: 'session-3205', code: 'ABCD-1234', link: 'https://auth.openai.com/codex/device', interval: 1 } : { status: 'approved', accounts: listed };
+      return Promise.resolve(new Response(JSON.stringify(answer)));
+    });
+    const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.filter(row => row.provider === 'openai-codex'), names: { 'openai-codex:61b59d': 'ChatGPT · Said' } });
+    // The page keeps a row open across draws (app/visit-state.ts): the second round finds it open.
+    if (!shown().includes('pv-d-sub-openai-codex-61b59d')) open('sub-openai-codex-61b59d');
+    await screen.getByRole('button', { name: en.providersSignInAgainLabel.replace('{0}', 'ChatGPT · Said') }).click();
+    await expect.poll(() => sent.length, { timeout: 5000 }).toBe(2);
+    expect(sent).toEqual([{ company, provider: 'openai-codex', intent: 'start' }, { company, provider: 'openai-codex', intent: 'poll', session: 'session-3205', account: '61b59d' }]);
+    const said = () => document.querySelector('#pv-d-sub-openai-codex-61b59d [role=alert]')?.textContent ?? null;
+    if (login === 'other') await expect.poll(said).toBe(en.providersSignedInOther.replace('{0}', 'ChatGPT · Said'));
+    else { await expect.poll(() => refresh.mock.calls.length).toBe(1); expect(said()).toBeNull(); }
+    await screen.unmount(); refresh.mockReset();
+  }
+});
+
 test('the Owner names an account in its row, or gives back its own name with an empty one; a member reads the name only', async () => {
   const sent: { url: string, body: object }[] = [];
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return Promise.resolve(new Response('{"name":"x"}')); });
