@@ -1,0 +1,6 @@
+{
+ "issue": 3205,
+ "date": "2026-12-13",
+ "en": { "title": "Sign in again on a ChatGPT account says when you used another account", "body": "If Sign in again on a named ChatGPT account is approved with a different ChatGPT login, Providers now says that login was added as an account of its own and that the named one still needs signing in, instead of saying it is connected." },
+ "ar": { "title": "«سجّل دخول تاني» على حساب ChatGPT بيقولك لو دخلت بحساب تاني", "body": "لو «سجّل دخول تاني» على حساب ChatGPT متسمّي اتوافق عليه بحساب ChatGPT مختلف، المزوّدين بقت بتقول إن الحساب ده اتضاف لوحده وإن الحساب المتسمّي لسه محتاج تسجّل دخول عليه، بدل ما تقول إنه اتوصل." }
+}

@@ -123,5 +123,6 @@
   "settingsModelsEachValueOne": "وكيل واحد",
   "settingsModelsEachValueTwo": "وكيلين",
   "settingsModelsEachValueFew": "{0} وكلاء",
-  "settingsModelsEachValueMany": "{0} وكيل"
+  "settingsModelsEachValueMany": "{0} وكيل",
+  "settingsUndoneKept": "رجعنا التغيير. اللي اتغيّر لوحده بعدها فضل زي ما هو: {0}."
 }

@@ -113,7 +113,28 @@ test('a stopped Engine\'s answer replaces a kept list and says the Engine is not
   const again = await draw(company, 'en', 2);
   await expect.poll(() => document.querySelector('#sub-no-engine')?.textContent, { timeout: 8000 }).toBe(en.noEngine);
   expect(document.querySelector('#pv-read-again')).toBeNull();
+  // #3109: the open tab asks again on the pause, and once the Engine is back its list replaces "isn't running".
+  stub(part => read[part] as object);
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent, { timeout: 8000 }).toBe(en.providersWorking);
+  expect(document.querySelector('#sub-no-engine')).toBeNull();
   await again.unmount();
+});
+
+// #3109: a quota read that was good once (none out) and then fails says the list is read again, as an unread one does:
+// its older marks are no answer for the keys now. A good quota read clears the line again.
+test('a key quota read that fails after a good one says the list is read again', async () => {
+  let quota: 'good' | 'fail' = 'good';
+  stub(part => part === 'keysOut' ? quota === 'good' ? { keysOut: [] } : 'fail' : part === 'signIns' ? { ...read.signIns as object, keysOut: null } : read[part] as object);
+  const screen = await draw('co-quota-3109');
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersWorking);
+  expect(document.querySelector('#pv-read-again')).toBeNull();
+  // The next read of the quota alone, asked by a save that draws the section again, fails.
+  quota = 'fail';
+  await screen.rerender(<LanguageProvider language="en"><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} asked={2}/></LanguageProvider>);
+  await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
+  quota = 'good';
+  await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();
+  await screen.unmount();
 });
 
 test('a failed read keeps the last good read and says it is read again', async () => {

@@ -71,8 +71,10 @@ export const partUrl=(company:string,part:string,with_:Record<string,string|unde
 // a failed read, never one to keep.
 const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T>=>{ const entry=(url?keptOf(url):undefined)??drawn; return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
 // A part no one needs yet (`url` null, #2997: an Agent's model choices before its picker is reached for) reads nothing and
-// is never busy; it reads once it is given its address.
-export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean):PartRead<T> {
+// is never busy; it reads once it is given its address. `waiting` says a good read still says something is missing (a
+// stopped Engine, unread choices: lib/settings-part-good.mjs `waitingInShape`, #3109): it is shown as any good read is, and
+// asked again on the failed-read pause while the part is open, until a read says nothing is missing.
+export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
@@ -118,7 +120,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
     if(body&&!partial&&good(body.data as T)) {
      if(readerOf===reader&&body.partial!==true) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()});
      setRead({data:body.data as T,readAt:body.readAt,asked,state:'read',kept:true});
-     if(body.partial===true) again();
+     if(body.partial===true||waiting(body.data as T)) again();
      return;
     }
     fail(body?.data as T|undefined);

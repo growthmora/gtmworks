@@ -1,0 +1,6 @@
+{
+ "issue": 3109,
+ "date": "2026-12-13",
+ "en": { "title": "Settings › Providers notices the agent engine is back without a reload", "body": "A Providers tab left open while the agent engine was stopped now checks again by itself and shows your accounts once it is running, model choices that couldn’t be read are read again the same way, and a key quota check that fails says it is being read again." },
+ "ar": { "title": "الإعدادات › المزوّدين بتاخد بالها إن محرك الوكلاء رجع من غير ما تعمل تحديث", "body": "تبويب المزوّدين لو فضل مفتوح ومحرك الوكلاء واقف بقى بيتأكد تاني لوحده ويعرض حساباتك أول ما يشتغل، واختيارات الموديلات اللي مقدرناش نقراها بتتقري تاني بنفس الطريقة، ولو قراية حد المفاتيح فشلت بيقول إنه بيقراها تاني." }
+}

@@ -147,7 +147,8 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
    {entry.kind==='subscription'
-    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} account={entry.account}/></div>
+    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} account={entry.account}
+     known={placed.filter(found=>found.provider===entry.provider).map(found=>found.account!)}/></div>
     :<div className="md-key" id={`mdl-key-row-${entry.provider}`}><KeyActions company={company} owner={owner} row={{provider:entry.provider,label:entry.name,set:true}} out={entry.exhausted}/></div>}
   </div>
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
@@ -380,7 +381,8 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
  </form>;
 }
 
-type Started={session:string,code:string,link:string,interval:number};
+// `known`: the provider's accounts the list showed when a Sign in again of a named account started (#3205).
+type Started={session:string,code:string,link:string,interval:number,known:string[]|null};
 async function ask(body:object):Promise<{ok:boolean,body:Record<string,unknown>}> {
  try {
   const response=await fetch('/api/company-sign-in',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'intent')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body)});
@@ -394,11 +396,15 @@ const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
 // followed until it is connected; Claude's is the install's command line only. A sign-in that serves some Agents only can
 // be replaced by one every Agent uses, and a connected one signs in again (#2705); taking one off is Remove the account,
 // which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
-// already connected then adds another account beside it (#618). `account` is the Engine's id of the account shown.
-function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null}) {
+// already connected then adds another account beside it (#618). `account` is the Engine's id of the account shown, and
+// `known` the ids of every account of its provider the list shows.
+// Sign in again on a named ChatGPT account checks the account it signed in to (#3205): the Engine keeps an account's id
+// when the same account signs in again, so an id the list did not show is another login, added beside the named one, which
+// is then said to still need its sign-in, never "Signed in".
+function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null,known=[]}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null,known?:string[]}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [started,setStarted]=useState<Started|null>(null);
- const [note,setNote]=useState<{key:string,alert?:boolean}|null>(null);
+ const [note,setNote]=useState<{key:string,alert?:boolean,args?:string[]}|null>(null);
  const [pending,startTransition]=useTransition();
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>()=>{ if(timer.current) clearTimeout(timer.current); },[]);
@@ -408,23 +414,29 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
   if(!started) return;
   let stopped=false;
   const poll=async()=>{
-   const answer=await ask({company,provider,intent:'poll',session:started.session});
+   const answer=await ask({company,provider,intent:'poll',session:started.session,...(started.known&&account?{account}:{})});
    if(stopped) return;
    const status=String(answer.body.status||'');
    if(answer.ok&&status==='pending') { timer.current=setTimeout(poll,started.interval*1000); return; }
    setStarted(null);
-   if(answer.ok&&status==='approved') toast(t('signInDone'));
+   const listed=answer.body.accounts;
+   const approved=answer.ok&&status==='approved';
+   // Checked only when the pool could be read after the approval: an unread one says the account was not checked.
+   const checked=approved&&!!started.known?Array.isArray(listed)?listed.some(id=>!started.known!.includes(String(id)))?'other':'same':'unread':null;
+   if(checked==='other') setNote({key:'providersSignedInOther',args:[name],alert:true});
+   else if(checked==='unread') setNote({key:'providersSignedInUnchecked',args:[name]});
+   else if(approved) toast(t('signInDone'));
    else setNote({key:answer.ok?'signInEnded':String(answer.body.error||'signInFailed'),alert:true});
    redraw.inPlace();
   };
   timer.current=setTimeout(poll,started.interval*1000);
   return ()=>{ stopped=true; if(timer.current) clearTimeout(timer.current); };
- },[started,company,provider,redraw,t]);
+ },[started,company,provider,account,name,redraw,t]);
  const act=(intent:'start'|'cancel')=>startTransition(async()=>{
   setNote(null);
   const answer=await ask({company,provider,intent,...(intent==='cancel'&&started?{session:started.session}:{})});
   if(intent==='start') {
-   if(answer.ok) setStarted({session:String(answer.body.session),code:String(answer.body.code),link:String(answer.body.link),interval:Number(answer.body.interval)||5});
+   if(answer.ok) setStarted({session:String(answer.body.session),code:String(answer.body.code),link:String(answer.body.link),interval:Number(answer.body.interval)||5,known:again&&account?known:null});
    else setNote({key:String(answer.body.error||'signInFailed'),alert:true});
    return;
   }
@@ -453,7 +465,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
   </div>}
   {connect&&provider==='anthropic'&&(!again||command_)&&<div className="sub-step">
    <p>{t('signInTerminalOnly')}</p><code className="sub-code sub-code--cmd" dir="ltr" translate="no">{command}</code><p className="set-hint">{t('signInTerminalWho')}</p></div>}
-  {note&&<p className={note.alert?'set-err':'set-hint'} role={note.alert?'alert':'status'}>{t(note.key)}</p>}
+  {note&&<p className={note.alert?'set-err':'set-hint'} role={note.alert?'alert':'status'}>{t(note.key,...(note.args??[]))}</p>}
  </>;
 }
 

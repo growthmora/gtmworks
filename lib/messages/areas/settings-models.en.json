@@ -123,5 +123,6 @@
   "settingsModelsEachValueOne": "One agent",
   "settingsModelsEachValueTwo": "Two agents",
   "settingsModelsEachValueFew": "{0} agents",
-  "settingsModelsEachValueMany": "{0} agents"
+  "settingsModelsEachValueMany": "{0} agents",
+  "settingsUndoneKept": "Change undone. Kept as changed since: {0}."
 }

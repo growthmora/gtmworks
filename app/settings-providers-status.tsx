@@ -50,12 +50,12 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    {line&&<p className="pvs-line" id="md-status-line">{line}</p>}
    <div className="pvs-actions">
     {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" disabled={fallback.applying}
-     onClick={()=>{ void fallback.choose(`${suggestion.provider}/${suggestion.model}`,{undo:fallback.restorable}); }}>{t('settingsStatusContinue',suggestion.model)}</button>}
+     onClick={()=>{ void fallback.choose(`${suggestion.provider}/${suggestion.model}`,{restore:fallback.restorable}); }}>{t('settingsStatusContinue',suggestion.model)}</button>}
     {answering.state==='stopped'&&answering.provider&&<button type="button" className="btn btn--secondary" id="md-status-open" onClick={()=>openAccount(answering.provider!)}>
      {t(answering.reason==='removed'?'settingsStatusAddAccount':'settingsStatusOpen',provider)}</button>}
     {answering.state==='stopped'&&answering.reason==='none'&&addAccount&&<button type="button" className="btn btn--primary" id="md-status-add" onClick={addAccount}>{t('providersAdd')}</button>}
     {answering.state==='fallback'&&owner&&<button type="button" className="btn btn--secondary" id="md-status-wait" disabled={fallback.applying}
-     onClick={()=>{ void fallback.choose(null,{undo:fallback.restorable}); }}>{t('settingsStatusWait')}</button>}
+     onClick={()=>{ void fallback.choose(null,{restore:fallback.restorable}); }}>{t('settingsStatusWait')}</button>}
     {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={check}>{t('settingsStatusCheck')}</button>}
     {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button>}
    </div>

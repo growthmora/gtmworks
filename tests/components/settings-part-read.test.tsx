@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 
 // #898: a part's kept read belongs to the signed-in reader who asked for it. Another person who signs in in the same tab
 // never sees it: not from the part still on screen, not from a read asked for the first person that lands after the
@@ -182,4 +183,59 @@ test('a part the page drew with a kept read shows it at once, asks no one for it
  await screen.unmount();
  const other=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={{company:'another',reads:{['about|a-2||7']:{data:{who:'another Company'},readAt:5}}}}><Part url={partUrl(company,'about',{agent:'a-2'})}/></DrawnParts></LanguageProvider>);
  await expect.element(other.getByTestId('shown')).toHaveTextContent('nothing');
+});
+
+// #3109: two good reads say something is missing: a stopped Engine's sign-ins (`noEngine`) and Models whose choices are
+// unread while no Engine call failed (`default.options: null`). Each replaces what is shown, as a good read does, and is
+// still asked again on the failed-read pause while the part is open, so an open tab follows the Engine coming back.
+function ShapedPart<T>({url,part,show}:{url:string,part:string,show:(data:T|undefined)=>string}) {
+ const read=useSettingsPart<T>(url,1,data=>goodInShape(part,data),data=>waitingInShape(part,data));
+ return <><p data-testid="shown">{show(read.data)}</p><p data-testid="state">{read.state}</p></>;
+}
+// Each read answers when the test lets it, with the data it is given; the web process kept nothing.
+function answering() {
+ const waiting:((data:unknown)=>void)[]=[];
+ vi.stubGlobal('fetch',(url:string)=>new Promise<Response>(resolve=>{
+  if(url.endsWith('&kept=1')) { resolve(new Response(JSON.stringify({kept:false}),{status:200})); return; }
+  waiting.push(data=>resolve(new Response(JSON.stringify({data,readAt:Date.now()}),{status:200})));
+ }));
+ return waiting;
+}
+type SignIns={noEngine?:boolean,profiles?:string[]|null,signIns?:Record<string,{state:string}>|null};
+const signInsShown=(data:SignIns|undefined)=>data===undefined?'nothing':data.noEngine?'no engine':Object.keys(data.signIns??{}).join(',');
+test('a stopped Engine\'s sign-ins replace what is shown and are asked again on the pause, and the found list then replaces them',async()=>{
+ const answers=answering();
+ const url=partUrl('co-no-engine-again','signIns');
+ const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><ShapedPart<SignIns> url={url} part="signIns" show={signInsShown}/></LanguageProvider>);
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]({profile:null,profiles:null,signIns:null,noEngine:true});
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('no engine');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+ // The Engine starts again: the next read, after the pause, finds the sign-ins.
+ await expect.poll(()=>answers.length,{timeout:6000}).toBe(2);
+ answers[1]({profile:'co-1',profiles:['co-1'],signIns:{'openai-codex':{state:'connected'}},accounts:[]});
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('openai-codex');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+ // A found read ends the asking.
+ await new Promise(resolve=>setTimeout(resolve,3500));
+ expect(answers.length).toBe(2);
+ await screen.unmount();
+});
+
+type Models={models:{default:{options:{model:string}[]|null},agents:unknown[]}|null};
+const modelsShown=(data:Models|undefined)=>data===undefined?'nothing':data.models?.default.options===null?'choices unread':(data.models?.default.options??[]).map(option=>option.model).join(',');
+test('Models whose choices are unread replace what is shown and are asked again on the pause, and the read choices then replace them',async()=>{
+ const answers=answering();
+ const url=partUrl('co-choices-again','models');
+ const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><ShapedPart<Models> url={url} part="models" show={modelsShown}/></LanguageProvider>);
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]({models:{default:{options:null},agents:[]}});
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('choices unread');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+ await expect.poll(()=>answers.length,{timeout:6000}).toBe(2);
+ answers[1]({models:{default:{options:[{model:'anthropic/claude-opus-4-6'}]},agents:[]}});
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('anthropic/claude-opus-4-6');
+ await new Promise(resolve=>setTimeout(resolve,3500));
+ expect(answers.length).toBe(2);
+ await screen.unmount();
 });

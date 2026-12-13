@@ -13,7 +13,7 @@ import { AppliedLines, useCompanyApply } from './company-apply';
 import { ModelPicker, SettingRow, moveChoice, type ChoiceGroup } from './settings-models-rows';
 import { sideJobName } from '@/lib/side-job-names.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
-import { goodInShape } from '@/lib/settings-part-good.mjs';
+import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
 // Company's space and for each Agent's own profile, the model written to that profile and read back, and its sub-agent
@@ -151,7 +151,7 @@ export function DefaultModel({company,owner,agents,options:listed,readAt,groupOf
  const {t}=useI18n();
  const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),writable:value=>value!==null,
   entries:agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),valueOf:held=>held.model,heldFor:model=>({model}),
-  request:value=>send('/api/agent-settings',{company,setting:'model',value})});
+  request:(value,undo)=>send('/api/agent-settings',{company,setting:'model',value,...(undo?{undo}:{})})});
  const options=listed??[];
  const extra=unlisted(apply.value,options);
  return <SettingRow id="md-default" title={t('settingsModelsDefault')} value={modelName(apply.value)??t('settingsModelsNoModel')} saved={apply.saved}>
@@ -181,7 +181,7 @@ export function useFallbackApply(company:string,agents:AgentModels[],readAt:numb
  const {t}=useI18n();
  return useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),writable:value=>value===null||!value.includes(', '),
   entries:agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),valueOf:held=>held.model,heldFor:model=>({model}),
-  request:value=>send('/api/fallback-model',{company,value})});
+  request:(value,undo)=>send('/api/fallback-model',{company,value,...(undo?{undo}:{})})});
 }
 export function FallbackModel({company,owner,agents,options:listed,readAt,groupOf=plainGroup}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number,groupOf?:GroupOf}) {
  const {t}=useI18n();
@@ -214,7 +214,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
  const initial=rows.find(option=>option.chatgpt)?.name??rows[0]?.name??null;
  const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,writable:value=>value!==null,
   entries:agents.map(agent=>({key:imageKey(company,agent.id),server:agent.image??null})),valueOf:held=>held.name,heldFor:name=>({name}),
-  request:value=>send('/api/image-provider',{company,value})});
+  request:(value,undo)=>send('/api/image-provider',{company,value,...(undo?{undo}:{})})});
  const optionsOf=(value:string|null)=>rows.find(option=>option.name===value)??null;
  const label=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):<bdi>{value}</bdi>;
  // Only the rows the Engine offers now are selectable; a value the Agents hold that is no longer offered stays in the
@@ -275,7 +275,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const job={job:listed.job,name:sideJobName(t,listed)};
  const apply=useCompanyApply<HeldSideJob>({agents,readAt,applied:t('settingsSideJobsApplied',job.name),
   entries:agents.map(agent=>({key:sideJobKey(company,agent.id,job.job),server:agent.sideJobs?{model:agent.sideJobs[job.job]??null}:null})),
-  valueOf:held=>held.model,heldFor:model=>({model}),request:value=>send('/api/agent-settings',{company,sideJob:job.job,value})});
+  valueOf:held=>held.model,heldFor:model=>({model}),request:(value,undo)=>send('/api/agent-settings',{company,sideJob:job.job,value,...(undo?{undo}:{})})});
  const options=choices??[];
  const extra=unlisted(apply.value,options);
  const rows=[...options,...(extra?[extra]:[])];
@@ -393,7 +393,7 @@ type OwnChoices={models:{agents:AgentModels[]}|null};
 // undefined while not read yet, null when unread.
 function useOwnChoices(company:string,agent:AgentModels,asked:number,wanted:boolean):ModelOption[]|null|undefined {
  const given=agent.options!==undefined;
- const read=useSettingsPart<OwnChoices>(wanted&&!given?partUrl(company,'agentModel',{agent:agent.id}):null,asked,data=>goodInShape('agentModel',data));
+ const read=useSettingsPart<OwnChoices>(wanted&&!given?partUrl(company,'agentModel',{agent:agent.id}):null,asked,data=>goodInShape('agentModel',data),data=>waitingInShape('agentModel',data));
  if(given) return agent.options;
  const own=read.data?.models?.agents[0];
  return own?own.options??null:read.state==='failed'?null:undefined;
