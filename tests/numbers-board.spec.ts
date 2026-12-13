@@ -57,7 +57,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
- await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads finished “Write the reel script”']);
+ await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads’s task is done: “Write the reel script”']);
  await expect(week.locator(`a[data-card="${cards.done}"]`)).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${cards.done}`);
 
  const waiting=main.locator('.panel--wait');
@@ -85,4 +85,20 @@ test('at 390 the By channel empty state and its button lie inside their panel',a
   expect(inner.x+inner.width).toBeLessThanOrEqual(box.x+box.width+0.5);
   expect(await part.evaluate(element=>element.scrollWidth<=element.clientWidth+1),'nothing in it is cut').toBe(true);
  }
+});
+
+// A board the Engine does not answer, with nothing read before, is no empty board: both panels say it could not be read,
+// the waiting count shows no number, and neither says that nothing waits or that no Agent finished a Task.
+test('a board never read says so in both panels, and neither claims nothing is there',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ fake.settings.managedFail=(method:string,path:string)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board')?500:null;
+ try {
+  const main=await open(page);
+  const unread='Couldn’t read the agents’ tasks just now. Reading them again…';
+  await expect(main.locator('.panel--wait').getByRole('status')).toHaveText(unread);
+  await expect(main.locator('section[aria-labelledby="h-feed"]').getByRole('status')).toHaveText(unread);
+  await expect(main.locator('.panel--wait .panel__h .muted')).toHaveText('');
+  await expect(main.getByText('Nothing waiting on you')).toHaveCount(0);
+  await expect(main.getByText('No agent finished or stopped a task this week.',{exact:false})).toHaveCount(0);
+ } finally { fake.settings.managedFail=null; }
 });

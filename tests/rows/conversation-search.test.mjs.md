@@ -10,4 +10,4 @@ also guarded by, components/command-search.test.tsx (the cap after the names are
 decision: new (#1551)
 decision, extended (#2943): each hit carries the Engine's role, and a tool's output is left out.
 decision, extended (#3285): an assistant's tool call, which the Engine indexes too, is left out by its shape.
-decision, extended (#3289): the fake's snippet column follows FTS5's choice, and the shape's limits are pinned.
+decision, extended (#3289): the fake cuts its snippet from the column holding more of the query's words, as FTS5 does in the tested cases, and the shape's limits are pinned.
