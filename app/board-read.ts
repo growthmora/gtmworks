@@ -145,8 +145,9 @@ const serverRead:BoardRead={board:null,state:'reading'};
 export const boardQuery=(company:string)=>`board=${encodeURIComponent(boardChoice(company))}`;
 
 // A change the board's live stream does not report, made on this page (a Business line made in Settings, #1158), reads
-// the Company's board again at once where a part shows it; a part that starts later reads afresh anyway.
-export function rereadBoard(company:string) { readers.get(readerKey(company,boardChoice(company)))?.again?.(); }
+// the Company's board again at once where a part shows it; a part that starts later reads afresh anyway. `board` names the
+// board the change was made on, when an answer may come after a switch (#3103): another board's read is left as it is.
+export function rereadBoard(company:string,board:string=boardChoice(company)) { readers.get(readerKey(company,board))?.again?.(); }
 
 // `accept` takes the board a write answered with (#836): it is a read like any other, for every part that shows it.
 export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} {
