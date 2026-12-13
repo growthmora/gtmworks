@@ -59,7 +59,7 @@ test('each failing test is filed on the area\'s ready-for-agent findings ticket,
   assert.equal(Object.keys(issues).length, 1);
   const [number] = Object.keys(issues);
   assert.match(issues[number].title, /^tests: findings of \d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(issues[number].labels, ['ready-for-agent', 'bug', 'area:tests'], 'a failing test is a bug of the tests\' area, ready to build');
+  assert.deepEqual(issues[number].labels, ['bug', 'area:tests', 'ready-for-agent'], 'a failing test is a bug of the tests\' area, ready to build once its brief is posted (#3136)');
   assert.match(issues[number].body, /- \[ \] Disorderly Engine fails: conversation-send\.spec\.ts › a sent message stays — from the nightly run at abc123/);
   const second = fileDisorder(night('def456'));
   assert.deepEqual(second.filed.map(filed => filed.action), ['commented']);

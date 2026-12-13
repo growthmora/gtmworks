@@ -117,7 +117,7 @@
   },
   "team_chat_answers": {
    "group": "people",
-   "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member and the Engine's id of the prompt, and no text of the chat, the question or the answer."
+   "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer."
   },
   "team_chat_opens": {
    "group": "people",
@@ -125,7 +125,7 @@
   },
   "team_chat_stops": {
    "group": "people",
-   "why": "Who stopped a Turn of an Agent's team chat (#2082): the Member and the Turn's execution generation, and no text of the chat."
+   "why": "Who stopped a Turn of an Agent's team chat (#2082): the Member, the Turn's execution generation and the Engine's id of the Bot Chat session it was stopped in (#3122), and no text of the chat."
   },
   "team_chat_writers": {
    "group": "people",

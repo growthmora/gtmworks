@@ -72,14 +72,17 @@ case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
   # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
-  mkdir -p "$2"; : > "$2/gtmworks-test.tgz"; echo 'Copying...'; echo "Backup: $2/gtmworks-test.tgz"; exit 0;;
- restore) exit 0;;
+  # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
+  name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
+ restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
  addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
  # The clean-up of the downloads a newer one replaced (#3064): the real one is install.sh's, proved in install.test.mjs.
  images) rm -f .gtmworks-pulled-new; exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
+# A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
+case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
 rm -f .install-release
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
@@ -170,8 +173,13 @@ case "$*" in
   # the seconds since a person last acted in the app (#2889), empty for none.
   cat > /dev/null
   [ -z "\${UPDATES_MISSING:-}" ] || { echo 'ERROR:  relation "public.install_updates" does not exist' >&2; exit 3; }
-  step= version=
-  for arg; do case "$arg" in step=*) step=\${arg#step=};; version=*) version=\${arg#version=};; esac; done
+  step= version= stage= recovery= reason= done= total= unit=
+  for arg; do case "$arg" in step=*) step=\${arg#step=};; version=*) version=\${arg#version=};; stage=*) stage=\${arg#stage=};;
+   recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; esac; done
+  # Update now's stages (#3098) go to a log of their own, written only while the row says updating, as the statement does;
+  # a failed update's stage, recovery and reason too.
+  if [ "$step" = stage ]; then [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"; [ "\${state:-}" != updating ] || printf '%s %s %s %s\n' "$stage" "$done" "$total" "$unit" >> "$UPDATES_LOG.stages"; exit 0; fi
+  [ "$step" != failed ] || printf '%s %s %s\n' "$stage" "$recovery" "$reason" >> "$UPDATES_LOG.outcome"
   printf '%s %s\n' "$step" "$version" >> "$UPDATES_LOG"
   button=t auto=f state=idle used=
   [ ! -f "$UPDATES_FILE" ] || . "$UPDATES_FILE"
@@ -316,7 +324,8 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
   restoreLog:()=>read(logs.RESTORE_LOG),
   updates:()=>read(logs.UPDATES_LOG).split('\n').filter(Boolean),row:()=>read(logs.UPDATES_FILE).trim(),
   setRow:row=>writeFileSync(logs.UPDATES_FILE,row+'\n'),crontab:()=>read(logs.CRONTAB_FILE),scheduler:()=>read(logs.SCHEDULER_LOG),
-  clearUpdates:()=>rmSync(logs.UPDATES_LOG,{force:true}),addons:()=>read(logs.ADDONS_LOG).split('\n').filter(Boolean)};
+  clearUpdates:()=>{ for(const file of [logs.UPDATES_LOG,`${logs.UPDATES_LOG}.stages`,`${logs.UPDATES_LOG}.outcome`]) rmSync(file,{force:true}); },
+  stages:()=>read(`${logs.UPDATES_LOG}.stages`).split('\n').filter(Boolean),outcomes:()=>read(`${logs.UPDATES_LOG}.outcome`).split('\n').filter(Boolean),addons:()=>read(logs.ADDONS_LOG).split('\n').filter(Boolean)};
 }
 const ok=(result,label='')=>assert.equal(result.status,0,`${label}\n${result.stdout}\n${result.stderr}`);
 
@@ -2405,6 +2414,46 @@ test('an automatic update holds its switch when someone comes back or an Agent b
  assert.deepEqual(own.installer().map(line=>line.split(' ')[1]),['backup','update']);
 });
 
+// #3084: an automatic update that waits after its backup keeps that archive, and each later try backs up again. A try
+// that waits again for the same target removes the archive the earlier wait kept, since people wrote data after it; an
+// archive taken by hand, or by a wait for another target, is never removed.
+test('automatic updates that wait after their backup leave one archive for their target, not one per try', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const byHand='gtmworks-20261212T090000Z-99.tgz';
+ writeFileSync(join(backups,byHand),'');
+ writeFileSync(join(backups,'my-own-copy.tgz'),'');
+ const due=Math.floor(Date.now()/1000)-300;
+ const comeBack=`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`;
+ const waitAgain=name=>{
+  m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${due}\n`); m.clear(); m.clearUpdates();
+  const run=m.gtmworks(['updater'],{extra:{AT_BACKUP:comeBack,BACKUP_NAME:name}});
+  ok(run);
+  assert.match(run.stdout,new RegExp(`The backup it took is kept: .*${name.replaceAll('.','\\.')}$`,'m'));
+  return run;
+ };
+ const first='gtmworks-20261213T100000Z-101.tgz', second='gtmworks-20261213T110000Z-102.tgz', third='gtmworks-20261213T120000Z-103.tgz';
+ waitAgain(first);
+ assert.deepEqual(readdirSync(backups).sort(),[byHand,first,'my-own-copy.tgz'].sort());
+ waitAgain(second);
+ assert.deepEqual(readdirSync(backups).sort(),[byHand,second,'my-own-copy.tgz'].sort(),'the earlier wait\'s archive went');
+ assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The backup an earlier wait kept for v1\\.10\\.0 is removed: .*${first.replaceAll('.','\\.')}$`,'m'));
+ waitAgain(third);
+ assert.deepEqual(readdirSync(backups).sort(),[byHand,third,'my-own-copy.tgz'].sort());
+ // A wait recorded for another target is not this one's: its archive stays.
+ writeFileSync(join(m.dir,'.gtmworks-deferred-backup'),`v1.9.0\n${join(backups,third)}\n`);
+ const fourth='gtmworks-20261213T130000Z-104.tgz';
+ waitAgain(fourth);
+ assert.deepEqual(readdirSync(backups).sort(),[byHand,third,fourth,'my-own-copy.tgz'].sort());
+ // A record that names an archive gtmworks did not name (a person's own file) never removes it.
+ writeFileSync(join(m.dir,'.gtmworks-deferred-backup'),`v1.10.0\n${join(backups,'my-own-copy.tgz')}\n`);
+ const fifth='gtmworks-20261213T140000Z-105.tgz';
+ waitAgain(fifth);
+ assert.ok(readdirSync(backups).includes('my-own-copy.tgz'));
+});
+
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -2414,6 +2463,8 @@ test('a failed update shows the version still running: put back by the update, o
  const rolled=m.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0')}});
  assert.equal(rolled.status,1);
  assert.deepEqual(m.updates(),['read ','updating ','failed v1.2.3']);
+ // #3098: it failed in the new release's installer, and the update put v1.2.3 back itself.
+ assert.deepEqual(m.outcomes(),['install restored ']);
  assert.match(rolled.stderr,/The update failed; gtmworks v1\.2\.3 runs\./);
  assert.ok(!m.installer().some(line=>/ restore /.test(line)));
  // Its migrations ran before the new version failed to come up: the updater restores the update's backup with v1.2.3.
@@ -2426,6 +2477,7 @@ test('a failed update shows the version still running: put back by the update, o
  assert.equal(m.installer().filter(line=>/ backup /.test(line)).length,1,m.installer().join('\n'));
  assert.match(restored.stdout,/gtmworks v1\.2\.3 is back, with the data from before the update\./);
  assert.deepEqual(m.updates(),['read ','updating ','failed v1.2.3']);
+ assert.deepEqual(m.outcomes(),['install restored '],'the backup put back restored it (#3098)');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
  // The new version came up healthy and recorded itself, then a later step failed: it stays, and no backup goes back.
@@ -2441,8 +2493,11 @@ test('a failed update shows the version still running: put back by the update, o
  m.setRow('button=t auto=f state=updating used=');
  rmSync(join(m.dir,'.gtmworks-auto-failed'),{force:true});
  m.clear(); m.clearUpdates();
+ writeFileSync(join(m.dir,'.gtmworks-update-progress'),'start 1 2 engines\n');
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','failed v1.2.3']);
+ // #3098: it stopped in the stage it last reported, and nothing tells whether the previous version serves again.
+ assert.deepEqual(m.outcomes(),['start unconfirmed interrupted']);
  assert.deepEqual(m.installer(),[]);
  // That failure holds the automatic update for an hour, as any failed update does (#2923).
  assert.match(m.file('.gtmworks-auto-failed'),/^[0-9]+\n$/);
@@ -2458,6 +2513,73 @@ test('a failed update shows the version still running: put back by the update, o
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+});
+
+// #3098: Update now's progress window reads the stage the update is in from the row, written only for the update the
+// install owner asked for and only while it runs; an automatic one keeps its stages in its own file. A failure says
+// where it stopped and whether the previous version was kept, put back or cannot be confirmed, never more than the
+// update did.
+test('Update now writes its stages on the row while it runs, and a failure says where it stopped and how the previous version was left', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.stages(),['download   ','backup   ','install   '],'each stage, in order, with no count it does not know');
+ assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
+ // The download fails: nothing was switched, and the previous version keeps serving.
+ const failing=machine(t);
+ ok(failing.line(['--version','v1.2.3']));
+ failing.setRow('button=t auto=f state=requested used=');
+ failing.clear(); failing.clearUpdates();
+ assert.equal(failing.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}).status,1);
+ assert.deepEqual(failing.stages(),['download   ']);
+ assert.deepEqual(failing.outcomes(),['download kept ']);
+ // Too little space for the backup: kept, and the reason says so.
+ mkdirSync(join(failing.dir,'backups'),{recursive:true});
+ writeFileSync(join(failing.dir,'backups/gtmworks-20261212T090000Z-1.tgz'),Buffer.alloc(1048576));
+ writeFileSync(join(failing.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 0 100%% /\\n"\n',{mode:0o755});
+ failing.setRow('button=t auto=f state=requested used=');
+ failing.clear(); failing.clearUpdates();
+ assert.equal(failing.gtmworks(['updater']).status,1);
+ assert.deepEqual(failing.stages(),['download   ','backup   ']);
+ assert.deepEqual(failing.outcomes(),['backup kept space']);
+ rmSync(join(failing.root,'bin/df'));
+ // The new version fails after its migrations ran, and the update took no backup to put back (Update now always takes
+ // one; here the archive it names is gone): the window is told the previous version cannot be confirmed.
+ const lost=machine(t);
+ ok(lost.line(['--version','v1.2.3']));
+ lost.setRow('button=t auto=f state=requested used=');
+ lost.clear(); lost.clearUpdates();
+ assert.equal(lost.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1',AT_BACKUP:'true',RESTORE_FAILS:'1'}}).status,1);
+ assert.deepEqual(lost.outcomes(),['install unconfirmed ']);
+ // The new release's installer stopped before it switched anything, and putting the previous release's files back
+ // stopped the same way: the record still names v1.2.3, but nothing proves the update put it back, so the window is not
+ // told it was restored (#3098: never a rollback claimed without evidence).
+ const stuck=machine(t);
+ ok(stuck.line(['--version','v1.2.3']));
+ stuck.setRow('button=t auto=f state=requested used=');
+ stuck.clear(); stuck.clearUpdates();
+ const unfinished=stuck.gtmworks(['updater'],{extra:{PULL_FAIL_REFS:`${ref('v1.10.0')} ${ref('v1.2.3')}`}});
+ assert.equal(unfinished.status,1);
+ assert.match(readFileSync(join(stuck.dir,'.gtmworks-updater.log'),'utf8'),/Putting the previous release's files back did not finish/);
+ assert.equal(readFileSync(join(stuck.dir,'.install-release'),'utf8').trim(),ref('v1.2.3'));
+ assert.deepEqual(stuck.outcomes(),['install unconfirmed ']);
+ // An automatic update writes no stage on the row: no window follows it.
+ const auto=machine(t);
+ ok(auto.line(['--version','v1.2.3']));
+ auto.setRow('button=t auto=t state=idle used=7200');
+ auto.idle();
+ auto.clear(); auto.clearUpdates();
+ ok(auto.gtmworks(['updater']));
+ assert.deepEqual(auto.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+ assert.deepEqual(auto.stages(),[]);
+ // A person's own gtmworks update writes no stage at all.
+ const own=machine(t);
+ ok(own.line(['--version','v1.2.3']));
+ own.clear();
+ ok(own.gtmworks(['update']));
+ assert.equal(existsSync(join(own.dir,'.gtmworks-update-progress')),false);
 });
 
 test('gtmworks update-button and auto-update write the switch, gtmworks status shows them, and an old database refuses', t => {
