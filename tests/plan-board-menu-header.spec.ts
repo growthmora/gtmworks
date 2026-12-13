@@ -62,11 +62,11 @@ const boardActEnded=async(request:APIRequestContext)=>{
 };
 const inside=(page:Page)=>page.frameLocator('iframe');
 /**
- * Waits until the top bar's menus answer a press. page/menus.js is the page's last module and wires each button as it
- * runs, `#tb-account` last; the board is drawn by an earlier one, so a button pressed as soon as the board shows can
- * do nothing, and the menu it should open never appears (#3091).
+ * Waits until a button of the top bar opens its menu when pressed. page/menus.js is the page's last module and wires
+ * each button as it runs, marking it with `data-menu`; the board is drawn by an earlier one, so a button pressed as soon
+ * as the board shows can do nothing, and the menu it should open never appears (#3091).
  */
-const menusReady=(inner:FrameLocator)=>expect(inner.locator('#tb-account')).toHaveAttribute('data-menu','account');
+const menusReady=(inner:FrameLocator,button:string,menu:string)=>expect(inner.locator(`#${button}`)).toHaveAttribute('data-menu',menu);
 async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
  if(!await inner.locator('#board-menu').isVisible()) await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
  else if(await inner.locator('#board-menu-back').isVisible()) await inner.locator('#board-menu-back').click();
@@ -314,7 +314,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByText(t.overLimit)).toHaveCount(0);
 
    // #2451: the top bar. The apps switcher names the Plan board as where the person is.
-   await menusReady(inner);
+   await menusReady(inner,'tb-apps','apps');
    await inner.locator('#tb-apps').click();
    await expect(inner.locator('#menu-pop')).toBeVisible();
    await expect(inner.locator('#apps-here')).toHaveAttribute('aria-current','page');
@@ -356,7 +356,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
    // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
-   await menusReady(inner);
+   await menusReady(inner,'tb-create','create');
    await inner.locator('#tb-create').click();
    await inner.locator('#menu-create-ai').click();
    await inner.locator('#ai-text').fill('A content calendar for our December campaigns');
@@ -375,7 +375,7 @@ for(const language of ['en','ar'] as const) {
    await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
    // Log out: gtmworks's sign-in, in the whole window.
-   await menusReady(inner);
+   await menusReady(inner,'tb-account','account');
    await inner.locator('#tb-account').click();
    await inner.locator('#menu-log-out').click();
    await expect(member.page).toHaveURL(/\/sign-in/);
