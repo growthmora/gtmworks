@@ -210,3 +210,29 @@ test('a project another Member makes, renames, colours, hides or deletes shows i
   expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept)).toBe(true);
  } finally { await other.close(); }
 });
+
+// #3028 (from #2730): the section's place is held from the first draw, so a Conversation row under it is where it was when
+// the projects' read lands, and a press aimed at it lands on it.
+test('the Projects section holds its place while its read is on its way, so the Conversations under it do not move',async({page})=>{
+ const conversation=randomUUID(); const session=`gtmworks-${conversation}`;
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hold the place',timestamp:Math.floor(Date.now()/1000)-60}]});
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ let release=()=>{};
+ const held=new Promise<void>(resolve=>{ release=resolve; });
+ await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  const chat=page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name:'Hold the place'})});
+  await expect(chat).toBeVisible({timeout:20000});
+  await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
+  await expect(sidebar(page).getByRole('heading',{name:'Projects'})).toBeVisible();
+  const before=(await chat.boundingBox())!.y;
+  release();
+  await expect(sidebar(page)).not.toHaveAttribute('aria-busy','true');
+  await expect(sidebar(page).getByText('No projects yet. The + opens a folder as one.')).toBeVisible();
+  expect((await chat.boundingBox())!.y,'the row is where it was').toBe(before);
+ } finally {
+  release();
+  query(`delete from public.conversations where id='${conversation}'`);
+ }
+});

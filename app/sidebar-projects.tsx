@@ -36,7 +36,15 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const [renaming,setRenaming]=useState<string|null>(null);
  const [deleting,setDeleting]=useState<Placed|null>(null);
  const [picking,setPicking]=useState(false);
- if(!projects?.read) return null;
+ if(!projects) return null;
+ // Until the Engine's projects are read, the section's place is held (#3028): its heading at once and one line where its
+ // rows come, the line a person with no project reads (kept unseen), so the Conversations under it do not move when the
+ // read lands under the pointer.
+ if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true">
+  <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
+   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button></div>
+  <ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>
+ </section>;
  const {act,refresh}=projects;
  const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name})));
  const shown=all.filter(project=>!project.hidden); const hidden=all.filter(project=>project.hidden);
