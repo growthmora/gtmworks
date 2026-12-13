@@ -19,7 +19,7 @@ const linesMatching = (files, pattern) => files.flatMap(({ path, text }) =>
  text.split('\n').flatMap((line, at) => pattern.test(line) ? [`${path}:${at + 1}: ${line.trim()}`] : []));
 
 // settings-engine-fanout.spec.ts measures Settings with the shared space's profile and no recorded space: with the space a
-// real Company has, its Models section is not done within its second (the finding filed with #2939 on area:providers).
+// real Company has, its Models section is not done within its second (#3109).
 const noRecordedSpace = new Set(['tests/settings-engine-fanout.spec.ts']);
 test('no spec records a Company\'s shared space by hand: giveSharedSpace gives it', () => {
  assert.deepEqual(linesMatching(specs, /insert into public\.company_shared_spaces|record_shared_space\(/), []);

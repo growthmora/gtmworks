@@ -8,6 +8,7 @@ also guarded by: components/settings-models-parts.test.tsx (each part's states)
 also guarded by, image-provider.test.mjs (the Engine route and the apply)
 also guarded by, side-jobs.test.mjs (the side jobs' apply)
 decision: new
+decision, extended (#2939): the fake Engine now starts with gtmworks's plugin, so this file says it reads an Engine without it, part by part.
 
 ## Cases
 

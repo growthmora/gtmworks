@@ -32,6 +32,9 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // An Engine without gtmworks's plugin, the one this file was written for: each part is its own read of the Engine, so
+ // one held read holds one part. With the plugin the reads go in one call (#2478), which the hold does not reach (#2939).
+ fake.settings.bundledPlugin=false;
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
  await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
