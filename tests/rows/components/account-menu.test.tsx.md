@@ -1,6 +1,7 @@
 file: `components/account-menu.test.tsx`
 promise: The account menu marks the interface language chosen, in English and Arabic, and choosing the other saves it to the account and closes the menu; Connect apps can be chosen and closes the menu (it opens the apps sheet, `components/apps-sheet.test.tsx`)
 promise, and "More sections" lists Home, Projects, Skills, Approvals, Usage, Members, Agent keys and Agents with their addresses (Work settings left with the old board, #846)
+promise, and Library sits beside Skills there (#2786).
 promise, and choosing one closes the menu.
 promise: (moved from conversations.spec.ts, #218)
 promise: The sun/moon button shows the look shown now, Device following the system, and each press saves the other look.
@@ -19,3 +20,4 @@ also guarded by, theme.spec.ts (a saved look on the whole app)
 also guarded by, sidebar.test.mjs (the sections' names in both catalogues)
 decision: new
 decision; extended (#173)
+decision, extended (#2786)

@@ -50,7 +50,8 @@ _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
 # The variables a batch may reveal: the key and the address of each provider that lists its own models
 # (lib/served-models.mjs; tests/plugin-profile-reads.test.mjs holds the two lists equal).
 REVEALED = ("OPENCODE_GO_API_KEY", "OPENCODE_GO_BASE_URL")
-# The read routes gtmworks's Settings parts use (lib/engine/read-paths.mjs), each with its own query forms.
+# The read routes gtmworks's Settings parts use (lib/engine/read-paths.mjs), each with its own query forms, and one Skill's
+# SKILL.md, which the Skills page reads for each Skill's own title (#2039).
 ALLOWED = re.compile(
     r"^/api/(?:"
     rf"config(?:/schema)?(?:\?{_PROFILE}(?:&include_defaults=false)?)?"
@@ -62,6 +63,7 @@ ALLOWED = re.compile(
     rf"|credentials/pool(?:\?{_PROFILE})?"
     rf"|mcp/catalog(?:\?{_PROFILE})?"
     rf"|skills(?:\?{_PROFILE})?"
+    rf"|skills/content\?{_PROFILE}&name=[a-z0-9][a-z0-9_.-]{{0,63}}"
     rf"|learning/graph(?:\?{_PROFILE})?"
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
