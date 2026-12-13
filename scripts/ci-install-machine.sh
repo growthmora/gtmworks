@@ -24,8 +24,10 @@ images() {
     awk '/^FROM/ && $2 ~ /[:@]/ {print $2}' Dockerfile addons/plan-board/Dockerfile
     # The checks' helper images, pinned by digest where scripts/ci-install-lib.sh names each once (#3164).
     sed -n -E "s/^[a-z]+_image='([^']+@sha256:[a-f0-9]{64})'$/\1/p" scripts/ci-install-lib.sh
-    # The helpers install.sh and get.sh run by tag on an install, and the browser image (not Docker Hub's) one check runs.
-    grep -o -h -E '(alpine:[0-9.]+|node:[0-9][0-9a-z.-]*)' scripts/install.sh scripts/get.sh
+    # The helpers install.sh and get.sh run on an install, as they name them: pinned by digest there too (#3186), so a bare tag
+    # here fails the digest test.
+    grep -o -h -E '(alpine|node):[0-9][0-9a-z.-]*(@sha256:[a-f0-9]{64})?' scripts/install.sh scripts/get.sh
+    # The browser image (not Docker Hub's) one check runs.
     grep -o -h -E 'mcr\.microsoft\.com/playwright:[^ "]+' scripts/ci-install-check.sh || true; } | sort -u
 }
 

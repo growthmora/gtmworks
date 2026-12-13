@@ -9,3 +9,4 @@ also guarded by: —
 decision: new (#608)
 decision, extended (#3159)
 decision, extended (#3164)
+decision, extended (#3186)

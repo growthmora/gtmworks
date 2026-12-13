@@ -121,7 +121,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-node_image=node:22.14.0-alpine3.21
+# The helper images it runs, pinned by their index digest as the install's own service images are (#3186): they read and
+# write the install's secrets, so no registry that answers for a tag decides what runs.
+node_image=node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944
+alpine_image=alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 # The app and the worker join every Company's Engine network through a Compose file the installer writes beside the
 # release's (#773, ADR 0018: the installer on the host writes it; no Docker API enters the install):
 # docker-compose.engines.yml, made again from the Engines this install has before every Compose command that makes
@@ -2037,7 +2040,7 @@ backup_hold() {
 backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
-    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" alpine:3.21 sh -ec '
+    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" "$alpine_image" sh -ec '
       cd /
       # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
       set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
@@ -2146,7 +2149,7 @@ backup_ready() {
 # The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
 backup_compress() {
-  docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" alpine:3.21 sh -ec '
+  docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
     cd /staging/data
     tar -czf - --no-recursion -T /staging/entries
@@ -2266,11 +2269,11 @@ check_backup() {
   # The archive is copied and listed under `.install-lock`, and this function runs left of `||`, where errexit is off: a
   # copy or a listing that fails is reported and refused here, never read as an empty or a half archive (#378, C12).
   cp "$1" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; return 1; }
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
     tar -tzf /backup/backup.tgz > .install-lock/entries || { echo 'Could not read the backup.' >&2; return 1; }
   # `tar -tzf` names entries and no member type. A symbolic or hard link member could make a restore write outside the
   # volumes it replaces, so the archive is listed with its modes and any link member is refused (#378, C15).
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
     tar -tvzf /backup/backup.tgz > .install-lock/listing || { echo 'Could not read the backup.' >&2; return 1; }
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
   # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
@@ -2294,7 +2297,7 @@ check_backup() {
     echo 'Incomplete backup.' >&2; return 1
   fi
   if grep -Fxq 'engines.list' .install-lock/entries; then
-    docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+    docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
       tar -xOzf /backup/backup.tgz engines.list > .install-lock/engines.list || { echo 'Could not read the backup.' >&2; return 1; }
     while IFS= read -r name; do
       [ -n "$name" ] || continue
@@ -2351,7 +2354,7 @@ check_backup() {
   for name in $engine_key_folders; do
     printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
       || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-    engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+    engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
       tar -xOzf /backup/backup.tgz ".engines/$name/.env") || return 1
     printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p' | grep -Eqx '[a-f0-9]{64}' \
       || { echo "The backup's Engine $name has no usable key." >&2; return 1; }
@@ -2414,7 +2417,7 @@ elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
   check_backup "$2" || exit 1
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
     tar -xOzf /backup/backup.tgz .env.install > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
@@ -2439,7 +2442,7 @@ elif [ "$operation" = restore ]; then
    # container, volume and network (#378, X2). Reading as the container's root also works under rootless Docker, where
    # the invoking user's own files are root's inside a container.
    for name in $engine_key_folders; do
-     engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+     engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
        tar -xOzf /backup/backup.tgz ".engines/$name/.env") || exit 1
      key=$(printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p')
      if [ "$name" = first ]; then
@@ -2456,7 +2459,7 @@ elif [ "$operation" = restore ]; then
     # One folder per Engine (#386): each Engine's volume is mounted under its folder's name, emptied, and the archive's
     # data for it goes back where its record's address finds it.
     # Each Company's work folder is emptied too, and gets the archive's when it holds one (#399).
-    volumes rw -v "$PWD/.install-lock:/backup:ro" alpine:3.21 sh -ec '
+    volumes rw -v "$PWD/.install-lock:/backup:ro" "$alpine_image" sh -ec '
       find /var/lib/postgresql/data /etc/postgresql-custom /var/lib/storage -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       for folder in /engines/*/ /work/*/; do [ -d "$folder" ] || continue; find "$folder" -mindepth 1 -maxdepth 1 -exec rm -rf {} +; done
       # Keep the image UIDs/GIDs and modes instead of resolving owners in this helper.
@@ -2470,7 +2473,7 @@ elif [ "$operation" = restore ]; then
     # An archive from before this release: the first Engine is the install's one Engine, and its data is at opt/data.
     first_volume=$engine_volume
     if [ -f "$(engine_folder first)/.env" ]; then first_volume=$(sed -n 's/^ENGINE_VOLUME=//p' "$(engine_folder first)/.env"); fi
-    volumes rw -v "$first_volume:/opt/data" -v "$PWD/.install-lock:/backup:ro" alpine:3.21 sh -ec '
+    volumes rw -v "$first_volume:/opt/data" -v "$PWD/.install-lock:/backup:ro" "$alpine_image" sh -ec '
       find /var/lib/postgresql/data /etc/postgresql-custom /var/lib/storage -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       for folder in /engines/*/ /work/*/; do [ -d "$folder" ] || continue; find "$folder" -mindepth 1 -maxdepth 1 -exec rm -rf {} +; done
       if [ "$1" = yes ]; then
@@ -2577,7 +2580,7 @@ elif [ "$operation" = update ]; then
   repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
   [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
   echo "Downloading update source: $ref"
-  docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
+  docker run --rm -e GH_TOKEN -v "$PWD:/install" "$alpine_image" sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
       wget -qO /install/.install-lock/source.tgz --header "Authorization: Bearer $GH_TOKEN" \
         "https://api.github.com/repos/$2/tarball/$1"

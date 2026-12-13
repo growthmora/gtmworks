@@ -17,7 +17,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-node_image=node:22.14.0-alpine3.21
+# The helper images it runs, pinned by their index digest as the install's own service images are (#3186): they read and
+# write the install's secrets, so no registry that answers for a tag decides what runs.
+node_image=node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944
+alpine_image=alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
 volumes() {
   docker run --rm --volumes-from "$(compose ps -aq db)" --volumes-from "$(compose ps -aq storage)" "$@"
@@ -30,7 +33,7 @@ if [ "$operation" = backup ]; then
   resume=yes
   compose stop
   # BusyBox tar applies the last -C to every entry, so keep all paths under one root.
-  volumes -v "$PWD/.env.install:/.env.install:ro" alpine:3.21 tar -czf - \
+  volumes -v "$PWD/.env.install:/.env.install:ro" "$alpine_image" tar -czf - \
     -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install > .install-lock/backup.tgz
   archive="$destination/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
   mv .install-lock/backup.tgz "$archive"
@@ -39,7 +42,7 @@ if [ "$operation" = backup ]; then
 elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   cp "$2" .install-lock/backup.tgz
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
     tar -tzf /backup/backup.tgz > .install-lock/entries
   while IFS= read -r entry; do
     case "$entry" in /*|*../*|../*|*/..) echo 'Unsafe backup path.' >&2; exit 1;; esac
@@ -48,7 +51,7 @@ elif [ "$operation" = restore ]; then
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
     grep -Fx "$entry" .install-lock/entries >/dev/null || { echo 'Incomplete backup.' >&2; exit 1; }
   done
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
+  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
     tar -xOzf /backup/backup.tgz .env.install > .env.install.tmp
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate
   resume=yes
@@ -59,7 +62,7 @@ elif [ "$operation" = restore ]; then
   compose stop db
   # A failed extraction must stay offline, rather than start a partially restored database.
   resume=no
-  volumes -v "$PWD/.install-lock:/backup:ro" alpine:3.21 sh -ec '
+  volumes -v "$PWD/.install-lock:/backup:ro" "$alpine_image" sh -ec '
     find /var/lib/postgresql/data /etc/postgresql-custom /var/lib/storage -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     # Keep the image UIDs/GIDs and modes instead of resolving owners in this helper.
     tar -xzpf /backup/backup.tgz --numeric-owner -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage
@@ -75,7 +78,7 @@ elif [ "$operation" = update ]; then
   repository=$(sed -n 's/^ *"owner": *"\([a-zA-Z0-9-]*\)".*/\1/p' lib/repository.json 2> /dev/null || true)/gtmworks
   [ "$repository" != /gtmworks ] || { echo 'lib/repository.json names no owner: this checkout is not whole.' >&2; exit 1; }
   echo "Downloading update source: $ref"
-  docker run --rm -e GH_TOKEN -v "$PWD:/install" alpine:3.21 sh -ec '
+  docker run --rm -e GH_TOKEN -v "$PWD:/install" "$alpine_image" sh -ec '
     if [ -n "${GH_TOKEN:-}" ]; then
       wget -qO /install/.install-lock/source.tgz --header "Authorization: Bearer $GH_TOKEN" \
         "https://api.github.com/repos/$2/tarball/$1"

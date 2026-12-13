@@ -45,6 +45,9 @@ update_lock=${owner_record%/*}/update.lock
 install_lock_wait=${GTMWORKS_INSTALL_LOCK_WAIT:-60}
 get_url=${GTMWORKS_GET:-https://raw.githubusercontent.com/$repository/main/scripts/get.sh}
 line="curl -fsSL https://raw.githubusercontent.com/$repository/main/scripts/get.sh | sh"
+# The helper image that reads a backup archive's settings and Engine keys, pinned by its index digest as the install's own
+# service images are (#3186): no registry that answers for a tag decides what reads the install's secrets.
+alpine_image=alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 
 say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -756,10 +759,29 @@ $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac
 }
+# An automatic update asks whether the install is still quiet right before it switches (#3079), and its installer then
+# recreates the Engines. So that no download is left between that last asking and the recreation, where a Turn begun
+# meanwhile would be cut (#3116), every image the installer runs before its Engines start is downloaded before the first
+# asking: the node helper that validates the settings, the alpine helper the backup before a drop runs, the gateway that
+# checks its configuration, the work sandbox image and the Engine image of the release's template. The installer's own pulls of them then find them here. A download that
+# fails stops the update before anything is changed. A person's own update and Update now leave the downloads to the
+# installer, as before.
+automatic_images() {
+  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml) || return 1
+  # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
+  # read stops the update rather than leave the Engine's download after the last asking.
+  engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
+  [ -n "$engine_image" ] || return 1
+  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
+  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
+  for one in $helpers $gateway_image $engine_image; do docker pull "$one" || return 1; done
+}
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {
   say "Updating gtmworks ${previous:-(unrecorded)} to $target: $release_ref"
   docker pull "$release_ref"
+  automatic_images || fail "Could not download the images $target runs, so nothing was updated: the release you run keeps serving."
   applied=$(database_migrations) || fail "Could not read the database's migrations: is gtmworks running? See gtmworks status. Nothing was changed."
   refuse_older "$target" "$applied" "$stage/docker-compose.install.yml"
   archive=
@@ -853,7 +875,7 @@ update_to() {
 # outside it, and each of them present. The Agents' data (opt/data, #349) is accepted when the archive holds it and not
 # required: an archive the installer made before #349 restores, and install.sh says what it lacks.
 check_archive() {
-  entries=$(docker run --rm -i alpine:3.21 tar -tzf - < "$archive") || fail "$archive cannot be read as a gtmworks backup archive. Nothing was changed."
+  entries=$(docker run --rm -i "$alpine_image" tar -tzf - < "$archive") || fail "$archive cannot be read as a gtmworks backup archive. Nothing was changed."
   # The target release's own installer makes the same check a restore makes, before anything changes (#378, T4): the
   # archive's entries, the Engines it holds and their keys are one check, not two that can drift. A release made before
   # this check keeps the copy below for archives it can restore.
@@ -895,7 +917,7 @@ check_archive() {
   for name in $key_engines; do
     printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
       || fail "$archive is not a gtmworks backup: it names an Engine folder that is not usable ($name). Nothing was changed."
-    key=$(docker run --rm -i alpine:3.21 tar -xzOf - ".engines/$name/.env" < "$archive" 2> /dev/null | sed -n 's/^ENGINE_KEY=//p') \
+    key=$(docker run --rm -i "$alpine_image" tar -xzOf - ".engines/$name/.env" < "$archive" 2> /dev/null | sed -n 's/^ENGINE_KEY=//p') \
       || fail "$archive is not a gtmworks backup: the Engine $name cannot be read. Nothing was changed."
     printf '%s\n' "$key" | grep -Eq '^[a-f0-9]{64}$' \
       || fail "$archive is not a gtmworks backup: the Engine $name has no usable key. Nothing was changed."
@@ -904,7 +926,7 @@ check_archive() {
 # The archive's settings, checked as install.sh restore checks them (completed, then validated) but with the tool of the
 # release that will run them, before anything stops: a restore that refused them later would leave an empty install.
 check_archive_settings() {
-  ( umask 077; docker run --rm -i alpine:3.21 tar -xzOf - .env.install < "$archive" > "$stage/archive.env" ) \
+  ( umask 077; docker run --rm -i "$alpine_image" tar -xzOf - .env.install < "$archive" > "$stage/archive.env" ) \
     || fail "Could not read the settings (.env.install) in $archive. Nothing was changed."
   ( umask 077; docker run --rm --env-file "$stage/archive.env" "$release_ref" node /app/install/lib/install-env.mjs missing > "$stage/archive.missing" ) \
     || fail "Could not check the settings in $archive with gtmworks $version. Nothing was changed."

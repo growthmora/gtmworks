@@ -38,13 +38,11 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
 // helpers are named once each, in scripts/ci-install-lib.sh, and the proof's files run them by those names only.
 // install.sh and get.sh are the installer's own: they still run alpine and node by tag on every install, which is
 // filed as an install finding (#3186), so only those two tags are listed unpinned.
-const installerTags = ['alpine:3.21', 'node:22.14.0-alpine3.21'];
-test('every Docker Hub image the proof lists is pinned by digest, the installer\'s own two tags aside', () => {
+// The installer's and the gtmworks command's own helpers are pinned too (#3186): no tag is let through.
+test('every Docker Hub image the proof lists is pinned by digest', () => {
   const images = run('images').stdout.trim().split('\n');
-  for (const tag of installerTags) assert.ok(images.includes(tag), `${tag}, which the installer runs, is still loaded`);
   const dockerHub = images.filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
   for (const image of dockerHub) {
-    if (installerTags.includes(image)) continue;
     assert.match(image, /^[\w./-]+:[\w.-]+@sha256:[a-f0-9]{64}$/, `${image} is pinned by digest`);
   }
   const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
