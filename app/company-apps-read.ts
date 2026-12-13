@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { AppItem } from './settings-apps-client';
 import { mergedState, type AppState } from '@/lib/app-catalogue.mjs';
-import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { readOrder, type ReadOrder } from '@/lib/read-order';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
@@ -33,6 +33,13 @@ const listeners=new Set<()=>void>();
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
 // has already answered. Kept by the reader's key, and by the key and app for a test.
 const going=new Map<string,Promise<void>>();
+// The read of a list this tab or the web process already has to show waits behind Settings' reads (#3228): it is asked once
+// no part that shows nothing is still read (lib/settings-part-queue.mjs `after`), so the Company's apps, which most pages
+// show only on a button's count, never go ahead of what a person is waiting for. A part that shows the list (the apps
+// sheet open, Settings › Apps, the search box) asks for it `now`, which sends a read still waiting at once. The queue only
+// gates: `going` already keeps one read of a list at a time, and a read that never answers holds no other reader's back.
+const behindReads=partQueue(Infinity,{after:settingsReads});
+const sendNow=new Map<string,()=>void>();
 const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>(); const latestTests=new Map<string,number>();
 const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(key); if(!order) { order=readOrder(); orders.set(key,order); } return order; };
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
@@ -82,17 +89,17 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
 // One read of a Company's apps is on its way at a time for each reader: every part of a page that asks for it meanwhile (the
 // Shell's button, the sheet, Settings) is given that read, so one reload reads the list once and tests each app once (#2634).
 // A change to an app asks a read of its own, which is not given a read begun before it (`appsChanged`).
-export function readApps(reader:Reader):Promise<void> {
+export function readApps(reader:Reader,{now=false}:{now?:boolean}={}):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
- const on=going.get(key); if(on) return on;
+ const on=going.get(key); if(on) { if(now) sendNow.get(key)?.(); return on; }
  // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
  // read a sign-in or a change retired (`going` no longer holds it) never keeps the list busy.
- const run=readList(reader).finally(()=>{ if(going.get(key)===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
+ const run=readList(reader,now).finally(()=>{ if(going.get(key)===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
  going.set(key,run); listeners.forEach(listener=>listener());
  return run;
 }
-async function readList(reader:Reader) {
+async function readList(reader:Reader,now:boolean) {
  const asked=signIns;
  const key=keyOf(reader);
  const mine=orderOf(listOrders,key).next();
@@ -107,10 +114,25 @@ async function readList(reader:Reader) {
   // this is no longer the person's page: nothing is shown from it.
   if(!kept||landed||changes!==changesThen||!current(reader)||(reader.person&&asked!==signIns)||held.get(key)?.apps) return;
   held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
- });
+ }).then(()=>!!held.get(key)?.apps);
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
+ // Asked `now`, the read goes beside the ask for the kept list as before; otherwise it waits for that ask, and then, with a list
+ // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
  let refused=false;
- const read=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})
+ let asking:Promise<Response>|undefined;
+ const ask=()=>asking??=fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'});
+ let sent:Promise<Response>;
+ if(now) sent=ask();
+ else {
+  const skip=new AbortController();
+  let pressed=()=>{}; const wanted=new Promise<void>(resolve=>{ pressed=resolve; });
+  const send=()=>{ skip.abort(); pressed(); };
+  sendNow.set(key,send);
+  // A read the queue skips because it was sent meanwhile is that same read.
+  const waited=shown.then(has=>has?behindReads(ask,skip.signal).catch(error=>skip.signal.aborted?ask():Promise.reject(error)):ask());
+  sent=Promise.race([waited,wanted.then(ask)]).finally(()=>{ if(sendNow.get(key)===send) sendNow.delete(key); });
+ }
+ const read=await sent
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
@@ -170,7 +192,7 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
 export function retestApp(reader:Reader,app:string) {
  if(!current(reader)) return;
  const key=keyOf(reader); const entry=held.get(key);
- if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader);
+ if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader,{now:true});
  const checking=(item:AppItem):AppItem=>({...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)});
  const listed=entry.apps.find(item=>item.key===app)!;
  held.set(key,{...entry,testing:new Map([...entry.testing,[app,checking(listed)]]),apps:entry.apps.map(item=>item.key!==app?item:checking(item))});
@@ -206,7 +228,7 @@ const appsChannel=()=>{
 export function appsChanged(reader:Reader) {
  staleFor(reader);
  try { appsChannel()?.postMessage({company:reader.company,person:reader.person} satisfies Heard); } catch { /* a tab that cannot post still reads its own */ }
- return readApps(reader);
+ return readApps(reader,{now:true});
 }
 
 // Which Agents have which App on, as one string: what another tab's or browser's change can alter. Every Agent is listed
@@ -221,11 +243,13 @@ export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe
 // Conversation's sign-in line) reads again on each.
 export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
-export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
+// `shows`: this part shows the list itself (Settings › Apps, the search box), so it reads it at once (#3228); a part that only
+// counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings' reads.
+export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its three values, not a new object on every draw.
  const key=keyOf(reader); const {company,person,language}=reader;
  const apps=useHeldApps(reader);
- useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person,language}); },[key,company,person,language]);
+ useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person,language},{now:shows}); },[key,company,person,language,shows]);
  // A tab come back to reads again when its list is more than a few seconds old (#2614): an App removed in another browser,
  // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
  useEffect(()=>{
@@ -236,10 +260,10 @@ export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
    if(document.visibilityState!=='visible') return;
    const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
    const before=holders(last.apps);
-   void readApps({company,person,language}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+   void readApps({company,person,language},{now:shows}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
   };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
- },[key,company,person,language]);
+ },[key,company,person,language,shows]);
  return apps;
 }

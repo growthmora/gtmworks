@@ -98,7 +98,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   if(url===null) return;
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
   const reader=readerOf;
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{};
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{}; let unhold=()=>{};
   // A failed read keeps the last good one: the one this part shows, even past the minute, else the one this browser
   // kept; with none, the part shows what the Engine answered (its own unread line).
   const again=()=>{ timer=setTimeout(()=>ask(`${asked}:${tries}`),againAfter[Math.min(tries++,againAfter.length-1)]); };
@@ -130,14 +130,18 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   // it never waits in the queue, and it shows at once, still reading, while the queued read behind it lands. The queued
   // read starts once the answer is in (or after two seconds): the browser holds only a few connections to one address,
   // and four Engine reads held open would keep the other parts' answers waiting for one.
+  // Meanwhile the part holds Settings' queue (#3228): a read behind a list a person already sees (the Company's apps) waits for
+  // the reads of parts that show nothing, this one's included before it is asked.
   const probe=new AbortController();
   if(read.data===undefined&&url.startsWith(settingsPartsPath)) {
+   const release=settingsReads.hold();
    void fetch(`${url}&kept=1`,{cache:'no-store',signal:AbortSignal.any([probe.signal,AbortSignal.timeout(2000)])}).then(response=>response.ok?response.json() as Promise<Answer&{kept?:boolean}>:null).then(body=>{
     if(stopped||readerOf!==reader||!body?.kept||!good(body.data as T)) return;
     setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
-   }).catch(()=>{}).finally(()=>{ if(!stopped) ask(String(asked)); });
+   }).catch(()=>{}).finally(()=>{ if(!stopped) ask(String(asked)); release(); });
+   unhold=release;
   } else ask(String(asked));
-  return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
+  return ()=>{ stopped=true; probe.abort(); unhold(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
  useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));

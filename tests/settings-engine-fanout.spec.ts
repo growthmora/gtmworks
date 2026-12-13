@@ -69,6 +69,29 @@ const sections:{name:string,address:string,stored:string,filled:string}[]=[
  {name:'Company knowledge',address:'/c/rs-learning/settings?section=knowledge',stored:'#know-tab-voice',filled:'#know-h'},
 ];
 
+// The Company's apps are read on every page (the Shell's button counts them), but on Settings › Providers nothing shows
+// them (#3228): with the list kept by the web process, its read of the Engine waits behind the parts that show nothing, so
+// the plugin, which answers a batch's routes two at a time, is never handed the list's 21 routes before the keys and the
+// sign-ins a person is waiting on. It runs first: the web process then keeps the list (read on the home page) and no part
+// of Providers, whose Agents no reader has read before.
+test('on Settings › Providers with only the apps list kept, its read of the Engine is asked after the keys and the sign-ins are read',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ const appsRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/company-apps'&&!at.searchParams.has('kept')&&!at.searchParams.has('test')&&!at.searchParams.has('agent')&&!at.searchParams.has('history'); };
+ await page.waitForResponse(response=>appsRead(response.url())&&response.ok(),{timeout:60000});
+ fake.settings.managedDelay=()=>150;
+ const events:string[]=[];
+ const partRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/settings-parts'&&!at.searchParams.has('kept')?at.searchParams.get('part'):null; };
+ page.on('request',request=>{ if(appsRead(request.url())) events.push('apps asked'); });
+ page.on('requestfinished',request=>{ const part=partRead(request.url()); if(part==='keys'||part==='signIns') events.push(`${part} read`); });
+ const keptApps=page.waitForResponse(response=>{ const at=new URL(response.url()); return at.pathname==='/api/company-apps'&&at.searchParams.get('kept')==='1'; });
+ await page.goto('/c/rs-learning/settings?section=models');
+ expect((await (await keptApps).json()).kept,'the web process kept the list from the home page').toBe(true);
+ await expect.poll(()=>events.includes('apps asked'),{message:'the list is still read, behind the parts',timeout:30000}).toBe(true);
+ const at=events.indexOf('apps asked');
+ expect(events.slice(0,at).sort(),`nothing of the apps is asked of the Engine before the keys and the sign-ins are read: ${events.join(', ')}`).toEqual(['keys read','signIns read']);
+});
+
 test(`with every Engine call taking 150 ms, each Settings section of a Company of ${AGENTS} Agents has nothing left to read a second after its page drew`,async({page})=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
