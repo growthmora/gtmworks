@@ -26,7 +26,7 @@ import { shelfChanged } from '@/app/conversation/shelf';
 // settled (answered here or in another tab, or no longer waited on), until the Run's end.
 // `at`: when this page first saw it settle, the time a settled request shows.
 // `partsBefore` (#3225): how many question parts the followed Turn asked before this card, so the thread knows the session's
-// own copy of it by its place (sessionAheadOfLive, below).
+// own copy of it by its place (sessionAheadOfLive, below); none once the Turn's count is not known (a recovered question).
 export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null,partsBefore?:number};
 // The words of each part a card asks (#3225): a question's parts, or its one text; a Permission request asks none.
 const questionTexts=(card:LiveAsking)=>card.kind==='question'?card.parts?.map(part=>part.text)??[card.text]:[];
@@ -109,7 +109,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  // The question parts each card of the followed Turn came after, by the card's id (#3225): a read again replays the Turn's
  // cards from its start, so each is counted once.
- const askedParts=useRef<{run:string,before:Map<string,number>,total:number}|null>(null);
+ const askedParts=useRef<{run:string,before:Map<string,number>,total:number,known:boolean}|null>(null);
  // A limit a day or more away that a page opened after (#2520): the Turn's end said it, and its retry waits for a press.
  const [unfinished,setUnfinished]=useState<Unfinished|null>(()=>limited?{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt:limited,armable:true}:null);
  const [retry,setRetryState]=useState<Retry|null>(null);
@@ -249,10 +249,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
         // and is read again, so it stays in the thread where it was asked.
         if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
-        if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0};
+        if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0,known:true};
         const parts=askedParts.current;
+        // A question recovered from the Engine's playback may follow questions this read was never told: from it on, the
+        // Turn's count is not known, and no card is matched to the session's copies by its place.
+        if(card.kind==='question'&&card.recovered) parts.known=false;
         if(!parts.before.has(card.id)) { parts.before.set(card.id,parts.total); parts.total+=questionTexts(card).length; }
-        const partsBefore=parts.before.get(card.id);
+        const partsBefore=parts.known?parts.before.get(card.id):undefined;
         setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null,partsBefore});
        }
        else if('settled' in line) settle(line.settled);
