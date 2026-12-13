@@ -46,7 +46,7 @@ export async function readLibrary(db:Database,{company,person}:{company:string,p
   const listed=await engine.boards.list().catch(()=>({state:'unreachable',boards:null}));
   const boards=listed.state==='found'&&listed.boards?listed.boards.filter((board:{archived:boolean})=>!board.archived).map((board:{slug:string})=>board.slug):['default'];
   if(listed.state!=='found') partial=true;
-  const tasks=await readTaskLibrary(db,{company,boards,read:board=>readCompanyBoard(db,{company,me:person,board})}).catch(()=>({files:[],failed:true}));
+  const tasks=await readTaskLibrary(db,{company,me:person,boards,read:board=>readCompanyBoard(db,{company,me:person,board})}).catch(()=>({files:[],failed:true}));
   if(tasks.failed) partial=true;
   for(const file of tasks.files) {
    if(file.at==null) continue;
