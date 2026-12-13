@@ -33,13 +33,16 @@ const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe'
 // sending, or an ask in another Conversation (one made after the marks were read), still does.
 // An ask the Engine ended without finishing (#3193) says so over any press this browser made before that end. An Ask again
 // pressed on that failure (`failedAt`, the Engine's own time of it) is this browser's own until a later failure, unless it
-// was refused: nothing was sent, so the failure still stands and Ask again is offered again. A send on its way is always
-// the browser's (#2878).
+// was refused: nothing was sent, so the failure still stands and Ask again is offered again. A press with no `failedAt`
+// never counts over a failure in its own Conversation (#3203): its time is when the answer reached this browser, by this
+// browser's clock, and the Engine can end that Turn before the answer arrives. Only one in another Conversation (an ask
+// made after the marks were read) counts by time. A send on its way is always the browser's (#2878).
 type Failed=Extract<RoleMark,{state:'failed'}>;
 function failedOf(own:ReadyAsk|undefined,mark:RoleMark|undefined):Failed|undefined {
  if(mark?.state!=='failed'||own?.state==='sending') return undefined;
  if(!own||own.state==='refused'&&own.failedAt!==undefined) return mark;
- return (own.failedAt!==undefined?own.failedAt>=mark.at:own.at>mark.at)?undefined:mark;
+ if(own.failedAt!==undefined) return own.failedAt>=mark.at?undefined:mark;
+ return own.conversation!==mark.conversation&&own.at>mark.at?undefined:mark;
 }
 function askOf(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined {
  if(failedOf(own,mark)) return undefined;
