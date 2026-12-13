@@ -3186,6 +3186,8 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
+ if exists(select 1 from auth.users u where u.id=person and u.banned_until>now()) then
+  raise exception 'accountClosed' using errcode='42501'; end if;
  if not exists(select 1 from public.people p where p.id=person) then
   if person_name is null then
    select split_part(u.email,'@',1) into person_name from auth.users u where u.id=person;
@@ -11843,7 +11845,8 @@ CREATE FUNCTION public.set_install_owner(person uuid) RETURNS uuid
 begin
  -- An Administrator is an active Administrator of a Company on this install; a closed (deleted) account is no longer one,
  -- since deleting it removed every membership.
- if person is null or not exists(select 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null) then
+ perform 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null for share;
+ if person is null or not found then
   raise exception 'installOwnerNotAdministrator' using errcode='42501';
  end if;
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;

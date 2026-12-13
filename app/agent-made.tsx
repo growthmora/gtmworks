@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useSyncExternalStore } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { localeFor, type Language } from '@/lib/i18n.mjs';
@@ -36,10 +37,9 @@ export function AgentMadeToast({company,slug,agent}:{company:string,slug:string,
  return null;
 }
 
-const never=()=>()=>{};
 // The server cannot know the reader's time zone, so it and the first browser render use UTC, hidden (globals.css); once
 // hydrated the reader's own zone picks today or the day.
-export const useZone=()=>useSyncExternalStore(never,()=>undefined,()=>'UTC' as string|undefined);
+export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' as string|undefined);
 // A time in the reader's own zone, the one way every screen draws it (#719): in UTC and hidden on the server and the first
 // browser render (globals.css), then in the reader's zone once the page hydrates, so it hydrates without a text mismatch
 // outside UTC (#520, #586). `orDay` gives the time today and the day another day, as a card says when it was answered;

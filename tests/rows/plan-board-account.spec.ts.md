@@ -15,6 +15,7 @@ promise, Change password opens gtmworks's own password setting, and a password s
 promise, Switching Company opens that Company's Plan board, Add another account signs this browser out alone and opens gtmworks's sign-in, and Log out of all accounts signs a second browser of the same person out on its next request (#2583).
 promise, Delete account refuses the person who alone administers a Company, naming the Companies, and the install's owner, changing nothing, and for a Contributor removes every membership as a Member's removal does, lets go of their username and bio, ends every session of theirs and closes their sign-in (#2583).
 promise, A deleted account's own Plan board rows go in every Company they were ever in, one with no board included (saved searches, settings, views, focus blocks, push registrations, email settings, notifications, stars, watches, links, requests, the AI acts they asked, their sticker uploads no card holds, and their Drawer), recorded for the Add-on by public.delete_my_account() and erased by its worker; the cards, comments and boards they wrote stay, and another person's rows stay (#2086).
+promise, Delete account's refusal for the install's owner names `gtmworks install-owner --email`, the server command that hands the install on (#2685).
 runtime: 60 s
 also guarded by: plan-board-shortcuts.spec.ts (? and the shortcuts list)
 also guarded by, plan-board-home.spec.ts (the cards, activity and settings' behaviour)
@@ -23,6 +24,7 @@ decision: new (#2362)
 decision, extended (#2582)
 decision, extended (#2583)
 decision, extended (#2086)
+decision, extended (#2685)
 
 ## Cases
 | `plan-board-account.spec.ts` "a Member's account pages and the shortcuts dialog are drawn as Trello's, in English, light (#2362)" | stays | The settings frame's widths, the top bar's colour and the account pages' words are the Add-on's own page, read through the gate's person and Role on the real database. |
