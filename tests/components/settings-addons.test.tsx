@@ -11,9 +11,9 @@ afterEach(() => { refresh.mockReset(); replace.mockReset(); installAddon.mockRes
 
 // #3035: the Add-ons no longer revalidate the Company's layout from their server actions, which reloads the whole page at
 // Settings' own address; the page draws itself again after a change instead. A change the database made whose rows were not
-// read again after it (`done` with no rows) still draws the page again, so the Company's navigation follows it, and says it
-// was done rather than asking for it again.
-test('an Add-on change made whose rows were not read again draws the page again and says it was done', async () => {
+// read again after it (`done` with no rows) still draws the page again, so the Company's navigation follows it, and says the
+// request was received rather than asking for it again.
+test('an Add-on change made whose rows were not read again draws the page again and says the request was received', async () => {
  installAddon.mockResolvedValue({ outcome: 'addonDoneUnread', done: true });
  const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[]} available/>);
  await screen.getByRole('button', { name: words.addonInstall }).click();

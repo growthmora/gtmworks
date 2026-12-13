@@ -27,7 +27,8 @@ const settingsAddress=/^\/c\/[^/]+\/settings$/;
 const atSettings=()=>settingsAddress.test(location.pathname);
 // Settings moved inside over their own frame, rather than over a page of the Company or as first drawn at their address:
 // where router.refresh() would load the whole page again.
-const refreshReloads=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null&&document.querySelector('[data-settings-moved]')!==null;
+const overFrame=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null;
+const refreshReloads=()=>overFrame()&&document.querySelector('[data-settings-moved]')!==null;
 const marked=(at:string)=>new URL(at,location.href).searchParams.has(redrawMark);
 let marksMade=0;
 const withMark=(href:string,mark:string|null)=>{
@@ -83,9 +84,10 @@ function redrawsOf(router:Router) {
  return {
   // The page draws the address it shows again, where it is, and every layout over it (the sidebar).
   inPlace,
-  // The page moves to `href` as a link does, and reads it afresh there.
+  // The page moves to `href` as a link does, and reads it afresh there. A move from Settings' own frame is drawn over it
+  // (moved inside), where a refresh after it would reload, so it is one fresh read, before any move as after.
   to:(href:string)=>{
-   if(refreshReloads()) { fresh(router,href); return; }
+   if(overFrame()) { fresh(router,href); return; }
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },

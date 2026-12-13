@@ -67,6 +67,21 @@ test('Settings at their own address, before any move inside them, draw again wit
  expect(replace).not.toHaveBeenCalled();
 });
 
+test('Settings at their own address, before any move inside them, move as a link does with one fresh read, which lands over their frame moved inside', async () => {
+ at('/c/rs-learning/settings?section=agents&agent=a1', true, false);
+ await mount();
+ redraw.to('/c/rs-learning/settings?section=agents');
+ expect(asked()).toHaveLength(1);
+ expect(asked()[0]).toBe(`/c/rs-learning/settings?section=agents&${redrawMark}=${markOf(asked()[0]!)}`);
+ // The router draws the move over the frame, moved inside: a refresh after it would load the whole page again.
+ frame!.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
+ shown(asked()[0]!);
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=agents');
+ vi.advanceTimersByTime(1000);
+ expect(refresh).not.toHaveBeenCalled();
+});
+
 test('the layouts alone are read at once off Settings, and once Settings are left after a move inside them', async () => {
  at('/c/rs-learning/chat', false);
  await mount();
