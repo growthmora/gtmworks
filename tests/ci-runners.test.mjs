@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -130,10 +130,87 @@ test('the proxy suite binds ports of the stacks\' range that no lane binds, neve
  const stack = readFileSync('scripts/proxy-stack.sh', 'utf8');
  assert.match(stack, /^\$host:\$port \{\n\tbind 127\.0\.0\.1\n/m);
  assert.match(stack, /APP_ORIGIN="https:\/\/\$host"/);
- assert.match(stack, /node scripts\/proxy-tunnel\.mjs "\$host" "\$tunnel_port" "\$port" &/);
+ assert.match(stack, /node scripts\/proxy-tunnel\.mjs "\$host" "\$tunnel_port" "\$port" > "\$work\/tunnel\.out" &/);
  // Nothing binds 443: Caddy's site names its own port, and every health check is sent on to it.
  for (const line of stack.split('\n').filter(line => /^\s*curl\b/.test(line))) assert.match(line, /--connect-to "\$host:443:127\.0\.0\.1:\$port" "https:\/\/\$host\//, line);
  assert.match(stack, /not_started\(\) \{[^\n]*node scripts\/ci-runner\.mjs holders/);
+ // Both ports come from the config, never written in the script: with `port=443` here every check above still passed
+ // (#2939, late review of #2969).
+ assert.match(stack, /^port=\$\{PROXY_PORT:\?/m);
+ assert.match(stack, /^tunnel_port=\$\{PROXY_TUNNEL_PORT:\?/m);
+});
+
+// The stack, its Docker, Supabase and health checks stood in for, so its own steps run here (#2939): what the script
+// does once Caddy and the app answer is the tunnel's start, and that alone is real.
+function stackStandIns() {
+ const bin = mkdtempSync(join(tmpdir(), 'proxy-stack-'));
+ const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+ // `docker image ls -q` names the image; `docker exec … cat root.crt` gives a certificate; `docker logs -f` ends at once.
+ stub('docker', 'case "$1 $2" in "image ls") echo image;; "exec gtmworks-proxy-caddy") echo certificate;; esac; exit 0');
+ stub('npx', 'printf \'API_URL="http://127.0.0.1:1"\\nSERVICE_ROLE_KEY="service"\\nJWT_SECRET="secret-secret-secret-secret-secret"\\n\'');
+ stub('curl', 'exit 0');
+ return bin;
+}
+const runStack = (bin, tunnelPort) => new Promise(done => {
+ const child = spawn('bash', ['scripts/proxy-stack.sh'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PROXY_PORT: '24999', PROXY_TUNNEL_PORT: String(tunnelPort) } });
+ let out = '';
+ child.stdout.on('data', chunk => { out += chunk; });
+ child.stderr.on('data', chunk => { out += chunk; });
+ const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
+ child.on('close', status => { clearTimeout(timer); done({ status, out }); });
+});
+const freePort = async () => {
+ const { createServer } = await import('node:net');
+ return new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+};
+
+test('the proxy stack reports ready on the tunnel\'s own ready line (#2939)', async () => {
+ const bin = stackStandIns();
+ try {
+  const { status, out } = await runStack(bin, await freePort());
+  assert.equal(status, 0, out);
+  assert.match(out, /proxy tunnel: app\.gtmworks\.test:443 -> 127\.0\.0\.1:24999, on 127\.0\.0\.1:\d+\n[\s\S]*PROXY STACK READY/);
+ } finally { rmSync(bin, { recursive: true, force: true }); }
+});
+
+// Another process on the tunnel's port answered the old check, so the stack said ready while the browser's traffic went
+// to that process (late review of #2969): the tunnel exits on EADDRINUSE, and the stack does not start and names holders.
+test('the proxy stack does not report ready when another process holds the tunnel\'s port (#2939)', async () => {
+ const { createServer } = await import('node:net');
+ const bin = stackStandIns();
+ const other = createServer(socket => socket.end());
+ await new Promise(done => other.listen(0, '127.0.0.1', done));
+ try {
+  const { status, out } = await runStack(bin, other.address().port);
+  assert.doesNotMatch(out, /PROXY STACK READY/);
+  assert.notEqual(status, 0, out);
+  assert.match(out, /what holds a port in/);
+ } finally {
+  other.close();
+  rmSync(bin, { recursive: true, force: true });
+ }
+});
+
+// A child's first line on stdout, or a failure that names how it ended and what it wrote to stderr (#2939): a tunnel that
+// exited before its ready line (EADDRINUSE on its port) left the wait open, the stand-in Caddy never closed, and the
+// test process stayed alive.
+function firstLine(child, ms = 10_000) {
+ let stderr = '';
+ child.stderr.on('data', chunk => { stderr += chunk; });
+ return new Promise((done, fail) => {
+  const failed = reason => { clearTimeout(timer); fail(new Error(`${reason}; stderr: ${stderr || '(none)'}`)); };
+  const timer = setTimeout(() => failed(`no line within ${ms} ms`), ms);
+  child.stdout.once('data', line => { clearTimeout(timer); done(String(line)); });
+  child.once('error', error => failed(`it failed to start: ${error.message}`));
+  child.once('exit', (code, signal) => failed(`it exited (${signal ?? code}) before its first line`));
+ });
+}
+
+test('the wait for a child\'s first line fails, with its stderr, when it exits first or stays silent (#2939)', async () => {
+ const exits = spawn(process.execPath, ['-e', 'console.error("listen EADDRINUSE"); process.exit(1)'], { stdio: ['ignore', 'pipe', 'pipe'] });
+ await assert.rejects(firstLine(exits), /exited \(1\) before its first line; stderr: listen EADDRINUSE/);
+ const silent = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: ['ignore', 'pipe', 'pipe'] });
+ try { await assert.rejects(firstLine(silent, 200), /no line within 200 ms/); } finally { silent.kill(); }
 });
 
 // The tunnel opens only the public origin's port 443, on Caddy's own port, and refuses any other address.
@@ -143,10 +220,9 @@ test('the proxy tunnel carries CONNECT app.gtmworks.test:443 to its Caddy port a
  const caddy = createServer(socket => socket.end('caddy answered'));
  await new Promise(done => caddy.listen(0, '127.0.0.1', done));
  const listen = await free();
- const { spawn } = await import('node:child_process');
  const tunnel = spawn(process.execPath, ['scripts/proxy-tunnel.mjs', 'app.gtmworks.test', String(listen), String(caddy.address().port)], { stdio: ['ignore', 'pipe', 'pipe'] });
  try {
-  await new Promise(done => tunnel.stdout.once('data', done));
+  await firstLine(tunnel);
   const ask = request => new Promise((done, fail) => {
    let text = '';
    const socket = connect(listen, '127.0.0.1', () => socket.write(request)).on('data', chunk => { text += chunk; }).on('end', () => done(text)).on('error', fail);

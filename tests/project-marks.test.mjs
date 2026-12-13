@@ -18,7 +18,6 @@ const leadProfile=`ag-${hex(lead)}`, adsProfile=`ag-${hex(ads)}`;
 const work=(/** @type {string} */ profile)=>`/opt/data/work/${profile}`;
 
 const fake=await engineServing(company);
-fake.settings.bundledPlugin=true;
 for(const profile of [leadProfile,adsProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 after(()=>{ forgetTurns(); return fake.close(); });
 beforeEach(()=>{

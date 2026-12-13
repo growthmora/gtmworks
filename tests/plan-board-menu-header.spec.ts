@@ -31,7 +31,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
   select 'a2451000-0000-4000-8000-000000000001','${company}',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default)`);

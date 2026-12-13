@@ -27,7 +27,6 @@ async function withPlugin(fake,company) {
  const main=companyProfile(company);
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
- fake.settings.bundledPlugin=true;
 }
 
 /**

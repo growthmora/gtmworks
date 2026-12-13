@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -30,8 +31,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // gtmworks's plugin answers its route for a Card's line (#1162), as it does on an install.
- fake.settings.bundledPlugin=true;
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
@@ -40,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,rs,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  setLines(lines);
  const put=(name:string,fields:Record<string,unknown>)=>{ cards[name]=fake.settings.kanban.task({status:'todo',assignee:adsProfile,...fields}).id; };

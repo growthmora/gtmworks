@@ -38,7 +38,6 @@ function load(file,imports) {
 
 async function engine({made=true}={}) {
  const fake=await engineServing(company);
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  if(made) {
   fake.settings.files.set(work,[{name:'brief.md',size:4,mtime},{name:'drafts',isFolder:true},{name:'full',isFolder:true}]);

@@ -119,6 +119,8 @@ test('the driver asks the route and reads which profiles it reached; a refusal, 
   const main=`co-${company.replaceAll('-','')}`, agent=`ag-${hex('c')}`;
   for(const profile of [main,agent,`cs-${company.replaceAll('-','')}`]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
   const connection={address:fake.address,managementAddress:fake.managementAddress,profile:main,key:'test-only-key'};
+  // An Engine without gtmworks's plugin first, as an install before it had one.
+  fake.settings.bundledPlugin=false;
   assert.deepEqual(await refreshPrompts(connection),{state:'missing'},'an Engine whose plugin does not serve the route');
   fake.settings.bundledPlugin=true;
   const refreshed=await refreshPrompts(connection);

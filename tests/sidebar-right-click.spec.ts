@@ -23,7 +23,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  for(const one of [main,miraProfile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const made=randomUUID().slice(0,8);
  query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);

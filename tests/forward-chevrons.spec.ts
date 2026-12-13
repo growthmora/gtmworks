@@ -23,7 +23,6 @@ test.use({viewport:{width:1440,height:900}});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.files.set(work,[{name:'tidewater',isFolder:true},{name:'brief.md',size:4,mtime:1763500000}]);
  fake.settings.files.set(`${work}/tidewater`,[{name:'launch',isFolder:true}]);

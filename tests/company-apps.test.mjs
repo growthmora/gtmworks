@@ -22,7 +22,6 @@ const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read'
 // route answers on each profile. A test of an older Engine turns it off on its own fake.
 const engineServing=async(company,options={})=>{
  const fake=await servingEngine(company,options);
- fake.settings.bundledPlugin=true;
  return fake;
 };
 
@@ -411,8 +410,6 @@ test('a command server is handed to the Engine as ssh into the work sandbox, fro
 
 test('Test probes a command server without leaving it, and Add never replaces a server of that name with another command', async () => {
  const fake=await engineServing(company);
- // The plugin arrives with the install (#1056): a server saved again asks it to restart the live one (#1108).
- fake.settings.bundledPlugin=true;
  try {
   makeProfile(fake,companyProfile(company));
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
@@ -504,8 +501,6 @@ test('a keyed command server asks for its values again for another Agent, and Re
 // is gone, and the Activity log names the key; turning it off for one Agent removes that Agent's keys only, named too.
 test('a key is replaced for one Agent by name, and turning the server off for one Agent removes that Agent\'s keys only', async () => {
  const fake=await engineServing(company);
- // The plugin arrives with the install (#1056): a server saved again asks it to restart the live one (#1108).
- fake.settings.bundledPlugin=true;
  try {
   for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
   const driver=driverAt(fake);
@@ -675,7 +670,6 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
  try {
   const profile=companyProfile(company);
   makeProfile(fake,profile);
-  fake.settings.bundledPlugin=true;
   // The App, as the Apps screen adds it: in the Agent's profile, with gtmworks's way back.
   const at={address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'};
   assert.equal(await prepareServer(at,{key:'my-oauth',url:'https://oauth.example/mcp',auth:'oauth',redirectUri:callbackOf('my-oauth')}),null);

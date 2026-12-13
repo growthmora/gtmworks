@@ -243,7 +243,8 @@ test('a profile\'s own tool lists never win over the managed configuration, and 
   profileOn(fake,adsProfile,conflict);
   const offered=await readToolsets(at(fake,adsProfile));
   assert.equal(offered.state,'found');
-  assert.deepEqual([...offered.toolsets].sort(),[...fixedToolsets()].sort(),'the managed list is the profile\'s list');
+  // The managed list, and gtmworks's plugin's own toolset, which the plugin every install loads offers each Agent (#2939).
+  assert.deepEqual([...offered.toolsets].sort(),[...fixedToolsets(),'gtmworks'].sort(),'the managed list is the profile\'s list');
   assert.ok(offered.toolsets.includes('web'));
   assert.ok(!offered.toolsets.includes('browser')&&!offered.toolsets.includes('tts'),'a toolset the managed list lacks is not offered');
   assert.ok(offered.toolsets.includes('cronjob')&&offered.toolsets.includes('kanban'),'a toolset the profile disables is offered');

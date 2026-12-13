@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -16,9 +17,6 @@ const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArr
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const profile=`co-${hex}`;
-// The Company's shared space, which the worker makes for every Company its Engine serves: the Owner's model choices are
-// read through it, and with no space they are unread, so the whole Thinking group says so (#2965, #3019).
-const space=`cs-${hex}`;
 const id=(n:number)=>`6c000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads]=[1,2].map(id);
 const own=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
@@ -29,14 +27,14 @@ test.use({actionTimeout:15000,timezoneId:'Africa/Cairo'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
- fake.settings.bundledPlugin=true;
  fake.settings.configDefaults={stt:{language:'en'},tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}};
  fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(profile),credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'General'});
  fake.settings.profiles.set(own(ads),{soul:'Run the ads.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(own(ads)),credentials:{},
   display_name:'Ads',description:'Runs the Meta ads.',description_auto:false});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // The Company's shared space, which the worker makes for every Company its Engine serves: the Owner's model choices are
+ // read through it, and with no space they are unread, so the whole Thinking group says so (#2965, #3019).
+ await giveSharedSpace(fake,company);
  query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
@@ -50,7 +48,6 @@ test.beforeAll(async({browser},testInfo)=>{
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.company_profile_keepers(company_id,agent_id) values ('${company}','${lead}') on conflict (company_id) do update set agent_id=excluded.agent_id;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${ads}','${company}',true);
-   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
    insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
    set local session_replication_role=origin;
   end $$;`);

@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #2518: Settings › Tools' keys is grouped by what the Agents can do, from the tools the Engine's own keys list says each
@@ -29,13 +30,12 @@ test.beforeAll(async({},testInfo)=>{
  // FAL_KEY is the fake's own row, with its image and video tools.
  fake.settings.envRows=[...fake.settings.envRows,...rows];
  const profile=()=>({soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9250000-0000-0000-0000-000000000001','${company}','e9250000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });

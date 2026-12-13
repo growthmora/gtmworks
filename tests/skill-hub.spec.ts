@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #1259: an Administrator searches the skills hub on the Skills screen, reads a Skill and the install check of it before
@@ -24,9 +25,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,company,{key:null});
  fake.settings.skills.set(space,new Map([['company-knowledge','---\nname: company-knowledge\ndescription: What the whole team shares\n---\nNone yet.\n']]));
  fake.settings.hubCatalogue.set(ID,{name:'one-three-one-rule',description:'Decision briefs: problem, three options, one pick.',source:'official',trust_level:'builtin',
   tags:['decisions'],text:text('Write the problem, three options and one pick.'),files:['scripts/brief.sh'],verdict:'safe',policy:'allow',findings:[],version:1});

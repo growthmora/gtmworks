@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #434, on the app with the fake Engine: Lead opens a new Company's first Conversation, in its Owner's language, once
@@ -22,8 +23,11 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // Each Company's space and Lead's profile; RS Learning starts with no key, RS Consultations with one.
- for(const [language,{id}] of Object.entries(companies)) for(const name of Object.values(profilesOf(id)))
-  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:language==='ar'?{...key}:{}});
+ for(const [language,{id}] of Object.entries(companies)) {
+  const env=()=>language==='ar'?{...key}:{};
+  await giveSharedSpace(fake,id,{env:env()});
+  fake.settings.profiles.set(profilesOf(id).co,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:env()});
+ }
  // The answer the Owner chose is what the model's reply says.
  fake.settings.chat.replyFrom=(reply:string,answers:{responses?:{user_response?:unknown}[]}[])=>answers.some(answer=>answer?.responses?.[0]?.user_response==='Make it')?'Course Writer is on the team now.':reply;
  query(`do $$ begin
@@ -34,8 +38,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared)
    select id,public.company_engine_profile(id),true,true from public.companies where id in ('${companies.en.id}','${companies.ar.id}')
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-  insert into public.company_shared_spaces(company_id,folder) values
-   ('${companies.en.id}','/opt/data/profiles/${profilesOf(companies.en.id).space}/skills'),('${companies.ar.id}','/opt/data/profiles/${profilesOf(companies.ar.id).space}/skills') on conflict do nothing;
   update public.people set language='en' where id='${omar}';
  end $$;`);
 });

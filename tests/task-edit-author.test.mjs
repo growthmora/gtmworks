@@ -42,7 +42,6 @@ const edited=read=>read.card.activity.filter(event=>event.kind==='edited').map((
 test('a person\'s edit of a Task\'s title or description reads with their name in its Activity', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'December ads',body:'Three ads.',status:'todo',assignee:profileOf(ads)}).id;
   const db=reader();
@@ -95,7 +94,6 @@ test('an Agent\'s edit reads with the Agent\'s name; an edit with no one the Eng
 test('no text of an edit is stored: gtmworks writes nothing, and the Engine\'s event holds the field names and the person only', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'December ads',body:'Three ads.',status:'todo',assignee:profileOf(ads)}).id;
   const db=reader();

@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+
+// #2939: browser specs each copied the same setup by hand, and one that forgot a copy failed for a reason that had nothing
+// to do with its test (#3019, #3020, #3053). Each piece is now said once, and a spec that copies it again fails here:
+//  - a Company's shared space comes from `giveSharedSpace` (tests/shared-space.ts), never a hand-built `cs-` profile and
+//    `company_shared_spaces` row;
+//  - gtmworks's plugin is loaded by the fake Engine from its start, as on every install (tests/fake-hermes.mjs
+//    `bundledPlugin`), so no test turns it on;
+//  - an Engine read held until the test lets it go comes from `holdManaged` (tests/hold-managed.ts), released in a
+//    `finally`; a spec sets `managedDelay` itself only to slow a read by a number of milliseconds.
+const specs = readdirSync('tests').filter(name => name.endsWith('.spec.ts')).sort()
+ .map(name => ({ path: `tests/${name}`, text: readFileSync(`tests/${name}`, 'utf8') }));
+const nodeTests = readdirSync('tests').filter(name => name.endsWith('.test.mjs')).sort()
+ .map(name => ({ path: `tests/${name}`, text: readFileSync(`tests/${name}`, 'utf8') }));
+const linesMatching = (files, pattern) => files.flatMap(({ path, text }) =>
+ text.split('\n').flatMap((line, at) => pattern.test(line) ? [`${path}:${at + 1}: ${line.trim()}`] : []));
+
+test('no spec records a Company\'s shared space by hand: giveSharedSpace gives it', () => {
+ assert.deepEqual(linesMatching(specs, /insert into public\.company_shared_spaces|record_shared_space\(/), []);
+ assert.deepEqual(linesMatching(specs, /profiles\.set\(\s*(?:`cs-|space\b)/), []);
+});
+
+test('no test turns gtmworks\'s plugin on: the fake Engine starts with it, as every install does', () => {
+ // A test of an Engine without the plugin turns it off, and may turn it back on.
+ const turningOff = [...specs, ...nodeTests].filter(({ text }) => !/bundledPlugin\s*=\s*false/.test(text));
+ assert.deepEqual(linesMatching(turningOff, /bundledPlugin\s*=\s*true/), []);
+ assert.match(readFileSync('tests/fake-hermes.mjs', 'utf8'), /^\s*bundledPlugin:true,/m);
+});
+
+// The held read of tests/settings-engine-wait.spec.ts answers at last on a deadline the runtime keeps, as a slow Engine
+// does (#971): a hold of its own shape, not one a test lets go.
+const ownHold = new Set(['tests/settings-engine-wait.spec.ts']);
+test('a spec holds an Engine read with holdManaged, and sets managedDelay itself only to a number of milliseconds', () => {
+ const statements = specs.filter(({ path }) => !ownHold.has(path)).flatMap(({ path, text }) =>
+  // Each is one line: what follows `managedDelay=` to the line's end.
+  [...text.matchAll(/managedDelay\s*=(?!=)(.*)$/gm)].map(match => ({ where: `${path}: ${match[0].trim().slice(0, 160)}`, value: match[1].trim() })));
+ assert.ok(statements.length > 0, 'the specs that slow a read are read');
+ const delays = /^null;|^\(\)\s*=>\s*\d+;|\?\s*\d+\s*:\s*null;|return \d+;/;
+ assert.deepEqual(statements.filter(({ value }) => !delays.test(value)).map(({ where }) => where), []);
+});

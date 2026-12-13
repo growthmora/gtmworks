@@ -16,7 +16,6 @@ const profile=`ag-${agent.replaceAll('-','')}`;
 const work=`/opt/data/work/${profile}`;
 
 const fake=await engineServing(company);
-fake.settings.bundledPlugin=true;
 fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 after(()=>{ forgetTurns(); return fake.close(); });
 beforeEach(()=>{

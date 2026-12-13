@@ -19,8 +19,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
- fake.settings.bundledPlugin=true;
  // The main Agent keeps the Company's own profile: How it works is the SOUL.md there.
  fake.settings.profiles.set(profile,{soul:'You are Lead.\nWrite short posts.\n',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const page=await browser.newPage();

@@ -25,8 +25,6 @@ const session=(logged=[],check=args=>({data:{name:args.name.trim(),description:a
   :name==='log_business_line'||name==='log_business_line_edit'||name==='log_business_line_removal'?(logged.push(args),{data:null,error:null}):{data:null,error:null}});
 const withSpace=async()=>{
  const fake=await engineServing(rs);
- // gtmworks's plugin arrives with the install for every profile; a removed line's own Skill is deleted through it (#1160).
- fake.settings.bundledPlugin=true;
  assert.equal((await makeSharedSpace(await companyEngine(rs),rs)).state,'provided');
  return fake;
 };

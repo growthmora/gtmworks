@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -19,7 +20,6 @@ import { i18n } from '../lib/i18n.mjs';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
-const space=`cs-${company.replaceAll('-','')}`;
 // The provider's own list of the models it serves the Company's key (lib/served-models.mjs).
 let openCode:Server; let openCodeBase='';
 const AGENTS=20;
@@ -35,12 +35,11 @@ test.beforeAll(async({},testInfo)=>{
  const address=openCode.address();
  openCodeBase=`http://127.0.0.1:${typeof address==='object'&&address?address.port:0}/zen/go/v1`;
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  const lead=randomUUID();
  const rows=[{id:lead,name:'Lead',profile:co,main:true},...Array.from({length:AGENTS-1},(_,at)=>{ const id=randomUUID(); return {id,name:`Agent ${at+1}`,profile:`ag-${id.replaceAll('-','')}`,main:false}; })];
  for(const row of rows) fake.settings.profiles.set(row.profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},
   display_name:row.name,description:'Works for the team.',description_auto:false,bot_title:'Marketing',env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
- fake.settings.profiles.set(space,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
+ await giveSharedSpace(fake,company,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{OPENCODE_GO_API_KEY:'sk-go-test-fanout-0123456789',OPENCODE_GO_BASE_URL:openCodeBase}});
  fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
  fake.settings.revealLimit=true;

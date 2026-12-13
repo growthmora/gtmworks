@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed'
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 
@@ -27,14 +28,13 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.transcriptionTranscript='Draft the launch note';
  fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds a model key in its shared space, so it has a model (#422) and its OpenRouter models are offered (#620).
- fake.settings.profiles.set(`cs-${hex}`,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:'set'}} as never);
+ await giveSharedSpace(fake,company,{soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:'set'}});
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/cs-${hex}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });

@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Locator, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { settled } from './settled';
@@ -23,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=(provider:string,model:string)=>({soul:'',provider,model,key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:key}});
- fake.settings.profiles.set(space,profile('openrouter','openai/gpt-5.5'));
+ await giveSharedSpace(fake,company,profile('openrouter','openai/gpt-5.5'));
  fake.settings.profiles.set(co,profile('openrouter','openai/gpt-5.5'));
  fake.settings.profiles.set(writerProfile,profile('openrouter','openai/gpt-5.5'));
  // The Engine's schema and defaults for the sub-agent settings, as the pinned release serves them (#125).
@@ -39,7 +40,6 @@ test.beforeAll(async({},testInfo)=>{
    ('e9100000-0000-0000-0000-000000000001','${company}','e9100000-0000-0000-0000-000000000011','Lead',true,'${co}'),
    ('${writer}','${company}','e9100000-0000-0000-0000-000000000012','Writer',false,'${writerProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
   -- The Manager and the Contributor are shown the Writer, so they read its own model and switch (#15).
   insert into public.member_agent_access(company_id,person_id,agent_id) values
    ('${company}','20000000-0000-0000-0000-000000000002','${writer}'),
@@ -86,6 +86,9 @@ async function applyDefault(page:Page,name:RegExp,over:string[]) {
 }
 // A model is shown by its own name, never the Engine's provider/model id (#2700): the Agent's row holds that name, and
 // a Reasoning level after it when the profile sets one.
+// The provider and model a profile holds, as the Engine keeps them: the page names only the model, so each save is
+// checked here for its provider too (#2939).
+const heldAt=(profile:string)=>{ const held=fake.settings.profiles.get(profile); return held&&`${held.provider}/${held.model}`; };
 const shownAs=(model:string)=>new RegExp(`^${model.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}( · .+)?$`);
 const storedChoices=()=>JSON.parse(query(`select coalesce((select model_choice from public.agent_profiles where agent_id='${writer}'),'-') as writer,coalesce((select model_choice from public.company_profiles where company_id='${company}'),'-') as lead`))[0];
 
@@ -99,12 +102,12 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await expect(page.locator('#md-default-held')).toHaveText(/^Every agent runs on /);
  // OpenRouter's entry (`anthropic/claude-opus-4.6`), not Anthropic's own `claude-opus-4-6` the same test's key adds.
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
- await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
- await expect.poll(()=>fake.settings.profiles.get(writerProfile)?.model).toBe('anthropic/claude-opus-4.6');
+ await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
+ await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/anthropic/claude-opus-4.6');
  expect(fake.settings.profiles.get(space)?.model,'the shared space holds no model for Agents to follow').toBe('openai/gpt-5.5');
  await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on anthropic/claude-opus-4.6.');
  await page.getByRole('combobox',{name:'Model for Writer'}).selectOption({label:'openai/gpt-5.5'});
- await expect.poll(()=>fake.settings.profiles.get(writerProfile)?.model).toBe('openai/gpt-5.5');
+ await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/openai/gpt-5.5');
  // The page shows the model the Agent's profile holds at once (#661), and the log row is there once its "Saving" goes.
  await expect(page.locator(`#mdl-agent-${writer}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await expect(page.locator(`#mdl-agent-${writer}-saving`)).toHaveCount(0);
@@ -123,7 +126,7 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  await expect(models).toBeVisible();
  await expect(async()=>{
   await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
-  await expect.poll(()=>fake.settings.profiles.get(co)?.model,{timeout:3000}).toBe('openai/gpt-5.5');
+  await expect.poll(()=>heldAt(co),{timeout:3000}).toBe('openrouter/openai/gpt-5.5');
  }).toPass({timeout:30000});
  expect(storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
@@ -131,7 +134,8 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  await hydrated(page.locator('[id^="mdl-sub-"]').first());
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
- await expect.poll(()=>fake.settings.profiles.get(co)?.model).toBe('anthropic/claude-opus-4.6');
+ await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
+ await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/anthropic/claude-opus-4.6');
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('anthropic/claude-opus-4.6'));
  expect(fake.settings.profiles.get(space)?.model).toBe('openai/gpt-5.5');
 });

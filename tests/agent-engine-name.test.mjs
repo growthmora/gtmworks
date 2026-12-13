@@ -19,7 +19,6 @@ const connection=fake=>({address:fake.address,managementAddress:fake.managementA
 test('an Agent made on the worker path carries its name, so the team tools list it and give it an App',async()=>{
  const fake=await fakeHermes();
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
   fake.settings.defaultCredentials['openai-codex']='root-codex-token';
   assert.deepEqual(await provideAgent(connection(fake),{name:own,instructions:'Write the weekly post.',displayName:named}),{state:'provided'});
@@ -39,7 +38,6 @@ test('an Agent made on the worker path carries its name, so the team tools list 
 test('a make that stops before it finishes names nothing, and a refused name fails the make the next one finishes',async()=>{
  const fake=await fakeHermes();
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
   fake.settings.defaultCredentials['openai-codex']='root-codex-token';
   // A profile whose settings did not finish is never named: the team tools cannot list a half-made Agent.

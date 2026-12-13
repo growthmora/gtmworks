@@ -2,6 +2,7 @@ import { test, expect, type Page, laneRowsAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
 
@@ -42,19 +43,18 @@ test('A person archives their Conversation from its head while its Agent replies
  const fake=await laneHermes();
  const nour=attachNour();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- let answerList=()=>{};
- const listHeld=new Promise<void>(resolve=>{ answerList=resolve; });
+ let sessionList:ReturnType<typeof holdManaged>|undefined;
  try {
   await ownerSignIn(page,`/c/rs-learning/chat/${nour.id}`);
   const title=`Plan the launch ${Date.now()}`;
   // The Engine's list of sessions answers late, as on a loaded runner (#1228): the chat opens before any read holds its
   // new session, so the page draws it by its Agent's name until the sidebar's poll reads the session's title.
-  fake.settings.managedDelay=(method,path)=>method==='GET'&&/^\/api\/sessions(\?|$)/.test(path)?listHeld:null;
+  sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/sessions(\?|$)/.test(path));
   await page.getByLabel('Message',{exact:true}).fill(title);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
-  fake.settings.managedDelay=null; answerList();
+  sessionList.release();
   const conversation=page.url().split('/').pop()!;
   // Its first reply is on the Engine's session (the fake Engine's own words for a message with no `REPLY` line); the next
   // message is a Turn the fake Engine holds at its first model call (`DELAY`), so Nour works on it (#1511).
@@ -130,7 +130,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Welcome back.'})).toBeVisible({timeout:20000});
   await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
  } finally {
-  fake.settings.managedDelay=null; answerList();
+  sessionList?.release();
   for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);
   await fake.close();
  }
