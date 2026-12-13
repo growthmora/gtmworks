@@ -8,7 +8,7 @@ import { AgentTile, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
 import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
-import { agentDrawn, shownName, useAgentRenames } from './agent-renames';
+import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
@@ -25,7 +25,8 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  // A name this tab saved since the layout drew these Agents, as Settings at their own address save one (#3139).
  const renamed=useAgentRenames();
  const shown=agents.map(listed=>({...listed,name:shownName(renamed,listed.id,listed.name)}));
- useEffect(()=>{ for(const listed of agents) agentDrawn(listed.id,listed.name); },[agents]);
+ // A new read of the layout gives a new list: what it read stands over this tab's renames.
+ useEffect(()=>{ agentsRead(agents.map(listed=>listed.id)); },[agents]);
  const marks=useSidebarTeam()??drawn;
  const place=useShellPlace();
  const open=place.section==='team'?place.agent:undefined;

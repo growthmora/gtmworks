@@ -135,7 +135,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  const redraw=useSettingsRedraw();
  // A saved name is drawn at once: the page is read again, and the sidebar, which Settings at their own address do not read
  // again (app/settings-redraw.ts, #3035), is given it now (#3139).
- const renamed=(to:string)=>{ agentRenamed(agent,name,to); redraw.inPlace(); };
+ const renamed=(to:string)=>{ agentRenamed(agent,to); redraw.inPlace(); };
  const bar=useRef<HTMLDivElement>(null);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
