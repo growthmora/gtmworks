@@ -75,5 +75,5 @@ export function start() {
   // A visitor to a public board has no socket (lib/plan-board-gate.mjs): the board is read once, as it is.
   // Anyone else's board is read at once too, beside its socket, so its lists and Plan cards do not wait for the hello (#3081).
   load();
-  if (visiting) show('off'); else connect();
+  if (visiting) { show('off'); noHello(); } else connect();
 }
