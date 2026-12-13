@@ -7,6 +7,7 @@ import { AgentTile, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
 import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
+import { shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
@@ -20,13 +21,15 @@ export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean
 // read the chat, so a read that failed leaves the mark for when the reader leaves.
 export default function SidebarChats({slug,company,agents,owner,writer,team:drawn}:{slug:string,company:string,agents:readonly SidebarAgent[],owner:boolean,writer:boolean,team:Record<string,string>}) {
  const {t}=useI18n(); const abouts=useAgentAbouts();
+ // A name this tab saved since the layout drew these Agents, as Settings at their own address save one (#3139).
+ const renamed=useAgentRenames();
  const marks=useSidebarTeam()??drawn;
  const place=useShellPlace();
  const open=place.section==='team'?place.agent:undefined;
  return <section className="sb-sec" aria-labelledby="lbl-agents">
   <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
   {/* A tile that arrives during the visit flashes once (#134). */}
-  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(listed=>({...listed,name:shownName(renamed,listed.id,listed.name)})).map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
    <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
     <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}

@@ -6,6 +6,7 @@ import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { reflow } from '@/lib/motion';
 import { invalidateAgentAbouts } from './agent-abouts';
+import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
@@ -165,6 +166,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
     if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
      commitDraft({name:kept.name},{name:changed.name},stamp);
      setFailed('settingsNameSavedRestFailed');
+     agentRenamed(agent,name,kept.name);
      redraw.inPlace();
      return;
     }
@@ -198,8 +200,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title. At Settings'
-   // address the sidebar reads it once Settings are left (app/settings-redraw.ts, #3035).
-   if('name' in changes) redraw.inPlace();
+   // address only the page is read again (app/settings-redraw.ts, #3035), so the sidebar is given the name now (#3139).
+   if('name' in changes) { if(typeof kept.name==='string') agentRenamed(agent,name,kept.name); redraw.inPlace(); }
   } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
