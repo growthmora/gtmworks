@@ -4,7 +4,8 @@ promise, and the page ready to send (#3104)
 promise, and the held end line holding the messages reads that would draw the reply before it (#3222)
 promise, from the press of Send on, and a live read that fails letting the held reads go (#3239)
 runtime: —
-also guarded by: `member-load.spec.ts`, `member-load-probe.test.mjs`
+also guarded by: `member-load.spec.ts`
+also guarded by, `member-load-probe.test.mjs` (#3239)
 decision: helper
 decision, new (#3080)
 decision, extended (#3104)
