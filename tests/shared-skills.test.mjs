@@ -246,7 +246,11 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),'locked there');
   assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts-own`),false,'the renamed Skill is not locked');
   assert.equal(fake.settings.hubInstalled.get(space(rs)).has('task-drafts'),false,'no hub update brings the name back');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a second start renames nothing');
+  // #3126: the rename is answered again until the Activity log has it, then no start names it.
+  const again={state:'held',given:[],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]};
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),again,'a start before the line is logged answers the rename again');
+  assert.deepEqual(await (await companyEngine(rs)).on('default').skills.loggedReserved({target:space(rs),renamed:again.renamed}),{state:'logged'});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a start after it is logged renames nothing');
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'));
  } finally { await fake.close(); }
 });
@@ -401,6 +405,7 @@ test('a held Skill whose text was not read is not locked', async () => {
  const skills={
   writeShared:async({name,onlyNew,update})=>onlyNew?{state:'unchanged'}:name==='task-drafts'?{state:'unreachable'}:(update(taskDraftsSkill.replace('task-drafts',name)),{state:'unchanged'}),
   finishSpaceLock:async({skill})=>{ asked.push(skill); return {state:'unchanged'}; },
+  keptReserved:async()=>({state:'kept',renamed:[]}),
   lockSpace:async()=>({state:'locked'})};
  const error=console.error; console.error=()=>{};
  try { assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'held',given:[],held:['company-knowledge','business-lines'],renamed:[],unfinished:['task-drafts']}); }
