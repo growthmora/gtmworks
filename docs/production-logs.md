@@ -52,7 +52,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   longest of them, its path alone: no profile, app, query or id, each put as `:name`) with `slowestMs` (from when it was
   asked, its wait for a turn on the Engine's listener included), written only when it made a call, and
   `dropped` (its batches a write to the Engine overlapped, whose answers were dropped and read one by one; an app's
-  connection test, a reveal and a board's ticket are no write). The answer carries the same in its `Server-Timing`
+  connection test, a reveal and a board's ticket are no write; any write by this web process counts, another Company's
+  too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
   waited in the browser's own queue before it was asked.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its

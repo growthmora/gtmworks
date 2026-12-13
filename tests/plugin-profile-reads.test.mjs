@@ -314,6 +314,8 @@ test('an answer asked before a write is not used by a read after it, in this rea
   {
    let let_go=()=>{}; const holding=new Promise(resolve=>{ let_go=resolve; });
    fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?holding:null;
+   // The page is drawn before its first part asks the Engine.
+   const drawn=Date.now();
    await inReadScope(async()=>{
     const asking=prefetchReads(connection,[configOf(agent)]);
     await new Promise(resolve=>setTimeout(resolve,50));
@@ -325,12 +327,11 @@ test('an answer asked before a write is not used by a read after it, in this rea
     await manage(connectionOf(fake,agent),configOf(agent));
     assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
    });
-   const landed=Date.now()-1000;
    await inReadScope(async()=>{
     const calls=fake.settings.managed.length;
     assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
     assert.equal(fake.settings.managed.length,calls,'another part of the page takes the answer that landed before the test');
-   },{since:landed});
+   },{since:drawn});
   }
   // A write that overlaps the call itself: its answers may be from before the write, so none is kept.
   let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
@@ -463,6 +464,10 @@ test('a read counts its own Engine calls, names the slowest by its route alone, 
   assert.equal(dropped.dropped,1,'the batch a write overlapped is counted');
   assert.equal(dropped.slowest,'/api/plugins/gtmworks/reads');
   assert.equal(await inReadScope(async()=>readStats()?.slowest),'','a read that made no call names none');
+  // A call that ended before it was sent (its time ran out queued for a turn, or its caller stopped it) is counted with its wait.
+  const unsent=await inReadScope(async()=>{ await manage(connectionOf(fake,agent),configOf(agent),{signal:AbortSignal.abort()}).catch(()=>null); return {...readStats()}; });
+  assert.equal(unsent.calls,1,'a call never sent is counted');
+  assert.equal(unsent.slowest,'/api/config');
   // A route that names a profile, an app or a session in its path is written with each name put as `:name`.
   fake.settings.managedDelay=null;
   const named=async path=>inReadScope(async()=>{ await manage(connectionOf(fake,agent),path).catch(()=>null); return readStats()?.slowest; });

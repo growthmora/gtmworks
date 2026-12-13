@@ -50,15 +50,16 @@ import { isUuid } from '@/lib/uuid.mjs';
 // settings_part_read line (docs/production-logs.md). `since` is when the page the read is for was drawn: the read takes the
 // answers of routes another part of that page asked of the Engine since then (lib/engine/read-scope.mjs landedReads, #3216).
 // Each answer says in its Server-Timing header what the read spent where (`auth`: the session and the reader's Role; `engine`:
-// waiting on the Engine's answers, with how many routes it asked, joined and took as landed, its own calls, the batches a
-// write dropped and its slowest call by route, #3266; `read`: the whole part's read),
+// waiting on the Engine's answers, with how many routes it asked, joined and took as landed, its own calls and its slowest
+// call by route, #3266; the batches a write dropped stay in the log line, since a write to another Company's Engine in this
+// process drops them too and the reader may not see that Company; `read`: the whole part's read),
 // so the time a part waited in the browser's queue, on the Engine and on the server's own work are told apart.
 const file='app/api/settings-parts/route.ts';
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 const reply=(body:object,status=200,timing='')=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store',...(timing?{'Server-Timing':timing}:{})}});
 const dur=(ms:number)=>Math.max(0,Math.round(ms));
 const serverTiming=(auth:number,read:number,engine:ScopeStats|undefined)=>[`auth;dur=${dur(auth)}`,
- ...(engine?[`engine;dur=${dur(engine.engineMs)};desc="asked ${engine.asked} joined ${engine.joined} landed ${engine.landed} calls ${engine.calls} dropped ${engine.dropped}${engine.slowest?` slowest ${engine.slowest} ${dur(engine.slowestMs)}ms`:''}"`]:[]),`read;dur=${dur(read)}`].join(', ');
+ ...(engine?[`engine;dur=${dur(engine.engineMs)};desc="asked ${engine.asked} joined ${engine.joined} landed ${engine.landed} calls ${engine.calls}${engine.slowest?` slowest ${engine.slowest} ${dur(engine.slowestMs)}ms`:''}"`]:[]),`read;dur=${dur(read)}`].join(', ');
 // The service client the key read settles key holds with (lib/provider-keys.mjs), as the keys route does.
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}});
 type Db=Awaited<ReturnType<typeof supabase>>;
