@@ -1,0 +1,6 @@
+{
+ "issue": 2039,
+ "date": "2026-12-13",
+ "en": { "title": "A Skills page for every Agent", "body": "Skills shows each Agent's Skills by their plain names in four groups, with search, and switches one off or on for one Agent at once, with Undo." },
+ "ar": { "title": "صفحة مهارات لكل الوكلاء", "body": "صفحة المهارات بقت بتوري مهارات كل وكيل بأسماء مفهومة في أربع مجموعات، فيها بحث، وتقدر تطفي أو تشغّل مهارة لوكيل واحد على طول، ومعاها رجّعها." }
+}
