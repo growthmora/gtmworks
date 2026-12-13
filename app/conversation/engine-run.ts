@@ -441,13 +441,15 @@ export function repliedInRead(messages:readonly ConversationMessage[],row:number
 // asked before this card (the live read's `asking` lines, counted above), so the session's questions after the person's last message (a steer aside) hold the card's own
 // copies from there; one that holds fewer has not read this card yet, and its settled copies are earlier questions, which may
 // be in the same words. While the read is ahead, the thread draws its settled copies and not the live card, so the question
-// is one card, never two.
-export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null):boolean {
+// is one card, never two. `row`, the Engine's row of the followed Turn's message when known: a read whose last person message is
+// another, an earlier Turn's read not yet caught up, holds none of this card's copies.
+export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null,row:number|null=null):boolean {
  const texts=asking?questionTexts(asking.card):[];
  if(!asking||asking.settled||asking.partsBefore===undefined||!texts.length) return false;
  const before=asking.partsBefore;
  // A steer is the person's words inside the Turn, not the message that began it.
  const lastPerson=messages.findLastIndex(message=>message.author==='person'&&!message.steer);
+ if(row!==null&&messages[lastPerson]?.row!==row) return false;
  const asked=messages.slice(lastPerson+1).flatMap(message=>{ const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null; return card?.kind==='question'?[card]:[]; });
  const copies=asked.slice(before,before+texts.length);
  return copies.length===texts.length&&copies.every((card,at)=>card.question===texts[at]&&card.state!=='open');
