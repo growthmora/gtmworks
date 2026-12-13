@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows, withShelf } from '@/lib/engine/handle.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
@@ -31,7 +31,8 @@ import { withBeat } from '@/lib/live-beat.mjs';
 // stays silent for 60 s, and a Turn can be silent longer; the page skips the line (lib/live-beat.mjs).
 type LiveBeat=import('@/lib/live-beat.mjs').LiveBeat;
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
-type Line=LiveBeat|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
+type LiveShelf=import('@/lib/engine/turns.mjs').LiveShelf;
+type Line=LiveBeat|LiveShelf|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -147,7 +148,8 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=withBeat(turnLines(conversation,ended.signal,may,{mine,sends:true}))[Symbol.asyncIterator]();
+ // The shelf's changes ride this read (#3028): a `{shelf}` line tells the page to read the shelf again.
+ const turn=withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal))[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {
@@ -155,7 +157,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
     const next=await turn.next();
     if(next.done) { controller.close(); return; }
     const value=next.value;
-    if('beat' in value) { controller.enqueue(line(value)); return; }
+    if('beat' in value||'shelf' in value) { controller.enqueue(line(value)); return; }
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller);
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;

@@ -12,6 +12,8 @@ import { useRouter } from 'next/navigation';
 import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import type { Refreshed } from '@/app/conversation/engine-page';
 import type { Filing } from '@/lib/turn-filing';
+import type { LiveShelf } from '@/lib/engine/turns.mjs';
+import { shelfChanged } from '@/app/conversation/shelf';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): read from gtmworks's own live
 // route (app/api/conversation-live), never from the Engine. Its view is the Run's steps so far and the call it makes
@@ -179,9 +181,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveBeat; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveBeat|LiveShelf; buffer=buffer.slice(at+1);
        // The stream's beat (#2512) only keeps the gateway from cutting a read while the Turn is silent: nothing is drawn for it.
        if('beat' in line) continue;
+       // The shelf above the box changed during the Turn (#3028): it reads the shelf again.
+       if('shelf' in line) { shelfChanged(conversation); continue; }
        const kept=(line as {key?:unknown}).key; const key=typeof kept==='string'?kept:undefined;
        // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
        if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }

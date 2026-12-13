@@ -30,8 +30,17 @@ type Process=Shelf['processes'][number];
 type Goal=NonNullable<Shelf['goal']>;
 type Todo=NonNullable<Shelf['todos']>[number];
 type Act={act:'stop',process:string}|{act:'pause'|'resume'|'clear'};
-// Between reads after a failure: the next read waits this long.
-const againAfter=5000;
+// Between reads after a failure: the next read waits this long; while a process runs, the shelf is read this often.
+const againAfter=5000; const runningAfter=3000;
+
+// The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028): the shelf of that
+// Conversation is read again then.
+const changes=new Map<string,Set<()=>void>>();
+export function shelfChanged(conversation:string) { for(const heard of changes.get(conversation)??[]) heard(); }
+function onShelfChange(conversation:string,heard:()=>void) {
+ const set=changes.get(conversation)??new Set(); set.add(heard); changes.set(conversation,set);
+ return ()=>{ set.delete(heard); if(!set.size) changes.delete(conversation); };
+}
 
 // Where this page's Stop of a process got to: on its way, ended by it, not this Conversation's, or unanswered.
 type StopState='stopping'|'stopped'|'gone'|'failed';
@@ -43,33 +52,44 @@ async function post(company:string,conversation:string,act:Act):Promise<{error?:
  } catch { return null; }
 }
 
-// The shelf as the server reads it, read again each time it changes: each read hands back the number the last one
-// answered, and the server answers once the shelf changed (a Turn began or ended, the Agent wrote its to-do list, the goal
-// moved, a process was told), or soon while a process runs. A Conversation with no session yet answers no shelf and is
-// read again when a Turn begins or ends (`busy`), and shortly while one runs, since its first Turn makes the session.
+// The shelf as the server reads it, which answers at once (#3028): no read is held open waiting for a change, so the
+// page never holds more of the browser's few connections than its live reads. It is read again when the Turn's live read
+// says it changed (shelfChanged), when a Turn begins or ends (`busy`), and every few seconds while a process runs, since
+// the Engine tells no process's end. A Conversation with no session yet answers no shelf, and is read again shortly while
+// a Turn runs, since its first Turn makes the session. Each wait ends when the page leaves.
 function useShelf(company:string,conversation:string,busy:boolean) {
  const [shelf,setShelf]=useState<Shelf|null>(null);
  const [nudge,setNudge]=useState(0);
  useEffect(()=>{
-  const stop=new AbortController(); let seen:number|null=null;
+  const stop=new AbortController();
+  // A change told while a read is on its way is kept, so the next wait does not wait for it.
+  let wake=()=>{}; let changed=false;
+  const off=onShelfChange(conversation,()=>{ changed=true; wake(); });
+  // Until the shelf changed, `ms` passed (none: no time), or the page left.
+  const rest=(ms:number|null)=>new Promise<void>(resolve=>{
+   if(changed) { resolve(); return; }
+   const done=()=>{ clearTimeout(timer); stop.signal.removeEventListener('abort',done); wake=()=>{}; resolve(); };
+   const timer=ms===null?undefined:setTimeout(done,ms);
+   wake=done; stop.signal.addEventListener('abort',done,{once:true});
+  });
   void (async()=>{
    while(!stop.signal.aborted) {
+    changed=false;
     try {
-     const query=new URLSearchParams({company,conversation,...(seen!==null?{seen:String(seen)}:{})});
+     const query=new URLSearchParams({company,conversation});
      const answer=await fetch(`/api/conversation-shelf?${query}`,{signal:stop.signal,cache:'no-store'});
-     const body=await answer.json() as {shelf?:Shelf|null,seen?:number,error?:string};
+     const body=await answer.json() as {shelf?:Shelf|null,error?:string};
      if(!answer.ok) throw new Error(body.error);
      setShelf(body.shelf??null);
-     // No session yet: a Turn running may be making it, so it is read again shortly; with none running, at its next.
-     if(body.shelf===null||typeof body.seen!=='number') { if(!busy) return; await new Promise(resolve=>setTimeout(resolve,againAfter)); continue; }
-     seen=body.seen;
+     const running=!!body.shelf?.processes.some(each=>each.state==='running');
+     await rest(running?runningAfter:body.shelf||!busy?null:againAfter);
     } catch {
      if(stop.signal.aborted) return;
-     await new Promise(resolve=>setTimeout(resolve,againAfter));
+     await rest(againAfter);
     }
    }
   })();
-  return ()=>stop.abort();
+  return ()=>{ off(); stop.abort(); };
  },[company,conversation,nudge,busy]);
  return {shelf,read:()=>setNudge(count=>count+1)};
 }
