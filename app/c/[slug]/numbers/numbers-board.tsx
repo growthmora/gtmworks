@@ -7,6 +7,7 @@ import { cardAddress } from '@/app/board-card';
 import { AgentFace } from '@/components/agent-face';
 import { agentsWeek } from '@/lib/numbers.mjs';
 import { FeedWhen } from '../log/log-client';
+import { quoteIn } from '../log/entries';
 
 // The Numbers page's two panels that read the Company's Engine board in the browser (#3284; ADR 0030, ADR 0033), beside
 // what the server drew from gtmworks's own records. gtmworks keeps none of the board: each part reads it as the sidebar's
@@ -37,7 +38,7 @@ function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boole
 
 // How many lines the agents' week shows, as before it read the board.
 const weekShown=6;
-const actKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',asks:'numbersAgentAsks'} as const;
+const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',asks:'numbersAgentBlocked'} as const;
 
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on the Engine's board
 // (lib/numbers.mjs agentsWeek), each opening its Card, among the log lines the server drew (`logged`, an Agent's own acts
@@ -45,10 +46,10 @@ const actKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',asks:'
 export function AgentsWeek({company,slug,logged}:{company:string,slug:string,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
- const quote=(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
- const tasks=agentsWeek(read.board?.cards??[]).map(line=>({key:`card:${line.id}`,at:new Date(line.at*1000).toISOString(),node:<>
-  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(actKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
-   <FeedWhen value={new Date(line.at*1000).toISOString()}/></div></>}));
+ const quote=quoteIn(language);
+ const tasks=agentsWeek(read.board?.cards??[]).map(line=>{ const at=new Date(line.at*1000).toISOString(); return {key:`card:${line.id}`,at,node:<>
+  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
+   <FeedWhen value={at}/></div></>}; });
  const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {lines.length?<ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>

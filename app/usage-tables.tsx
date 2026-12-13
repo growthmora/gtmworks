@@ -13,9 +13,9 @@ type T=ReturnType<typeof i18n>['t'];
 export function UsageTable({t,locale,rows}:{t:T,locale:string,rows:UsageRow[]}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const names=new Intl.ListFormat(locale,{type:'unit'});
- const several=new Set(rows.map(row=>row.company_id)).size>1;
- return <div className="panel table-wrap section-title"><table className="table usage-table"><thead><tr>{several&&<th scope="col" className="usage-co">{t('usageCompany')}</th>}<th scope="col">{t('usageAgent')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageSessions')}</th></tr></thead>
-  <tbody>{rows.map(row=><tr key={`${row.company_id}:${row.agents[0]?.id}`}>{several&&<td dir="auto" className="usage-co">{row.company_name}</td>}<td dir="auto" className="usage-agent" data-company={several?row.company_name:undefined}>{names.format(row.agents.map(agent=>agent.name))}</td>
+ const manyCompanies=new Set(rows.map(row=>row.company_id)).size>1;
+ return <div className="panel table-wrap section-title"><table className="table usage-table"><thead><tr>{manyCompanies&&<th scope="col" className="usage-co">{t('usageCompany')}</th>}<th scope="col">{t('usageAgent')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageSessions')}</th></tr></thead>
+  <tbody>{rows.map(row=><tr key={`${row.company_id}:${row.agents[0]?.id}`}>{manyCompanies&&<td dir="auto" className="usage-co">{row.company_name}</td>}<td dir="auto" className="usage-agent" data-company={manyCompanies?row.company_name:undefined}>{names.format(row.agents.map(agent=>agent.name))}</td>
    {row.input===null||row.output===null||row.sessions===null?<td colSpan={3}>{t('usageUnknown')}</td>:<><td>{count(row.input)}</td><td>{count(row.output)}</td><td>{count(row.sessions)}</td></>}</tr>)}</tbody></table></div>;
 }
 

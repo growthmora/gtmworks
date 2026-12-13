@@ -1,0 +1,6 @@
+{
+ "issue": 3284,
+ "date": "2026-12-13",
+ "en": { "title": "Numbers shows what your agents finished and what waits on you", "body": "Numbers now lists the tasks your agents finished or stopped on this week and counts every card waiting on you, as the menu does; in the Activity log, choosing an agent shows only what it did, and “About” the agent shows everything done to it too." },
+ "ar": { "title": "الأرقام بتوريك الوكلاء خلّصوا إيه وإيه مستنيك", "body": "صفحة الأرقام بقت بتعرض المهام اللي وكلاءك خلّصوها أو وقفوا فيها الأسبوع ده، وبتعد كل كارت مستنيك زي القايمة بالظبط؛ وفي سجل النشاط، لما تختار وكيل بتشوف اللي هو عمله بس، و«عن» الوكيل بتوريك كل اللي اتعمل فيه كمان." }
+}

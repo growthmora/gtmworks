@@ -13,7 +13,7 @@ export function WhoFace({who,size=28}:{who:Who,size?:number}) {
  return <span className="lg-av" style={{'--av':`${size}px`} as React.CSSProperties} aria-hidden="true">{Array.from(who.name.trim())[0]||'?'}</span>;
 }
 
-const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
+export const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
 
 // The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
 const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>

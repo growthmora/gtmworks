@@ -199,6 +199,10 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
   const byLead = await call(client, 'read_activity_log', { company: 'rs-learning', who: `a:${lead}` });
   expect(byLead.entries.every((entry: { who: { kind: string; id: string } }) => entry.who.kind === 'agent' && entry.who.id === lead)).toBe(true);
   expect(byLead.entries.filter((entry: { via: string | null }) => entry.via)).toHaveLength(0);
+  // Everything about an Agent (t:) reads the acts made to it too: the assistant's two messages to Lead, and no system row.
+  const aboutLead = await call(client, 'read_activity_log', { company: 'rs-learning', who: `t:${lead}` });
+  expect(aboutLead.entries.filter((entry: { via: string | null }) => entry.via)).toHaveLength(2);
+  expect(aboutLead.entries.some((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(false);
   const system = await call(client, 'read_activity_log', { company: 'rs-learning', who: 's' });
   expect(system.entries.every((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(true);
   expect(system.entries.some((entry: { via: string | null }) => entry.via)).toBe(false);

@@ -57,7 +57,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
- await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads stopped with a question on “Weekly report”','Ads finished “Write the reel script”']);
+ await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads finished “Write the reel script”']);
  await expect(week.locator(`a[data-card="${cards.done}"]`)).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${cards.done}`);
 
  const waiting=main.locator('.panel--wait');

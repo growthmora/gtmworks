@@ -33,5 +33,5 @@
   "numbersConnect": "Connect an app",
   "numbersAgentFinished": "{0} finished",
   "numbersAgentGaveUp": "{0} gave up after repeated failures on",
-  "numbersAgentAsks": "{0} stopped with a question on"
+  "numbersAgentBlocked": "{0} is blocked on"
 }
