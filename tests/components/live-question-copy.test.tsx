@@ -28,6 +28,7 @@ test('an earlier question in the same words, answered, is not the live card\'s c
  expect(sessionAheadOfLive([person(1, 'Pick a city'), copy(2, 'Which city?', 'answered')], live('Which city?', 1))).toBe(false);
  expect(sessionAheadOfLive([person(1, 'Pick a city'), copy(2, 'Which city?', 'answered'), copy(3, 'Which city?', 'closed')], live('Which city?', 1))).toBe(true);
  expect(sessionAheadOfLive([copy(2, 'Which city?', 'closed'), person(3, 'Pick a city')], live('Which city?', 0)), 'a copy before the person\'s last message is an older Turn\'s').toBe(false);
+ expect(sessionAheadOfLive([person(1, 'Pick a city'), copy(2, 'Which city?', 'answered'), { ...person(3, 'Giza, actually'), steer: true }, copy(4, 'Which city?', 'closed')], live('Which city?', 1)), 'a steer inside the Turn does not move where its questions are counted from').toBe(true);
 });
 
 test('a card of several parts is ahead only once the read holds every part settled', () => {
