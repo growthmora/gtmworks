@@ -10,11 +10,14 @@ import { kindOf } from '../scripts/finding.mjs';
 // seeds, and each failing test is a finding naming the spec, the seed and the command that replays it, filed complete as a
 // line of `area:tests`'s `ready-for-agent` findings ticket (#2903, #3130, scripts/finding.mjs).
 
-test('the run takes every Conversation spec and every Settings › Apps spec, and nothing else', () => {
+test('the run takes every Conversation spec, every Settings › Apps spec and the Plan board\'s of a card\'s writes and reads, and nothing else', () => {
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
   const taken = disorderSpecs(names);
   for (const file of ['tests/conversations.spec.ts', 'tests/conversation-send.spec.ts', 'tests/conversation-queue.spec.ts', 'tests/settings-apps.spec.ts', 'tests/settings-apps-kept.spec.ts']) assert.ok(taken.includes(file), file);
   for (const file of ['tests/message-sending.spec.ts', 'tests/chat-motion.spec.ts', 'tests/empty-chat-picker.spec.ts']) assert.ok(taken.includes(file), file);
+  // The Plan board's specs of a card's writes and reads, under the Add-on's own disorder (#3082).
+  for (const file of ['card-actions', 'checklists', 'live', 'phones', 'timeline-dashboard']) assert.ok(taken.includes(`tests/plan-board-${file}.spec.ts`), file);
+  assert.ok(!taken.includes('tests/plan-board-board.spec.ts'));
   for (const file of ['tests/team-chat.spec.ts', 'tests/chat-steps.spec.ts', 'tests/message-drawn.spec.ts', 'tests/all-conversations.spec.ts', 'tests/settings-memory.spec.ts']) assert.ok(!taken.includes(file), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
 });
@@ -41,11 +44,11 @@ test('a failing test is one finding of area:tests naming the spec, each seed it 
   assert.equal(one.title, 'Disorderly Engine fails: conversation-send.spec.ts › a sent message stays');
   assert.equal(one.source, 'the nightly run at abc123, https://example.test/run/1');
   assert.match(one.body, /`tests\/conversation-send\.spec\.ts:42`/);
-  for (const seed of ['20261211-2', '20261211-4']) assert.ok(one.body.includes(`\`FAKE_ENGINE_DISORDER=${seed} npx playwright test tests/conversation-send.spec.ts --retries=0\``), seed);
+  for (const seed of ['20261211-2', '20261211-4']) assert.ok(one.body.includes(`\`FAKE_ENGINE_DISORDER=${seed} PLAN_BOARD_DISORDER=${seed} npx playwright test tests/conversation-send.spec.ts --retries=0\``), seed);
   assert.ok(!one.body.includes('20261211-5'), 'a seed it passed under is not named');
   assert.match(one.body, /Error: expect\(locator\)\.toHaveText\(\)/);
   assert.equal(kindOf(one), 'fault', 'a complete brief: what is wrong, the fix, the proof and its Home (#3130)');
-  assert.equal(replay('7', 'tests/a.spec.ts'), 'FAKE_ENGINE_DISORDER=7 npx playwright test tests/a.spec.ts --retries=0');
+  assert.equal(replay('7', 'tests/a.spec.ts'), 'FAKE_ENGINE_DISORDER=7 PLAN_BOARD_DISORDER=7 npx playwright test tests/a.spec.ts --retries=0');
   assert.deepEqual(disorderFindings({ runs: [{ seed: '1', report: report(false) }], sha: 'abc', runUrl: 'u' }), []);
   assert.ok(disorderTitle('x'.repeat(400)).length <= 256);
   assert.ok(disorderTitle(`${'a'.repeat(229)}😀b`).isWellFormed(), 'a cut never splits an emoji');
@@ -102,7 +105,7 @@ test('the workflow runs nightly under the night\'s seeds, each seed a job, and o
   assert.equal(workflow.jobs.findings.permissions['pull-requests'], 'read', 'an open pull request that closes the ticket makes it taken (#3130)');
   // ci.sh runs the list under the seed with no retry, so a race fails at once.
   const stage = readFileSync('ci.sh', 'utf8').split('\n disorder)')[1].split('\n  ;;')[0];
-  assert.match(stage, /FAKE_ENGINE_DISORDER=\$seed/);
+  assert.match(stage, /FAKE_ENGINE_DISORDER=\$seed PLAN_BOARD_DISORDER=\$seed /);
   assert.match(stage, /--retries=0/);
   assert.match(stage, /node scripts\/disorder\.mjs files/);
 });

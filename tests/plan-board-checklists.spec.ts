@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -393,12 +394,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
    // Each answer to a write draws the card window again (saveCard), and one drawn while dragTo presses the mark loses the
    // drop: Playwright's check that the press hits the mark stops the press, presses again with the button still down, and
-   // lets go without a drop, and dragTo passes (#1911). So a drag waits until the answer before it is drawn: Later's add
-   // until Later has its saved id on the page, the move until its answer is read whole, a moment before it is drawn.
-   await expect(later).not.toHaveAttribute('data-checklist',/^pending-/);
-   const checklistMoved=page.waitForEvent('requestfinished',done=>done.method()==='PATCH'&&/\/checklists\/[^/]+$/.test(done.url()));
+   // lets go without a drop, and dragTo passes (#1911). The card window is busy from a write's send until its answer is
+   // drawn (#3068, #3082), so a drag waits for it to settle: Later's add, then the move, each answered and drawn.
+   await settled(open,'the open card');
    await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
-   await checklistMoved;
+   await settled(open,'the open card');
    await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
    // An item dragged into the other checklist.
    await shoot.locator('.item',{hasText:'Review'}).locator('.item-handle').dragTo(later.locator('.progress'));
@@ -644,8 +644,9 @@ test('a checklist just added is dragged before the page has its answer, and the 
   const cSaved=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`));
   letC();
   expect((await cSaved).ok()).toBe(true);
-  // The page has C's saved id once the add's answer is read, a moment after the response: a drag before it sends nothing.
-  await expect(checklistNamed('C')).not.toHaveAttribute('data-checklist',/^pending-/);
+  // The page has C's saved id once the add's answer is drawn, a moment after the response: a drag before it sends nothing.
+  // The card window is busy until then (#3068, #3082).
+  await settled(open,'the open card');
   const itemMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url())&&answer.request().postData()?.includes('"checklist"')===true);
   await handle.dragTo(checklistNamed('C').locator('.progress'));
   expect((await itemMoved).status()).toBe(200);
