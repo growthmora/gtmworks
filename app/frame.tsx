@@ -114,7 +114,8 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
 // frame: the top bar names it when its title is known before its data (a chat's, a section's), the content area is
 // busy and says the page is opening, and the page's own content stays mounted out of sight (app/shell.css), so the
 // frame adds no second top bar and no page is drawn again. The page that lands fades in as any new page does.
-export function PageFrame({title,breadcrumb,children}:{title:string,breadcrumb?:ReactNode,children:ReactNode}) {
+// `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039).
+export function PageFrame({title,breadcrumb,actions,children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,menu,opening}=useContext(DrawerContext);
  // Unread Conversations show on the closed drawer's button (#1479): a dot, and the count in its name.
@@ -141,7 +142,8 @@ export function PageFrame({title,breadcrumb,children}:{title:string,breadcrumb?:
   <header className="topbar h-(--sz-60px) shrink-0 flex items-center gap-2 border-b border-border px-4 md:px-6">
    <button ref={menu} type="button" className="mobile-menu circle-btn md:hidden" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{loading}</h1></div>
-    :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{title}</h1></div>}</div>
+    :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{title}</h1></div>}
+    {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>
   <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined}>
    {loading!==null&&<main className="content page-loading"><span className="sr-only" role="status">{t('openingPage')}</span></main>}{children}

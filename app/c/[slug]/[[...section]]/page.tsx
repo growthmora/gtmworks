@@ -11,8 +11,8 @@ import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
 import CompanyHermesAgents from './company-hermes-agents';
-import Skills from './skills';
-import { companySkillsPage } from '@/lib/company-skill-items';
+import Skills, { skillsHead } from './skills';
+import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
 import Waiting from './waiting';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -50,9 +50,14 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(oldCard) redirect(`/c/${slug}/work/kanban`);
  if(section==='work/new'||section==='work/kanban') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'}/></main></Page>;
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
- // The Skills page with Add a skill open (`?add`) reads no Agent's Skills (#2039).
- const adding=section==='skills'&&asked.add!==undefined;
- const skillAgents=section==='skills'&&!adding?await companySkillsPage(company.id):null;
+ // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
+ if(section==='skills') {
+  const writers=manage?await companySkillWriters(company.id):[];
+  const adding=asked.add!==undefined&&(writers.length>0||canOwner);
+  const agents=adding?null:await companySkillsPage(company.id);
+  const head=await skillsHead({slug,title,writers,owner:canOwner,adding});
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
+ }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
@@ -62,5 +67,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
  // Under Settings reached at their own address this page is the Company's frame, which `data-settings-frame` names for the
  // parts in Settings: over it they draw again by app/settings-redraw.ts's one-off address, never a refresh (#3035).
- return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner} adding={adding}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} slug={slug} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} slug={slug} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }
