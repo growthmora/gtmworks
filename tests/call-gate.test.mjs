@@ -96,6 +96,8 @@ test('a Settings page of twenty Agents still loads every part within twice the l
  engineRecord(company,{address:'http://127.0.0.1:9'});
  // The record is read once on the real clock, inside a pass that keeps it for the whole page (#3257): read over
  // loopback HTTP inside the mocked rounds, a slow read would be counted as held rounds the gates never took.
+ // A request keeps its record two seconds (`keptFor`), which the mocked clock passes after ~100 rounds; this test times
+ // the call gates, not that cache, so the pass holds the record for the whole page.
  await enginePass(async()=>{
   assert.ok(await engineOf(company),'the Company has its Engine record');
   const reads=recordReads();
