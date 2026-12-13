@@ -170,5 +170,6 @@
   "boardAbout": "Multi-Agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what",
   "boardDocs": "Kanban board documentation",
   "boardDocsHint": "Open the Kanban board's documentation in a new tab",
-  "boardAboutPlan": "Work for a Member goes on the {0}."
+  "boardAboutPlan": "Work for a Member goes on the {0}.",
+  "boardNudgeMissing": "That board is no longer there, so nothing was started."
 }
