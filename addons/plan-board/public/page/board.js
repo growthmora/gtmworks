@@ -57,7 +57,7 @@ export const boardGone = () => {
   held.gone = true;
   held.board = null;
   clearTimeout(readAgain);
-  untilHello?.(); untilHello = null;
+  helloGivenUp();
   canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
 };
 export const busy = () => held.dragging || held.renaming !== null;
@@ -67,9 +67,11 @@ region('board', () => canvas);
 let firstRead = hold('board');
 // A board that shows a mirror, read before its socket's hello, is read again at the hello (heardFrom) and drawn anew: it
 // stays busy until that read is drawn, so a person or a test that takes a card from the first drawing once it says it is
-// settled is not left holding a card drawn over (#3133). A visitor's page has no socket, so no hello and no second read.
+// settled is not left holding a card drawn over (#3133). A visitor's page has no socket, so no hello and no second read;
+// a socket closed for good before its hello lets it go too (live.js stayClosed), as no second read will come.
 /** @type {(() => void) | null} */
 let untilHello = null;
+export const helloGivenUp = () => { untilHello?.(); untilHello = null; };
 export const load = () => {
   clearTimeout(readAgain);
   if (held.gone) return;
@@ -82,6 +84,8 @@ export const load = () => {
   // Begun before the socket said hello: what it reads may be older than the first change the socket carries.
   const beforeHello = held.socketFrom === null;
   const done = hold('board');
+  // A read after the hello lets the board's wait for it go once its answer is drawn, or said to have failed.
+  const drawnAfterHello = () => { if (!beforeHello) helloGivenUp(); };
   api('GET', `boards/${boardId}`).then(read => {
     if (held.gone) return;
     if (busy()) { held.stale = true; return; }
@@ -96,6 +100,7 @@ export const load = () => {
     held.since ??= held.lastChange;
     // Read before the hello, and older than what the socket carries from: it is drawn, and read again at once.
     if (beforeHello && missesSome()) held.loadAgain = true;
+    // Read before the hello on a board that shows a mirror: the hello reads it again whatever it says (heardFrom).
     if (beforeHello && !visiting && showsMirror()) untilHello ??= hold('board');
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
@@ -103,12 +108,14 @@ export const load = () => {
     if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
     if (held.composer && !listOf(held.composer.list)) held.composer = null;
     draw();
+    drawnAfterHello();
     if (held.menuPanel === 'archived') readArchived();
     if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
     else if (held.opened && !held.cell) readHistory();
   }, error => {
     if (held.gone) return;
+    drawnAfterHello();
     // A board deleted, or no longer the person's to see, is not read again.
     if (error.status === 404 || error.status === 403) {
       held.board = null;
@@ -127,7 +134,6 @@ export const load = () => {
     if (held.loadAgain) { held.loadAgain = false; load(); } else drain();
     done();
     firstRead?.(); firstRead = null;
-    if (!beforeHello) { untilHello?.(); untilHello = null; }
   });
 };
 /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */

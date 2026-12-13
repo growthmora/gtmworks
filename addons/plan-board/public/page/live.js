@@ -1,5 +1,5 @@
 import { api, later, pageId, say, t } from './shared.js';
-import { boardGone, boardId, heardFrom, load, refresh } from './board.js';
+import { boardGone, boardId, heardFrom, helloGivenUp, load, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -14,7 +14,8 @@ const companyRole = document.body.dataset.role;
 const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
 let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
-const stayClosed = () => { over = true; show('closed'); if (!held.board && !held.loading) load(); };
+// No hello comes any more, so the board does not wait for one to say it has settled (board.js helloGivenUp, #3133).
+const stayClosed = () => { over = true; show('closed'); helloGivenUp(); if (!held.board && !held.loading) load(); };
 function connect() {
   const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -39,8 +40,9 @@ function connect() {
       show('open');
       // The first hello: the board read beside the socket is read again only if it may miss a change the socket does
       // not carry (board.js heardFrom, #3081). A hello after a drop: the board is read again, which holds every change
-      // made while the socket was down, mirrors' included.
-      if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
+      // made while the socket was down, mirrors' included. A first hello that does not say the board's newest change is
+      // taken as one newer than any read, so the board is read again after it (#3133).
+      if (held.socketFrom === null) heardFrom(Number.isInteger(message.lastChange) ? message.lastChange : Infinity);
       else refresh();
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.

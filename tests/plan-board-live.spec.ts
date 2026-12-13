@@ -791,3 +791,29 @@ test('a board that shows a mirror, read before its socket\'s hello, is said busy
   expect(await titles(theirs,'Ideas')).toEqual(['One','Shown here']);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('a board that shows a mirror is settled once its socket is closed for good before any second read, never left busy (#3133)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Mirror, socket closed',['Ideas']);
+  const elsewhere=await boardWith(one.page.request,'Mirrored, closed',['Source']);
+  const source=(await call(one.page.request,'POST',`lists/${elsewhere.lists.Source}/cards`,{name:'Shown here'})).body.id as string;
+  expect((await call(one.page.request,'POST',`cards/${source}/mirror`,{board,list:lists.Ideas,position:2**47})).status).toBe(201);
+  // The hello says another Company Role than the page was drawn for: the page closes its socket for good, as when the
+  // gate ends the person's Role, and no second read comes.
+  await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    let read:{kind?:string}|null=null;
+    try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+    socket.send(read?.kind==='hello'?JSON.stringify({...read,role:'viewer-elsewhere'}):message);
+   });
+  });
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','closed');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  expect(await titles(theirs,'Ideas')).toEqual(['One','Shown here']);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});
