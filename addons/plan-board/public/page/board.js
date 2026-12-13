@@ -20,6 +20,14 @@ Object.assign(held, { composer: null, draft: '', addingList: false, listDraft: '
 export const openedHere = new Set();
 Object.assign(held, { dragged: false, dragging: false });
 export const listOf = id => held.board.lists.find(list => list.id === id);
+/**
+ * The card, or the list, the board holds now, by the id of one a control or a write's caller kept (#2546, #3082, ADR 0058):
+ * a board read again since that control was drawn, or since the write was sent, put new objects in the board's place, and
+ * what is written or drawn on the copy the page dropped is shown nowhere. Code that writes or draws a card or a list after
+ * an `await` or a redraw takes it here at that moment; one the board no longer holds is the one kept.
+ */
+export const current = card => held.board?.lists.flatMap(list => list.cards).find(one => one.id === card.id) ?? held.board?.archivedCards?.find(one => one.id === card.id) ?? card;
+export const currentList = list => held.board?.lists.find(one => one.id === list.id) ?? held.board?.archivedLists?.find(one => one.id === list.id) ?? list;
 
 // A card's own address opens the board with that card open on it (#1372).
 let startCard = boardPage.dataset.card;

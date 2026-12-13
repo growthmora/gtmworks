@@ -1,9 +1,10 @@
+import { current } from './board.js';
 import { api, boardPage, el, say, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { day, when } from './activity-words.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
-import { cardWindow, foundOf, openPopover, redrawFront, reminderWords, repeatWords, saveCard } from './card.js';
+import { cardWindow, openPopover, redrawFront, reminderWords, repeatWords, saveCard } from './card.js';
 
 // The open card's smaller parts (#2355): the title, the dates, the complete circle, the compact band and the person's
 // colour-blind switch. Kept beside the dialog (card.js) so the dialog's file stays one area of the board (#1701).
@@ -25,6 +26,7 @@ export function watchSticky(box) {
 
 /** A card marked complete or not from its circle (#2355), as its front marks it (#1378). */
 function toggleComplete(card) {
+  card = current(card);
   card.complete = !card.complete;
   draw();
   saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
@@ -65,9 +67,8 @@ export function drawTitle(card) {
   // The card the page holds now: a board read again since this title was drawn put new cards in the board's place, and a
   // title leaves its textarea when the card is drawn anew (a removed textarea loses its focus), so what the person typed
   // is saved on the card the board shows, not on the copy the page dropped, where nothing would show it (#2546).
-  const current = () => foundOf(card.id)?.card ?? card;
   const finish = keep => {
-    const now = current();
+    const now = current(card);
     const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     // Only a title the person changed is saved: one left as drawn is not put over a name another person gave the card meanwhile.
     if (keep && name && text.value !== text.dataset.drawn && name !== now.name) {
@@ -83,7 +84,7 @@ export function drawTitle(card) {
   text.addEventListener('keydown', event => {
     // Enter or Escape leaves the title, and the keys go on to the card: the arrows, Space and Escape work at once.
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
-    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = current().name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = current(card).name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
   });
   text.addEventListener('blur', () => finish(true));
   return text;
@@ -98,7 +99,7 @@ export function drawDates(card, editable) {
   const text = card.start && card.due ? `${day(card.start)} – ${when(card.due)}` : card.due ? when(card.due) : day(card.start);
   const tick = !card.due ? null : editable
     ? el('input', { type: 'checkbox', class: 'card-due-tick', checked: Boolean(card.complete), 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-      onchange: event => { const due = card.due; card.complete = event.target.checked; saveCard(card, '', 'PATCH', { complete: card.complete, due }); } })
+      onchange: event => { const now = current(card), due = now.due; now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due }); } })
     : el('span', { class: `card-due-tick${card.complete ? ' is-done' : ''}`, 'aria-hidden': 'true' });
   const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
   const shownButton = editable && card.due

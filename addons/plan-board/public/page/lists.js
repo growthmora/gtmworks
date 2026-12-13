@@ -1,7 +1,7 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
-import { holdUntilDrawn, idle, openedHere, write } from './board.js';
+import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { labelText } from './activity-words.js';
@@ -107,7 +107,8 @@ function drawList(list) {
       if (keep && name && name !== list.name) {
         const before = list.name;
         list.name = name;
-        write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) list.name = before; });
+        // The list the board holds by the time a refusal comes (#3082).
+        write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) currentList(list).name = before; });
       }
       // Others' changes held while the name was being changed.
       queueMicrotask(idle);
@@ -269,6 +270,7 @@ export function drawShownView() {
  * then saved. A card with a due date is marked naming it, as its dates are; one with none is marked complete itself.
  */
 export function toggleComplete(card) {
+  card = current(card);
   card.complete = !card.complete;
   draw();
   saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });

@@ -1,6 +1,6 @@
 import { api, between, canvas, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
-import { boardId, load, moving, refresh, write } from './board.js';
+import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
 import { openCard } from './card.js';
@@ -228,7 +228,11 @@ export function placeListAt(list, index, focus = `[data-list="${list.id}"] .list
   const placed = placedAmong(held.board.lists.filter(one => one.pinned === list.pinned), index);
   const owns = moveOf(list);
   write('PATCH', () => `lists/${list.id}`, () => ({ position: placed() }))
-    .then(made => { if (made) list.position = made.position; else if (owns() && held.board.lists.includes(list)) { arrange(list); draw(focus); } })
+    .then(made => {
+      // The list the board holds by the time the answer comes (#3082).
+      const now = currentList(list);
+      if (made) now.position = made.position; else if (owns() && held.board.lists.includes(now)) { arrange(now); draw(focus); }
+    })
     .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
 }
 /** A list moved to another board of the Company, with its cards, at a place among that board's lists. */
@@ -248,7 +252,7 @@ function copyList(list, name) {
     const copy = { ...made };
     delete copy.spreadOut;
     // After its list among the lists that are not pinned: right after it, or where its position puts it.
-    const index = list.pinned ? held.board.lists.findIndex(one => !one.pinned && one.position != null && one.position > copy.position) : held.board.lists.indexOf(list) + 1;
+    const index = list.pinned ? held.board.lists.findIndex(one => !one.pinned && one.position != null && one.position > copy.position) : held.board.lists.indexOf(currentList(list)) + 1;
     held.board.lists.splice(index === -1 ? held.board.lists.length : index, 0, copy);
     draw();
   });
@@ -265,7 +269,7 @@ function moveAllCards(list, target) {
     // Each card moved is a change of its own that comes back on the socket; a move of none writes none, and write
     // counted one (#1816).
     held.ownOnItsWay += made.cards.length - 1;
-    inSavedOrder(target, made.cards);
+    inSavedOrder(currentList(target), made.cards);
   });
 }
 /**
@@ -287,7 +291,7 @@ function sortCards(list, by) {
   write('POST', () => `lists/${list.id}/sort`, { by, board: boardId }).then(made => {
     // A sort that changes no card's place writes no change, so none comes back on the socket (#1808).
     if (made && !made.cards.length) held.ownOnItsWay--;
-    if (made?.cards.length) inSavedOrder(list, made.cards);
+    if (made?.cards.length) inSavedOrder(currentList(list), made.cards);
   });
 }
 /** A list's cards archived: all of them, or the complete ones. */
@@ -308,7 +312,8 @@ function archiveCards(list, which) {
     if (taken.some(card => !archived.has(card.id))) refresh();
     // Archived items open meanwhile is read again, its cards archived offered for restore at once (#1818).
     if (held.menuOpen && held.menuPanel === 'archived') readArchived();
-    if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
+    const now = currentList(list);
+    if (now.cards.some(card => archived.has(card.id))) { now.cards.splice(0, now.cards.length, ...now.cards.filter(card => !archived.has(card.id))); draw(); }
   });
 }
 

@@ -1,6 +1,6 @@
 import { drawPopoverAct } from './acts.js';
 import { api, boardPage, canChange, el, failedWith, say, t } from './shared.js';
-import { write } from './board.js';
+import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
 import { imageTypes } from './description.js';
@@ -159,7 +159,8 @@ export function drawAttachmentPopover(card, shell, close) {
   if (held.editing.deleting) {
     return shell(t('deleteAttachmentTitle'), el('p', { text: t('deleteAttachmentSaid') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'danger', text: t('deleteButton'), onclick: () => {
-        card.attachments = card.attachments.filter(one => one !== attachment);
+        card = current(card);
+        card.attachments = card.attachments.filter(one => one.id !== attachment.id);
         if (card.cover?.attachment === attachment.id) card.cover = null;
         held.popover = null; held.editing = null;
         saveCard(card, '', 'DELETE', undefined, { path: () => `attachments/${attachment.id}` });
@@ -173,7 +174,8 @@ export function drawAttachmentPopover(card, shell, close) {
     const said = name.value.replace(/\s+/g, ' ').trim();
     if (!said) { say(t('nameMissing')); return; }
     held.popover = null; held.editing = null;
-    if (said !== attachment.name) { attachment.name = said; saveCard(card, '', 'PATCH', { name: said }, { path: () => `attachments/${attachment.id}` }); }
+    const now = current(card), named = now.attachments.find(one => one.id === attachment.id) ?? attachment;
+    if (said !== named.name) { named.name = said; saveCard(now, '', 'PATCH', { name: said }, { path: () => `attachments/${attachment.id}` }); }
     else drawCard();
     cardWindow.querySelector(`[data-focus="edit-${attachment.id}"]`)?.focus();
   };
@@ -187,6 +189,7 @@ export function drawAttachmentPopover(card, shell, close) {
  * page. A photo is sent by its id alone, which the gate reads from the library before the Add-on keeps it.
  */
 function setCover(card, cover) {
+  card = current(card);
   let saving;
   if (cover === null) { card.cover = null; saving = saveCard(card, '/cover', 'DELETE'); }
   else {
@@ -263,6 +266,7 @@ export function readMyStickers(drawn = () => {}) {
  */
 export function placeSticker(card, chosen, at = null) {
   // Placed near the middle of the front, a little to one side and turned a little, as a hand would stick it.
+  card = current(card);
   const sticker = { id: `pending-${++held.pending}`, ...chosen, x: at ? at.x : Math.round(30 + Math.random() * 40), y: at ? at.y : Math.round(30 + Math.random() * 40), rotate: Math.round(Math.random() * 30 - 15) };
   if (card.stickers.length >= 30) { say(t('tooManyStickers')); return false; }
   card.stickers.push(sticker);
@@ -271,6 +275,8 @@ export function placeSticker(card, chosen, at = null) {
   return true;
 }
 function turnSticker(card, sticker, by) {
+  card = current(card);
+  sticker = card.stickers.find(one => one.id === sticker.id) ?? sticker;
   if (sticker.id.startsWith('pending-')) return;
   const rotate = ((sticker.rotate + by + 540) % 360) - 180;
   sticker.rotate = rotate;
@@ -278,6 +284,8 @@ function turnSticker(card, sticker, by) {
   saveCard(card, '', 'PATCH', { rotate }, { path: () => `stickers/${sticker.id}` });
 }
 function nudgeSticker(card, sticker, byX, byY) {
+  card = current(card);
+  sticker = card.stickers.find(one => one.id === sticker.id) ?? sticker;
   if (sticker.id.startsWith('pending-')) return;
   const x = Math.min(100, Math.max(0, sticker.x + byX)), y = Math.min(100, Math.max(0, sticker.y + byY));
   if (x === sticker.x && y === sticker.y) return;
@@ -313,9 +321,10 @@ export function drawStickersPopover(card, shell) {
     el('button', { type: 'button', class: 'act danger', 'aria-label': t('takeOffSticker', label(sticker)), text: '×', disabled: sticker.id.startsWith('pending-'), onclick: () => {
       // One still being placed has no id of its own yet: it is taken off once it has.
       if (sticker.id.startsWith('pending-')) return;
-      card.stickers = card.stickers.filter(one => one !== sticker);
-      saveCard(card, '', 'DELETE', undefined, { path: () => `stickers/${sticker.id}` });
-      redrawFront(card);
+      const now = current(card);
+      now.stickers = now.stickers.filter(one => one.id !== sticker.id);
+      saveCard(now, '', 'DELETE', undefined, { path: () => `stickers/${sticker.id}` });
+      redrawFront(now);
       cardWindow.querySelector('.popover button')?.focus();
     } })))) : el('p', { class: 'hint', text: t('noStickersHere') });
   return shell(t('stickers'),
