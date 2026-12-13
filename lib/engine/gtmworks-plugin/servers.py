@@ -1,4 +1,4 @@
-"""An App added to, removed from or changed for an Agent reaching its open Conversations (#2253, #1108, ADR 0038).
+"""An App added to, removed from or changed for an Agent reaching its open Conversations (#2253, #1108, ADR 0061).
 
 The Engine builds a session's tool list when its session is made and the Engine's own reconcile tick connects a server
 added to or removed from `mcp_servers` by name only: a server saved again under the same name keeps running with what it

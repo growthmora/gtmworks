@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { personAction, pollHeader } from '../lib/person-use.mjs';
 
-// #2889, ADR 0020: an automatic update waits for a quiet hour, and quiet means no person's action in the app. A request a
+// #2889, ADR 0058: an automatic update waits for a quiet hour, and quiet means no person's action in the app. A request a
 // person makes (a message, a click that writes, opening a page) is an action; an open tab that only polls is not.
 const request=(method,headers={})=>({method,headers:new Headers(headers)});
 
@@ -14,7 +14,7 @@ test('a click that writes and a message sent are a person\'s action', () => {
 
 test('opening a page is a person\'s action, typed, reloaded or followed from outside the app', () => {
  assert.equal(personAction(request('GET',{'sec-fetch-mode':'navigate','sec-fetch-dest':'document'})),true);
- // A page followed inside the app reaches the middleware as a page's fetch, its Next headers taken off: the page says
+ // A page followed inside the app reaches the proxy as a page's fetch, its Next headers taken off: the page says
  // it moved with a POST of its own (lib/install-use.tsx), which is use.
  assert.equal(personAction(request('GET',{'sec-fetch-mode':'cors','sec-fetch-dest':'empty'})),false);
  assert.equal(personAction(request('POST',{'sec-fetch-mode':'cors'})),true);

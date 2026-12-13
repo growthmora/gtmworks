@@ -530,7 +530,7 @@ test('the Engine management listener is on for web and worker with the Engine ke
  // The public gateway proxies to the app, auth, rest and storage only.
  const gateway=readFileSync('scripts/install-nginx.conf','utf8');
  // The app takes four: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
- // changes (ADR 0029, #840), and a Company's Hermes dashboard it gates (#869). Auth takes two: its API and the OAuth
+ // changes (ADR 0060, #840), and a Company's Hermes dashboard it gates (#869). Auth takes two: its API and the OAuth
  // authorization server's metadata an Outside assistant's client reads from the install's address (#2134, ADR 0051).
  // The app's fourth is the Conversation's live read, held open for an hour (#2512).
  assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web']);

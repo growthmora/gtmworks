@@ -75,7 +75,7 @@ In gtmworks, open Apps, pick **Odoo**. The card is filled in:
 | Keys | `ODOO_API_KEY` |
 
 Paste the API key beside `ODOO_API_KEY`. Pick the Agents who get it and press **Test**: it lists the server's tools. Press
-**Add**. Keys stay in the Engine (ADR 0038, spec #1019). If Test lists nothing, `uvx` is not where the card says (step 2),
+**Add**. Keys stay in the Engine (ADR 0061, spec #1019). If Test lists nothing, `uvx` is not where the card says (step 2),
 `ODOO_URL` is not the company's address, or Odoo refused the key.
 
 The server builds its own HTTPS connection to Odoo, and the sandbox image makes that connection go through the Company's

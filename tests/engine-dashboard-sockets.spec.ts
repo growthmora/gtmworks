@@ -7,7 +7,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #870 (spec #866): the dashboard's live parts, carried by gtmworks's own web server (ADR 0029), work for an Owner and
+// #870 (spec #866): the dashboard's live parts, carried by gtmworks's own web server (ADR 0060), work for an Owner and
 // stop for a person who is no longer one. Through the gate the dashboard's chat, its terminal and the Kanban board's
 // event stream each deliver to the install owner, the dashboard's one person (#915, decision 0081); within five seconds of
 // their Role in a Company being changed, their membership ending or their signing out, every socket they hold on that

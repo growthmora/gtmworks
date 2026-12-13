@@ -117,7 +117,7 @@ that commit, unchanged. Open Design is licensed under the Apache License, Versio
 ## noVNC
 
 Source: https://github.com/novnc/noVNC (npm `@novnc/novnc` 1.7.0). The large view of an Agent's Screen draws its live
-stream with noVNC's RFB client, unchanged, from the package's own files (ADR 0029, `app/screen-live.ts`). noVNC is
+stream with noVNC's RFB client, unchanged, from the package's own files (ADR 0060, `app/screen-live.ts`). noVNC is
 licensed under the Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/); its licence and its notices are the
 package's `LICENSE.txt`, which names the licences of the files it vendors. Its source is the release above. Keep this
 notice while the app ships noVNC.

@@ -14,7 +14,7 @@ const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config
 
 // The Learning section (#28): what an Agent learned is the Skills the Engine's learning graph says it wrote on its own
 // (#180); the rules an Agent was told and the Company's lessons left with the rule record (#929), so the reader reads no
-// table. Every Agent learns by itself (#1483, ADR 0046): no learning mode is read, applied or written, and either of the
+// table. Every Agent learns by itself (#1483, ADR 0062): no learning mode is read, applied or written, and either of the
 // Engine's write approvals is a key the managed configuration holds, refused before the Engine is asked.
 const fixture=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
 const company='10000000-0000-0000-0000-000000000001';

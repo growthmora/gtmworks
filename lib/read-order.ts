@@ -1,4 +1,4 @@
-// The order of reads (ADR 0055): a read takes the next number when it is asked for, never when it lands, and its answer
+// The order of reads (ADR 0063): a read takes the next number when it is asked for, never when it lands, and its answer
 // carries it. `draw` says whether an answer may replace what a newer read already drew, so the last read to land never
 // wins just for landing last.
 export type ReadOrder={

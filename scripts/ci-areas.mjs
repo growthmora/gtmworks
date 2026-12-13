@@ -46,7 +46,7 @@ const suites = {
     // (route handlers and server actions, where the server checks permissions), lib/ outside the catalogues, the worker
     // and the root files the build and server read.
     true: [
-      /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
+      /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(proxy|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
       // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
       // helpers the specs import, `smtp-catcher` and `ui-words` included, are placed on the specs that import them by

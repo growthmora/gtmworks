@@ -488,7 +488,7 @@ The first route, if Omar takes it, would change:
   the socket made takes no Run.
 - **[ADR 0031](adr/0031-one-way-to-the-engine-and-one-run-lifecycle.md)**: item 3, "the worker alone follows and closes",
   becomes "a gtmworks process holds the Engine's socket and follows the turn". The one transport stays.
-- **[ADR 0029, the Screen's live stream](adr/0029-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**
+- **[ADR 0060, the Screen's live stream](adr/0060-gtmworks-carries-the-screens-live-stream-on-its-own-web-server.md)**
   and **[ADR 0030](adr/0030-a-screen-never-waits-on-the-engine.md)**: a Conversation's live stream is carried like the
   Screen's, on gtmworks's own web server, and a page draws it without waiting on the Engine.
 - **[ADR 0033](adr/0033-an-interface-and-a-gatekeeper-over-hermes.md)**: its gatekeeping adds the socket. gtmworks lets
@@ -880,7 +880,7 @@ Engine of the pinned image, each as Hermes Desktop runs it (`apps/desktop/src/ap
 slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prompt.background`, `prompt.btw`;
 `methods_tools.py` `slash.exec`, `_SLASH_BUILTINS`; `hermes_cli/write_approval_commands.py`). A Skill write held for
 approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
-`pending/skills/`), since the managed configuration holds the write approvals off (ADR 0046, "Every Agent learns by
+`pending/skills/`), since the managed configuration holds the write approvals off (ADR 0062, "Every Agent learns by
 itself"). Run on 2026-12-06, twice, with the same lines; run again on 2026-12-08 with lines 17.35 to 17.39 added, with
 the same lines. No container, volume or network was left.
 

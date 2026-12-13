@@ -30,10 +30,9 @@ const nextConfig = {
   // between renders without a hand-written useCallback or useMemo, and a store fed from an effect cannot loop on a new one
   // each render (#2225). The component tests build with the same compiler (vitest.config.mts).
   reactCompiler: true,
-  // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
-  // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session file brought from another
-  // app (#1498) up to the Engine's importer's, with its form, so the middleware passes either whole. Next 16 names the
-  // option after its new name for a middleware, the proxy (#2955).
+  // The request proxy (`proxy.ts`, #2955) passes a request's body on only up to this size, and cuts the rest (Next's
+  // default is 10 MB): a file uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session
+  // file brought from another app (#1498) up to the Engine's importer's, with its form, so the proxy passes either whole.
   experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, proxyClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
   ...(skipChecks ? { typescript: { ignoreBuildErrors: true } } : {}),
 };
