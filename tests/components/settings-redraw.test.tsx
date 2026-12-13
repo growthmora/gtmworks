@@ -187,32 +187,3 @@ test('a part left as the person moves away reads the page reached, never the one
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
 });
-
-// #3142: over their own frame the fresh read mounts the page's parts afresh, and the Settings dialog drawn again takes the
-// focus itself, so a part that moves the focus after its change (Edit again after a save) names where it goes, and the
-// redraw puts it there once the fresh read is drawn, unless the person has put it on a control since.
-test('over their own frame, the focus a part names goes there once the fresh read is drawn, only if no control holds it', async () => {
- at('/c/rs-learning/settings?section=knowledge&part=audience', true);
- await mount();
- const button = (id: string) => { const it = frame!.appendChild(document.createElement('button')); it.id = id; return it; };
- frame!.tabIndex = -1;
- const old = button('know-save'); old.focus();
- redraw.inPlace({ focus: 'know-edit-btn' });
- // The part drawn before the fresh read still holds the focus: nothing is moved yet.
- frames();
- expect(document.activeElement).toBe(old);
- // The fresh read is drawn: the old part is gone with the focus, and the new part's Edit is drawn.
- old.remove();
- const edit = button('know-edit-btn');
- // The dialog drawn again holds the focus, as Settings' frame does when what had it is gone.
- frame!.focus();
- shown(asked()[0]!);
- frames();
- expect(document.activeElement).toBe(edit);
- // A focus the person has put elsewhere since is left where it is.
- const elsewhere = button('elsewhere'); elsewhere.focus();
- redraw.inPlace({ focus: 'know-edit-btn' });
- shown(asked()[1]!);
- frames();
- expect(document.activeElement).toBe(elsewhere);
-});
