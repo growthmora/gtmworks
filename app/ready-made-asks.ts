@@ -12,7 +12,9 @@ import { useSyncExternalStore } from 'react';
 //   maybe: it went, and no answer could be read (lost on the way, unreadable, or the page was reloaded first).
 //   refused: the server answered that nothing was sent; the same key is sent again.
 type ReadyAskState='sending'|'asked'|'maybe'|'refused';
-export type ReadyAsk={conversation:string,sendKey:string,state:ReadyAskState,at:number};
+// `row`: an ask asked again (#3193), the Engine's row of the person's ask that the press runs again in its Conversation
+// (Regenerate), so a second press of a lost answer runs that row again with the same key.
+export type ReadyAsk={conversation:string,sendKey:string,state:ReadyAskState,at:number,row?:number};
 export type ReadyAsks=Partial<Record<string,ReadyAsk>>;
 
 // A mark is kept a day: long enough for every way back to the gallery the same visit has, short enough that a role

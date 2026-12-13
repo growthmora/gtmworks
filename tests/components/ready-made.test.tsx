@@ -468,6 +468,45 @@ test('a role whose Agent was removed offers Add it again, unless this browser as
  await expect.element(card('Ad critic').getByRole('button', { name: 'Open the chat that asked for Ad critic' })).toBeVisible();
 });
 
+// #3193: an ask the Engine ended without finishing (a provider's limit, its restart) made no Agent and never will. Its card
+// says so, with the limit's reset when the Engine named it, over this browser's own memory of the press that asked, and
+// offers Ask again, which runs that ask's row again in the same Conversation (Regenerate), once, never a new Conversation.
+test('an ask the Engine ended without finishing says so and asks again once, in the same Conversation', async () => {
+ const conversation = '33333333-3333-4333-8333-333333333333';
+ const failedAt = Date.now() - 60_000;
+ // This browser asked before the ask failed: the Engine's end says more.
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ meta: { conversation, sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: failedAt - 5_000 } }));
+ const resetsAt = Date.now() + 3 * 60 * 60 * 1000;
+ const screen = await gallery({ marks: { meta: { state: 'failed', conversation, row: 7, at: failedAt, cause: 'rateLimit', resetsAt }, hook: { state: 'failed', conversation: 'conv-h', row: 3, at: failedAt } } });
+ const card = (name: string) => screen.getByRole('article', { name });
+ const meta = card('Meta ads manager');
+ // Within a day the reset is the time alone, in the reader's clock.
+ await expect.poll(() => meta.getByRole('status').element().textContent).toMatch(/^Lead didn’t finish making it: its model’s provider hit its usage limit\. The limit resets at \d{2}:\d{2}\W+[AP]M\.$/);
+ await expect.element(meta.getByText('Asked')).not.toBeInTheDocument();
+ await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).not.toBeInTheDocument();
+ await expect.poll(() => card('Ad critic').getByRole('status').element().textContent).toBe('Lead didn’t finish making it, so no agent was added.');
+ await meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' }).click();
+ // On its way, the card says so and takes no second press.
+ await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).toHaveTextContent('Asking…');
+ await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).toBeDisabled();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ expect(sent.mock.calls[0][0]).toMatchObject({ company: 'c-1', conversation, intent: 'regenerate', row: 7 });
+ expect(sent.mock.calls[0][0]).not.toHaveProperty('role');
+ answer(Response.json({ conversation, run: 'turn-1', engine: true }));
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/rs-learning/conversations/${conversation}`);
+ expect(sent.mock.calls.length).toBe(1);
+});
+
+test('an ask that did not finish reads so in Arabic, and opens its chat', async () => {
+ const screen = await gallery({ language: 'ar', marks: { writer: { state: 'failed', conversation: 'conv-w', row: null, at: Date.now() } } });
+ const card = screen.getByRole('article', { name: 'كاتب محتوى SEO' });
+ await expect.poll(() => card.getByRole('status').element().textContent).toBe('ليد مخلّصش عمله، فمفيش وكيل اتضاف.');
+ // With no row of the ask the Engine named, it is not asked again from here: the chat says what happened.
+ await expect.element(card.getByRole('button', { name: /تاني$/ })).not.toBeInTheDocument();
+ await card.getByRole('button', { name: 'افتح المحادثة اللي اتطلب فيها كاتب محتوى SEO' }).click();
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-w');
+});
+
 // #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list
 // is read.
 test('an App tile says whether the Company connected its App', async () => {

@@ -52,5 +52,11 @@
   "openAgentLabel": "Open {0}",
   "appOn": "{0} is connected. Open it in Connect apps",
   "appOff": "{0} isn’t connected. Connect it in Connect apps",
-  "appOpen": "{0}: open it in Connect apps"
+  "appOpen": "{0}: open it in Connect apps",
+  "failed": "{0} didn’t finish making it, so no agent was added.",
+  "failedLimit": "{0} didn’t finish making it: its model’s provider hit its usage limit.",
+  "failedResets": "The limit resets at {0}.",
+  "failedResetsOn": "The limit resets on {0} at {1}.",
+  "again": "Ask again",
+  "againLabel": "Ask {0} again to make “{1}”"
 }

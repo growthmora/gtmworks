@@ -81,6 +81,10 @@ dialog.gw.modal:not([open]) { display: none; }
 /* A role asked for, or made into an Agent (design-reference: .tpl__added). */
 .gw .tpl__added { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; --od-icon-size: 13px; }
 .gw .tpl__added .gw-icon { width: 13px; height: 13px; }
+/* An ask that did not finish (#3193): the card says so above its foot, which then follows it at the card's end. */
+.gw .tpl__failed { margin: auto 0 0; display: flex; align-items: flex-start; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-danger-text); overflow-wrap: anywhere; }
+.gw .tpl__failed .gw-icon { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.gw .tpl__failed + .tpl__foot { margin-top: 0; }
 .gw .ac-card .pp-tools { display: inline-flex; gap: 4px; margin-inline-end: 6px; vertical-align: -6px; }
 /* An app's tile (design-reference: .tool-tile; components/app-tile.tsx): the brand mark or the app's letters, on the
    gallery's cards and in Settings, Apps. A brand mark keeps a white tile in the dark theme, as the reference does. */
