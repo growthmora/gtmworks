@@ -44,6 +44,8 @@ keys=$(mktemp -d)
 docker run --rm -u 0 -v "$keys:/keys" --entrypoint ssh-keygen "$SANDBOX_IMAGE" -q -t ed25519 -N '' -C team-chat-read-probe -f /keys/id_ed25519
 docker run --rm -u 0 -v "$keys:/keys" --entrypoint chmod "$SANDBOX_IMAGE" 644 /keys/id_ed25519 /keys/id_ed25519.pub
 docker network create --internal "$WORK_NET" >/dev/null
+cleanup_sandbox() { docker rm -f "$SANDBOX" >/dev/null 2>&1 || true; docker network disconnect "$WORK_NET" "$ENGINE_CONTAINER" >/dev/null 2>&1 || true; docker network rm "$WORK_NET" >/dev/null 2>&1 || true; }
+if [ "${KEEP:-0}" != 1 ]; then trap cleanup_sandbox EXIT; fi
 docker run -d --name "$SANDBOX" --network "$WORK_NET" --network-alias sandbox --cap-drop ALL --security-opt no-new-privileges:true \
   --read-only --tmpfs /tmp:size=1g,mode=1777 --tmpfs /var/tmp:size=256m,mode=1777 -v "$WORK:/work" -v /home/pn \
   -e SSH_AUTHORIZED_KEY="$(cat "$keys/id_ed25519.pub")" "$SANDBOX_IMAGE" >/dev/null
@@ -52,7 +54,11 @@ docker exec -u 10000 "$ENGINE_CONTAINER" mkdir -p /opt/data/ssh
 docker cp "$keys/id_ed25519" "$ENGINE_CONTAINER:/opt/data/ssh/id_ed25519"
 docker exec -u 0 "$ENGINE_CONTAINER" sh -c 'chown -R 10000:10000 /opt/data/ssh && chmod 700 /opt/data/ssh && chmod 600 /opt/data/ssh/id_ed25519'
 rm -rf "$keys"
-until docker exec "$SANDBOX" python3 -c "import socket; socket.create_connection(('127.0.0.1',2222),3).close()" 2>/dev/null; do sleep 1; done
-cleanup_sandbox() { docker rm -f "$SANDBOX" >/dev/null 2>&1 || true; docker network disconnect "$WORK_NET" "$ENGINE_CONTAINER" >/dev/null 2>&1 || true; docker network rm "$WORK_NET" >/dev/null 2>&1 || true; }
-if [ "${KEEP:-0}" != 1 ]; then trap cleanup_sandbox EXIT; fi
+# At most two minutes for the sandbox's sshd: a sandbox that exits first fails the probe with its logs.
+tries=120
+until docker exec "$SANDBOX" python3 -c "import socket; socket.create_connection(('127.0.0.1',2222),3).close()" 2>/dev/null; do
+  tries=$((tries - 1))
+  [ "$tries" -gt 0 ] || { echo "the sandbox's ssh did not open in time" >&2; docker logs "$SANDBOX" 2>&1 | tail -40 >&2; exit 1; }
+  sleep 1
+done
 SANDBOX_CONTAINER=$SANDBOX node "$HERE/probe.mjs"
