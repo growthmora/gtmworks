@@ -306,3 +306,38 @@ test('a profile\'s or a space\'s lock record says which locks landed, and the dr
   assert.deepEqual(await readSkillLocks({...hermes,key:'wrong-key'},{target:lead}),{state:'refused',locks:null});
  } finally { await fake.close(); }
 });
+
+// #2983 (review): a lock record the Engine cannot read, or a Skill whose text was not read, leaves that one Skill unlocked
+// for the next start; the Skills the same pass gave are still given and locked, so no Company is held up for good.
+test('an unreadable lock record or an unread Skill leaves only that Skill for the next start', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})]]));
+  fake.settings.skillLockRecordFail=true;
+  const logged=[]; const error=console.error; console.error=(...line)=>{ logged.push(line.join(' ')); };
+  try { assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['business-lines','task-drafts'],held:['business-lines','task-drafts']}); }
+  finally { console.error=error; }
+  assert.deepEqual(logged,[`Shared Skill lock not finished: ${space(rs)} company-knowledge failed`]);
+  assert.equal(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),false,'nothing locked over a record not read');
+  for(const skill of ['business-lines','task-drafts']) assert.ok(fake.settings.skillLocks.has(`${space(rs)}:${skill}`),`${skill} given and locked`);
+  fake.settings.skillLockRecordFail=false;
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames},'the next start finishes it');
+  assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`));
+ } finally { fake.settings.skillLockRecordFail=false; await fake.close(); }
+});
+
+// #2983 (review): a Skill the space holds whose text the Engine did not answer at the head's read may be one gtmworks did
+// not write (a hub Skill on a reserved name): it is neither locked on the space nor handed to the profiles.
+test('a held Skill whose text was not read is not locked', async () => {
+ const asked=[];
+ const skills={
+  writeShared:async({name,onlyNew,update})=>onlyNew?{state:'unchanged'}:name==='task-drafts'?{state:'unreachable'}:(update(taskDraftsSkill.replace('task-drafts',name)),{state:'unchanged'}),
+  finishSpaceLock:async({skill})=>{ asked.push(skill); return {state:'unchanged'}; },
+  lockSpace:async()=>({state:'locked'})};
+ const error=console.error; console.error=()=>{};
+ try { assert.deepEqual(await completeSharedSpace({on:()=>({skills})},rs),{state:'held',given:[],held:['company-knowledge','business-lines']}); }
+ finally { console.error=error; }
+ assert.deepEqual(asked,['company-knowledge','business-lines'],'no lock is asked for the Skill not read');
+});

@@ -364,9 +364,11 @@ test('profiles whose lock failed past the start\'s wait are locked at the next s
   await unlock(fake,agent,'task-drafts');
   fake.settings.skillLockRecords.delete(`${agent}:task-drafts`);
   fake.settings.skillLockRecordFail=true;
-  const unread=await cleanUpProfiles(database([agent,third],[main]));
-  assert.equal(unread.locked,0);
-  assert.ok(unread.pending>0,'an unread record is pending, not taken for a lock that never landed');
+  const error=console.error; const logged=[]; console.error=(...line)=>{ logged.push(line.join(' ')); };
+  let unread;
+  try { unread=await cleanUpProfiles(database([agent,third],[main])); } finally { console.error=error; }
+  assert.equal(unread.locked,0,'an unread record is never taken for a lock that never landed');
   assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false);
+  assert.ok(logged.some(line=>line.startsWith('Shared Skill lock not finished:')),'the worker\'s log says a later start tries again');
  } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFail=false; await fake.close(); }
 });
