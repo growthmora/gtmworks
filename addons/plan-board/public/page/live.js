@@ -42,7 +42,8 @@ function connect() {
       // not carry (board.js heardFrom, #3081). A hello after a drop: the board is read again, which holds every change
       // made while the socket was down, mirrors' included.
       if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
-      else refresh();
+      // A hello that says no change, or one after a drop, ends the wait for a hello too (board.js noHello, #3119).
+      else { noHello(); refresh(); }
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
     else if (message.kind === 'mirror') refresh();

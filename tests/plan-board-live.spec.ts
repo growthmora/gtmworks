@@ -680,7 +680,7 @@ test('a Plan card added between the board\'s read and its socket\'s watch is on 
  } finally { holdRead(); await Promise.all([one.context.close(),other.context.close(),third.context.close()]); }
 });
 
-test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good or drops settles as it is (#3119)',async({browser})=>{
+test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good, drops or says no newest change settles (#3119)',async({browser})=>{
  let closedBoard='';
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
@@ -730,6 +730,23 @@ test('a board that shows a mirror, drawn before its socket\'s hello, says it sti
   await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
  } finally { await fourth.context.close(); }
+ // A hello that says no newest change (a store that keeps none): the board is read again, and settles once it is drawn.
+ const fifth=await signedIn(browser,'manager@example.com');
+ try {
+  await fifth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    let read:{kind?:string,lastChange?:number}|null=null;
+    try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+    if(read?.kind==='hello') { delete read.lastChange; socket.send(JSON.stringify(read)); } else socket.send(message);
+   });
+  });
+  await fifth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fifth.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fifth.context.close(); }
 });
 
 test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{
