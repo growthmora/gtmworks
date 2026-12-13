@@ -1,0 +1,6 @@
+{
+ "issue": 3250,
+ "date": "2026-12-13",
+ "en": { "title": "A Team chat's unanswered turn is marked under the right message", "body": "When the Agent could not answer your message in a Team chat, the note now sits under your own message, and a teammate's newer message no longer looks unanswered while the Agent works on it." },
+ "ar": { "title": "الدور اللي متردّش عليه في شات الفريق بيتعلّم تحت الرسالة الصح", "body": "لما الوكيل ميقدرش يرد على رسالتك في شات الفريق، الملاحظة بقت تحت رسالتك انت، ورسالة زميلك الأحدث مبقتش تبان إنها متردّش عليها وهو لسه شغال عليها." }
+}

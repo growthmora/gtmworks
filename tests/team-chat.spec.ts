@@ -395,6 +395,48 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
 
+// #3250: the failed turn is the Run's own message, tied by its delivery, never the chat's newest: another Member's message
+// written before the sender's page reads the failure is open, and the Agent is seen writing for it.
+test('a failed turn is said under its own message, while another Member\'s newer message goes on being answered',async({page,browser})=>{
+ test.setTimeout(150000);
+ fake.settings.ending='failed'; fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Omar lost hello');
+ const runOf=(words:string)=>runsIn().find(run=>String(run.input).endsWith(words));
+ await expect.poll(()=>runOf('Omar lost hello')?.turnStarted,{timeout:20000}).toBe(true);
+ const omarRun=runOf('Omar lost hello')!;
+ // Omar's page reads nothing of the chat until Nour's message is stored behind the failure.
+ let open:()=>void=()=>{};
+ const gate=new Promise<void>(resolve=>{ open=resolve; });
+ const reads=(url:URL)=>url.pathname==='/api/team-chat';
+ await page.route(reads,async route=>{ if(route.request().method()==='GET') await gate; await route.continue(); });
+ await send(second,'Nour new hello');
+ await expect.poll(()=>!!runOf('Nour new hello'),{timeout:20000}).toBe(true);
+ const nourRun=runOf('Nour new hello')!;
+ fake.settings.release(omarRun.id);
+ await expect.poll(()=>omarRun.liveFailed,{timeout:20000}).toBe(true);
+ // Nour's turn starts behind the failed one, its message stored, and is held working.
+ fake.settings.ending='completed';
+ await expect.poll(()=>fake.settings.sessions.get(chatOf().id)!.messages.some(message=>message.role==='user'&&String(message.content).includes('Nour new hello')),{timeout:20000}).toBe(true);
+ open();
+ const omars=page.locator('.msg[data-author=person]').filter({hasText:'Omar lost hello'});
+ const nours=page.locator('.msg[data-author=person]').filter({hasText:'Nour new hello'});
+ await expect(nours).toBeVisible({timeout:20000});
+ await expect(omars.getByText('The Agent did not answer this turn')).toBeVisible({timeout:20000});
+ await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await expect(nours.locator('[data-outcome=not-answered]')).toHaveCount(0);
+ // The Agent is seen working on Nour's message: Stop stands for the open turn.
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ fake.settings.release(nourRun.id);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Nour',{timeout:20000});
+ await expect(omars.locator('[data-outcome=not-answered]')).toHaveCount(1);
+ await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await page.unroute(reads);
+ await second.close();
+});
+
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
