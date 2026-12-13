@@ -1,6 +1,9 @@
 'use client';
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { LanguageProvider, useI18n } from '@/lib/i18n-client';
+import { HeldLooks, useCompanyLooks } from '@/lib/agent-looks-client';
+import { DrawnParts, useDrawnParts } from './settings-part-read';
 import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
 import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
@@ -40,25 +43,30 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // the server's copy still waits, hidden, in that segment: two of each of its sections and ids at one moment (#2564). So a
 // part keeps the props it was first drawn with until its own boundary has hydrated, then takes the ones it is given;
 // meanwhile it is the same element, which React leaves to hydrate.
-// The interface language is held the same way (#3002): a language chosen before the part's code arrives (Your account) is a
-// change of context React does not carry into a boundary still waiting to hydrate, so the part would hydrate in the new
-// language over the server's words in the old one and report the page as a mismatch (React #418).
+// Every context a part reads is held the same way: the interface language (#3002), the Agents' looks and the parts' kept
+// reads (#3035). A language chosen before the part's code arrives (Your account), or the page drawn again from the server
+// meanwhile (a look changed, a part read), is a change of context React does not carry into a boundary still waiting to
+// hydrate, so the part would hydrate with the new value over the server's copy drawn with the old one and report the page as
+// a mismatch (React #418). The kept reads reach only the parts read at /api/settings-parts, and the looks only a face a
+// part draws. A context a part comes to read later is held here the same way.
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
-const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
 // they are, so a part whose code arrives after its props changed never starts from the older ones.
 export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
- const {language}=useI18n();
- const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
- const [held]=useState(()=>hydrating?{props,language}:null);
+ const {language}=useI18n(); const looks=useCompanyLooks(); const drawn=useDrawnParts();
+ const hydrating=!useHydrated();
+ const [held]=useState(()=>hydrating?{props,language,looks,drawn}:null);
  const [live,setLive]=useState(false);
- const shown=live||!held?{props,language}:held;
- const shownProps=shown.props, shownLanguage=shown.language;
+ const shown=live||!held?{props,language,looks,drawn}:held;
+ const shownProps=shown.props, shownLanguage=shown.language, shownLooks=shown.looks, shownDrawn=shown.drawn;
  // The element's identity is what React compares (a new one is an update), so it is kept by hand, not left to the compiler.
- return useMemo(()=><Suspense fallback={null}><LanguageProvider language={shownLanguage}><Part {...shownProps}/></LanguageProvider><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shownProps,shownLanguage]);
+ return useMemo(()=><Suspense fallback={null}><LanguageProvider language={shownLanguage}><HeldLooks looks={shownLooks}><DrawnParts kept={shownDrawn}><Part {...shownProps}/></DrawnParts></HeldLooks></LanguageProvider><Hydrated done={()=>setLive(true)}/></Suspense>,[Part,shownProps,shownLanguage,shownLooks,shownDrawn]);
 }
 // Inside the part's boundary: its layout effect runs once the boundary has hydrated (or mounted), before the browser paints.
 function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[done]); return null; }
+// Settings → Models needs no hold (#3035): with no boundary of its own the whole page waits for its code before any of it is
+// hydrated, so nothing on the page (a save, the sidebar's poll that draws the page again) can change a context it reads
+// before it hydrates (tests/settings-held-redraw.spec.ts).
 export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyModelsParts {...props}/>; }
 export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Held part={LazyKnowledge} props={props}/>; }

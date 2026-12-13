@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -12,6 +12,7 @@ import { Head } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
+import { useSettingsRedraw } from './settings-redraw';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -128,7 +129,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
 // costs, for those who change Routines (a reader sees only that it does); and, for anyone who reads the Routines, its last
 // result.
 export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean}) {
- const {locale}=useI18n(); const router=useRouter();
+ const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
  const [following,setFollowing]=useState(false);
@@ -171,11 +172,11 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    setLastResult(current=>current?read:current);
    if(read.state==='found'&&read.result?.outcome==='running') { missed=0; timer=setTimeout(()=>void look(),5000); return; }
    setFollowing(false); setRunning(false);
-   if(changed.current) changed.current(); else router.refresh();
+   if(changed.current) changed.current(); else redraw.inPlace();
   };
   timer=setTimeout(()=>void look(),2000);
   return ()=>{ live=false; clearTimeout(timer); };
- },[following,readLast,router]);
+ },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
  const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>{
@@ -188,7 +189,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    done?.();
    warnUnlogged(t,unlogged);
    if(action==='run') { setFollowing(true); return; }
-   if(onChanged) onChanged(); else router.refresh();
+   if(onChanged) onChanged(); else redraw.inPlace();
   });
  };
  const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
@@ -213,7 +214,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={()=>setEditingText(false)}
-    onChanged={()=>{ if(onChanged) onChanged(); else router.refresh(); }}/>}
+    onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={()=>setEditing(false)} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ setEditing(false); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
@@ -260,7 +261,7 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
 // where its result arrives (#1824: the Agent's team chat, checked by default as a result nobody reads does nothing).
 // `onAdded` hands the Engine's answer back, so the list can mark the row it draws next (#1782).
 function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string,agents:AgentRoutines[],agent:string,onClose:()=>void,onAdded:(routine:Routine|null)=>void}) {
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
  const [what,setWhat]=useState('');
@@ -278,7 +279,7 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    setFailed(null);
    const {error,unlogged,routine}=await send(company,who,'create',{prompt:what.trim(),schedule:cronOf(form),timezone:browserZone(),toTeamChat:deliver});
    // A failed add still refreshes the list, so a Routine the Engine did make shows rather than inviting a second one.
-   if(error) { setFailed(error); router.refresh(); return; }
+   if(error) { setFailed(error); redraw.inPlace(); return; }
    const title=what.trim().length>40?`${what.trim().slice(0,40)}…`:what.trim();
    // The chat could not be made, so the Routine was made with its result kept on the task: the toast says so, and with
    // a failed log write it says that too rather than one toast replacing the other.
@@ -287,7 +288,7 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    else { toast(t('routineAdded',title)); warnUnlogged(t,unlogged); }
    // Add keeps the focus while the list is read, so a read that fails leaves a control under the person (#1782); the new
    // row takes the focus once it is drawn (`RoutinesSection`).
-   onClose(); onAdded(routine??null); router.refresh();
+   onClose(); onAdded(routine??null); redraw.inPlace();
   })}>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-n-agent">{t('routineAgent')}</label>
    <select className="set-input" id="rt-n-agent" value={who} onChange={event=>setWho(event.target.value)}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}

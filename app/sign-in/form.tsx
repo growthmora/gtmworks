@@ -1,6 +1,7 @@
 'use client';
 import { useI18n } from '@/lib/i18n-client';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { reportClientError } from '@/lib/client-errors';
@@ -18,12 +19,11 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // before that, a click or Enter in a field (a form whose default button is disabled is not submitted), sends nothing,
 // and what was typed stays. A script that submits the form itself (form.submit() passes over a disabled button) posts it
 // instead, so the password is in no address even then.
-const never=()=>()=>{};
 export default function Form({next}:{next:string}) {
  const {t,language}=useI18n();
  const [message,setMessage]=useState<''|'wrongEmailOrPassword'|'tooManySignInAttempts'|'couldNotSignIn'>('');
  const [pending,setPending]=useState(false);
- const hydrated=useSyncExternalStore(never,()=>true,()=>false);
+ const hydrated=useHydrated();
  async function signIn(event:React.FormEvent<HTMLFormElement>) {
   event.preventDefault();
   const data=new FormData(event.currentTarget);

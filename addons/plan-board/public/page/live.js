@@ -1,5 +1,5 @@
 import { api, later, pageId, say, t } from './shared.js';
-import { boardGone, boardId, heardFrom, load, refresh } from './board.js';
+import { boardGone, boardId, heardFrom, load, noHello, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -14,7 +14,8 @@ const companyRole = document.body.dataset.role;
 const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
 let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
-const stayClosed = () => { over = true; show('closed'); if (!held.board && !held.loading) load(); };
+// No hello will come: a board read before it is settled as it is (board.js noHello).
+const stayClosed = () => { over = true; show('closed'); noHello(); if (!held.board && !held.loading) load(); };
 function connect() {
   const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -41,7 +42,8 @@ function connect() {
       // not carry (board.js heardFrom, #3081). A hello after a drop: the board is read again, which holds every change
       // made while the socket was down, mirrors' included.
       if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
-      else refresh();
+      // A hello that says no change, or one after a drop, ends the wait for a hello too (board.js noHello, #3119).
+      else { noHello(); refresh(); }
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
     else if (message.kind === 'mirror') refresh();
@@ -56,6 +58,8 @@ function connect() {
 async function dropped() {
   if (over) return stayClosed();
   show('reconnecting');
+  // The page says it is reconnecting: the board drawn is not held busy for a hello that may be long in coming (#3119).
+  noHello();
   if (!held.board && !held.loading) load();
   let me = null;
   try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
@@ -74,5 +78,5 @@ export function start() {
   // A visitor to a public board has no socket (lib/plan-board-gate.mjs): the board is read once, as it is.
   // Anyone else's board is read at once too, beside its socket, so its lists and Plan cards do not wait for the hello (#3081).
   load();
-  if (visiting) show('off'); else connect();
+  if (visiting) { show('off'); noHello(); } else connect();
 }

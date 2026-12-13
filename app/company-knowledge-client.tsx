@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
@@ -10,6 +9,7 @@ import { knowledgeCharacters, knowledgeEnter, knowledgeLimit } from '@/lib/compa
 import { saveCompanyKnowledge } from './company-knowledge-actions';
 import { useKeptText } from './kept-text';
 import { toast } from './toast';
+import { useSettingsRedraw } from './settings-redraw';
 
 type KnowledgeOutcome=Awaited<ReturnType<typeof saveCompanyKnowledge>>;
 const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared','companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept','companyKnowledgeUnchanged'];
@@ -28,7 +28,7 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 // comes back (`fresh` for a newer drawing of the page, `asked`), then closes on it; it cannot be closed meanwhile: the old text is never shown, and Edit never opens on it,
 // so the next save is made over the text just saved (#1924).
 export default function KnowledgeEditor({company,part,title,body,person,fresh,readAt,asked,children}:{company:string,part:string,title:string,body:string,person:string,fresh:boolean,readAt:number,asked:number,children:ReactNode}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
  // `behind`: the read the page held when a save was refused as changed; `now`: a read made since has come back.
  const [opened,setOpened]=useState(body); const [behind,setBehind]=useState<number|null>(null);
@@ -75,11 +75,11 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
  const close=()=>{ if(busy) return; moved.current=true; kept.clear(); shut(); };
  const save=()=>{ if(draft===null||busy) return; startTransition(async()=>{
   const outcome=await saveCompanyKnowledge(company,part,opened,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
-  if(outcome==='companyKnowledgeChanged') { setBehind(latestRead.current); router.refresh(); }
+  if(outcome==='companyKnowledgeChanged') { setBehind(latestRead.current); redraw.inPlace(); }
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode once the text is read again after the save, so the old text is never shown in between.
-  kept.clear(); moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); router.refresh();
+  kept.clear(); moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); redraw.inPlace();
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }

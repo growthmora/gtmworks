@@ -46,6 +46,8 @@ export const heardFrom = upTo => {
   // A read on its way is checked once it is back; a board read before the hello is read again if it may miss a change,
   // and one that failed and waits to be tried again is tried at once.
   if (!held.loading && (behind || (held.board && missesSome()))) refresh();
+  // No read follows: the board drawn is the one the page settles on (#3119).
+  else if (!held.loading) letGoForHello();
 };
 /**
  * The board is gone, or no longer the person's to read: its socket was dropped and the Add-on answered its activity with
@@ -53,11 +55,28 @@ export const heardFrom = upTo => {
  * read beside the socket (#3081) may have been answered before the person lost it.
  */
 export const boardGone = () => {
+  noHello();
   held.gone = true;
   held.board = null;
   clearTimeout(readAgain);
   canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
 };
+/**
+ * A board read before its socket's hello that shows a mirror is read again when the hello comes (heardFrom), so it is not
+ * yet the board the page settles on: its region stays busy from that read's drawing until the next read takes it over, or
+ * until no hello is waited for, its socket closed or dropped before it (live.js) or the board gone (#3119). A test or a screen
+ * reader waiting on the board then never takes the first drawing for the last, whose Plan cards the second one redraws.
+ */
+let untilHello = null, helloComes = true;
+/** A read begins, which holds the region itself, or no hello will come: the hold kept for the hello is let go. */
+const letGoForHello = () => { untilHello?.(); untilHello = null; };
+/**
+ * No hello is waited for any more (live.js): a visitor's page has no socket, and one whose socket closed or dropped before
+ * its hello says so (closed, or reconnecting): a board read before it is settled as it is, and read again once a hello comes.
+ */
+export const noHello = () => { helloComes = false; letGoForHello(); };
+/** A hello is still to come, as none has been heard and the socket may still say one. */
+const helloAwaited = () => helloComes && held.socketFrom === null;
 export const busy = () => held.dragging || held.renaming !== null;
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
@@ -75,6 +94,7 @@ export const load = () => {
   // Begun before the socket said hello: what it reads may be older than the first change the socket carries.
   const beforeHello = held.socketFrom === null;
   const done = hold('board');
+  letGoForHello();
   api('GET', `boards/${boardId}`).then(read => {
     if (held.gone) return;
     if (busy()) { held.stale = true; return; }
@@ -89,6 +109,8 @@ export const load = () => {
     held.since ??= held.lastChange;
     // Read before the hello, and older than what the socket carries from: it is drawn, and read again at once.
     if (beforeHello && missesSome()) held.loadAgain = true;
+    // Read before the hello, which has not come yet, and showing a mirror: the hello reads it again, so it is not settled.
+    else if (helloAwaited() && showsMirror()) untilHello ??= hold('board');
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;

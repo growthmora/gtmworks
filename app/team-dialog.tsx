@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { leave } from '@/lib/motion';
 import { ShellIcon } from '@/components/shell-icon';
@@ -10,6 +9,7 @@ import { AddMemberSection, type AddMember } from './add-member-section';
 import { TeamTable, PendingLinks, EndedInvitations, type ChangeMember, type SaveSwitch, type TeamData } from './team-table';
 import './settings.css';
 import './team-dialog.css';
+import { useSettingsRedraw } from './settings-redraw';
 
 // The Team dialog (#187; design-reference: teamDlgHTML, teamSoloHTML, openTeamDlg): the account menu's "Team" opens it
 // over whatever page is open. It is the reference's native dialog, so Escape and a press outside close it; "Done" and
@@ -23,7 +23,7 @@ export type TeamActions={load:(company:string)=>Promise<TeamData|null>,save:Save
 const leaveMs=190;
 
 export default function TeamDialog({company,alone,userId,owner,role,personName,actions,close}:{company:string,alone:boolean,userId:string,owner:boolean,role:string,personName:string,actions:TeamActions,close:()=>void}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const box=useRef<HTMLDialogElement>(null);
  const [data,setData]=useState<TeamData|null>(null);
  const [closing,setClosing]=useState(false);
@@ -73,7 +73,7 @@ export default function TeamDialog({company,alone,userId,owner,role,personName,a
   if(failure) return failure;
   // A table that cannot be read again after the saved change is not left on screen as if it were current.
   const found=person===userId?null:await actions.load(company).catch(()=>null);
-  if(found) setData(found); else { requestClose(); router.refresh(); }
+  if(found) setData(found); else { requestClose(); redraw.inPlace(); }
   return failure;
  });
  return <dialog ref={box} className={`gw modal team-dlg${alone?' team-dlg--solo':''}${closing?' is-closing':''}`} id="team" aria-labelledby="team-title" aria-describedby="team-sub"

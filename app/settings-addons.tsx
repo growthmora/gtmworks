@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
+import { useSettingsRedraw } from './settings-redraw';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
 
@@ -21,7 +21,7 @@ const recent=10*60*1000;
 // does (#1367).
 export function AddonsSection({company,companyName,initial,available,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,bySource?:boolean}) {
  const {t}=useI18n();
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const [rows,setRows]=useState<AddonRow[]|null>(initial);
  // When the rows were last read: how recently the updater ended a request is judged against it.
  const [readAt,setReadAt]=useState(()=>Date.now());
@@ -29,23 +29,23 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
  const busy=(list:AddonRow[])=>list.some(row=>addonStanding(row).working||row.erasing);
  const working=!!rows&&busy(rows);
  // While the updater has a request or the Add-on has data to delete, the page reads it again; once it ends, the
- // Company's navigation is drawn again too.
+ // Company's navigation is drawn again too: at once, or at Settings' own address once they are left (#3035).
  useEffect(()=>{
   if(!working) return;
   let live=true;
   const timer=setInterval(()=>void readAddons(company).then(answer=>{
    if(!live||!answer.rows) return;
    take(answer.rows);
-   if(!busy(answer.rows)) router.refresh();
+   if(!busy(answer.rows)) redraw.inPlace();
   }).catch(()=>{}),poll);
   return ()=>{ live=false; clearInterval(timer); };
- },[working,company,router]);
+ },[working,company,redraw]);
  if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread">{t('addonActionFailed')}</p></div>;
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
    {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
-    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); router.refresh(); }}/>)}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }}/>)}
   </ul>
  </section>;
 }
