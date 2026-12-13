@@ -155,8 +155,9 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  expect(lastEditor('products')).toBe(manager);
 });
 
-// #3142: once a move inside Settings at their own address, a save is read afresh under a one-off address that mounts the
-// Settings dialog and the part again (app/settings-redraw.ts); Edit still takes the focus back, as it does with no move.
+// #3142: after a move inside Settings at their own address, a save is read afresh under a one-off address
+// (app/settings-redraw.ts), not with router.refresh() as with no move; the part stays mounted, and Edit takes the focus
+// back as it does there.
 test('after a move inside Settings at their own address, a save puts the focus back on Edit',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge');
