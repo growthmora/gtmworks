@@ -406,6 +406,17 @@ test('a list answered for another person than the one the tab draws is not drawn
  expect(document.querySelector('[data-whose]')?.getAttribute('data-busy')).toBe('false');
 });
 
+// A failed test's retry is held by the case instead of a timer (#3272), so none outlives the case into a later one's stub.
+function heldRetries() {
+ const retries: (() => void)[] = [];
+ const real = globalThis.setTimeout;
+ const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+  if (ms !== undefined && ms >= 3000) { retries.push(run); return 0 as unknown as ReturnType<typeof setTimeout>; }
+  return real(run, ms);
+ }) as typeof setTimeout);
+ return { retries, restore: () => spy.mockRestore() };
+}
+
 test('an app\'s test answered for another person than the one the tab draws does not change the app', async () => {
  vi.stubGlobal('fetch', (url: string) => {
   const address = new URL(url, 'http://gtm.test');
@@ -417,12 +428,21 @@ test('an app\'s test answered for another person than the one the tab draws does
  const reader = { company, person: 'p-mine', language: 'en' };
  const asked = vi.fn();
  const real = globalThis.fetch; vi.stubGlobal('fetch', (url: string) => { if (url.includes('&test=')) asked(); return real(url); });
- function Show() { useSignedIn('p-mine'); const held = useCompanyApps(reader, { shows: true }); return <p data-test-whose>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
- await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
- await expect.poll(() => document.querySelector('[data-test-whose]')?.textContent, { timeout: 2000 }).toBe('checking');
- await expect.poll(() => asked.mock.calls.length, { timeout: 2000 }).toBe(1);
- await new Promise(resolve => setTimeout(resolve, 100));
- expect(document.querySelector('[data-test-whose]')?.textContent).toBe('checking');
+ const held = heldRetries();
+ try {
+  function Show({ person }: { person: string }) { useSignedIn(person); const held = useCompanyApps(reader, { shows: true }); return <p data-test-whose>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
+  const screen = await render(<LanguageProvider language="en"><Show person="p-mine"/></LanguageProvider>);
+  await expect.poll(() => document.querySelector('[data-test-whose]')?.textContent, { timeout: 2000 }).toBe('checking');
+  await expect.poll(() => asked.mock.calls.length, { timeout: 2000 }).toBe(1);
+  await expect.poll(() => held.retries.length, { timeout: 2000, message: 'the foreign answer is a failed test, asked again' }).toBe(1);
+  expect(document.querySelector('[data-test-whose]')?.textContent).toBe('checking');
+  // The case ends with another person signed in, so the retry it holds no longer speaks for its reader and sends nothing.
+  await screen.rerender(<LanguageProvider language="en"><Show person="p-gone"/></LanguageProvider>);
+  held.retries.splice(0).forEach(retry => retry());
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(asked.mock.calls.length, 'the retry of the person before sends no test').toBe(1);
+  expect(held.retries, 'no retry is left for a later case').toEqual([]);
+ } finally { held.restore(); }
 });
 
 test('an app\'s test answered for another person each time ends, after its retries, with the app no longer awaited', async () => {
@@ -518,4 +538,47 @@ test('a refusal naming another person keeps this reader\'s kept list; one naming
  refused = 'p-me'; kept = [item('linear', 'connected')];
  await readApps(mine, { now: true });
  await expect.poll(() => text('mine'), { timeout: 2000 }).toBe('unreadable');
+});
+
+// #3272: a failed test's retry is sent only while its list and sign-in still wait for it.
+const mineTested = (person: string) => Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person });
+test('a failed test\'s retry for a list read again sends nothing, and leaves the new list\'s test to settle the apps', async () => {
+ const asked = engine([item('linear', 'checking')]);
+ const held = heldRetries();
+ try {
+  const company = `c-retry-relisted-${++companies}`;
+  const reader = { company, person: 'p-owner', language: 'en' };
+  function Show() { useSignedIn('p-owner'); useCompanyApps(reader, { shows: true }); return <p data-relisted data-busy={String(useAppsBusy(reader))}/>; }
+  await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+  const busy = () => document.querySelector('[data-relisted]')?.getAttribute('data-busy');
+  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
+  asked.answers[0](new Response('', { status: 502 }));
+  await expect.poll(() => held.retries.length, { timeout: 2000 }).toBe(1);
+  await readApps(reader, { now: true });
+  await expect.poll(() => asked.answers.length, { timeout: 4000, message: 'the new list tests the app' }).toBe(2);
+  held.retries.splice(0).forEach(retry => retry());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  asked.answers[1](mineTested('p-owner'));
+  await expect.poll(busy, { timeout: 2000, message: 'the new list\'s test settles the apps' }).toBe('false');
+  expect(asked.tests, 'the old list\'s retry is never sent').toEqual(['linear', 'linear']);
+ } finally { held.restore(); }
+});
+
+test('a failed test\'s retry pending when another person signs in sends nothing', async () => {
+ const asked = engine([item('linear', 'checking')], 'p-before');
+ const held = heldRetries();
+ try {
+  const company = `c-retry-sign-in-${++companies}`;
+  const reader = { company, person: 'p-before', language: 'en' };
+  function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
+  const screen = await render(<SignedIn person="p-before"/>);
+  await readApps(reader, { now: true });
+  await expect.poll(() => asked.answers.length, { timeout: 4000 }).toBe(1);
+  asked.answers[0](new Response('', { status: 502 }));
+  await expect.poll(() => held.retries.length, { timeout: 2000 }).toBe(1);
+  await screen.rerender(<SignedIn person="p-after"/>);
+  held.retries.splice(0).forEach(retry => retry());
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(asked.tests, 'the retry of the person before is never sent').toEqual(['linear']);
+ } finally { held.restore(); }
 });
