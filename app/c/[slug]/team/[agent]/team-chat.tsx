@@ -98,7 +98,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
  const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failed:boolean}|null>=>{
-  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'}).catch(()=>null);
+  // The Run this read names, if any: only its own answer speaks for it.
+  const named=run.current;
+  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store'}).catch(()=>null);
   if(!response?.ok) return null;
   const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
   const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
@@ -120,10 +122,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // The Run this page started is its own answer: once a read sees it ended, the session speaks for the chat again, and a
   // Run that ended with no reply marks its turn as not answered. Whichever read sees it first (the poll's, or the live
   // Turn's end) records it, so a read after it, which no longer names the Run and gets the session's aged guess that the
-  // Agent is writing, does not take that turn for an open one (#2434).
+  // Agent is writing, does not take that turn for an open one (#2434). A read sent before the send's answer named no Run:
+  // the session it read may not hold the message yet, so its "not writing" says nothing of the Run, and taking it for the
+  // Run's end let the Run go before it was ever read (#2434, 1 of 50 repeats).
   const newestId=body.messages.at(-1)?.id??null;
   if(failedTurnRef.current!==null&&newestId!==failedTurnRef.current) { setFailedTurn(null); failedTurnRef.current=null; }
-  if(run.current&&!body.writing) {
+  if(named&&named===run.current&&!body.writing) {
    if(body.failed) { setFailedTurn(newestId); failedTurnRef.current=newestId; }
    run.current=null;
   }

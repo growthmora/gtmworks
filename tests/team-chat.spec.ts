@@ -415,6 +415,37 @@ test('a failed turn whose live end comes after the page read it as not answered 
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
 
+// #2434: a read of the session sent before the send's answer names no Run, and the session it read may not hold the
+// message yet, so it says no one is writing. It lands after the send's answer: the page must not take it for the Run's end
+// and let the Run go, or no later read names the Run and the turn is never said to be unanswered (1 of 50 CI repeats).
+// The send is held until such a read goes out; that read is held until the send has answered, then answers as the session
+// did before the message was stored.
+test('a read sent before the send answered does not end the Run, and the failed turn still says it was not answered',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ let readOut=()=>{}; const readSent=new Promise<void>(resolve=>{ readOut=resolve; });
+ let sendDone=()=>{}; const sendAnswered=new Promise<void>(resolve=>{ sendDone=resolve; });
+ let sending=false; let early=false;
+ await page.route('**/api/team-chat?**',async route=>{
+  const url=new URL(route.request().url());
+  if(route.request().method()!=='GET'||!sending||early||url.searchParams.has('run')||url.searchParams.has('offset')) { await route.continue(); return; }
+  early=true; readOut(); await sendAnswered;
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({messages:[],writing:false,failed:false,more:false,nextOffset:0})});
+ });
+ await page.route('**/api/team-chat',async route=>{
+  if(route.request().method()!=='POST') { await route.continue(); return; }
+  sending=true; await readSent;
+  const answer=await route.fetch(); await route.fulfill({response:answer});
+ });
+ // The send's whole answer is in the page (its body read, so the page keeps its Run) before the held read is let go.
+ page.on('requestfinished',request=>{ if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/team-chat') sendDone(); });
+ await send(page,'Unanswered while read');
+ await expect.poll(()=>early,'a read went out before the send answered').toBe(true);
+ await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+});
+
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
