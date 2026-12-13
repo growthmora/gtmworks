@@ -38,6 +38,17 @@ export function readyRoleAsk(language:Language,id:RoleId,company:string):string 
  return `${ask}\n\n${text.askInstructions}\n\n${roleTemplates[id].instructions.replaceAll('{company}',()=>company)}`;
 }
 
+// The role a Conversation's first message asked Lead for (#2983), from the opening words the Engine previews it by: the
+// ask's words up to the role's name and the mark that closes it, in either language, so a preview the Engine cut after
+// the name still tells the role. A message that opens so is an ask whoever typed it. Null when it asks for none.
+export function askedRole(preview:string):RoleId|null {
+ for(const id of Object.keys(roleTemplates) as RoleId[]) for(const text of Object.values(catalogues)) {
+  const [before,after='']=text.ask.split('{0}');
+  if(preview.startsWith(`${before}${text[`role.${id}`]}${after.slice(0,1)}`)) return id;
+ }
+ return null;
+}
+
 // Each role's face in the gallery (public.ready_role_looks, #697): its role's temperament and the colour its Company uses
 // least. An Agent the main Agent makes from it takes that colour and the temperament used least. A failed read draws the
 // faces plain.

@@ -6,6 +6,9 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
 import { roleTemplates } from '../lib/role-templates.mjs';
+import { hydrated } from './hydrated';
+import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
+import { appOrigin } from './lane.mjs';
 
 // #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
 // opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Turn on the new
@@ -28,6 +31,9 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // Lead's profile holds gtmworks's plugin, loaded, so its make-Agent tool is offered (#884, #2983).
+ fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
+ fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
  query(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
@@ -82,8 +88,9 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(card('SEO content writer').locator('.tpl__line')).toHaveText('Writes long-form articles on keywords people search for, and leaves each one as a draft for you to publish.');
  await expect(card('SEO content writer').locator('.tpl__hand')).toHaveText('It leaves each article as a draft, and you publish it.');
  await expect(card('SEO content writer').locator('.tpl__none')).toHaveText('No tools');
- await expect(card('Meta ads manager').locator('.tpl__apps')).toHaveText('Meta Ads · Google Analytics');
- await expect(card('Numbers analyst').locator('.tpl__apps')).toHaveText('Meta Ads');
+ const names=(role:string)=>card(role).locator('.tpl__app').evaluateAll(tiles=>tiles.map(tile=>tile.getAttribute('aria-label')?.split(/[.:]| is| isn/)[0]));
+ await expect.poll(()=>names('Meta ads manager')).toEqual(['Meta Ads','Google Analytics']);
+ await expect.poll(()=>names('Numbers analyst')).toEqual(['Meta Ads']);
  await expect(card('Website coding agent').locator('.tpl__none')).toHaveText('No tools');
  await expect(card('Ad critic').locator('.tpl__none')).toHaveText('No tools');
  await expect(gallery(page).locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
@@ -123,6 +130,69 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${asked}`,{timeout:30000});
  expect(sentIn(picked)).toEqual([pickOf(asked,'writer')]);
+});
+
+// #2983 (decision 0192): what the gallery says of a role is what the Engine holds, never one browser's memory. Another
+// browser of the same Owner sees the role asked for, opening the Conversation that asked, and, once Lead made the Agent
+// there with its make tool, sees it added, opening that Agent; neither offers Add it.
+test('a role asked for in one browser is marked asked in another, and added once Lead made its Agent',async({page,browser})=>{
+ test.setTimeout(180000);
+ await open(page,'omar@example.com','/c/rs-learning/chat?new=ready');
+ await gallery(page).getByRole('button',{name:'Add Ad critic'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ const asked=conversationOf(page);
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Reply to: Make me a “Ad critic” agent',{timeout:30000});
+ const other=await browser.newContext(); const second=await other.newPage();
+ try {
+  await open(second,'omar@example.com','/c/rs-learning/chat?new=ready');
+  const card=gallery(second).getByRole('article',{name:'Ad critic'});
+  await expect(card.locator('.tpl__added')).toHaveText('Asked');
+  await expect(card.getByRole('button',{name:'Add Ad critic'})).toHaveCount(0);
+  await expect(gallery(second).getByRole('article',{name:'Numbers analyst'}).getByRole('button',{name:'Add Numbers analyst'})).toBeVisible();
+  await card.getByRole('button',{name:'Open the chat that asked for Ad critic'}).click();
+  await expect(second).toHaveURL(new RegExp(`/c/rs-learning/conversations/${asked}$`));
+  // Lead makes the Agent in that Conversation, with the plugin's tool (the fake model calls it as the CALL line says).
+  const box=page.getByLabel('Message',{exact:true});
+  await hydrated(box);
+  await box.fill(`Go ahead\nCALL gtmworks_make_agent ${JSON.stringify({name:'Critic',speciality:'Reads each ad as a customer would.',instructions:'You critique RS Learning\'s ads.'})}`);
+  await box.press('Enter');
+  await expect(page.getByRole('group',{name:'Agent made: Critic'})).toBeVisible({timeout:30000});
+  await second.goto('/c/rs-learning/chat?new=ready');
+  const made=gallery(second).getByRole('article',{name:'Ad critic'});
+  await expect(made.locator('.tpl__added')).toHaveText('Added');
+  await expect(made.getByRole('button',{name:'Add Ad critic'})).toHaveCount(0);
+  await made.getByRole('button',{name:'Open Critic'}).click();
+  await expect(second).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+  await expect(second.locator('.chat #btn-details')).toHaveAccessibleName(/Critic/);
+ } finally { await other.close(); }
+});
+
+// #2983 (decision 0192): each App tile says whether the Company connected its App, as Connect apps reads it from the
+// Engine, and opens Connect apps on that App over Lead's chat. Meta Ads is connected on Lead's profile; Google Analytics
+// is not.
+test('a card\'s App tiles say which App the Company connected, and open Connect apps on it',async({page})=>{
+ test.setTimeout(120000);
+ const held=fake.settings.profiles.get(profile)!;
+ const before=held.config;
+ held.config={...before,mcp_servers:{'meta-ads':{url:'https://mcp.facebook.com/ads',auth:'oauth',...appConfig(appByKey('meta-ads')!,`${appOrigin}/api/apps/callback/meta-ads`).mcp_servers['meta-ads']}}};
+ fake.settings.appTokens.add(`${profile}:meta-ads`);
+ try {
+  await open(page,'omar@example.com','/c/rs-learning/chat?new=ready');
+  const meta=gallery(page).getByRole('article',{name:'Meta ads manager'});
+  await expect(meta.getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'})).toBeVisible({timeout:30000});
+  await expect(meta.getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'}).locator('.tpl__app-on')).toBeVisible();
+  const analytics=meta.getByRole('button',{name:'Google Analytics isn’t connected. Connect it in Connect apps'});
+  await expect(analytics).toBeVisible();
+  await expect(analytics.locator('.tpl__app-on')).toHaveCount(0);
+  await expect(gallery(page).getByRole('article',{name:'Numbers analyst'}).getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'})).toBeVisible();
+  await analytics.click();
+  await expect(page.getByRole('dialog',{name:'Ready-made agents for RS Learning'})).toHaveCount(0);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
+  const sheet=page.locator('dialog#apps');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('#apps-back')).toBeFocused();
+  await expect(sheet).toContainText('Google Analytics');
+ } finally { held.config=before; fake.settings.appTokens.delete(`${profile}:meta-ads`); }
 });
 
 test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{

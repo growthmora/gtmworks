@@ -4,9 +4,10 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ReadyMade from '@/app/ready-made';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { readyRoleAsk, readyRoles } from '@/lib/ready-roles';
+import { askedRole, readyRoleAsk, readyRoles } from '@/lib/ready-roles';
 import { roleTemplates, type RoleId } from '@/lib/role-templates.mjs';
 import type { Language } from '@/lib/i18n.mjs';
+import type { RoleMarks } from '@/lib/ready-role-marks';
 import { untilDrawn, fakeClock } from './fake-clock';
 
 const replace = vi.fn<(href: string) => void>();
@@ -21,10 +22,15 @@ let answer: (response: Response) => void = () => {};
 let lose: () => void = () => {};
 const sent = vi.fn<(body: { conversation: string, role?: string, message?: string, sendKey?: string }) => void>();
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
-const gallery = async ({ language = 'en', person = 'p-1' }: { language?: Language, person?: string } = {}) => {
- vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); }); });
+// The Company's apps as Connect apps reads them (GET /api/company-apps, app/company-apps-read.ts): none can be read unless
+// a test gives them. The read is kept per Company, so a test that gives apps names a Company of its own.
+const gallery = async ({ language = 'en', person = 'p-1', company = 'c-1', apps, marks }: { language?: Language, person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks } = {}) => {
+ vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+  if (String(url).startsWith('/api/company-apps')) return Promise.resolve(apps && !String(url).includes('kept=1') ? Response.json({ apps: apps.map(app => ({ ...app, name: app.key, agents: [] })) }) : new Response('', { status: 404 }));
+  sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
+ });
  const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company="c-1" person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)}/></LanguageProvider>);
+ return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)} marks={marks}/></LanguageProvider>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -420,4 +426,51 @@ test('the category counts follow the search', async () => {
  await expect.poll(counts).toEqual(['All0', 'Ads0', 'Content0', 'Numbers0', 'Code0']);
  await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'meta ads');
  await expect.poll(counts).toEqual(['All2', 'Ads1', 'Content0', 'Numbers1', 'Code0']);
+});
+
+// #2983: what the Engine holds marks a role in any browser: one asked for in a Conversation with Lead opens it and is not
+// offered again, and one Lead made an Agent from opens that Agent.
+test('a role the Engine holds asked for, or made, is marked and opens its chat or its Agent, with no Add it', async () => {
+ const screen = await gallery({ marks: { writer: { state: 'asked', conversation: 'conv-w' }, meta: { state: 'made', conversation: 'conv-m', agent: 'agent-m', name: 'Maya' } } });
+ const card = (role: string) => screen.getByRole('article', { name: role });
+ await expect.element(card('SEO content writer').getByText('Asked')).toBeVisible();
+ await expect.element(card('SEO content writer').getByRole('button', { name: 'Add SEO content writer' })).not.toBeInTheDocument();
+ await expect.element(card('Meta ads manager').getByText('Added')).toBeVisible();
+ await expect.element(card('Meta ads manager').getByRole('button', { name: 'Add Meta ads manager' })).not.toBeInTheDocument();
+ await expect.element(card('Ad critic').getByRole('button', { name: 'Add Ad critic' })).toBeVisible();
+ await card('Meta ads manager').getByRole('button', { name: 'Open Maya' }).click();
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/chat/agent-m');
+});
+
+test('an ask the Engine holds opens its Conversation', async () => {
+ const screen = await gallery({ marks: { writer: { state: 'asked', conversation: 'conv-w' } } });
+ await screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).click();
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-w');
+ expect(sent).not.toHaveBeenCalled();
+});
+
+// #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list
+// is read.
+test('an App tile says whether the Company connected its App', async () => {
+ const unread = await gallery({ company: 'c-unread' });
+ await expect.element(unread.getByRole('button', { name: 'Meta Ads: open it in Connect apps' }).first()).toBeVisible();
+ unread.unmount();
+ const screen = await gallery({ company: 'c-apps', apps: [{ key: 'meta-ads', state: 'connected' }, { key: 'google-analytics', state: 'off' }] });
+ const meta = screen.getByRole('article', { name: 'Meta ads manager' });
+ await expect.element(meta.getByRole('button', { name: 'Meta Ads is connected. Open it in Connect apps' })).toHaveClass(/is-on/);
+ await expect.element(meta.getByRole('button', { name: 'Google Analytics isn’t connected. Connect it in Connect apps' })).not.toHaveClass(/is-on/);
+});
+
+// #2983: the role an ask names is read back from the opening words the Engine previews a session by, in either language,
+// even when the Engine cut them just after the role's name; other words name none.
+test('the opening words of an ask name its role in either language, however the Engine cut them', () => {
+ for (const id of ids) for (const language of ['en', 'ar'] as const) {
+  const ask = readyRoleAsk(language, id, 'RS Learning').replace(/\s+/g, ' ');
+  expect(askedRole(`${ask.slice(0, 63)}...`)).toBe(id);
+  const role = readyRoles(language, false).find(card => card.id === id)!.role;
+  expect(askedRole(ask.slice(0, ask.indexOf(role) + role.length + 1))).toBe(id);
+ }
+ expect(askedRole('Make me a “SEO content')).toBeNull();
+ expect(askedRole('Make me an agent for the blog')).toBeNull();
+ expect(askedRole('')).toBeNull();
 });

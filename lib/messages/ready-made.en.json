@@ -45,5 +45,12 @@
   "failEngine": "The agent engine could not be reached, so {0} was not asked to make “{1}”. Press Add it again once it is back.",
   "failModel": "No connected provider serves {0}’s model, so {0} was not asked to make “{1}”. Ask an Administrator to choose a model the provider offers in Providers.",
   "failBusy": "The agent engine is already working on as many replies as it takes, so {0} was not asked to make “{1}”. Press Add it again in a moment.",
-  "failStray": "An image from an earlier message may still be waiting with {0}, so {0} was not asked to make “{1}”. Press Add it again."
+  "failStray": "An image from an earlier message may still be waiting with {0}, so {0} was not asked to make “{1}”. Press Add it again.",
+  "asked": "Asked",
+  "added": "Added",
+  "openAgent": "Open it",
+  "openAgentLabel": "Open {0}",
+  "appOn": "{0} is connected. Open it in Connect apps",
+  "appOff": "{0} isn’t connected. Connect it in Connect apps",
+  "appOpen": "{0}: open it in Connect apps"
 }
