@@ -45,13 +45,13 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
    {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
-    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }}/>)}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }} onDone={()=>redraw.inPlace()}/>)}
   </ul>
  </section>;
 }
 
 type CatalogueAddon = typeof addonCatalogue[number];
-function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void}) {
+function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows,onDone}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void,onDone:()=>void}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition();
  const [error,setError]=useState('');
@@ -61,13 +61,14 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
  const standing=addonStanding(row);
  const name=t(addon.name);
  const id=`addon-${addon.key}`;
- type Answer={rows?:AddonRow[],outcome?:string};
- // The database's reason for a refusal is said (a name typed wrong, the Add-on still on); anything else is a failure.
+ type Answer={rows?:AddonRow[],outcome?:string,done?:boolean};
+ // The database's reason for a refusal is said (a name typed wrong, the Add-on still on); anything else is a failure. A
+ // change made whose rows were not read again after it still draws the page again, so the navigation follows it.
  const act=(run:()=>Promise<Answer>,after?:()=>void)=>startTransition(async()=>{
   setError(''); setDeleted(false);
   const answer:Answer=await run().catch(()=>({outcome:'addonActionFailed'}));
   if(answer.rows) { onRows(answer.rows); after?.(); }
-  else setError(answer.outcome??'addonActionFailed');
+  else { setError(answer.outcome??'addonActionFailed'); if(answer.done) onDone(); }
  });
  // What the updater is doing or last did: an install when the install has no version yet. How an update ended is said
  // for a few minutes after it, a failure until the next request.
