@@ -151,6 +151,22 @@ test('at 390 Per agent shows every figure beside its Agent with no sideways scro
    // On a narrow panel several Companies' rows name each Company under its Agent, which the cell's name then reads too.
    await expect(table.locator('td.usage-agent').filter({hasText:/^Lead$/}).first()).toBeVisible();
    await expect(table.getByRole('columnheader',{name:'Company',exact:true})).toHaveCount(0);
+   // Each Agent row, found by its own Company and name, draws that Company under the name and shows it (#3300); one
+   // Company's rows draw none. The hidden Company cell still holds the row's Company, so the row is found by it.
+   const under=(company:string,agent:string)=>table.locator('tbody tr').filter({hasText:company})
+    .locator('td.usage-agent').filter({hasText:new RegExp(`^${agent}$`)})
+    .evaluate(cell=>{ const after=getComputedStyle(cell,'::after'); return {content:after.content,display:after.display}; });
+   if(email==='omar@example.com') {
+    for(const [company,agent] of [['RS Learning','Lead'],['RS Learning','Writer'],['Aleem','Lead']]) {
+     const label=await under(company,agent);
+     expect(label.content,`${company}'s ${agent} names its own Company`).toBe(`"${company}"`);
+     expect(label.display,`${company}'s ${agent} shows its Company`).not.toBe('none');
+    }
+   } else {
+    const drawn=await table.locator('td.usage-agent').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell,'::after').content));
+    expect(drawn.length,'one Company\'s rows are read').toBeGreaterThan(0);
+    for(const content of drawn) expect(['none','normal'],'one Company\'s rows draw no Company').toContain(content);
+   }
    const wrap=table.locator('xpath=..');
    expect(await wrap.evaluate(element=>element.scrollWidth-element.clientWidth),`${email}: Per agent does not scroll sideways`).toBeLessThanOrEqual(1);
    for(const cell of await table.locator('tbody td:visible').all()) {
