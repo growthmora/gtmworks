@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
+import { testClockPath } from '../lib/test-hooks.mjs';
 
 // The browser suite runs one lane per Playwright worker (#69). Every lane is a whole stack of its own: a local Supabase
 // stack seeded exactly as supabase/seed.sql builds it (scripts/local-db.sh with LANE=n) and an app server with its
@@ -34,7 +35,7 @@ export const laneClock = { offset: 0 };
 /** Reads the lane server's offset into `laneClock`, in a Playwright worker only; 0 when the server does not answer. */
 export async function readLaneClock() {
  if (process.env.TEST_WORKER_INDEX === undefined) return laneClock.offset;
- const answer = await fetch(`${appOrigin}/__test/clock`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok ? got.json() : null).catch(() => null);
+ const answer = await fetch(`${appOrigin}${testClockPath}`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok ? got.json() : null).catch(() => null);
  laneClock.offset = typeof answer?.offset === 'number' && answer.offset >= 0 ? answer.offset : 0;
  return laneClock.offset;
 }

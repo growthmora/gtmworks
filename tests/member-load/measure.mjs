@@ -96,6 +96,8 @@ const deliveryLabel='Exactly-once delivery, audience and order';
 /** A level's delivery as the workload judged it (delivery.mjs deliveryEvidence); a level with none taken is inconclusive. */
 const deliveryOf=level=>level.delivery??{verdict:'inconclusive',faults:[],missing:[{viewer:null,conversation:null,source:null,reason:'no delivery evidence taken'}]};
 
+/** The views and Engine reads a level's delivery check did not have, each with why. */
+const missingText=delivery=>delivery.missing.map(each=>each.viewer?`${each.viewer}'s ${each.source==='engine'?'Engine read':'view'} of ${each.conversation}: ${each.reason}`:each.reason).join('; ');
 /** Why the level's delivery keeps it from passing: each kind of verified fault fails it, missing evidence leaves it inconclusive, never proven lost. */
 function deliveryReasons(delivery) {
  const reasons=[];
@@ -104,7 +106,7 @@ function deliveryReasons(delivery) {
   reasons.push({journey:null,stage:'delivery',label:deliveryLabel,p95:null,target:null,verdict:'fail',why:[...counts].map(([kind,count])=>`${count} ${kind}`).join(', ')});
  }
  if(delivery.missing.length) reasons.push({journey:null,stage:'delivery',label:deliveryLabel,p95:null,target:null,verdict:'inconclusive',
-  why:`not verified: ${delivery.missing.map(each=>each.viewer?`${each.viewer}'s ${each.source==='engine'?'Engine read':'view'} of ${each.conversation}: ${each.reason}`:each.reason).join('; ')}`});
+  why:`not verified: ${missingText(delivery)}`});
  return reasons;
 }
 
@@ -192,7 +194,7 @@ export function compareMarkdown(before,after) {
 
 const deliveryLine=delivery=>delivery.verdict==='verified'?'verified: every message and reply drawn once, to its readers only, in order, on every required view and Engine read'
  :[delivery.faults.length&&`failed: ${delivery.faults.map(fault=>`${fault.kind} ${fault.marker||'rows'} (${fault.viewer}, ${fault.conversation}: ${fault.detail})`).join('; ')}`,
-  delivery.missing.length&&`not verified (inconclusive, no loss proven): ${delivery.missing.map(each=>each.viewer?`${each.viewer}'s ${each.source==='engine'?'Engine read':'view'} of ${each.conversation}: ${each.reason}`:each.reason).join('; ')}`].filter(Boolean).join('; ');
+  delivery.missing.length&&`not verified (inconclusive, no loss proven): ${missingText(delivery)}`].filter(Boolean).join('; ');
 
 /** The run's report as Markdown: where and how it ran, then each level's journeys, samples, delivery, resources and stop. */
 export function markdown(run) {
