@@ -91,7 +91,8 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // open (the last stored turn has no reply yet, so the Agent is writing it), and whether a page of older messages is
 // still to be read (`more`, from `nextOffset`).
 // `readAt`: when the read of the chat's messages began, the most an open can say the reader has seen (#1028).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failed:boolean,writer:boolean,more:boolean,nextOffset:number,readAt:string}
+// `failedMessage`: the message a Run the sender's page names delivered, when that Run ended with no reply to it (#3250).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failedMessage:number|null,writer:boolean,more:boolean,nextOffset:number,readAt:string}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
@@ -243,6 +244,23 @@ const openTurn=(messages:ConversationMessage[])=>{
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
 
+/** The drawn message a Run delivered, by the delivery id its record names and the stored message carries as `bot:<delivery_id>`,
+ * when nothing the Agent wrote answers it before the next person's message (#3250). In a shared chat the newest message can be
+ * another Member's, written after it: the failed turn is the Run's own message, never the newest. Null when the Run names no
+ * delivery or the page does not hold its message. */
+export function unansweredMessage(stored:SessionMessage[],messages:ConversationMessage[],delivery:string|undefined):number|null {
+ const own=delivery?stored.find(message=>message?.role==='user'&&deliveryOf(message)===delivery):undefined;
+ if(!own) return null;
+ const id=idOf(own);
+ const at=messages.findIndex(message=>message.id===id);
+ if(at<0) return null;
+ for(const later of messages.slice(at+1)) {
+  if(later.author==='person') break;
+  if(later.author==='agent') return null;
+ }
+ return id;
+}
+
 /** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
  * (lib/team-chat-open.mjs). */
 async function openChat(engine:AgentEngine,{company,name}:{company:string,name:string}) {
@@ -277,13 +295,13 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const session=opened.session;
  const messages=await answeredNames(db,{company,agent,session,messages:await stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
- // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
- // last stored message is not the Agent's and is under ten minutes old is taken as open.
+ // says whether it is still open and which message of theirs it ended without a reply to (#3250); without one (another
+ // Member's page), a turn whose last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
- const unanswered=!!held&&['failed','stopped','lost'].includes(held.state)&&messages.at(-1)?.author!=='agent';
+ const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessage(read.messages,messages,held.delivery):null;
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
-  writing:offset===0&&(held?held.state==='running':openTurn(messages)&&!isStopRow(read.messages.at(-1))),failed:unanswered,
+  writing:offset===0&&(held?held.state==='running':openTurn(messages)&&!isStopRow(read.messages.at(-1))),failedMessage,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 

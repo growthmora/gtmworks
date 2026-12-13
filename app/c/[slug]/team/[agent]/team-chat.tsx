@@ -40,6 +40,8 @@ const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
+// The message a Run of the reader's ended without a reply to (#3250), marked so the thread says so under it.
+const withUnanswered=(messages:ConversationMessage[],failed:number|null)=>failed===null||!messages.some(message=>message.id===failed)?messages:messages.map(message=>message.id===failed?{...message,unanswered:true as const}:message);
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
 const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
  if(!asking.length) return record;
@@ -64,7 +66,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The messages already on the page when each optimistic send began: a stored message older than the send (or another
  // Member's identical words) never consumes it.
  const pendingKnown=useRef(new Map<number,Set<number>>());
- // The last message a Run of this reader's ended on without a reply: the session's aged guess is not used for it.
+ // The message a Run of this reader's ended without a reply to, as the server ties it by the Run's delivery (#3250): said under
+ // it, and while it is the chat's newest, the session's aged guess is not used for it. Another Member's newer message is open.
  const [failedTurn,setFailedTurn]=useState<number|null>(null);
  const failedTurnRef=useRef<number|null>(null);
  const transcript=useRef<HTMLDivElement>(null);
@@ -97,10 +100,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
  // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
- const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failed:boolean}|null>=>{
+ const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failedMessage:number|null}|null>=>{
   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'}).catch(()=>null);
   if(!response?.ok) return null;
-  const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
+  const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failedMessage:number|null,more:boolean,nextOffset:number};
   const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
    // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
@@ -141,11 +144,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       // a failed or stopped turn does not keep a page asking twice a second.
       const newestId=body.messages.at(-1)?.id??null;
       const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
-      if(failedTurnRef.current!==null&&newestId!==failedTurnRef.current) { setFailedTurn(null); failedTurnRef.current=null; }
       if(run.current) {
        // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
        if(!body.writing) {
-        if(body.failed) { setFailedTurn(newestId); failedTurnRef.current=newestId; }
+        if(body.failedMessage!==null) { setFailedTurn(body.failedMessage); failedTurnRef.current=body.failedMessage; }
         run.current=null;
        }
       }
@@ -175,7 +177,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
   if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
-  return body.writing&&!body.failed?'again':'read';
+  return body.writing&&body.failedMessage===null?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
@@ -200,7 +202,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
- const shown=useMemo(()=>withoutLive(withSent({...record,messages:withoutTurnReply(record.messages,live.working?turnHeld:null)},sent),live.asking),[record,sent,live.asking,live.working,turnHeld]);
+ const shown=useMemo(()=>withoutLive(withSent({...record,messages:withUnanswered(withoutTurnReply(record.messages,live.working?turnHeld:null),failedTurn)},sent),live.asking),[record,sent,live.asking,live.working,turnHeld,failedTurn]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{
@@ -238,6 +240,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
+  // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250).
+  setFailedTurn(null); failedTurnRef.current=null;
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
@@ -269,7 +273,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    </div>
    <div className="composer-area">
     {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
-    {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered')}</p>}
     {writer
      ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}

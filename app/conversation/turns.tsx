@@ -310,6 +310,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
+   {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest. */}
+   {message.unanswered&&<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>}
    {message.unsent&&<UnsentLine agent={conversation.agent_name} again={engineLive.sendAgain?.of(message.id)} busy={engineLive.sendAgain?.busy}/>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} data-reply={message.id} onClick={event=>row.tap(event,drawn[index].element)}>
    <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
