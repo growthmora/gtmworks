@@ -37,8 +37,10 @@ export function revealRoutine(row:HTMLElement|null,focus=false) {
 
 // The Routine an add in Settings just made, until its row is drawn and marked (#1782). Kept out of the list's own state:
 // the read that draws the row is, at Settings' own address, the page read afresh under a new address (app/settings-redraw.ts),
-// which draws the list anew and would forget a ref of its own (#3140).
-let justMade:{company:string,id:string}|null=null;
+// which draws the list anew and would forget a ref of its own (#3140). One add at a time; a row not drawn within
+// `madeFor` (the person left, or the read failed) is not marked later, on another visit.
+const madeFor=30000;
+let justMade:{company:string,id:string,at:number}|null=null;
 
 // Recurring tasks (#31; design-reference/app.js: sovRoutinesHTML, routineRowHTML). Every Routine of every Agent the
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
@@ -61,10 +63,10 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  },[adding]);
  // The row the add made is drawn when the page is read again; then it is brought into view and marked, its switch focused
  // (#1782), so a Routine added to an Agent far down the list is found without a search. The mark starts with the row, not
- // with the answer, so a slow read does not eat its moment. What was made is kept beside the list (`justMade`), since
- // that read can draw the list anew.
+ // with the answer, so a slow read does not eat its moment.
  const [flash,setFlash]=useFlash();
  useEffect(()=>{
+  if(justMade&&Date.now()-justMade.at>madeFor) justMade=null;
   const id=justMade?.company===company?justMade.id:null;
   if(!id) return;
   if(!agents.some(agent=>agent.routines?.some(routine=>routine.id===id))) return;
@@ -80,7 +82,7 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const unread=agents.filter(agent=>agent.state!=='found');
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id}:null; }}/>}
+   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; }}/>}
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
