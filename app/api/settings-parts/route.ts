@@ -137,7 +137,8 @@ export async function GET(request:NextRequest) {
   const authed=performance.now();
   // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
   let engine:ScopeStats|undefined;
-  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await part.read({db,company,role,person:user.id,agent,skill,days}); } finally { engine=readStats(); } },{since}));
+  // The read is this request's own (#3237): a browser that leaves the page ends its Engine calls, and a read it left is not kept.
+  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await part.read({db,company,role,person:user.id,agent,skill,days}); } finally { engine=readStats(); } },{since}),{signal:request.signal});
   // Kept only when good in its part's own shape, as the browser judges it (lib/settings-part-good.mjs, #2997): a read whose
   // sign-ins are unknown never replaces the last good one, and a stopped Engine's answer is definite though its call failed.
   const settled=settledRead(name!,read.value,read.good);

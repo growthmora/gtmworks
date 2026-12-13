@@ -25,7 +25,11 @@ import { shelfChanged } from '@/app/conversation/shelf';
 // What the Run waits on its person for (#878) is on the same read: `asking` is the card while it is open and once it
 // settled (answered here or in another tab, or no longer waited on), until the Run's end.
 // `at`: when this page first saw it settle, the time a settled request shows.
-export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
+// `partsBefore` (#3225): how many question parts the followed Turn asked before this card, so the thread knows the session's
+// own copy of it by its place (sessionAheadOfLive, below).
+export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null,partsBefore?:number};
+// The words of each part a card asks (#3225): a question's parts, or its one text; a Permission request asks none.
+const questionTexts=(card:LiveAsking)=>card.kind==='question'?card.parts?.map(part=>part.text)??[card.text]:[];
 // How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
@@ -103,6 +107,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const sentSteers=useRef(new Set<string>()); const unheldDrops=useRef(new Map<string,string>()); const steersAsked=useRef(0);
  const setSteers=useCallback((next:readonly ShownSteer[]|((now:readonly ShownSteer[])=>readonly ShownSteer[]))=>{ steersRef.current=typeof next==='function'?next(steersRef.current):next; setSteersState(steersRef.current); },[]);
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
+ // The question parts each card of the followed Turn came after, by the card's id (#3225): a read again replays the Turn's
+ // cards from its start, so each is counted once.
+ const askedParts=useRef<{run:string,before:Map<string,number>,total:number}|null>(null);
  // A limit a day or more away that a page opened after (#2520): the Turn's end said it, and its retry waits for a press.
  const [unfinished,setUnfinished]=useState<Unfinished|null>(()=>limited?{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt:limited,armable:true}:null);
  const [retry,setRetryState]=useState<Retry|null>(null);
@@ -242,7 +249,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
         // and is read again, so it stays in the thread where it was asked.
         if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
-        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null});
+        if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0};
+        const parts=askedParts.current;
+        if(!parts.before.has(card.id)) { parts.before.set(card.id,parts.total); parts.total+=questionTexts(card).length; }
+        const partsBefore=parts.before.get(card.id);
+        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null,partsBefore});
        }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); }
@@ -419,4 +430,22 @@ export function repliedInRead(messages:readonly ConversationMessage[],row:number
  const at=messages.findIndex(message=>message.author==='person'&&message.row===row);
  const turn=messages[at]?.turn;
  return turn!==undefined&&messages.slice(at+1).some(message=>message.author==='agent'&&message.turn===turn&&!isAsked(message)&&!message.steered&&!message.stopped&&!message.cut);
+}
+
+// The live question card the session's read is ahead of (#3225): the Engine stopped waiting on it, or took its answer, and
+// wrote that to the session before the socket's settle reached the page, so the read's copy of it is settled while the live
+// card is still open. The copy is known by its place, not its words: `partsBefore` is how many question parts the followed Turn
+// asked before this card (the live read's `asking` lines, counted above), so the session's questions after the person's last message (a steer aside) hold the card's own
+// copies from there; one that holds fewer has not read this card yet, and its settled copies are earlier questions, which may
+// be in the same words. While the read is ahead, the thread draws its settled copies and not the live card, so the question
+// is one card, never two.
+export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null):boolean {
+ const texts=asking?questionTexts(asking.card):[];
+ if(!asking||asking.settled||asking.partsBefore===undefined||!texts.length) return false;
+ const before=asking.partsBefore;
+ // A steer is the person's words inside the Turn, not the message that began it.
+ const lastPerson=messages.findLastIndex(message=>message.author==='person'&&!message.steer);
+ const asked=messages.slice(lastPerson+1).flatMap(message=>{ const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null; return card?.kind==='question'?[card]:[]; });
+ const copies=asked.slice(before,before+texts.length);
+ return copies.length===texts.length&&copies.every((card,at)=>card.question===texts[at]&&card.state!=='open');
 }

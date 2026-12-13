@@ -1189,6 +1189,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // the analytics group into by_model.
   // #3194: each Turn stop gtmworks asked the plugin to mark, in order.
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
+  // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
+  turnStopHold:/** @type {Promise<unknown>|null} */(null),
   sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
@@ -1555,7 +1557,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Bot Chat turn reads its `@file:` lines from the files staged on the Engine (#2084; docs/engine-probes/team-chat-file.md,
   // question 3): the stored message is the words with what was read under "--- Attached Context ---", and the model reads it.
   const read=run.botChat&&typeof run.input==='string'&&settings.chat?.expand?settings.chat.expand(run.input):null;
-  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):read??inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
+  // A Bot Chat's message takes the Engine's row id from the socket's own count, as every row of its store has one (#3225: a
+  // Team chat Stop reads it to bind the stop's mark).
+  const rowId=run.botChat&&settings.chat?++settings.chat.rows:undefined;
+  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):read??inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{}),...(rowId!==undefined?{id:rowId,row_id:rowId}:{})});
   // A Bot Chat turn is watched from its start (#2079): a viewer attached to the chat is sent each frame of it, one that
   // attaches while it is held joins it (tests/fake-hermes-socket/watch.mjs).
   const watched=run.botChat?settings.chat.watch.turn(run):null;
@@ -2325,7 +2330,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,{ok:true,space,slug,removed});
    }
    // #3194: a Turn its person stopped, marked as theirs, as the plugin's route marks it (gtmworks-plugin/stops.py): the
-   // session's newest row takes the stop's mark when it is a bare failed-turn boundary, and anything else is left alone.
+   // stopped Turn's closing row takes the stop's mark when it is a bare failed-turn boundary, and anything else is left
+   // alone; an ask naming no row marks nothing (#3225). `turnStopHold`, a promise, holds the answer until it settles.
    if(url.pathname==='/api/plugins/gtmworks/turn-stops') {
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
     const profile=typeof body?.profile==='string'?body.profile:''; const session=typeof body?.session_id==='string'?body.session_id:'';
@@ -2337,8 +2343,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.turnStops.at(-1).after=after;
     const found=settings.sessions.get(session);
     const rows=found?.profile===profile?found.messages:[];
-    // The stopped Turn's closing row: the last before the next person's message after `after`, else the newest.
-    let closing=after===null?rows.at(-1):undefined;
+    if(settings.turnStopHold) await settings.turnStopHold;
+    // The stopped Turn's closing row: the last before the next person's message after `after`; none without one.
+    let closing;
     if(after!==null) for(const row of rows.filter(row=>row.id>after)) { if(row.role==='user') break; closing=row; }
     const bare=closing?.role==='assistant'&&closing.display_kind==='failed_turn'&&!closing.display_metadata;
     if(bare) closing.display_metadata={interrupted:true};
