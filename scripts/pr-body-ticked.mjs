@@ -32,7 +32,11 @@ function refusal(text, title, name, number, id) {
   if (!String(issue.body ?? '').includes(TICKET)) return `#${number} is no findings ticket (it carries no \`${TICKET}\` mark)`;
   // The line as the ticket wrote it starts the body's line, so a title that holds ` — from ` is still found (#3170); a
   // line a person shortened is found by its title before its first ` — from `.
-  const copied = findingTexts(issue.body).some(written => text.startsWith(written) && /^(?:$|[\s:,.;])/.test(text.slice(written.length)));
+  // What follows the copied line is its answer, never one more ` — from ` part: a longer finding is not this one (#3185).
+  const copied = findingTexts(issue.body).some(written => {
+    const rest = text.slice(written.length);
+    return text.startsWith(written) && /^(?:$|[\s:,.;])/.test(rest) && !rest.trimStart().startsWith(FROM.trim());
+  });
   if (!copied && !listed(issue.body, title)) return `#${number} does not list ${JSON.stringify(title)}`;
   let comment;
   try { comment = JSON.parse(realGh(['api', `repos/${name}/issues/comments/${id}`])); } catch (error) { return `could not read comment ${id} on #${number}: ${firstLineOf(error)}`; }

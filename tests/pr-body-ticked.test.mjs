@@ -137,6 +137,8 @@ test('an unticked line passes only when its answer is a real comment on a findin
   const oddLine = `Closes #3012\n\n- [ ] ${odd} — from PR #3001: judged wrong, answered at https://github.com/o/r/issues/3012#issuecomment-345\n`;
   const oddPassed = run(oddLine, 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) }));
   assert.equal(oddPassed.status, 0, oddPassed.stderr);
+  const longer = `Closes #3012\n\n- [ ] ${odd} — from PR #3001 — from review #9: answered at https://github.com/o/r/issues/3012#issuecomment-345\n`;
+  assert.equal(run(longer, 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) })).status, 1, 'a longer finding that starts with the line is not it (#3185)');
   assert.equal(run(oddLine.replace('PR #3001', 'PR #3001X'), 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) })).status, 1, 'a source changed is no copy of the line');
   const ticked = run('Closes #3012\n\n- [x] Done: tests/a.test.mjs:3\n', 'o/r');
   assert.deepEqual([ticked.status, ticked.calls], [0, []], 'a body with every box ticked reads nothing');

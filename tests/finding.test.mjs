@@ -527,6 +527,17 @@ test('a new findings ticket is ready-for-agent only once its first brief is post
   assert.throws(() => file(lostAnswer), /answer was lost/);
   const [kept] = Object.values(landed);
   assert.deepEqual([kept.state, kept.labels.includes('ready-for-agent'), kept.comments.length], ['open', true, 1], 'left open, ready, with its brief');
+
+  // A brief that failed before any label write is closed without a read, so a read that fails too strands nothing (#3185).
+  const { gh: base4, issues: unread } = fakeGithub();
+  const noBriefNoRead = Object.assign((args, input) => {
+    const line = args.join(' ');
+    if (/\/comments --input -$/.test(line)) throw new Error('HTTP 502: comment write failed');
+    if (/^api repos\/o\/r\/issues\/\d+$/.test(line)) throw new Error('HTTP 502: read failed');
+    return base4(args, input);
+  }, { settle: base4.settle });
+  assert.throws(() => file(noBriefNoRead), /comment write failed/);
+  assert.ok(Object.values(unread).every(issue => issue.state === 'closed'), 'closed though the read would fail');
 });
 
 // #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.

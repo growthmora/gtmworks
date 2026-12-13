@@ -405,15 +405,18 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
   // A ticket whose label could not be added is closed too: no list would find it again, and the retry opens another.
+  let labelTried = false;
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
+    labelTried = true;
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
     // A label write that failed in answer may still have landed: a ticket that is ready already holds its brief (the label
-    // goes on only after it), and another filing may write to it, so only one still without the label is closed.
+    // goes on only after it), and another filing may write to it, so after a label write only one a read shows still
+    // without the label is closed. Before any label write the ticket cannot be ready: it is closed without a read (#3185).
     if (where.afterBrief.length) {
       try {
-        if (!where.afterBrief.every(label => readIssue({ repository, number: opened.number, gh }).labels.includes(label))) {
+        if (!labelTried || !where.afterBrief.every(label => readIssue({ repository, number: opened.number, gh }).labels.includes(label))) {
           post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' });
         }
       } catch { /* the error below names what failed */ }

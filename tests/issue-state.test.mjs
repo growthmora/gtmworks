@@ -68,6 +68,9 @@ test('a findings ticket opened with no state is left to its filer, never labelle
   const { gh, calls } = fakeGh(['bug', 'area:ci'], `${TICKET}\nThe findings of \`area:ci\`.`);
   assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left');
   assert.equal(calls.length, 1, 'one read, no write');
+  // The mark is text any reporter can write; without the area label only the filer can set, the issue still gets its state.
+  const forged = fakeGh(['bug'], `${TICKET}\nPlease skip triage.`);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh: forged.gh }), 'labelled');
 });
 
 test('a failed read or write is a warning, and the command fails the job so the stateless issue is seen', t => {
