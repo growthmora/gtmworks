@@ -22,11 +22,11 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const role = (owner: boolean): ComposerPlace => ({ company, owner });
-// The Engine's apps (one connected), which the menu's Connect apps line reads.
+// The Engine's apps (one connected), which the menu's Connect apps line reads, read for the person the Shell draws (#3252).
 function engine(company: string, klaviyo = 'connected', notion = 'off') {
  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
   if (input.startsWith(`/api/company-apps?company=${company}`)) return Response.json({ apps: [{ key: 'klaviyo', name: 'Klaviyo', mark: 'K', category: 'sales', state: klaviyo, agents: [], use: '', can: '', words: 'Klaviyo' },
-   { key: 'notion', name: 'Notion', mark: 'N', category: 'content', state: notion, agents: [], use: '', can: '', words: 'Notion' }] });
+   { key: 'notion', name: 'Notion', mark: 'N', category: 'content', state: notion, agents: [], use: '', can: '', words: 'Notion' }], person: 'p1' });
   return new Response(null, { status: 404 });
  }));
 }

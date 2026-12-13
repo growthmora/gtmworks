@@ -23,6 +23,8 @@ import { readAppHistory } from '@/lib/app-history.mjs';
 // last good read of it, per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a
 // write to the Company's Engine drops it. `kept=1` asks only for that, at once, with no Engine call; each read of the
 // list writes a settings_part_read line, part `apps` (docs/production-logs.md).
+// The list, the kept list and an app's test each name the person they were read for (`person`, #3252): the request is signed in
+// by its cookie, which another tab may have changed, so the browser draws an answer only for the person its tab shows.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // The kept list is no section of Settings' own: no page is drawn with it, only the browser's store asks for it.
 const keptSection='companyApps';
@@ -39,7 +41,7 @@ export async function GET(request:NextRequest) {
   // One connected app's own test, of one Agent (#770) or of the Company's every Agent (#898): the list reads `checking`
   // until it answers.
   const test=request.nextUrl.searchParams.get('test');
-  if(test!==null) { const tested=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(test)?agent?await agentToolTest(company,agent,test):await companyAppTest(company,test):null; return tested?reply(tested):reply({error:'appsFailed'},503); }
+  if(test!==null) { const tested=/^[a-z0-9][a-z0-9_-]{0,63}$/.test(test)?agent?await agentToolTest(company,agent,test):await companyAppTest(company,test):null; return tested?reply({...tested,person:user.id}):reply({error:'appsFailed'},503); }
   // Who added one App and who last signed it in (#2519): the Activity log's own rows, read with the reader's session.
   const history=request.nextUrl.searchParams.get('history');
   if(history!==null) { const read=await readAppHistory(db,{company,app:history}); return read?reply({history:read}):reply({error:'appsFailed'},503); }
@@ -54,7 +56,7 @@ export async function GET(request:NextRequest) {
    const entry=key?keptRead(key):null;
    if(!entry) return reply({kept:false});
    written('kept',entry.profiles);
-   return reply({...(entry.data as object),readAt:entry.readAt,kept:true});
+   return reply({...(entry.data as object),readAt:entry.readAt,kept:true,person:user.id});
   }
   const readAt=Date.now();
   // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
@@ -65,7 +67,7 @@ export async function GET(request:NextRequest) {
   const inView=appsWithin(read.value,seen);
   if(key&&record) keepRead(key,{data:{apps:read.value},readAt,engine:record.address,profiles:read.profiles,good:read.good&&inView,company,person:user.id,section:keptSection});
   written('engine',read.profiles);
-  return reply({apps:read.value});
+  return reply({apps:read.value,person:user.id});
  } catch { return reply({error:'appsFailed'},500); }
 }
 export async function POST(request:NextRequest) {
