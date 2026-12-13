@@ -1,0 +1,6 @@
+{
+ "issue": 3035,
+ "date": "2026-12-13",
+ "en": { "title": "Settings keep their place when you change something", "body": "When you open Settings from their own link and change something, like your company’s name, an invite link or an agent, the change now shows in place without reloading the whole page, so nothing else you were doing there is lost." },
+ "ar": { "title": "الإعدادات بتفضل مكانها لما تغيّر حاجة", "body": "لما تفتح الإعدادات من اللينك بتاعها وتغيّر حاجة، زي اسم شركتك أو لينك دعوة أو وكيل، التغيير بقى بيبان مكانه من غير ما الصفحة كلها تتحمّل من الأول، فمفيش حاجة تانية كنت بتعملها هناك بتضيع." }
+}
