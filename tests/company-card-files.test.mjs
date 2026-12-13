@@ -273,16 +273,20 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   fake.settings.files.set(`/opt/data/work/${id}`,[{name:'landing-headlines-ar.txt',size:23},{name:'cta.txt',size:8}]);
   fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'سجّل الآن',type:'text/plain'});
   fake.settings.files.set(`/opt/data/work/${profileOf(seo)}`,[{name:'secret.txt',size:6}]);
+  // Another Task's own folder in the same work folder, which its own Card's readers may see and this one's may not.
+  const other=kanban.task({title:'Pricing page',status:'done',assignee:ad}).id;
+  fake.settings.files.set(`/opt/data/work/${other}`,[{name:'pricing.txt',size:6}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${other}/pricing.txt`,{body:'pricey',type:'text/plain'});
   kanban.attach(id,{filename:'brief.txt',body:'the brief'});
   const run=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,summary:'Three headlines, attached as a text file.'});
   kanban.event(id,'completed',{summary:'Three headlines, attached as a text file.',artifacts:[`/work/${id}/landing-headlines-ar.txt`,'/opt/data/auth.json',
-   `/work/${profileOf(seo)}/secret.txt`,`/opt/data/kanban/attachments/${id}/brief.txt`,`/opt/data/work/${id}/cta.txt`]},run.id);
+   `/work/${profileOf(seo)}/secret.txt`,`/opt/data/kanban/attachments/${id}/brief.txt`,`/opt/data/work/${id}/cta.txt`,`/work/${other}/pricing.txt`]},run.id);
   const done=kanban.events.at(-1);
   const {card}=await readCompanyCard(reader(),{company,card:id});
   const handed=`h${done.id}`;
   assert.deepEqual(card.files.map(file=>[file.key,file.name,file.from,file.state]),[['a1','brief.txt','person','ready'],
    [`${handed}-0`,'landing-headlines-ar.txt','run','ready'],[`${handed}-1`,'auth.json','run','unservable'],[`${handed}-2`,'secret.txt','run','unservable'],
-   [`${handed}-4`,'cta.txt','run','ready']]);
+   [`${handed}-4`,'cta.txt','run','ready'],[`${handed}-5`,'pricing.txt','run','unservable']]);
   assert.deepEqual(card.files[1].by,{agent:{id:ads,name:'Ads'}});
   assert.ok(!JSON.stringify(card).includes('/work/'),'no path is sent');
   const read=await readCardFile(reader(),{company,card:id,file:`${handed}-0`});
@@ -292,9 +296,9 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download?')&&String(request.path).includes(encodeURIComponent(`/work/${id}/landing-headlines-ar.txt`))),'read in the sandbox');
   // The Engine's own name for the work folder is the same file, read in the sandbox.
   assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'سجّل الآن');
-  // Outside the work folder, or in another Agent's own folder: never asked for.
-  for(const n of [1,2]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
-  assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt/.test(decodeURIComponent(String(request.path)))));
+  // Outside the work folder, in another Agent's own folder, or in another Task's: never asked for.
+  for(const n of [1,2,5]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
+  assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt|pricing\.txt/.test(decodeURIComponent(String(request.path)))));
   // Nothing is copied: the Engine holds no new attachment, and gtmworks wrote nothing.
   assert.equal(kanban.attachments.length,1);
   fake.settings.sandboxDown=true;

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
+import { limitStop } from '../lib/card-limit-stop.mjs';
 import { readModelOptions, readTaskLog } from '../lib/engine/handle/task-window.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -109,6 +110,15 @@ test('a Run the provider\'s usage limit stopped reads so, with one Activity line
 
 // #2984: a Card stopped after two failed Runs says why when the provider's usage limit stopped it, and when the limit
 // resets when the Engine's error says so; any other cause reads as before. The Engine's error itself is never sent.
+// The reset in the other words the Engine's providers write it (agent/error_classifier.py, agent/account_usage.py): a clock
+// time with its wait beside it, and an approximate wait. The wait is read; the clock time, in a zone nobody named, is not.
+test('a usage limit\'s reset is read from a wait the provider wrote beside a clock time, or as an approximate one', () => {
+ const failed=(/** @type {string} */ error)=>limitStop({state:'failed',error,endedAt:1000});
+ assert.deepEqual(failed('HTTP 429: usage limit reached. Limit resets at 14:05 (in 120h 58m).'),{resetsAt:1000+120*3600+58*60});
+ assert.deepEqual(failed('HTTP 429: weekly usage limit, resets in ~121h'),{resetsAt:1000+121*3600});
+ assert.deepEqual(failed('HTTP 429: usage limit reached. Limit resets at 14:05.'),{resetsAt:null});
+});
+
 test('a Card stopped after two failures whose last Run met the provider\'s usage limit says so, with when it resets', async () => {
  const fake=await engineServing(company);
  try {
@@ -133,6 +143,8 @@ test('a Card stopped after two failures whose last Run met the provider\'s usage
   // A 429 is the provider's only as an HTTP status: a traceback's line number is any other cause.
   assert.equal((await read(stopped('Email draft',{status:'crashed',outcome:'crashed',error:'Traceback: File "/opt/hermes/agent/run.py", line 429, in loop\nKeyError: \'x\''}))).limit,null);
   assert.deepEqual((await read(stopped('Ad set',{status:'crashed',outcome:'crashed',error:'provider answered status 429: Too Many Requests'}))).limit,{resetsAt:null});
+  // A process's id is not a status: `pid 429` is any other cause.
+  assert.equal((await read(stopped('Video',{status:'crashed',outcome:'crashed',error:'pid 429 exited with code 1'}))).limit,null);
   const earlier=kanban.task({title:'Ad copy',status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
   kanban.run(earlier,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'HTTP 429: rate limit, retry after 30 s',ended_at:100});
   kanban.run(earlier,{profile:profileOf(ads),status:'timed_out',outcome:'timed_out',error:'elapsed 3600s',ended_at:200});
