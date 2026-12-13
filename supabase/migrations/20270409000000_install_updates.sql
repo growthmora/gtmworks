@@ -2,7 +2,7 @@
 -- `gtmworks updater`) reads that, chooses the version itself (the newest of the install's own channel) and writes back
 -- what happened. The install owner's switches (`gtmworks update-button`, `gtmworks auto-update`) live here too, and only
 -- the updater, as postgres, writes them: the app's roles, the service role included, reach this row through the two
--- functions below alone (ADR 0020).
+-- functions below alone (ADR 0058).
 create table public.install_updates (
  singleton boolean primary key default true check(singleton),
  button boolean not null default true,

@@ -5,7 +5,7 @@ import WebSocket from 'ws';
 import { engineServing } from './engine-records.mjs';
 import { boardStreams, boardStreamPath } from '../lib/board-stream.mjs';
 
-// #840 (spec #831), ADR 0029's shape: an open board follows its Company's Engine's Kanban event stream, which gtmworks's
+// #840 (spec #831), ADR 0060's shape: an open board follows its Company's Engine's Kanban event stream, which gtmworks's
 // own web server relays; no browser reaches the Engine. The person is the relay's `people` seam (in the app, the session
 // cookie and the database): who they are when the socket opens, and whether they are still a Member now.
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000002';

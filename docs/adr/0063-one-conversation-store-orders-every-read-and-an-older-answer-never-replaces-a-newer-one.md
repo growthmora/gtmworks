@@ -5,6 +5,8 @@ date: 2026-12-11
 
 # One Conversation store orders every read, and an older answer never replaces a newer one
 
+Numbering: written as ADR 0055, a number [the merge queue runs a fast gate](0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md) also held; renumbered 0063 by #3043. A mention of "ADR 0055" about the Conversation store or the order of reads, outside this repository, means this record.
+
 From spec #2749 (flaky tests closed at their source), tickets #2754 and #2755, and Omar's word of 2026-12-11 to close each
 shape of flaky fault where it is made. It respects
 [ADR 0046](0046-a-private-conversations-turns-run-on-the-engines-socket-and-gtmworks-holds-it.md) (Turns run on the

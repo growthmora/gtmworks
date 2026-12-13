@@ -1,4 +1,4 @@
--- #1021 (ADR 0038): an Administrator's connect of a keyed command server names its keys in the Activity log, by name and
+-- #1021 (ADR 0061): an Administrator's connect of a keyed command server names its keys in the Activity log, by name and
 -- never by value; the column is `env_names`, since no column of the audit is named for a key (#124). The names are environment variable names (`[A-Z_][A-Z0-9_]{0,63}`, at most 20), kept only on a
 -- connect. The three-argument writer stays as it is for a connect with no key and for the previous release: the
 -- four-argument one has no default, so a call is never ambiguous between the two.

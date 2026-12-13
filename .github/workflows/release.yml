@@ -351,7 +351,7 @@ jobs:
           fi
           echo "Plan board Add-on: $ref@$digest, built from $revision"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
-      # The work sandbox image every Company's sandbox runs (#392, ADR 0020), built from its one build file and pushed
+      # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built from its one build file and pushed
       # before the app image from the same commit, which records its digest: the install gets it the way it gets the app
       # image, pinned by digest.
       - name: build and push the work sandbox image for linux/amd64 and linux/arm64
