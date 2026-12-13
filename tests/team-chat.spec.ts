@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
@@ -567,6 +568,9 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  const earlier=page.getByRole('button',{name:'Load earlier messages'});
  await expect(earlier).toBeVisible();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toHaveCount(0);
+ // The button is drawn by the server: a click before React hydrated it is lost, and the older page never asked for (1 of
+ // 10 repeats in #3235's CI, the button still idle ten seconds later).
+ await hydrated(earlier);
  await earlier.click();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
