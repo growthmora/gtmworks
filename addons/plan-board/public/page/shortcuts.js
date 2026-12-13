@@ -245,7 +245,7 @@ function pasted(event) {
         const now = keptCard();
         if (moved && now?.cut && now.link === card.link) try { localStorage.removeItem(clipboardKey); } catch {}
       });
-    } else asAnyone('POST', `cards/${card.card}/copy`, () => ({ name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers'] }), t('cardPasted'));
+    } else asAnyone('POST', `cards/${card.card}/copy`, () => ({ name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers', 'fields'] }), t('cardPasted'));
     return;
   }
   // Text or a link copied elsewhere: a card named by it, its lines joined, at the end of the list.

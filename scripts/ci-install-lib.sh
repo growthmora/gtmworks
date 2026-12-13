@@ -318,7 +318,7 @@ sandbox_card_files() {
 # The registry's own digest is the one named: Docker's containerd image store also lists the digest of a local tag.
 publish() { docker push -q "localhost:5000/gtmworks:$1" > /dev/null && docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "localhost:5000/gtmworks:$1" | grep -m 1 '^localhost:5000/gtmworks@'; }
 # The work sandbox image the source install built (or CI loaded), pushed beside the app image so a release file pins it
-# as the app image is pinned (#392, ADR 0020).
+# as the app image is pinned (#392, ADR 0059).
 publish_sandbox() { docker push -q "localhost:5000/gtmworks-sandbox:$1" > /dev/null && docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "localhost:5000/gtmworks-sandbox:$1" | grep -m 1 '^localhost:5000/gtmworks-sandbox@'; }
 # The Plan board Add-on's image, built from its folder as a source install builds it and pushed under the catalogue's
 # version, named by tag and digest as the release workflow pins the published one (#1546).

@@ -17,7 +17,7 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 
 - Two boards: the Engine's Kanban board stays the Agents' (ADR 0033 item 2); the Plan board is the people's, where they organise the content plan and their own work. On it an Agent is only mentioned, reads, and answers with comments (vault decision 0121).
 - Its behaviour is specified from a reading of Trello made with REA (vault `businesses/gtmworks/research/2026-12-04-trello-rea/`). No Trello script, image, icon or name enters this repository.
-- gtmworks had no place where a user installs an add-on. Its only plugin runs inside the Engine (ADR 0039), and the Engine's dashboard is already served behind gtmworks's sign-in at a sub-path (ADR 0033 item 4, #866). The web app never controls Docker; an updater on the host does what the app asks (ADR 0020).
+- gtmworks had no place where a user installs an add-on. Its only plugin runs inside the Engine (ADR 0039), and the Engine's dashboard is already served behind gtmworks's sign-in at a sub-path (ADR 0033 item 4, #866). The web app never controls Docker; an updater on the host does what the app asks (ADR 0058).
 - Omar chose a real add-on, a package with its own version that a user installs or not, over the same code shipped inside gtmworks behind a switch.
 
 ## Decision

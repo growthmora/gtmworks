@@ -62,7 +62,7 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard,who=by.person) {
    const there=target!==card.board?{board:target}:{};
    const position=await placeIn(db,/** @type {string} */(action.list),card.id,action.at);
    if(action.do==='move') return changeOne(db,by,card.id,{...there,list:action.list,position});
-   const copy=await copyOne(db,by,card.id,{...there,name:card.name,list:action.list,position,keep:['checklists','labels','members']});
+   const copy=await copyOne(db,by,card.id,{...there,name:card.name,list:action.list,position,keep:['checklists','labels','members','fields']});
    if(action.comments) await copyComments(db,card.id,copy.id);
    return copy;
   }

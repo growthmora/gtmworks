@@ -11,7 +11,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // every Agent); only an active Owner writes one, which lib/engine-settings.mjs checks again on the server and writes
 // through the Engine to the Agent's profile, or for the whole Company to each Agent profile and the shared space. A
 // setting is never a credential: the reader drops every value whose key ends api_key, and no value is logged here.
-// Every Agent learns by itself (#1483, ADR 0046): a learning mode (`mode`) is refused (400) for one Agent and for the
+// Every Agent learns by itself (#1483, ADR 0062): a learning mode (`mode`) is refused (400) for one Agent and for the
 // Company, and either of the Engine's write approvals is a key the managed configuration holds, refused as held (409)
 // below. For the whole Company, the default model is applied to every Agent's profile at once and nothing is stored
 // (#938, lib/company-apply.mjs): the answer names each Agent's outcome (written, unchanged, refused, unreachable). No

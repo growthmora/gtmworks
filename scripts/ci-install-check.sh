@@ -36,7 +36,7 @@ reset_install
 install_source first-install.log || fail 'first install'
 # The install sends no email (#948, ADR 0019).
 no_mailbox
-# The work sandbox image every Company's sandbox runs (#392, ADR 0020): the source install built it from
+# The work sandbox image every Company's sandbox runs (#392, ADR 0059): the source install built it from
 # sandbox/Dockerfile (or CI loaded it), and its own check proves in a container of it what an install owner and an Agent see.
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
@@ -974,7 +974,7 @@ second_pwd=$(sed -n 's/.*"pwd":"\/work\/\([^"]*\)".*/\1/p' sandbox-proof.log | t
 if docker exec "$engine_id" sh -ec "test -e /work/$sandbox_marker-terminal.txt -o -e /work/$sandbox_marker-file.txt -o -e /work/$sandbox_marker-code.txt"; then
   fail 'nothing an Agent wrote is on the Engine'
 fi
-# A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0038): a small stdio server placed
+# A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0061): a small stdio server placed
 # in the Company's work folder is added as the Owner's own command server with a key value that has a line break and Arabic
 # letters, and Test lists its tool. The Engine is then restarted, which connects every configured server at its start (its
 # MCP reconcile tick otherwise took from 23 s to over 4 min here), and an Agent calls the tool from a Conversation. The tool
@@ -1033,7 +1033,7 @@ fi
 awk '$1 == "ssh" && /pn@sandbox/ && /sandbox-proof-mcp[.]mjs/ {found=1} END {exit !found}' <<< "$engine_ps" \
   || { printf '%s\n' "$engine_ps" >&2; fail 'the Engine reaches the command server over ssh into the sandbox'; }
 # Neither key's value, decoded or base64, is on a command line in either container, or anywhere on the Company's work disk
-# (#1021, #1022, ADR 0038). A failure names the place, never the lines that matched, so the value is not printed.
+# (#1021, #1022, ADR 0061). A failure names the place, never the lines that matched, so the value is not printed.
 key_leaks() { awk -v mark="$mcp_key_mark" -v value="$mcp_key_b64" -v file_mark="$mcp_file_mark" -v file_value="$mcp_file_b64" \
   'index($0,mark) || index($0,value) || index($0,file_mark) || index($0,file_value) {found=1} END {exit !found}'; }
 if key_leaks <<< "$sandbox_ps"; then fail 'the key value is on no command line in the work sandbox'; fi
@@ -1058,7 +1058,7 @@ cat sandbox-mcp-proof.log
 grep -Fq "\"key_hash\":\"$mcp_key_hash\"" sandbox-mcp-proof.log || fail "the command server received the key's exact value under its own name"
 grep -Fq "\"file_hash\":\"$mcp_file_hash\"" sandbox-mcp-proof.log || fail "the command server read the key file's exact value at the path its name holds"
 grep -Fq "\"rotated_key_hash\":\"$mcp_new_key_hash\"" sandbox-mcp-proof.log || fail "a key replaced with no Engine restart reaches the Agent's next Run"
-# The key file's folder goes when its server ends (ADR 0038). The first server was stopped by the restart that followed
+# The key file's folder goes when its server ends (ADR 0061). The first server was stopped by the restart that followed
 # its key's replacement (#1108): its folder must be gone already. The replacement server reads its file key from a folder
 # of its own. Remove took it out of the profile; the Engine stops a removed server on its own MCP reconcile tick (23 s to
 # over 4 min here), so the job ends it as a stop does: SIGTERM to the helper alone, which passes it on to the server and
@@ -1237,7 +1237,7 @@ engine_node "$engine_key" - screen-wake "$screen_marker" < scripts/check-install
   || { screen_logs; fail "the Agent's next use wakes the Screen"; }
 grep -q '"screen":{"running":true,"display":":20","placement":"terminal:ssh"}' screen-wake.log || fail 'display.status reads the Screen awake again'
 screen_xvnc "$sandbox" || fail "the woken Screen's X server runs in the sandbox again"
-# #713 (ADR 0029): a browser holds the awake Screen's live stream through gtmworks's own address, the gateway, and never
+# #713 (ADR 0060): a browser holds the awake Screen's live stream through gtmworks's own address, the gateway, and never
 # the Engine's: the RFB handshake from the sandbox's Xvnc, a full picture held for ten seconds, a take and a give-back
 # that move the Engine's lease and write the Owner's log rows, and a socket ended in control that gives it back.
 engine_node "$engine_key" - screen-live "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-live.log \
@@ -3005,7 +3005,7 @@ cd "$fresh"
 probe 'after the --version run'
 }
 
-# updater: Update now and automatic updates (#443, ADR 0020) on a real install of the test releases: the line puts the
+# updater: Update now and automatic updates (#443, ADR 0058) on a real install of the test releases: the line puts the
 # updater in cron, the first run's Owner asks for an update, and one run of the updater installs the newest release and
 # records it; with the button off a request is refused and one already recorded is ignored; a release whose app never
 # comes up healthy, after its migration ran, is rolled back from the update's own backup and the failure is shown; and
@@ -3268,7 +3268,7 @@ if grep -Eq '^Removed [0-9]+ old gtmworks images?' .gtmworks-updater.log; then f
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_before_failure" ]] || fail 'a failed update leaves every work sandbox image it met'
 probe 'after the broken update was put back'
 # Automatic updates on: the next good release is installed without a click. The failed Update now above holds the
-# automatic update for an hour from when it failed (ADR 0020); here that hour has passed.
+# automatic update for an hour from when it failed (ADR 0058); here that hour has passed.
 [[ $(cat .gtmworks-auto-failed) =~ ^[0-9]+$ ]] || fail 'a failed Update now holds the automatic update for an hour'
 echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
@@ -3851,7 +3851,7 @@ for sandbox in "$first_sandbox" "$second_sandbox"; do
   [[ $(docker inspect -f '{{.HostConfig.Memory}}' "$sandbox") == "$(sandbox_memory_bytes)" ]] || fail "the sandbox $sandbox has the install's default memory"
   [[ $(docker inspect -f '{{.HostConfig.NanoCpus}}' "$sandbox") == "$(sandbox_nano_cpus)" ]] || fail "the sandbox $sandbox has the install's default CPU"
 done
-# The work sandbox image on disk, as the README states it (ADR 0020): the size Docker gives the image every Company's
+# The work sandbox image on disk, as the README states it (ADR 0059): the size Docker gives the image every Company's
 # sandbox runs, in GB, without Open Design since #911 (decision 0079; about 3.81 GB with it).
 image_bytes=$(docker image inspect -f '{{.Size}}' "$sandbox_image") || fail 'read the size of the work sandbox image'
 echo "sizes: the work sandbox image is $(awk -v b="$image_bytes" 'BEGIN { printf "%.2f", b / 1e9 }') GB on disk ($image_bytes bytes)"

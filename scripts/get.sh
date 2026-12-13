@@ -377,7 +377,7 @@ download_release() {
   if [ "$1" = main ]; then
     main_build
     ref=$main_image:main@$digest
-    # The main image names the work sandbox image built from its own commit (#392, ADR 0020), by tag and digest, so its
+    # The main image names the work sandbox image built from its own commit (#392, ADR 0059), by tag and digest, so its
     # install script pins that one and never a sandbox another main build pushed under the same tag.
     docker run --rm --user "$(id -u):$(id -g)" -v "$2:/out" -w /app/release-source "$ref" \
       node scripts/release-assets.mjs "$ref" /out \
@@ -698,7 +698,7 @@ install_lock_held() {
 # which can take minutes. A Member who came back or an Agent that began working meanwhile holds it (#3079): it is asked
 # again right before the backup and right before the switch, the only two steps that hold or stop what serves. The
 # updater names the moment it decided in GTMWORKS_AUTOMATIC_UPDATE; a person's own gtmworks update and Update now name
-# none and never wait (ADR 0020). Busy is what each Engine's own live work report says, as the quiet hour reads it
+# none and never wait (ADR 0058). Busy is what each Engine's own live work report says, as the quiet hour reads it
 # (engines_look, #3096), so work that began during the backup is seen; a person's use is the app's own record of it,
 # moved past the moment of the decision. Returns 0 while still quiet.
 automatic_quiet() {
@@ -1076,7 +1076,7 @@ op_signin() {
   sh ./install.sh sign-in "$provider" --company "$company"
 }
 
-# Update now and automatic updates (#443, ADR 0020). The web app never controls Docker: an Owner's click only records a
+# Update now and automatic updates (#443, ADR 0058). The web app never controls Docker: an Owner's click only records a
 # request in the database (public.install_updates), and the updater, this command run every minute by a systemd user
 # timer or cron as the user who installed, reads it and runs `gtmworks update` exactly as a person would, under the same
 # lock. The request names nothing: the update always goes to the newest version of the install's own channel. The row is
@@ -1235,7 +1235,7 @@ engines_look() {
   holding=$busy$unverified
   # What holds the 24-hour fallback: work an Engine reports live, or an Engine not checked live whose saved count says
   # an Agent works. An Engine that answers neither way (its gateway down, its container paused) holds the quiet hour,
-  # never the fallback, so no Engine can hold the install's updates for good (ADR 0020).
+  # never the fallback, so no Engine can hold the install's updates for good (ADR 0058).
   fallback_holding=$busy
   case "$unverified" in *'its saved count says '*) fallback_holding=$busy$unverified;; esac
 }
@@ -1272,7 +1272,7 @@ wait_line() {
   ( umask 077; { grep -v '^The automatic update waits' "$log" 2> /dev/null || true; printf '%s\n' "$1"; } > "$log.next" ) && mv -f "$log.next" "$log"
   say "$1"
 }
-# An automatic update waits for a quiet hour (#2889, ADR 0020): 60 minutes in a row with no person's action in the app
+# An automatic update waits for a quiet hour (#2889, ADR 0058): 60 minutes in a row with no person's action in the app
 # (the database's used_at, which the app moves) and no Engine with an Agent working (each run asks, and keeps the time it
 # last saw one, or began watching). While quiet, each run installs whatever is newer, so versions published one after another go in on the
 # runs after them, with no hourly gap. An update due for 24 hours with no quiet hour runs at 04:00, server time, once no
@@ -1292,7 +1292,7 @@ auto_due() {
   fallback_hour=$(seconds "${GTMWORKS_UPDATE_FALLBACK_HOUR:-}" 4 | sed 's/^0*\([0-9]\)/\1/')
   fallback_hour=$(printf '%02d' "$((fallback_hour % 24))")
   look_quiet
-  # For an hour after a failed automatic update nothing is asked (ADR 0020's pause after one failure).
+  # For an hour after a failed automatic update nothing is asked (ADR 0058's pause after one failure).
   failed_at=$(number_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
@@ -1366,7 +1366,7 @@ ROW
   checked_file=$dir/.gtmworks-auto-checked
   failed_file=$dir/.gtmworks-auto-failed
   # This updater holds its lock, so an update still marked running belongs to one the machine stopped. It failed, so it
-  # holds the automatic update for an hour from now, as any failed update does (ADR 0020).
+  # holds the automatic update for an hour from now, as any failed update does (ADR 0058).
   if [ "$state" = updating ]; then
     updates failed "$(running_version)" > /dev/null
     date +%s > "$failed_file"
@@ -1417,7 +1417,7 @@ ROW
     return 1
   fi
   # An update that had to run ends the wait, whether it worked or failed. A failed one, automatic or Update now, pauses
-  # the next automatic one for an hour from when it ended, as a failed Update now pauses the button (ADR 0020): a quiet
+  # the next automatic one for an hour from when it ended, as a failed Update now pauses the button (ADR 0058): a quiet
   # install never repeats a backup-and-restore cycle every minute.
   rm -f "$due_file"
   [ "$status" -eq 0 ] || date +%s > "$failed_file"

@@ -1,10 +1,10 @@
 import { api, later, pageId, say, t } from './shared.js';
-import { boardId, load, refresh } from './board.js';
+import { boardGone, boardId, heardFrom, load, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
 
-/** When this area starts: last, once every other area is going, as its socket reads the board (../../areas.mjs pageAreas). */
+/** When this area starts: last, once every other area is going, reading the board and opening its socket (../../areas.mjs pageAreas). */
 export const starts = { when: 'last' };
 
 // The board's live socket (#1369, #1701).
@@ -37,7 +37,11 @@ function connect() {
       if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
       heard();
       show('open');
-      refresh();
+      // The first hello: the board read beside the socket is read again only if it may miss a change the socket does
+      // not carry (board.js heardFrom, #3081). A hello after a drop: the board is read again, which holds every change
+      // made while the socket was down, mirrors' included.
+      if (held.socketFrom === null && Number.isInteger(message.lastChange)) heardFrom(message.lastChange);
+      else refresh();
     } else if (message.kind === 'change') received(message);
     // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
     else if (message.kind === 'mirror') refresh();
@@ -59,7 +63,7 @@ async function dropped() {
   // A board deleted meanwhile has no socket to open again.
   if (me) {
     try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
-      if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
+      if (error.status === 404) { say(t('boardMissing')); boardGone(); return stayClosed(); }
     }
   }
   setTimeout(connect, later(tries++));
@@ -68,5 +72,7 @@ async function dropped() {
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
   // A visitor to a public board has no socket (lib/plan-board-gate.mjs): the board is read once, as it is.
-  if (visiting) { show('off'); load(); } else connect();
+  // Anyone else's board is read at once too, beside its socket, so its lists and Plan cards do not wait for the hello (#3081).
+  load();
+  if (visiting) show('off'); else connect();
 }

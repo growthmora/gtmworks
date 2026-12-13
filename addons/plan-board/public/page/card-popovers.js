@@ -1,9 +1,9 @@
-import { api, boardPage, el, moveOf, putBack, qrCode, say, t } from './shared.js';
+import { api, between, boardPage, drawerBoard, el, failedWith, moveOf, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, closeCard, colourBlindSwitch, drawCard, drawPlace, initials, placeByPosition, saveCard, toggleLabel, toggleMember } from './card.js';
-import { labelText } from './activity-words.js';
+import { labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { drawAttachmentPopover, drawAttachPopover, drawCoverPopover, drawStickersPopover } from './attachments.js';
@@ -17,13 +17,15 @@ import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
 import { drawCardAutomation, drawCardPowerUps } from './card-bar.js';
 
+// Whether the person has a Drawer (#1394): a Member of the Company with a Role that writes; a Company Viewer and a Guest have none.
+const hasDrawer = document.body.dataset.drawer === 'true';
 const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
 // The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
 // card from a template, merging another into it, deleting it, and sharing it.
 export function drawPopover(card, list) {
   const close = () => {
     const was = held.popover, about = held.popoverFor;
-    held.popover = null; held.popoverFor = null; held.editing = null; drawCard();
+    held.popover = null; held.popoverFor = null; held.editing = null; held.moveTab = 'board'; drawCard();
     // Delete asked from the archived card's banner gives its focus back to that button (#2357).
     const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
     // A panel the menu opened leaves the menu closed, so focus goes back to the ⋯ that opened it.
@@ -132,7 +134,40 @@ export function drawPopover(card, list) {
         });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
-    return shell(t('moveCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
+    // Trello's Move has a tab for its Inbox (#2940), here the person's own Drawer, which a Company Viewer and a Guest do not have,
+    // offered on any board but the Drawer itself. It moves the card to its top; a card moved into the private Drawer
+    // loses the members who cannot read it, as any move to another board does (store/cards.mjs).
+    const drawerTab = hasDrawer && !drawerBoard;
+    const tab = drawerTab && held.moveTab === 'drawer' ? 'drawer' : 'board';
+    const tabs = drawerTab && el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('moveCard') }, ['drawer', 'board'].map(one => el('button', { type: 'button', role: 'tab',
+      id: `move-tab-${one}`, 'data-focus': `move-tab-${one}`, 'aria-selected': String(tab === one), 'aria-controls': 'move-panel', text: t(one === 'drawer' ? 'drawer' : 'boardLabel'),
+      onclick: () => { if (tab === one) return; held.moveTab = one; drawCard(); cardWindow.querySelector(`[data-focus="move-tab-${one}"]`)?.focus(); } })));
+    if (tab === 'drawer') {
+      let sending = false;
+      const toDrawer = async () => {
+        if (sending) return;
+        sending = true;
+        let drawer;
+        try { drawer = await api('GET', 'me/drawer'); } catch (error) { sending = false; say(failedWith(error)); return; }
+        // The card may have been closed, and another opened, while the Drawer was read: only its own window is closed.
+        const ownsWindow = held.opened === card.id;
+        const found = cardOf(card.id);
+        if (!found) { if (ownsWindow) close(); return; }
+        const { card: moving, list: from } = found;
+        from.cards.splice(from.cards.indexOf(moving), 1);
+        moveOf(moving);
+        if (ownsWindow) { held.popover = null; held.moveTab = 'board'; closeCard(); }
+        draw();
+        // An open Drawer panel beside the board shows the card once it is there.
+        write('PATCH', () => `cards/${moving.id}`, () => ({ board: drawer.board, list: drawer.list, position: between(undefined, drawer.cards[0]?.position) }))
+          .then(made => { if (made) { say(t('movedToDrawer')); held.drawerChanged?.(); } });
+      };
+      return shell(t('moveCard'), tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-drawer' },
+        el('p', { class: 'pop-note', text: t('drawerOnlyYou') }),
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-focus': 'move-to-drawer', text: t('move'), onclick: toDrawer }))));
+    }
+    const form = [el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move }))];
+    return shell(t('moveCard'), ...(tabs ? [tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-board' }, ...form)] : form));
   }
   if (held.popover === 'copy' || held.popover === 'fromTemplate') {
     // A copy, or a card made from a template: its name, the parts it keeps, and where it goes. A copy keeps one request
@@ -143,11 +178,14 @@ export function drawPopover(card, list) {
     let sending = false;
     const name = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'data-focus': 'copy-name' });
     name.value = fromTemplate ? '' : card.name;
-    const parts = [['checklists', t('keepChecklists', String((card.checklists ?? []).length))],
-      ['labels', t('keepLabels', String(card.labels.length))], ['members', t('keepMembers', String(card.members.length))],
-      ['attachments', t('keepAttachments', String((card.attachments ?? []).length))], ['comments', t('keepComments', String(card.comments ?? 0))],
-      ['stickers', t('keepStickers', String((card.stickers ?? []).length))]]
-      .map(([part, text]) => ({ part, box: el('input', { type: 'checkbox', checked: true, 'data-focus': `keep-${part}` }), text }));
+    // Trello's Keep list (#2940, the approved prototype of decision 0158): each part the card has, counted, checked but
+    // its comments, and its Custom Fields' values a part the copy follows. Its stickers always come with it, as before.
+    const fieldsSet = Object.values(card.fields ?? {}).filter(value => value !== null && value !== undefined && value !== '' && value !== false).length;
+    const parts = [['checklists', 'keepChecklists', (card.checklists ?? []).length], ['labels', 'keepLabels', card.labels.length],
+      ['members', 'keepMembers', card.members.length], ['attachments', 'keepAttachments', (card.attachments ?? []).length],
+      ['comments', 'keepComments', card.comments ?? 0, false], ['fields', 'keepFields', fieldsSet]]
+      .filter(([, , count]) => count > 0)
+      .map(([part, key, count, checked = true]) => ({ part, box: el('input', { type: 'checkbox', checked, 'data-focus': `keep-${part}` }), text: t(key, String(count)) }));
     const place = drawPlace(card, list, 'copy');
     const go = () => {
       if (sending) return;
@@ -155,7 +193,7 @@ export function drawPopover(card, list) {
       if (!named) return name.focus();
       const chosen = place.chosen();
       if (!chosen) return;
-      const keep = parts.filter(one => one.box.checked).map(one => one.part);
+      const keep = [...parts.filter(one => one.box.checked).map(one => one.part), 'stickers'];
       sending = true;
       write('POST', () => `cards/${card.id}/copy`, () => ({ name: named, board: chosen.board, list: chosen.list.id, position: chosen.position(), keep, ...(request ? { request } : {}) }))
         .then(made => {
@@ -174,7 +212,7 @@ export function drawPopover(card, list) {
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     queueMicrotask(() => { if (!fromTemplate) name.select(); });
     return shell(t(fromTemplate ? 'createFromTemplate' : 'copyCard'), el('label', { class: 'field' }, t('cardTitle'), name),
-      el('fieldset', { class: 'keep' }, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))),
+      parts.length ? el('fieldset', { class: 'keep' }, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))) : null,
       el('h4', { text: t('copyTo') }), ...place.fields,
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t(fromTemplate ? 'createCard' : 'copyCardButton'), onclick: go })));
   }
@@ -238,8 +276,8 @@ function deleteCard(card) {
   write('DELETE', () => `cards/${card.id}`).then(made => { if (made) say(t('cardDeleted')); });
 }
 
-// What Share shows (#1379): the card's number and, once the install receives email, its own address, read from its
-// export when Share opens; its link, and a QR code of it drawn by the Add-on (qr.mjs).
+// What Share shows (#1379): the card's number, when it was added (#2940) and, once the install receives email, its own
+// address, read from its export when Share opens; its link, and a QR code of it drawn by the Add-on (qr.mjs).
 let shared = null;
 const frameAt = boardPage.dataset.frame;
 function drawCardShare(card, shell) {
@@ -275,7 +313,9 @@ function drawCardShare(card, shell) {
     email && el('label', { class: 'field' }, t('cardEmail'), el('input', { type: 'text', readonly: true, value: email, dir: 'ltr', 'data-focus': 'share-email', onfocus: event => event.target.select() })),
     email && el('p', { class: 'pop-note', text: t('cardEmailSaid') }),
     el('hr', { class: 'pop-sep' }),
-    number != null && el('p', { class: 'card-foot', text: t('cardNumber', String(number)) }));
+    // Trello's footer: the card's number, and when it was added (#2940), in the reader's language, read with the card.
+    (number != null || shared.read?.added) && el('p', { class: 'card-foot' }, number != null ? el('span', { text: t('cardNumber', String(number)) }) : null,
+      shared.read?.added ? el('span', { class: 'card-added', text: t('cardAdded', when(shared.read.added)) }) : null));
 }
 
 // ---------- a Plan card's attachments, cover and stickers (#1375) ----------

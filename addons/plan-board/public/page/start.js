@@ -6,9 +6,9 @@ import { areas } from './areas.js';
 // where: read it before you change the page.
 //
 // Every change anyone makes reaches everyone on the board as it happens (#1369): the board's socket carries each one once
-// it is saved and in the board's activity, and the page puts it on the board. The page reads the board after its socket
-// says hello, so it holds the board up to a change and takes every later one from the socket. A socket that drops is
-// opened again and the board read again, so nothing made meanwhile is missed; one the gate closed because the person's
+// it is saved and in the board's activity, and the page puts it on the board. The page reads the board beside its socket
+// (#3081), whose hello says the board's newest change once it watched it: a read that holds it takes every later one from
+// the socket, and one that holds less is read again, once. A socket that drops is opened again and the board read again, so nothing made meanwhile is missed; one the gate closed because the person's
 // Role, membership or session ended stays closed, as the gate refuses another or tells another Role.
 //
 // The board, as a person uses it (spec #1365, lines 25, 26, 30, 31): a list is added at the end, renamed in place,
@@ -25,6 +25,6 @@ import { areas } from './areas.js';
 // A board's page (#1701, #1829): its areas, each a module of this folder that says when it starts (`starts`), read in
 // that order by ./areas.js, which the Add-on writes (../../areas.mjs pageAreasModule), so the ones that add their
 // board-menu panel as they are read add it in that order; then each one's listeners and first drawing are set going in
-// the same order, the live socket last, which reads the board once it says hello. A new area is its own module and no
+// the same order, the live socket last, which reads the board as it opens it. A new area is its own module and no
 // line here.
 for (const area of areas) area.start?.();

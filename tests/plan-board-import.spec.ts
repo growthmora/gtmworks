@@ -120,6 +120,10 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(laneRows(`select b.list_limits,l.card_limit from plan_board.boards b join plan_board.lists l on l.board_id=b.id where b.id='${board}' and l.name='Doing'`)).toEqual([{list_limits:true,card_limit:5}]);
   expect(count(`plan_board.cards where board_id='${board}'`)).toBe(7);
   expect(count(`plan_board.cards where board_id='${board}' and archived_at is not null`)).toBe(1);
+  // A card is added when Trello says it was (#2940): Podcast idea's id holds 3 June 2025, 08:15, the time Share's footer
+  // says (plan-board-card-actions.spec.ts reads it there); one whose id holds no time is added now.
+  expect(laneRows(`select to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS') as at from plan_board.cards where board_id='${board}' and name='Podcast idea'`)[0].at).toBe('2025-06-03T08:15:00');
+  expect(count(`plan_board.cards where board_id='${board}' and name='Ramadan series' and created_at > now() - interval '1 hour'`)).toBe(1);
   expect(count(`plan_board.labels where board_id='${board}'`)).toBe(5);
   expect(count(`plan_board.checklists where board_id='${board}'`)).toBe(2);
   expect(count(`plan_board.attachments where board_id='${board}'`)).toBe(4);

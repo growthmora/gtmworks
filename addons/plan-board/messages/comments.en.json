@@ -25,6 +25,7 @@
   "bulletedList": "Bulleted list",
   "numberedList": "Numbered list",
   "mentionSomeone": "Mention someone",
+  "mentionNotOnBoard": "Someone of the Company not on this board? Add them from Share",
   "historyCreated": "added this card to {0}",
   "historyCopied": "copied this card to {0}",
   "historyMoved": "moved this card from {0} to {1}",

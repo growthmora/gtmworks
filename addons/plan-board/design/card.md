@@ -133,3 +133,9 @@ components:
 # Design System, the Plan board's card part
 
 The open card and the quick card editor of the Plan board (#2355, #2352): the card dialog's pane, chips, round tools, warning banner, mentions, cover and title, as `pb-card-*` and `pb-qe-*` tokens and `plan-board-card-*` components. A ticket on the open card edits this file, `scripts/plan-board-tokens.mjs` and the card's stylesheet. The rules and where a new token goes are in `../DESIGN.md`; the board's own card (`pb-card-bg`, `pb-card-fg`, `pb-card-hover-ring`, `pb-card-w`) is there too.
+
+## The comment's @ list and Share's footer (#2940)
+
+- The @ list's last line, which opens the board's Share (`.mention-share`, `styles/comments.css`), is set off from the people and Agents above it: a hairline (`pb-hairline`) over it, `pb-space-xs` above that, and its words in `pb-text-subtlest` at `pb-fs-xs`, behind the share icon.
+- Share's footer (`.card-foot`, `card-popovers.css`) holds the card's number and "Added <date>" on one row that wraps, `pb-space-sm` apart, as Trello's does.
+- Share opened from the @ list sits over the open card (`.share-blanket.over-card`, `styles/share.css`), and gives the focus back to the comment when it closes.

@@ -42,6 +42,7 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .mention-list li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: 4px var(--pb-space-xs); border-radius: var(--pb-radius-sm); cursor: pointer; }
 .mention-list li[aria-selected="true"], .mention-list li:hover { background: var(--pb-hover); }
 .mention-list .face { width: 24px; height: 24px; }
+.mention-list .mention-share { border-block-start: 1px solid var(--pb-hairline); margin-block-start: var(--pb-space-xs); color: var(--pb-text-subtlest); font-size: var(--pb-fs-xs); }
 /* An Agent mentioned on a Plan card (#1384): its face in its own colour, its Run working, and the files it handed. */
 .face.agent { color: var(--pb-on-primary); background: var(--pb-agent-slate); border-radius: var(--pb-radius-md); }
 .face.agent-indigo { background: var(--pb-agent-indigo); } .face.agent-violet { background: var(--pb-agent-violet); } .face.agent-sky { background: var(--pb-agent-sky); } .face.agent-teal { background: var(--pb-agent-teal); } .face.agent-jade { background: var(--pb-agent-jade); } .face.agent-rose { background: var(--pb-agent-rose); } .face.agent-dusk { background: var(--pb-agent-dusk); }

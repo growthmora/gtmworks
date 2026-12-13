@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parts, readExport, sourceFile, whys } from '../addons/plan-board/board-import.mjs';
+import { addedOf, parts, readExport, sourceFile, whys } from '../addons/plan-board/board-import.mjs';
 import { hostsOf, importFailures, importSource, keyHostAllowed } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
@@ -67,6 +67,14 @@ test('an export is read whole: its lists, open and archived cards in order, labe
  // What does not come in, each with why: stickers, a file elsewhere, a comment on a card the export lacks, the rest of the history.
  assert.deepEqual(read.missed,[{part:'cards',name:'Launch video',why:'stickers'},
   {part:'files',name:'old upload.png',why:'fileElsewhere'},{part:'comments',name:'Deleted card',why:'noCard'},{part:'history',name:'3',why:'history'}]);
+});
+
+test('a card is added when Trello says it was: the second its id holds, none for an id that holds no time or one to come (#2940)',()=>{
+ const read=readExport(lab());
+ assert.equal(read.cards.find(card=>card.name==='Podcast idea').added,'2025-06-03T08:15:00.000Z');
+ assert.equal(read.cards.find(card=>card.name==='Ramadan series').added,null);
+ assert.equal(addedOf('683EAF045F1E2D3C4B5A6978'),'2025-06-03T08:15:00.000Z');
+ for(const none of ['not an id','683eaf04','ffffffff5f1e2d3c4b5a6978','683eaf045f1e2d3c4b5a697z']) assert.equal(addedOf(none),null,none);
 });
 
 test('an export that is no board\'s is refused, and every value of one is checked for its kind and length',()=>{

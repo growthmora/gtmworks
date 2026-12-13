@@ -1589,7 +1589,7 @@ test('the README installs with the one line, keeps the source route under From s
  assert.match(readme,/install job prints the memory one idle Engine uses/);
 });
 
-// #443: Update now and automatic updates, through the updater on the host (ADR 0020). The web app only records a request
+// #443: Update now and automatic updates, through the updater on the host (ADR 0058). The web app only records a request
 // in public.install_updates; the updater reads it and runs `gtmworks update` itself, to the newest of the channel.
 test('the line puts the updater in cron where systemd user units are missing, once, with this run\'s PATH', t => {
  const m=machine(t);
@@ -2083,7 +2083,7 @@ test('an update due for 24 hours with no quiet hour runs at 04:00, once no Agent
  assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^The automatic update runs at ${hour}:00: it waited 25 hours 0 minutes without a quiet hour, and no Agent is working\\.$`,'m'));
 });
 
-// #2889 (ADR 0020, one failure then a pause): a quiet install whose newest release fails is not updated again every minute.
+// #2889 (ADR 0058, one failure then a pause): a quiet install whose newest release fails is not updated again every minute.
 test('a failed update, automatic or Update now, holds the automatic update for an hour from when it failed', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -2347,7 +2347,7 @@ test('an automatic update holds its switch when someone comes back or an Agent b
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup','update']);
  assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
- // Update now is the install owner's own moment (ADR 0020): someone coming back during its backup does not hold it.
+ // Update now is the install owner's own moment (ADR 0058): someone coming back during its backup does not hold it.
  const asked=machine(t);
  ok(asked.line(['--version','v1.2.3']));
  asked.setRow('button=t auto=t state=requested used=7200');

@@ -5,6 +5,8 @@ date: 2026-12-04
 
 # Every Agent learns by itself: the Engine's write approvals are held off for every Agent
 
+Numbering: written as ADR 0046, a number [a private Conversation's Turns run on the Engine's socket](0046-a-private-conversations-turns-run-on-the-engines-socket-and-gtmworks-holds-it.md) held first; renumbered 0062 by #3043. A mention of "ADR 0046" about learning or an Agent's own saves, outside this repository, means this record.
+
 Omar's decision on #1483: «نخفيه ونخليه يتعلم اوتوماتيك علطول افضل». The learning mode, "Learns on its own" or "Asks
 first", is removed. Every Agent saves its notes and writes or improves its Skills by itself, and every save is in the
 Activity log.

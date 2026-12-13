@@ -94,6 +94,16 @@ const linkOf=value=>{
   return (url.protocol==='http:'||url.protocol==='https:')&&url.hostname&&url.href.length<=2048&&!/\s/.test(url.href)?url.href:null;
  } catch { return null; }
 };
+/**
+ * When a card of the export was added: the time its id holds (a Trello id's first eight hex digits are the second it was
+ * made, as Trello's own "Added" reads it, #2940); null for an id that holds none, or a time not yet come.
+ * @param {string} id @returns {string|null}
+ */
+export const addedOf=id=>{
+ if(!/^[0-9a-f]{24}$/i.test(id)) return null;
+ const at=Number.parseInt(id.slice(0,8),16)*1000;
+ return at>0&&at<=Date.now()?new Date(at).toISOString():null;
+};
 /** Parts in the export's order: by their position, then as listed. @template {{pos?:unknown}} T @param {T[]} rows @returns {T[]} */
 const inOrder=rows=>rows.map((row,index)=>({row,index,pos:typeof row.pos==='number'&&Number.isFinite(row.pos)?row.pos:Number.MAX_SAFE_INTEGER}))
  .sort((a,b)=>a.pos-b.pos||a.index-b.index).map(one=>one.row);
@@ -286,7 +296,7 @@ export function readExport(exported) {
    counts.values.in++;
   }
   const ids=(/** @type {unknown} */ list)=>Array.isArray(list)?[...new Set(list.map(idOf).filter(/** @returns {x is string} */ x=>x!==null))]:[];
-  cards.push({id,list:String(one.idList),name,description:desc.text,start,due,complete:one.dueComplete===true,reminder,
+  cards.push({id,list:String(one.idList),name,added:addedOf(id),description:desc.text,start,due,complete:one.dueComplete===true,reminder,
    archived:one.closed===true?instantOf(one.dateLastActivity)??new Date().toISOString():null,template:one.isTemplate===true,
    labels:ids(one.idLabels).filter(label=>labelIds.has(label)),members:ids(one.idMembers).map(member=>/** @type {string} */(person(member))),
    voters:ids(one.idMembersVoted).map(member=>/** @type {string} */(person(member))),cover,attachments,values,location});

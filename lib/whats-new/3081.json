@@ -1,0 +1,6 @@
+{
+ "issue": 3081,
+ "date": "2026-12-12",
+ "en": { "title": "A Plan board opens with its cards at once", "body": "A board’s lists and Plan cards now show, and open, as soon as the board is read, without waiting for its live connection or for the board’s other panels." },
+ "ar": { "title": "بورد الخطة بيفتح بكارتاته على طول", "body": "قوايم البورد وكارتات الخطة بقت تظهر وتتفتح أول ما البورد يتقري، من غير ما تستنى الاتصال المباشر ولا باقي أجزاء البورد." }
+}

@@ -152,7 +152,7 @@
 .card-back .popover .link-button { justify-self: start; height: 20px; margin-block: 4px; padding: 0; border: 0; background: none; color: var(--pb-link); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .card-back .popover .link-button:hover { text-decoration: underline; }
 .card-back .popover.action-panel .qr { width: 176px; height: 176px; margin: 0; }
-.card-back .popover .card-foot { margin: 0 calc(-1 * var(--pb-pop-pad)); padding: 4px var(--pb-pop-pad); font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
+.card-back .popover .card-foot { display: flex; flex-wrap: wrap; column-gap: var(--pb-space-sm); margin: 0 calc(-1 * var(--pb-pop-pad)); padding: 4px var(--pb-pop-pad); font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
 
 @media (max-width: 749px) {
   .card-back .popover:not(.card-menu-popover, .action-panel) { inset-inline: 12px; width: auto; max-width: none; }
