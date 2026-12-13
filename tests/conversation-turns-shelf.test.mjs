@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents } from '../lib/engine/turns.mjs';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
@@ -105,4 +105,41 @@ test('a to-do list written while the socket was away, whose event the playback n
  // The session's resume answer holds the list.
  await until(()=>tasksDone(conversation),'the resumed list');
  assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done']);
+});
+
+// #3028: the page reads its shelf as a Turn begins and opens the Turn's live read beside it; a change heard between that read
+// and the live read's opening is told by the live read's first line, or the page would show the shelf it read before.
+test('a live read opened after the shelf changed tells the page to read it again before any line of its own',async()=>{
+ const {conversation}=await opened();
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos:[{id:'1',content:'Draft the posts',status:'in_progress'}]}})}\nREPLY planned`});
+ await ended(conversation);
+ const stop=new AbortController();
+ const read=withShelf((async function*(){ yield 'own line'; })(),conversation,stop.signal);
+ const first=await read.next();
+ assert.ok(typeof first.value==='object'&&'shelf' in first.value,'the change before the opening is told first');
+ assert.deepEqual(await read.next(),{done:false,value:'own line'});
+ stop.abort();
+});
+
+// #3028: the shelf's read answers at once, and its changes ride the Turn's live read the page holds: a `{shelf}` line
+// each time it changed, between the Turn's own lines, none of which is lost or asked twice.
+test('the live read says when the shelf changed, between its own lines, and keeps the line it was waiting for',async()=>{
+ const {conversation}=await opened();
+ /** @type {(value:string)=>void} */ let give=()=>{};
+ const lines=(async function*(){ yield await new Promise(resolve=>{ give=resolve; }); yield 'last'; })();
+ const stop=new AbortController();
+ const read=withShelf(lines,conversation,stop.signal);
+ const {seen}=await shelfOf(conversation);
+ assert.deepEqual(await read.next(),{done:false,value:{shelf:seen}},'the opening line');
+ const first=read.next();
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos:[{id:'1',content:'Draft the posts',status:'in_progress'}]}})}\nREPLY planned`});
+ const told=await first;
+ assert.equal(told.done,false);
+ assert.ok(typeof told.value==='object'&&told.value.shelf>seen,'the shelf changed is told');
+ await ended(conversation);
+ give('own line');
+ // Another change may be told first; the source's own line comes next, once.
+ const after=[]; for(let next=await read.next();!next.done;next=await read.next()) { if(typeof next.value==='string') after.push(next.value); if(next.value==='last') break; }
+ assert.deepEqual(after,['own line','last']);
+ stop.abort();
 });

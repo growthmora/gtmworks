@@ -32,5 +32,11 @@
   "searchSettingIn": "الإعدادات · {0}",
   "searchKeyEscape": "Esc",
   "searchKeyControl": "Ctrl",
-  "searchKeyK": "K"
+  "searchKeyK": "K",
+  "searchGroupApps": "التطبيقات",
+  "searchGroupRoles": "وكلاء جاهزين",
+  "searchKindApp": "تطبيق",
+  "searchKindRole": "وكيل جاهز",
+  "searchAppLine": "ربط التطبيقات",
+  "searchRoleLine": "وكلاء جاهزين · ضيفه"
 }

@@ -88,5 +88,7 @@
   "chatLinkOpen": "افتح المحادثة",
   "steerNotRunning": "الرد ده خلص خلاص، فمفيش حاجة توجّهها. ابعت كلامك كرسالة.",
   "chatDictationOpening": "بنفتح الميكروفون…",
-  "chatDictationNothingHeard": "مسمعناش حاجة. جرّب تاني."
+  "chatDictationNothingHeard": "مسمعناش حاجة. جرّب تاني.",
+  "plusPartLink": "ضيف لينك",
+  "plusPartApps": "ربط التطبيقات"
 }

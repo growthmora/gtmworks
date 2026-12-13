@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCutRow, isFailedRow, isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
+import { failedSurface, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from '../lib/stopped-turn.ts';
 
 // #1330: a turn its person stopped stays in the Conversation, read back from the Engine's session as the pinned release
 // keeps it (docs/engine-probes/stopped-turn.md): the row that closes it, the words the Agent had written by then, and a
@@ -87,4 +87,20 @@ test('a bare failed-turn boundary is a turn that did not finish, and one marked 
  }
  // A stop mid-reply carries the Engine's own mark and was never a boundary.
  assert.equal(isCutRow({role:'assistant',content:'Operation interrupted: waiting for model response (3.0s elapsed).',display_metadata:{interrupted:true}}),false);
+});
+
+test('a rate limit is read from a failed turn\'s boundary by either of its codes, its reset only when a date holds it, and never from a stop (#3028)', () => {
+ const failed=surface=>({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:{error_surface:surface}});
+ const at=1765000000;
+ assert.deepEqual(limitOf(failed({layer:'provider',code:'rate_limit',resets_at:at})),{resets:new Date(at*1000).toISOString()});
+ assert.deepEqual(limitOf(failed({layer:'provider',code:'upstream_rate_limit',resets_at:String(at)})),{resets:new Date(at*1000).toISOString()});
+ // A reset missing, not above 0 or past what a date holds is no reset; the limit is still told.
+ for(const resets_at of [undefined,0,-5,'soon',1e20]) assert.deepEqual(limitOf(failed({code:'rate_limit',resets_at})),{},String(resets_at));
+ // Another error, a stop's boundary that names none, and a reply are no limit.
+ assert.equal(limitOf(failed({code:'auth'})),null);
+ assert.equal(limitOf({...failed({code:'rate_limit'}),display_metadata:null}),null);
+ assert.equal(limitOf({role:'assistant',content:'Done.',finish_reason:'stop'}),null);
+ // The surface it reads is the one the ready-made marks read (#3197), whole, and empty for a row with none.
+ assert.deepEqual(failedSurface(failed({code:'rate_limit',resets_at:at})),{code:'rate_limit',resets_at:at});
+ assert.deepEqual(failedSurface({role:'assistant',content:'Done.'}),{});
 });

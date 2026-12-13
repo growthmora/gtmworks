@@ -264,6 +264,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
    // The Engine's Kanban notice (#2882): the Task and what happened to it, over the Agent's answer to it.
    :message.kind==='notice'&&message.notice?<li key={`notice${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="notice"><NoticeNote notice={message.notice} at={message.created_at} agent={conversation.agent_name} slug={slug}/></li>
+   // A provider's rate limit that left the person's message with no reply (#1493, #2520), read from the session: its line
+   // and reset under the message. The newest one, just seen end here, is the live line under the transcript, with its buttons.
+   :message.kind==='limit'?(index===messages.length-1&&engineLive?.ending&&engineLive.limit?null
+    :<li key={`limit${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="limit"><LimitLine kept agent={conversation.agent_name} resets={message.resets}/></li>)
    :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}

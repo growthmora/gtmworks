@@ -415,6 +415,14 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
  } finally { write.mockRestore(); }
 });
 
+// #3075: the search box opens the gallery on one role; its name is in the search, so its card is the one shown.
+test('the gallery opened on a role from the search box shows that role\'s card alone, its name in the search', async () => {
+ const screen = await render(<LanguageProvider language="en"><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles('en', false)} picked="meta"/></LanguageProvider>);
+ await expect.element(screen.getByRole('searchbox', { name: 'Search ready-made agents' })).toHaveValue('Meta ads manager');
+ await expect.element(screen.getByRole('heading', { name: 'Meta ads manager' })).toBeVisible();
+ await expect.element(screen.getByRole('heading', { name: 'Ad critic' })).not.toBeInTheDocument();
+});
+
 // #2983 (vault decision 0192): each category chip counts the roles the search finds, so a search that finds nothing reads 0 on
 // every chip instead of the whole gallery's counts.
 test('the category counts follow the search', async () => {

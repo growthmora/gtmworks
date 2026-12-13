@@ -1,5 +1,7 @@
 file: `projects.spec.ts`
 promise: A folder of an Agent's work folder opened as one of the Engine's own projects from the sidebar's + (#1497): the folder picker opens a folder and refuses one that is already a project, the new Conversation's first message names the project and the Engine makes its session in that folder, and the sidebar lists it under its project while the head names the project and its folder; a folder outside the Agent's own work folder is refused; rename, colour, hide, show and delete act on the Engine's project, deleting leaves the folder's files and Undo makes it again with its name and colour; IDEA.md is generated, written as typed, read back, and "Generate again" asks before it replaces it; a project another Member makes, renames, colours, hides, shows or deletes shows in this person's open sidebar within 40 seconds with no reload (#1692, #2070).
+promise: the section's place is held while its read is on its way, so the Conversations under it do not move when it lands (#3028).
+promise: a person with projects holds the height the section last had in this browser while it is read again, so its rows landing move nothing under it (#3028 review).
 runtime: 2 min
 also guarded by: conversation-projects.test.mjs and conversation-projects-server.test.mjs (the holder and the gate without a browser)
 decision: new (#1497)
@@ -16,3 +18,5 @@ decision: new (#1497)
 | `projects.spec.ts` "a project is created and changed, and keeps its saved status and goal" | removed | The Projects page is gone (#1034): a project is the name on a Card, which the Engine keeps, and the page's rows, goal and status went with it. |
 | `projects.spec.ts` "a viewer sees projects but cannot change them" | removed | The Projects page is gone (#1034): a project is the name on a Card, which the Engine keeps. |
 | `projects.spec.ts` "once the server has the saved status, a later change by someone else shows and is not overwritten" | removed | The Projects page is gone (#1034): a project is the name on a Card, which the Engine keeps. |
+| `projects.spec.ts` "the Projects section holds its place while its read is on its way, so the Conversations under it do not move" | stays | New (#3028, from #2730): the projects' read is held; the section's heading is drawn busy at once, and a Conversation row under it is at the same place once the read lands. |
+| `projects.spec.ts` "a person with projects keeps the Conversations under the section in place while it is read again" | stays | New (#3028 review): the projects' read is held on a reload; the section holds the height it last had, and a Conversation row under it is at the same place once the rows land. |

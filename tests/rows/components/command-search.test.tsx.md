@@ -8,3 +8,4 @@ runtime: —
 also guarded by: command-search.test.mjs (the Role's pool and the matching rule)
 also guarded by; command-search.spec.ts (the box through the server)
 decision: new (#1476)
+decision, extended (#3028 review): an App an Owner added is found once the box is open, the Apps read asked only then.

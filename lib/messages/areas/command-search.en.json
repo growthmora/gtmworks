@@ -32,5 +32,11 @@
   "searchSettingIn": "Settings · {0}",
   "searchKeyEscape": "Esc",
   "searchKeyControl": "Ctrl",
-  "searchKeyK": "K"
+  "searchKeyK": "K",
+  "searchGroupApps": "Apps",
+  "searchGroupRoles": "Ready-made agents",
+  "searchKindApp": "App",
+  "searchKindRole": "Ready-made agent",
+  "searchAppLine": "Connect apps",
+  "searchRoleLine": "Ready-made agents · Add it"
 }

@@ -7,11 +7,11 @@ import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
 import { settled } from '../settled';
 import { originOf } from '../lane.mjs';
-import { memberLoadProbe } from './in-page.mjs';
+import { holdConversationPages, memberLoadProbe } from './in-page.mjs';
 import { loadEngine, loadMessage, profileOf } from './engines.mjs';
 import { watchResources, cores } from './resources.mjs';
 import { stopReason } from './guard.mjs';
-import { deliveryFaults } from './delivery.mjs';
+import { deliveryEvidence, deliveryFaults } from './delivery.mjs';
 import { compareMarkdown, levelReport, markdown, runReport } from './measure.mjs';
 
 // The member-load workload (#3080): simultaneous Members of one Company, each in a browser of their own, signed in as
@@ -19,10 +19,13 @@ import { compareMarkdown, levelReport, markdown, runReport } from './measure.mjs
 // its earlier messages, send a message carrying a marker of its own, see the Engine begin the Turn, the model answer and
 // the reply drawn. A level is that many Members at once, repeated until each stage has the samples asked; the ramp climbs
 // level by level and stops at errors or runaway load (guard.mjs). Afterwards every page is read again and the stored
-// session too, and what each shows is checked against what was sent (delivery.mjs). The report is measure.mjs's.
+// session too, and what each shows is checked against what was sent (delivery.mjs): a required view or Engine read not
+// had is recorded as missing, so the level is inconclusive, never passed nor proven lost (#3104). The report is measure.mjs's.
 
 type Sample={level:number,round:number,member:string,kind:'private'|'team',stage:string,ms:number|null,state:'ok'|'failed'|'timedOut'|'unavailable',cold:boolean,mode:'live'|'replayed',delayed?:boolean,note?:string};
 export type Fault={dropStart?:boolean,delayEndMs?:number,delayReadMs?:number};
+// A view read only in part: why, and the rows it did draw.
+class Partial extends Error { constructor(why:string,readonly rows:Row[]) { super(why); } }
 export type WorkloadOptions={engine:'fake'|'pinned',levels:number[],samples:number,modelMs:number,fault:Fault,maxErrors:number,maxLoad?:number,levelLimitMs:number,out:string,name:string,baseline?:string,recovery:boolean};
 type Member={email:string,id:string,name:string};
 type Joined=Member&{context:BrowserContext,page:Page,agent:Agent,conversation:string,session:string};
@@ -45,7 +48,7 @@ const openLimit=15000; const turnLimit=60000;
 const earlier=3;
 
 /** Where a page's probe stands, read from the page. */
-type Probe={firstReal:number|null,details:number|null,pressed:number|null,marks:Record<string,{own:number|null,reply:number|null}>,lines:{at:number,kind:'start'|'end',run:string|null,end?:string}[],holdLive:number};
+type Probe={firstReal:number|null,details:number|null,sendable:number|null,pressed:number|null,marks:Record<string,{own:number|null,reply:number|null}>,lines:{at:number,kind:'start'|'end',run:string|null,end?:string}[],holdLive:number};
 /** A sample as a journey takes it: the level, round, Member and mode are added where it is kept. */
 type Taken=Omit<Sample,'level'|'round'|'member'|'mode'>;
 const probeOf=(page:Page)=>page.evaluate(()=>(window as unknown as {__memberLoad:Probe}).__memberLoad);
@@ -94,6 +97,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const context=await browser.newContext({viewport:{width:1440,height:900}});
    contexts.push(context);
    await context.addInitScript(memberLoadProbe,{dropStart:fault.dropStart===true,delayEndMs:fault.delayEndMs??0,delayReadMs:fault.delayReadMs??0});
+   if(fault.delayReadMs) await holdConversationPages(context,fault.delayReadMs);
    const page=await context.newPage();
    const agent=agents[at%agents.length];
    try { await signIn(page,member.email,`/c/${slug}/chat/${agent.id}`);
@@ -134,12 +138,12 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   await hydrated(teamBox); await teamBox.fill(`Team busy work of ${stamp}\nDELAY 3600\nREPLY done busy`); await teamBox.press('Enter');
   await expect(lead.page.locator('.msg[data-author=person]').filter({hasText:`Team busy work of ${stamp}`})).toBeVisible({timeout:30000});
 
-  const levels:{level:number,samples:Sample[],faults:ReturnType<typeof deliveryFaults>,stopped:string|null,resources?:Record<string,string>,notes:string[]}[]=[];
+  const levels:{level:number,samples:Sample[],delivery?:ReturnType<typeof deliveryEvidence>,stopped:string|null,resources?:Record<string,string>,notes:string[]}[]=[];
   const sent:{marker:string,conversation:string}[]=[];
   // Load or memory past the guard after a level's last round: the next level is not started, and the report says why.
   let pressure:string|null=null;
   for(const level of options.levels) {
-   if(pressure) { levels.push({level,samples:[],faults:[],stopped:`not started: ${pressure} after the level before`,notes:[]}); break; }
+   if(pressure) { levels.push({level,samples:[],stopped:`not started: ${pressure} after the level before`,notes:[]}); break; }
    const inLevel=joined.slice(0,level);
    // The recovery check is a round of its own before the measured ones, so it takes no measured sample's place.
    const rounds=Math.ceil(options.samples/level)+(options.recovery?1:0);
@@ -167,49 +171,100 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
    progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
+   const partial:{viewer:string,conversation:string,rows:Row[]}[]=[];
+   const missing:{viewer:string,conversation:string,source:'page'|'engine',reason:string}[]=[];
    const peeks:DeliveryFault[]=[];
+   // A required view read, or why it could not be: a page that did not open or draw, an Engine read that failed. A view
+   // not had is no evidence of lost work, nor of none lost: it is kept as missing, and the level cannot pass (#3104). A view
+   // read only in part is missing too, its rows kept for what they show (a row drawn twice or to the wrong reader).
+   const observe=async(viewer:string,conversation:string,source:'page'|'engine',read:()=>Promise<Row[]>)=>{
+    try { const rows=await read(); views.push({viewer,conversation,rows}); return rows; }
+    catch(error) {
+     if(error instanceof Partial) partial.push({viewer,conversation,rows:error.rows});
+     missing.push({viewer,conversation,source,reason:error instanceof Error?error.message.split('\n')[0]:String(error)});
+     return null;
+    }
+   };
+   // A private Conversation answered and its own read settled (the transcript's `aria-busy`, which holds while the newest read or an older
+   // one is out): rows a warm reload draws from its kept copy before the fresh read lands are never taken as the reread,
+   // and a read that settled with no row at all is evidence, not a page that did not draw (CodeRabbit on #3221). A read
+   // that failed leaves the kept copy and says so, and that copy proves nothing.
+   const drawn=async(page:Page,url:string,what:string)=>{
+    const response=await page.goto(url,{waitUntil:'commit'});
+    if(!response?.ok()) throw new Error(`${what} answered ${response?.status()??'nothing'}`);
+    const transcript=page.locator('.transcript:not(.sk-hold)');
+    await settled(transcript,what,{timeout:openLimit});
+    if(await page.locator('[data-refresh]').count()) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
+    return transcript;
+   };
    await Promise.all(inLevel.map(async member=>{
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
-    await member.page.goto(`/c/${slug}/conversations/${member.conversation}`,{waitUntil:'commit'});
-    // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read.
-    await expect.poll(async()=>{
+    await observe(member.name,member.conversation,'page',async()=>{
+     const transcript=await drawn(member.page,`/c/${slug}/conversations/${member.conversation}`,'their own Conversation');
+     // A read that settled with no row at all has nothing older to read: it is the whole view, and its messages are lost.
+     if(!(await rowsOf(member.page)).length) return [];
+     // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read,
+     // until every message and its reply are drawn, or the first message the setup sent is: only a view read back to its
+     // start shows a message or reply it lacks as lost (a page's edge can fall between a message and its reply).
+     const first=`Earlier message 1 from ${member.name}`;
+     const has=(rows:Row[],role:Row['role'],words:string)=>rows.some(row=>row.role===role&&row.text.includes(words));
+     const complete=(rows:Row[])=>mine.every(marker=>has(rows,'person',marker)&&has(rows,'agent',`done ${marker}`))||has(rows,'person',first);
+     await expect.poll(async()=>{
+      if(complete(await rowsOf(member.page))) return true;
+      await transcript.evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
+      return false;
+     },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
+     await settled(transcript,'their own Conversation\'s earlier rows',{timeout:openLimit}).catch(()=>{});
      const rows=await rowsOf(member.page);
-     if(mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`)))) return true;
-     await member.page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
-     return false;
-    },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
-    views.push({viewer:member.name,conversation:member.conversation,rows:await rowsOf(member.page)});
-    await member.page.goto(team,{waitUntil:'commit'});
-    await waitProbe(member.page,probe=>probe.firstReal,openLimit);
-    views.push({viewer:member.name,conversation:'team',rows:await rowsOf(member.page)});
+     if(!complete(rows)) throw new Partial('their own Conversation was not read back to its start within 60 s',rows);
+     return rows;
+    });
+    // The Team chat is drawn by the server from a fresh read of the Engine on each open, with no kept copy: a page that
+    // loaded without its "could not read" note shows the chat as it is now, an empty one included.
+    await observe(member.name,'team','page',async()=>{
+     const response=await member.page.goto(team,{waitUntil:'load'});
+     if(!response?.ok()) throw new Error(`the Team chat answered ${response?.status()??'nothing'}`);
+     await expect(member.page.locator('.transcript')).toBeVisible({timeout:openLimit});
+     if(await member.page.locator('.transcript .note[role=alert]').count()) throw new Error('the Team chat could not be read');
+     return rowsOf(member.page);
+    });
     // Every Member of the run signed in has a private Conversation, so a level of one checks it too.
     const other=joined[(joined.indexOf(member)+1)%joined.length];
     if(other!==member) {
-     await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
-     // A page that drew a Conversation after all is read once its own read settled; one that refused draws none.
-     const transcript=member.page.locator('.transcript');
-     if(await transcript.count()) await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}).catch(()=>{});
-     const peeked=await rowsOf(member.page);
-     views.push({viewer:member.name,conversation:other.conversation,rows:peeked});
-     // Not one row of it, its earlier messages included: a Member who may not read it sees none of it.
-     if(peeked.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${peeked.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`});
+     // The app refuses a Conversation its reader may not see with a not found (app/c/[slug]/conversations/[id]/page.tsx),
+     // the only answer that is a refusal: one that answered otherwise is read once its own read settled, and any other
+     // answer, or a read that never settled, is missing, never taken as nothing shown (CodeRabbit on #3221).
+     // Not one row of it, its earlier messages included: a Member who may not read it sees none of it, a read that never
+     // settled included.
+     const shown=(rows:Row[])=>{ if(rows.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${rows.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`}); };
+     const peeked=await observe(member.name,other.conversation,'page',async()=>{
+      const response=await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
+      if(response?.status()===404) return rowsOf(member.page);
+      if(!response?.ok()) throw new Error(`the other Member's Conversation answered ${response?.status()??'nothing'}`);
+      const transcript=member.page.locator('.transcript:not(.sk-hold)');
+      try { await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}); }
+      catch(error) { shown(await rowsOf(member.page)); throw error; }
+      return rowsOf(member.page);
+     });
+     shown(peeked??[]);
     }
-    // A read that failed is no evidence of lost work: it is noted and its delivery left unavailable, not checked as empty.
-    try { views.push({viewer:'Engine',conversation:member.conversation,rows:await engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main))}); }
-    catch(error) { notes.push(`${member.name}'s session could not be read from the Engine (${error instanceof Error?error.message:String(error)}): its stored delivery unavailable`); }
+    await observe('Engine',member.conversation,'engine',()=>{
+     if(!member.session) throw new Error('no Engine session was recorded for it');
+     return engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main));
+    });
    }));
    const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
-   const faults=[...unrecovered,...deliveryFaults({conversations,sent,views}),...peeks];
+   const delivery=deliveryEvidence({conversations,sent,views,missing,partial,seen:[...unrecovered,...peeks]});
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
    notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
-   // The opens told apart: the shared Team chat and the private Conversations, each cold and warm.
+   // Each journey's opens told apart, cold and warm (each journey is judged on both together).
    for(const kind of ['team','private'] as const) for(const cold of [true,false]) {
     const some=samples.filter(sample=>sample.kind===kind&&sample.cold===cold);
-    const {stages:split}=levelReport({level,samples:some});
+    const split=levelReport({level,samples:some}).journeys[kind].stages;
     const p95=(stage:string)=>split[stage].p95===null?'unavailable':`${split[stage].p95} ms`;
     notes.push(`${kind==='team'?'Team chat':'private'} opens, ${cold?'cold':'warm'}: first byte p95 ${p95('firstByte')} (${split.firstByte.measured}), first real messages p95 ${p95('messages')} (${split.messages.measured})${kind==='private'?`, Agent details p95 ${p95('details')} (${split.details.measured})`:''}`);
    }
-   levels.push({level,samples,faults,stopped,resources:watch.stop(),notes});
+   levels.push({level,samples,delivery,stopped,resources:watch.stop(),notes});
    if(stopped) break;
 
    async function journey(member:Joined,{level,round,recovering}:{level:number,round:number,recovering:boolean}) {
@@ -247,6 +302,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const heldBack={...plain,...(recovering?{delayed:true,mode:'replayed' as const}:{})};
     // From the open to the press: the box hydrated and Send enabled, as soon as the page let the Member send.
     take({kind:'private',cold,stage:'ready',...measured(opened,pressed)});
+    take({kind:'private',cold,stage:'sendable',...measured(opened,probe.sendable)});
     take({...plain,stage:'ownDrawn',...measured(pressed,own)});
     const start=pressed===null?undefined:probe.lines.find(line=>line.kind==='start'&&line.at>=pressed);
     const end=pressed===null?undefined:probe.lines.find(line=>line.kind==='end'&&line.end==='ended'&&line.at>=pressed);
@@ -270,7 +326,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    if(cold) await member.page.evaluate(()=>sessionStorage.clear()).catch(()=>{});
    const response=await member.page.goto(url,{waitUntil:'commit'}).catch(()=>null);
    if(!response||!response.ok()) {
-    for(const stage of kind==='private'?['firstByte','messages','details']:['firstByte','messages']) take({kind,cold,stage,ms:null,state:'failed',note:`the page answered ${response?.status()??'nothing'}`});
+    for(const stage of kind==='private'?['firstByte','messages','details','sendable']:['firstByte','messages']) take({kind,cold,stage,ms:null,state:'failed',note:`the page answered ${response?.status()??'nothing'}`});
     return null;
    }
    const origin=await member.page.evaluate(()=>performance.timeOrigin);
@@ -279,6 +335,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const firstByte=await member.page.evaluate(()=>{ const entry=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined; return entry&&entry.responseStart>0?entry.responseStart:null; });
    take({kind,cold,stage:'firstByte',ms:firstByte===null?null:Math.round(firstByte),state:firstByte===null?'unavailable':'ok'});
    take({kind,cold,stage:'messages',...measured(origin,firstReal)});
+   // The page's own readiness to send is not waited for here: the probe stamps it as it comes, and the journey reads it
+   // after its press, so watching for it never delays the scripted press it is told apart from (CodeRabbit on #3221).
    if(kind==='private') take({kind,cold,stage:'details',...measured(origin,details)});
    return origin;
   }
@@ -291,7 +349,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    model:engine.model,
    app:'the lane\'s production build (scripts/web.sh production), its own local Supabase stack, synthetic seed only',
    host:`${cores} cores, ${Math.round(Number(readFileSync('/proc/meminfo','utf8').match(/MemTotal:\s+(\d+)/)?.[1]??0)/1048576)} GB, ${process.platform}, Node ${process.version}`,
-   ramp:`${options.levels.join(', ')} Members at once; ${options.samples} measured samples asked per stage and level; model hold ${options.modelMs} ms`,
+   ramp:`${options.levels.join(', ')} Members at once; ${options.samples} measured samples asked per judged stage of each journey and level; model hold ${options.modelMs} ms`,
    fault:Object.keys(options.fault).length?JSON.stringify(options.fault):'none',
    guard:`stops past ${options.maxErrors} errors, ${options.maxLoad===Infinity?'':`a load average past ${options.maxLoad??2*cores}${options.maxLoad===undefined?' (twice the cores)':' (chosen for the run)'}, `}under 10% memory free, or ${Math.round(options.levelLimitMs/1000)} s a level`,
    agents:'2 (Lead, the main Agent, and Mona), each on a profile of its own; each Member\'s Conversation with one of them in turn',

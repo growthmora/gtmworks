@@ -78,11 +78,12 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={}}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks}) {
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null}) {
  const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
- const leaving=useLeave(); const [query,setQuery]=useState(''); const [category,setCategory]=useState<Category|'all'>('all');
+ // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
+ const leaving=useLeave(); const [query,setQuery]=useState(()=>roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>('all');
  const [failure,setFailure]=useState('');
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.

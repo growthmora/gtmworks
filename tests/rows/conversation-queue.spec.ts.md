@@ -1,6 +1,7 @@
 file: `conversation-queue.spec.ts`
 promise: The queue above the box (#1500; spec #1460 A98–A107): messages sent while a Turn runs wait in the person's own browser, never in the Engine's queue or a table, and show as "N queued" with each message's words in the order sent; after a reload the same queue shows; each is handed to the Engine as its own Turn, in order, once the Turn before ends.
 promise: A queued message edited in the box (the box's own words set aside and brought back) runs with its new words; a deleted one never runs, and Undo puts one back in its place; Send next runs the chosen one first; Stop pauses the queue, also after a reload, until Resume, and Send next then sends one alone while the rest stay paused; a message sent while a reply waits for its rate limit's reset is held and sent after that reply.
+promise: The rate limit case first moves the lane's server clock on, as an earlier spec on the lane moves it, so the fake Engine's reset keeps the lane's time (#3153).
 promise: "Steer with this" sends a queued message into the running Turn while the rest stay queued.
 promise: One the Engine took whose answer was lost is asked again under its key and runs once.
 promise: One whose key the server does not know (its hand-off never arrived, or the server let the key go) is neither sent nor dropped but kept "Maybe sent" for the person, also when another device sent the same words meanwhile; Send next runs it once.
@@ -10,6 +11,7 @@ runtime: 4 min
 also guarded by: components/conversation-queue.test.tsx (the panel and the browser's queue alone)
 decision: new (#1500)
 decision, extended (#2534)
+decision, extended (#3153)
 
 ## Cases
 

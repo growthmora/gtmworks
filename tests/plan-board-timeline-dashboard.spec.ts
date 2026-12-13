@@ -110,11 +110,17 @@ test('through the gate, a board\'s Dashboard starts with four tiles that its Mem
  } finally { await visitor.dispose(); for(const one of [admin,viewer]) await one.context.close(); }
 });
 
-/** Drags a part of a card's bar on the Timeline by whole days, the way the page reads, and lets go. */
+/**
+ * Drags a part of a card's bar on the Timeline by whole days, the way the page reads, and lets go. The board's read, or a
+ * write's answer, draws the Timeline anew: its box is read once the board settled and the bar is drawn (#3223).
+ */
 async function dragBar(page:Page,inner:FrameLocator,name:string,part:'bar'|'due',days:number,rtl:boolean) {
  const bar=inner.locator('.timeline-bar',{hasText:name});
  const handle=part==='bar'?bar.locator('.timeline-bar-name'):bar.locator('.timeline-end.due');
- const box=(await handle.boundingBox())!;
+ await settled(inner.locator('#canvas'),'the board');
+ await expect(handle).toBeVisible();
+ const box=await handle.boundingBox();
+ if(!box) throw new Error(`The ${part==='bar'?'name':'due end'} of ${name}'s bar on the Timeline has no box to drag`);
  const x=box.x+box.width/2, y=box.y+box.height/2, by=(rtl?-1:1)*days*24;
  await page.mouse.move(x,y);
  await page.mouse.down();

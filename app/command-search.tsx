@@ -19,6 +19,8 @@ type BoxConversation={id:string,title:string,agent:string,agentName:string,at:st
 type BoxMessage={id:string,snippet:string};
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';
+import { useAppsSheet } from './apps-sheet-open';
+import { useCompanyApps, useHeldApps } from './company-apps-read';
 
 // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
 // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
@@ -36,8 +38,8 @@ export function SearchBoxButton() {
  return <button type="button" className="circle-btn" id="btn-search" aria-label={t('search')} title={t('search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/></button>;
 }
 
-const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',actions:'searchGroupActions',settings:'searchGroupSettings'};
-const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',settings:'searchKindSetting'};
+const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -47,10 +49,10 @@ function Marked({name,words}:{name:string,words:string[]}) {
  return <>{name.slice(0,span[0])}<mark className="hl">{name.slice(span[0],span[1])}</mark>{name.slice(span[1])}</>;
 }
 
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
- const {slug,company,person,role,writer,installOwner,agents,conversations:readConversations,messages:readMessages}=who;
- const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace();
+ const {slug,company,person,role,writer,installOwner,agents,roles,conversations:readConversations,messages:readMessages}=who;
+ const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
@@ -98,7 +100,10 @@ export function CommandSearch(who:Who) {
  // The field is drawn once the box is open, and takes the focus then.
  useEffect(()=>{ if(open) field.current?.focus(); },[open]);
 
- const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,t}),[slug,role,writer,installOwner,agents,t]);
+ // The Apps an Owner added to Connect apps, by name (#3028 review): the list Connect apps read, asked for only while the box is open.
+ const heldApps=useHeldApps({company,person,language});
+ const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
+ const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,roles,added,t}),[slug,role,writer,installOwner,agents,roles,added,t]);
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
@@ -154,6 +159,8 @@ export function CommandSearch(who:Who) {
   try { localStorage.setItem(recentKey,JSON.stringify(next)); } catch { /* storage off: Recent stays as it was */ }
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
   returnTo.current=null; hide();
+  // An App opens Connect apps on its own page, over the page that is open (#3075).
+  if(entry.app) { openApps?.(null,entry.app); return; }
   // Settings remember the page they open over (a setting, or an action such as Invite a Member that opens them); from
   // one Settings page to another, that page stays the way back.
   if(entry.href.split(/[?#]/)[0]===`/c/${slug}/settings`&&!overSettings()) rememberOpener();
@@ -211,6 +218,7 @@ export function CommandSearch(who:Who) {
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const outside=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(outside) hide(); }}
   onClose={()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); }}>
+  {open&&<AppsRead company={company} person={person} language={language}/>}
   {open&&<div className="pal__in-box">
    <div className="pal__top">
     <span className="pal__sic" aria-hidden="true"><ShellIcon name="search"/></span>
@@ -242,3 +250,6 @@ export function CommandSearch(who:Who) {
  </dialog>;
  return <span ref={anchor} hidden>{open&&createPortal(dialog,document.body)}</span>;
 }
+
+// Asks for the Company's Apps (Connect apps' own read, kept for its few seconds) while the box is open, never at every page.
+function AppsRead(reader:{company:string,person:string,language:string}) { useCompanyApps(reader); return null; }

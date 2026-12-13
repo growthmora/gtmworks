@@ -49,6 +49,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 
 | Concern | File |
 |---|---|
+| A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
@@ -73,6 +74,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The open Turn as it happens on the page | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
+| The first messages the page's server read drawn in its HTML until the page has hydrated, the same on the server and in the browser's first draw; the transcript then takes their place (#3028) | `first-preview.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |

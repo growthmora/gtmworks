@@ -40,7 +40,8 @@ test('a loopback POST moves the server clock on, never back, and any other reque
       [JSON.stringify({ by: 7200000 }), {}, 409],
       ['not json', {}, 400],
       [JSON.stringify({ by: 1000 }), { address: '10.0.0.5' }, 404],
-      [JSON.stringify({ by: 1000 }), { method: 'GET' }, 404],
+      [JSON.stringify({ by: 1000 }), { method: 'PUT' }, 404],
+      [JSON.stringify({ by: 1000 }), { method: 'GET', address: '10.0.0.5' }, 404],
     ]) {
       const refused = post(body, options);
       assert.equal(handle(refused.path, refused.request, refused.response), true);
@@ -50,6 +51,19 @@ test('a loopback POST moves the server clock on, never back, and any other reque
     assert.ok(Date.now() - now() < 17000, 'a refused move moved nothing');
     const other = post('', { path: '/api/health' });
     assert.equal(handle(other.path, other.request, other.response), false, 'every other path is the app\'s');
+  } finally { Date.now = now; }
+});
+
+test('a loopback GET tells how far ahead the server clock runs, so a fake Engine on the lane keeps its time (#3153)', () => {
+  const now = Date.now;
+  try {
+    const handle = testClock({ GTMWORKS_TEST_CLOCK: 'true' });
+    const read = () => { const asked = post('', { method: 'GET' }); assert.equal(handle(asked.path, asked.request, asked.response), true); return asked; };
+    assert.deepEqual([read().response.status, JSON.parse(read().response.body)], [200, { offset: 0 }]);
+    const moved = post(JSON.stringify({ by: 16000 }));
+    handle(moved.path, moved.request, moved.response); moved.send();
+    assert.deepEqual(JSON.parse(moved.response.body), { offset: 16000 });
+    assert.deepEqual(JSON.parse(read().response.body), { offset: 16000 });
   } finally { Date.now = now; }
 });
 

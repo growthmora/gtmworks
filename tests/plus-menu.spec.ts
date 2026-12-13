@@ -99,7 +99,7 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
 test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Agents they see, each with its face, name and @name, and not Reach',async({page})=>{
  for(const path of [`/c/rs-learning/chat/${faye}`,`/c/rs-learning/conversations/${conversations.contributor}`]) {
   if(path.includes('/chat/')) await signIn(page,'reviewer@example.com',path); else await page.goto(path);
-  const plus=page.getByRole('button',{name:'More: attach, call someone'});
+  const plus=page.getByRole('button',{name:path.includes('/chat/')?'More: attach, connect apps, call someone':'More: attach, add a link, connect apps, call someone'});
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded','true');
   await expect(page.getByRole('menuitem',{name:/^Attach a file/})).toBeFocused();
@@ -119,7 +119,7 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
 
 test('in a Conversation the Administrator\'s Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- const plus=page.getByRole('button',{name:/^More: attach, call someone, commands/});
+ const plus=page.getByRole('button',{name:/^More: attach, connect apps, call someone, commands/});
  await plus.click();
  // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
  // Attach a file comes first (#1608), then Connect apps before the Agents (#2707), and /agent alone under Commands.
@@ -146,7 +146,7 @@ test('integration: on the Engine a command typed in an Agent\'s own Conversation
 
 test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Channels are switched off (#922)',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- const plus=page.getByRole('button',{name:'More: attach, call someone, commands'});
+ const plus=page.getByRole('button',{name:'More: attach, connect apps, call someone, commands'});
  await plus.click();
  await expect.poll(async()=>(await groups(page))['Call an agent']).toEqual(expect.arrayContaining(['Faye','Reach','Sage']));
  const found=await groups(page);

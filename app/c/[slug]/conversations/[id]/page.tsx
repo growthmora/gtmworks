@@ -25,6 +25,8 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
+import { firstMessagesOf } from '@/lib/conversation-messages/first';
+import { FirstPreview } from '@/app/conversation/first-preview';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -34,18 +36,22 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
  const [{t,language},reader,{data:found}]=await Promise.all([getI18n(),companyOf(slug),
-  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening`).eq('id',id).maybeSingle():{data:null}]);
+  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
  if(!company||!isUuid(id)) notFound();
  const conversation=found?.company_id===company.id?found:null;
  if(!conversation) notFound();
+ // Whether it was a person's open, a prefetch or the page drawn again (#762).
+ const render=renderKind(await headers(),`/c/${slug}/conversations/${id}`);
+ // A person's open reads its newest messages now, beside the frame's reads (#3028), and draws them with the page; the
+ // transcript waits for them behind its own placeholder, so the frame never does. A prefetch or the page drawn again does
+ // not ask the Engine: the transcript open already holds its messages, and reads them itself.
+ const firstMessages=render==='open'?firstMessagesOf(db,company.id,conversation,user.id):undefined;
  markOpen('frame',timing);
  // The reader's name and Role go out now, beside the page's own reads (the Company's layout reads the same, lib/company-reader).
  const readerRead=companyReader(slug);
  // Each step's time, written once the response has gone (docs/production-logs.md: chat_opened).
- // Whether it was a person's open, a prefetch or the page drawn again (#762).
- const render=renderKind(await headers(),`/c/${slug}/conversations/${id}`);
  after(()=>logOpen(timing,company.id,id,render));
  // The Agent's details beside the chat, while it is still attached to the company, and the reader's role. The details'
  // reads go out now with them, not after the frame's reads (decision 0042): they are the page's longest, and the page
@@ -81,15 +87,16 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 
 // The chat, drawn from its frame: its messages are its Engine session's, read on their own request (#875), and `open`
 // (#876) says the socket this process holds follows a Turn of it (#1473), which the chat follows live from the start. The boundary is kept so the
 // page's first bytes leave before the transcript's script.
-function Loaded({frame,team,open,limited,owner}:{frame:ReturnType<typeof conversationFrame>,team:boolean,open:boolean,limited:number|null,owner:boolean}) {
+function Loaded({frame,team,open,limited,owner,first}:{frame:ReturnType<typeof conversationFrame>,team:boolean,open:boolean,limited:number|null,owner:boolean,first?:ReturnType<typeof firstMessagesOf>}) {
  // Everything outside this boundary is drawn by now, so the page's first bytes leave next.
  markOpen('firstByte');
- return <EngineLoaded key={frame.conversation.id} initial={frame} team={team} open={open} limited={limited===null?undefined:new Date(limited).toISOString()} owner={owner}/>;
+ // The first messages read here are drawn in the page's HTML, and the transcript takes their place once hydrated (#3028).
+ return <FirstPreview key={frame.conversation.id} first={first}><EngineLoaded initial={frame} team={team} open={open} limited={limited===null?undefined:new Date(limited).toISOString()} owner={owner} first={first}/></FirstPreview>;
 }

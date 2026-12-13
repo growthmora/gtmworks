@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import { appOrigin, serverLogOf } from './lane.mjs';
+import { appOrigin, laneClock, serverLogOf } from './lane.mjs';
 import { testClockPath } from '../lib/test-hooks.mjs';
 
 // The lane's server time, moved or waited on by events, never by real time going by (#2753, spec #2749). The lane's web
@@ -11,6 +11,8 @@ import { testClockPath } from '../lib/test-hooks.mjs';
 export async function moveServerClockOn(ms: number) {
  const moved = await fetch(`${appOrigin}${testClockPath}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ by: ms }) });
  if (moved.status !== 200) throw new Error(`the lane's server clock did not move: ${moved.status} ${await moved.text()}`);
+ // A fake Engine this worker runs keeps the server's time from here (tests/lane.mjs, #3153).
+ laneClock.offset = (await moved.json() as { offset: number }).offset;
 }
 
 /** The worker's loops that pass every ten seconds or sooner on a lane (worker/index.mjs): what a pass "a while later" means. */

@@ -121,5 +121,9 @@
   "conversationOpenNewTab": "افتح في تبويب جديد",
   "conversationCopyLink": "انسخ الرابط",
   "conversationLinkCopied": "الرابط اتنسخ",
-  "conversationLinkNotCopied": "الرابط ماتنسخش. جرّب تاني."
+  "conversationLinkNotCopied": "الرابط ماتنسخش. جرّب تاني.",
+  "conversationRetryNotCancelledEngine": "ماقدرناش نلغي المحاولة: محرك الوكلاء مش متاح دلوقتي. جرّب تاني.",
+  "conversationRetryNotCancelledRole": "ماقدرناش نلغي المحاولة: دورك مابقاش يسمح بالكتابة في المحادثة دي.",
+  "conversationRetryNotCancelledGone": "ماقدرناش نلغي المحاولة: المحادثة دي أو الوكيل بتاعها مش موجودين.",
+  "conversationRetryNotCancelledFailed": "ماقدرناش نلغي المحاولة: الطلب ماوصلش. جرّب تاني."
 }
