@@ -60,7 +60,11 @@ ADR 0040 holds, and nothing checks a profile again:
   text kept but the one `name:` line, its lock taken off, and the hub's record of it dropped; the reserved name's own lock
   record stays, so an Administrator's unlock still holds. One Activity log line tells the Administrators
   (`record_reserved_skill_renamed`). A second start finds nothing on a reserved name and renames nothing. The plugin
-  reads each profile's Skills folder under the Engine's own `_profile_scope`, the scope its Skills routes use: v0.23.0's
+  writes each rename on the profile's own record in the Engine (`skills/.gtmworks-renames.json`, #3126) before its first
+  step and moves the folder off the name last, so an Engine stopped part way has the rename finished by the next start;
+  a rename stays on that record, answered at every start (`GET /api/plugins/gtmworks/reserved-skills` for the space),
+  until the worker says it logged it (`POST /api/plugins/gtmworks/reserved-skills/logged`), so each gets one line.
+  The plugin reads each profile's Skills folder under the Engine's own `_profile_scope`, the scope its Skills routes use: v0.23.0's
   `tools.skill_manager_tool._skills_dir()` answers the module-global `SKILLS_DIR` those routes retarget per request, so under
   the home-only `_config_profile_scope` a rename on `co-<company>` beside the start's write to the space read the space's
   folder and renamed the shared `company-knowledge` away (#3158).
