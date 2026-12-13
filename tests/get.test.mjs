@@ -36,6 +36,8 @@ const mainSandboxRef=`ghcr.io/${repo}-sandbox:main@sha256:${sandboxHex}`;
 const mainAddonRef=`ghcr.io/${repo}-plan-board:0.1.0@sha256:${mainAddonHex}`;
 // The Engine image a release's template pins (#3116).
 const engineRef=`nousresearch/hermes-agent:v9.9.9@sha256:${'e'.repeat(64)}`;
+// The alpine helper a release's installer names (#3186), here one of its own so its download is told apart.
+const alpineRef=`alpine:3.99@sha256:${'d'.repeat(64)}`;
 
 // Every system tool but docker, curl and the schedulers the updater is put in (#443), and date, which each machine's
 // own bin shadows with its clock (#3138), so a test can take Docker away without taking sh, sed or node with it.
@@ -62,6 +64,8 @@ assert.ok(installText.includes('opt/data/*'),'install.sh restores opt/data/* ent
 const installerTemplate=`#!/bin/sh
 release_image=@REF@
 sandbox_image=@SANDBOX@
+# The helper the backup before a drop runs (#3186), which an automatic update downloads first (#3116).
+alpine_image=@ALPINE@
 # restore accepts opt/data/* (the Agents' data, #349)
 # restore accepts .engines/* (each Engine's key, #385)
 # restore accepts engines|engines/* (each Company's Engine data, #386)
@@ -161,7 +165,7 @@ case "$*" in
    esac
   done
   [ "$wd" = /app/release-source ] || exit 9
-  sed -e "s#@REF@#$ref#g" -e "s#@SANDBOX@#$sandbox#g" "$FIXTURE/template-install.sh" > "$out/install.sh"
+  sed -e "s#@REF@#$ref#g" -e "s#@SANDBOX@#$sandbox#g" -e "s#@ALPINE@#$ALPINE_REF#g" "$FIXTURE/template-install.sh" > "$out/install.sh"
   sed -e "s#@REF@#$ref#g" -e "s#@ADDON@#$ADDON_REF#g" "$FIXTURE/template-compose.yml" > "$out/docker-compose.install.yml"; exit 0;;
  *' cat /app/release-source/scripts/get.sh')
   # Each image carries its own get.sh (#437): a fixture one when the test wrote it, this branch's otherwise; an image
@@ -283,7 +287,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  writeFileSync(join(fixture,'releases.json'),JSON.stringify(list.map(tag=>({url:'x',name:`Release ${tag}`,tag_name:tag,draft:false,immutable:false,prerelease:prerelease.includes(tag),body:'notes, "tag_name": "v9.9.9", "prerelease": true'})),null,2));
  for(const [tag,release] of Object.entries(releases)) {
   mkdirSync(join(fixture,tag));
-  writeFileSync(join(fixture,tag,'install.sh'),installerTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@SANDBOX@',sandboxRef(tag)));
+  writeFileSync(join(fixture,tag,'install.sh'),installerTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@SANDBOX@',sandboxRef(tag)).replaceAll('@ALPINE@',alpineRef));
   const compose=composeTemplate.replaceAll('@REF@',ref(tag));
   writeFileSync(join(fixture,tag,'docker-compose.install.yml'),release.addon?compose.replaceAll('@ADDON@',addonRef(tag)):compose.replace(/  plan-board:\n.*\n/,''));
   writeFileSync(join(fixture,'migrations',release.hex),release.migrations.join('\n')+'\n');
@@ -301,7 +305,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
   UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
  const clockFile=join(root,'clock');
- const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),REAL_DATE:join(tools,'date'),CLOCK_FILE:clockFile,FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,ENGINE_REF:engineRef,...logs};
+ const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),REAL_DATE:join(tools,'date'),CLOCK_FILE:clockFile,FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,ENGINE_REF:engineRef,ALPINE_REF:alpineRef,...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
@@ -949,7 +953,7 @@ test('a first install the machine stopped in is finished with the build it began
  assert.equal(stopped.signal,'SIGKILL',stopped.stderr);
  assert.equal(m.file('.gtmworks-version'),'','the installer stopped before it could be recorded after the run');
  assert.equal(m.file('.gtmworks-pending'),`main@sha256:${mainHex}\n`);
- assert.equal(m.file('.gtmworks-pending.d/install.sh'),readFileSync(join(m.env.FIXTURE,'template-install.sh'),'utf8').replaceAll('@REF@',mainRef).replaceAll('@SANDBOX@',mainSandboxRef));
+ assert.equal(m.file('.gtmworks-pending.d/install.sh'),readFileSync(join(m.env.FIXTURE,'template-install.sh'),'utf8').replaceAll('@REF@',mainRef).replaceAll('@SANDBOX@',mainSandboxRef).replaceAll('@ALPINE@',alpineRef));
  const newer=hex('9');
  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
  m.clear();
@@ -1042,7 +1046,7 @@ test('a main install goes back to the exact main build it ran, by its digest and
  const updated=m.gtmworks(['update'],{extra:{MAIN_HEX:newer}});
  ok(updated);
  assert.equal(updated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}: gtmworks update --version main@sha256:${mainHex}`);
- assert.equal(m.file(`.gtmworks-main/${mainHex}/install.sh`),readFileSync(join(m.env.FIXTURE,'template-install.sh'),'utf8').replaceAll('@REF@',mainRef).replaceAll('@SANDBOX@',mainSandboxRef));
+ assert.equal(m.file(`.gtmworks-main/${mainHex}/install.sh`),readFileSync(join(m.env.FIXTURE,'template-install.sh'),'utf8').replaceAll('@REF@',mainRef).replaceAll('@SANDBOX@',mainSandboxRef).replaceAll('@ALPINE@',alpineRef));
  m.clear();
  // main has moved on (MAIN_HEX is still the newer build): the command goes back to the exact one before.
  ok(m.gtmworks(updated.stdout.trim().split('\n').at(-1).split(': gtmworks ')[1].split(' '),{extra:{MAIN_HEX:newer}}));
@@ -2438,13 +2442,13 @@ test('an automatic update downloads its work sandbox and Engine images before it
  const lastAsked=steps.findLastIndex(step=>step.includes('scripts/engines-busy.mjs'));
  assert.ok(lastAsked>0,'it asked the Engines');
  const pulled=image=>steps.findIndex(step=>step===`pull ${image}`);
- for(const image of [ref('v1.10.0'),sandboxRef('v1.10.0'),engineRef]) {
+ for(const image of [ref('v1.10.0'),sandboxRef('v1.10.0'),engineRef,alpineRef]) {
   assert.ok(pulled(image)>=0&&pulled(image)<lastAsked,`${image} is downloaded before the last asking`);
  }
  // Before the first asking too, so a download that fails changes nothing and keeps nobody waiting.
  const firstAsked=steps.findIndex((step,at)=>at>pulled(ref('v1.10.0'))&&step.includes('scripts/engines-busy.mjs'));
  assert.ok(firstAsked<lastAsked,'asked twice after the release was downloaded');
- for(const image of [sandboxRef('v1.10.0'),engineRef]) assert.ok(pulled(image)<firstAsked,`${image} is downloaded before the first asking`);
+ for(const image of [sandboxRef('v1.10.0'),engineRef,alpineRef]) assert.ok(pulled(image)<firstAsked,`${image} is downloaded before the first asking`);
  assert.deepEqual(steps.slice(lastAsked+1).filter(step=>/^(pull|build|compose (pull|build))\b/.test(step)),[],'no download or build after the last asking');
  // A person's own update is unchanged: its installer downloads them.
  const own=machine(t);

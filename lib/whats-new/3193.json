@@ -1,0 +1,6 @@
+{
+ "issue": 3193,
+ "date": "2026-12-13",
+ "en": { "title": "A ready-made agent whose ask didn’t finish can be asked for again", "body": "When the main agent couldn’t finish making a ready-made agent, because its model’s provider hit a limit or the agent engine restarted, the gallery card now says so, with when the limit resets, and offers Ask again in the same chat instead of reading “Asked” forever." },
+ "ar": { "title": "الوكيل الجاهز اللي طلبه مخلّصش تقدر تطلبه تاني", "body": "لما الوكيل الرئيسي ميخلّصش عمل وكيل جاهز، عشان مزوّد النموذج وصل لحد أو محرك الوكلاء اتعمله إعادة تشغيل، كارت المعرض بقى بيقول كده، ومعاه إمتى الحد هيتجدّد، وبيديك «اطلبه تاني» في نفس الشات بدل ما يفضل مكتوب «اتطلب» على طول." }
+}

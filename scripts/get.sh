@@ -762,8 +762,8 @@ ROW
 # An automatic update asks whether the install is still quiet right before it switches (#3079), and its installer then
 # recreates the Engines. So that no download is left between that last asking and the recreation, where a Turn begun
 # meanwhile would be cut (#3116), every image the installer runs before its Engines start is downloaded before the first
-# asking: the node helper that validates the settings, the gateway that checks its configuration, the work sandbox image
-# and the Engine image of the release's template. The installer's own pulls of them then find them here. A download that
+# asking: the node helper that validates the settings, the alpine helper the backup before a drop runs, the gateway that
+# checks its configuration, the work sandbox image and the Engine image of the release's template. The installer's own pulls of them then find them here. A download that
 # fails stops the update before anything is changed. A person's own update and Update now leave the downloads to the
 # installer, as before.
 automatic_images() {
@@ -773,7 +773,7 @@ automatic_images() {
   # read stops the update rather than leave the Engine's download after the last asking.
   engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
   [ -n "$engine_image" ] || return 1
-  helpers=$(sed -n 's/^node_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
+  helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
   gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
   for one in $helpers $gateway_image $engine_image; do docker pull "$one" || return 1; done
 }

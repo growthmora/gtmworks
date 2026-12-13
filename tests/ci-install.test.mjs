@@ -531,15 +531,17 @@ test('keep_release_image builds the area\'s fixed release from its own checkout,
   }
 });
 
-// #423: `./ci.sh install` loads every image the proof runs from the host, found by name in the proof's files; the local
-// registry's image is named in the lib (start_registry), so the lib is one of the files it reads.
+// #423: `./ci.sh install` loads every image the proof runs from the host; the local registry's image is named in the lib
+// (start_registry), with the checks' other helpers, each pinned by digest once there (#3164), and the lane lists them
+// from those lines.
 test('./ci.sh install loads the images the lib names too', () => {
   // The lane's list is the install machine's (#608).
   assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /images=\$\(bash scripts\/ci-install-machine\.sh images\)/);
-  const lane = readFileSync(resolve('scripts/ci-install-machine.sh'), 'utf8').split('\n').find(line => line.includes('registry:[0-9.]+'));
-  assert.ok(lane, 'the lane finds the images by name');
-  assert.match(lane, /scripts\/ci-install-check\.sh scripts\/ci-install-lib\.sh/);
-  assert.match(lib, /registry:2\.8\.3/, 'the registry image is named in the lib');
+  const lane = readFileSync(resolve('scripts/ci-install-machine.sh'), 'utf8').split('\n').find(line => line.includes('_image='));
+  assert.ok(lane, 'the lane finds the helpers where the lib names them');
+  assert.match(lane, /scripts\/ci-install-lib\.sh$/);
+  assert.match(lib, /^registry_image='registry:2\.8\.3@sha256:[a-f0-9]{64}'$/m, 'the registry image is named in the lib');
+  assert.match(lib, /docker run -d --name install-registry -p 127\.0\.0\.1:5000:5000 "\$registry_image"/);
 });
 
 // #504: an update of a sandbox-enabled release with two Companies that fails rolls back to that release's own sandboxes.
