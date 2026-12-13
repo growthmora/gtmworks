@@ -1,7 +1,7 @@
 {
  "title": "Connect apps",
  "connected": "connected",
- "subOwner": "For each app, you choose which agents use it. Anything that publishes, spends or messages a customer is handed to you, whatever the app.",
+ "subOwner": "For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.",
  "subOther": "Connecting apps and choosing which agents use them is done by an Administrator only.",
  "search": "Search apps",
  "searchHint": "Search apps, e.g. Notion",
@@ -465,6 +465,8 @@
  "ownResultUnchecked": "{0}: added; the engine hasn’t tested it yet",
  "ownResultHad": "{0}: had it already, left as it was",
  "ownResultFailed": "{0}: not added",
+ "ownResultLogWritten": "{0}: had it already; its line in the Activity log is written now",
+ "ownResultLogMissing": "Its line in the Activity log wasn’t written. Add it again for {0} to write it.",
  "addressSplit": "These agents hold different servers under this name:",
  "tokenReplace": "Replace for every agent",
  "tokenReplaceHint": "To replace the token (a rotated one), type the new one and press Replace for every agent: {0} use it from the next run. Turning it on for one more agent uses the token typed here too.",
