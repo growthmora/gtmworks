@@ -73,11 +73,14 @@ export const deleteConversation=withActionLog('deleteConversation',async functio
 // A read is timed by this server's clock as well as the database's (#2904): the Conversation's activity is often a time
 // this server heard, so a read now must not fall behind it when this server's clock runs ahead of the database's. It is
 // `Date.now()`, the clock that activity is timed by (the browser suite moves only it, lib/test-hooks.mjs).
-export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean):Promise<{state:'done',done:string[]}|{state:'refused'}> {
+// It also takes the activity time the person was shown for each (`shown`, the sidebar's `at`, #3028): that time is the
+// Engine session's, timed by the Engine's clock, which may run ahead of both, and a read is never older than what it read.
+export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean,shown:Record<string,string>={}):Promise<{state:'done',done:string[]}|{state:'refused'}> {
  const db=await supabase();
  const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
  if(mark!=='pin'&&mark!=='read'||typeof on!=='boolean'||!ids.length||!await actionAllowed(db,'markConversations',company)) return {state:'refused'};
- const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on,server_now:new Date(Date.now()).toISOString()});
+ const at=(id:string)=>{ const time=shown&&typeof shown==='object'?(shown as Record<string,unknown>)[id]:undefined; return typeof time==='string'&&Number.isFinite(Date.parse(time))?new Date(time).toISOString():null; };
+ const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on,server_now:new Date(Date.now()).toISOString(),shown:ids.map(at)});
  if(error) { logActionFailure('markConversations',error); return {state:'refused'}; }
  const done=((data||[]) as unknown[]).filter((id):id is string=>typeof id==='string');
  return done.length?{state:'done',done}:{state:'refused'};
