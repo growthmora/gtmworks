@@ -16,6 +16,14 @@ there stays off. A hub Skill stops being tracked by the hub (skills/.hub/lock.js
 it back under the reserved name. Answers [{"from", "to"}] for each Skill renamed; a profile holding none is unchanged, so
 a second start renames nothing.
 
+#3126: each rename is written on the profile's own record (`skills/.gtmworks-renames.json`, beside the Engine's lock
+record, ADR 0039) before its first step, and its steps run with the one that takes the folder off the reserved name last,
+every step before it safe to repeat (the lock record, the hub's record, the name line). An Engine that stops between two
+steps leaves the next start to finish the rename from that record; no stop after the move leaves the hub tracking the
+reserved name. A rename done is answered at every start until the worker says it wrote its Activity log line
+(`acknowledge`, the `/reserved-skills/logged` route), so a lost answer, a stopped worker or a failed log call still logs
+it once.
+
 For a Company's shared space the caller names only a Skill gtmworks did not write (lib/shared-skills.mjs `owns`): the
 space's own folder is where gtmworks's shared Skills live. Read and written under the dashboard's await-safe profile scope
 (hermes_cli.web_server_profiles._config_profile_scope), as hub.py and skill_locks.py are; only a Company's or an Agent's
@@ -131,6 +139,7 @@ def _replace(path, data: bytes) -> None:
 
 
 def _unlock(engine, old: str, new: str) -> None:
+    """The new name's lock record unlocked, beside the rest of the old name's record; safe to write again."""
     path = engine.usage_file()
     with engine.usage_lock():
         data = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
@@ -143,60 +152,164 @@ def _unlock(engine, old: str, new: str) -> None:
         tmp.replace(path)
 
 
-def _move(engine, name: str, folder, front, skills) -> str:
-    """One Skill moved off `name` to the first free `<name>-own`, put back whole if any step stops part way."""
-    new = _free(name, skills, folder.parent)
-    # The Engine keys a Skill's lock record and its hub record by the Skill's name, its front matter's when it has one,
-    # else its folder's.
-    known = list(dict.fromkeys(key for key in (front, folder.name) if key))
-    with engine.locks([folder.name, new]):
-        destination = folder.parent / new
+def _untrack(engine, keys) -> None:
+    """The hub's record of the Skill under each of its keys dropped; safe to drop again."""
+    hub = engine.hub()
+    for key in keys:
+        if hub.get_installed(key):
+            hub.record_uninstall(key)
+
+
+def _rename_text(skill_md, new: str) -> None:
+    """The SKILL.md's front matter naming `new`, the rest byte for byte; writing it again changes nothing."""
+    original = skill_md.read_bytes()
+    renamed = _renamed_text(original.decode("utf-8"), new).encode("utf-8")
+    if renamed != original:
+        _replace(skill_md, renamed)
+
+
+def _move_folder(origin, destination) -> None:
+    origin.rename(destination)
+
+
+# #3126: each rename is written down on the Engine side, in the profile's own Skills folder beside the Engine's lock record
+# (ADR 0039), before its first step, so an Engine that stops between two steps, or whose answer is lost, leaves the next
+# start able to finish it and the worker able to log it. A rename stays written until the worker says it logged it.
+JOURNAL = ".gtmworks-renames.json"
+
+
+def _journal(root) -> list:
+    path = root / JOURNAL
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get("renames") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise RuntimeError("the profile's rename record is not a list")
+    return [row for row in rows if isinstance(row, dict) and row.get("from") in RESERVED and isinstance(row.get("to"), str)
+            and isinstance(row.get("origin"), str) and isinstance(row.get("keys"), list) and row["keys"]]
+
+
+def _record(root, rows) -> None:
+    """The profile's rename record holding `rows`, written whole, or removed when none is left."""
+    path = root / JOURNAL
+    if rows:
+        _replace(path, json.dumps({"renames": rows}, ensure_ascii=False, indent=2).encode("utf-8"))
+    elif path.exists():
+        path.unlink()
+
+
+def _finish(engine, root, row, skills, save) -> bool:
+    """The rename `row` records, taken from wherever an earlier start stopped. Its steps are ordered so the one that takes
+    the Skill off the reserved name, the folder's move, comes last, and every step before it is safe to repeat: the lock
+    record, then the hub's record, then the name in its SKILL.md. False when the Skill is gone, renamed by no one."""
+    origin = root / row["origin"]
+    destination = origin.parent / row["to"]
+    with engine.locks([origin.name, row["to"]]):
+        if (destination / "SKILL.md").is_file() and _front_name(destination / "SKILL.md") == row["to"]:
+            return True
+        if not (origin / "SKILL.md").is_file():
+            return False
         if destination.exists():
-            raise RuntimeError(f"{new} appeared while renaming {name}")
-        folder.rename(destination)
-        skill_md = destination / "SKILL.md"
-        original = skill_md.read_bytes()
+            # The new name was taken since the rename was written down: the next free one, never written over.
+            row["to"] = _free(row["from"], [s for s in skills if s[0] != origin], origin.parent)
+            destination = origin.parent / row["to"]
+            save()
+        _unlock(engine, row["keys"][0], row["to"])
+        _untrack(engine, row["keys"])
+        skill_md = origin / "SKILL.md"
+        before = skill_md.read_bytes()
+        _rename_text(skill_md, row["to"])
         try:
-            _replace(skill_md, _renamed_text(original.decode("utf-8"), new).encode("utf-8"))
-            _unlock(engine, known[0], new)
-            hub = engine.hub()
-            for key in known:
-                if hub.get_installed(key):
-                    hub.record_uninstall(key)
-        except BaseException:
-            # A rename that stops part way is put back: the SKILL.md as it was, byte for byte, in the folder it was in,
-            # so the next start finds it under the reserved name and renames it once, records included. A record
-            # already written under the new name is written again then.
-            if skill_md.read_bytes() != original:
-                _replace(skill_md, original)
-            destination.rename(folder)
+            _move_folder(origin, destination)
+        except Exception:
+            # A move that fails leaves the Skill's text as it was before this start: the next start finishes the rename.
+            if skill_md.read_bytes() != before:
+                _replace(skill_md, before)
             raise
-    return new
+    return True
+
+
+def _answer(rows, unfinished) -> dict:
+    return {"renamed": [{"from": row["from"], "to": row["to"]} for row in rows if row.get("done")],
+            "unfinished": list(dict.fromkeys(unfinished))}
 
 
 def rename(target: str, names, *, engine=None) -> dict:
-    """{"renamed": [{"from", "to"}], "unfinished": [name]}: each Skill renamed, and each reserved name a Skill still holds
-    because its rename stopped and was put back, for the next start. One Skill that cannot be renamed never loses the
-    renames done beside it."""
-    if not isinstance(target, str) or not TARGET.match(target):
-        raise ValueError("target must be a Company's or an Agent's profile, or a Company's shared space")
+    """{"renamed": [{"from", "to"}], "unfinished": [name]}: each Skill renamed and not yet logged (this start's, and an
+    earlier start's the worker has not said it logged), and each reserved name a Skill still holds because its rename
+    stopped, for the next start. A rename an earlier start stopped part way is finished first. One Skill that cannot be
+    renamed never loses the renames done beside it."""
+    _check(target)
     if not isinstance(names, list) or not names or any(name not in RESERVED for name in names):
         raise ValueError("names must be names gtmworks reserves for its shared Skills")
     engine = engine or _engine()
-    done, unfinished = [], []
+    unfinished = []
     with engine.scope(target):
         root = engine.root()
+        rows = _journal(root)
+
+        def attempt(row) -> None:
+            try:
+                finished = _finish(engine, root, row, _own_skills(root), lambda: _record(root, rows))
+            except Exception as error:  # noqa: BLE001 - one Skill's failure is reported, the others go on
+                logger.warning("gtmworks: %s on %s not renamed: %s", row["from"], target, error)
+                unfinished.append(row["from"])
+                return
+            if finished:
+                row["done"] = True
+            else:
+                rows.remove(row)
+            _record(root, rows)
+
+        for row in [row for row in rows if not row.get("done")]:
+            attempt(row)
         for name in dict.fromkeys(names):
             skills = _own_skills(root)
-            held = [(folder, front) for folder, front in skills if folder.name == name or front == name]
+            waiting = {root / row["origin"] for row in rows if not row.get("done")}
+            held = [(folder, front) for folder, front in skills if (folder.name == name or front == name) and folder not in waiting]
             for folder, front in held:
-                try:
-                    new = _move(engine, name, folder, front, skills)
-                except Exception as error:  # noqa: BLE001 - one Skill's failure is reported, the others go on
-                    logger.warning("gtmworks: %s on %s not renamed: %s", name, target, error)
-                    if name not in unfinished:
-                        unfinished.append(name)
-                    continue
-                done.append({"from": name, "to": new})
+                # The Engine keys a Skill's lock record and its hub record by the Skill's name, its front matter's when it
+                # has one, else its folder's.
+                keys = list(dict.fromkeys(key for key in (front, folder.name) if key))
+                taken = skills + [(folder.parent / row["to"], row["to"]) for row in rows]
+                row = {"from": name, "to": _free(name, taken, folder.parent), "origin": folder.relative_to(root).as_posix(),
+                       "keys": keys}
+                rows.append(row)
+                _record(root, rows)
+                attempt(row)
                 skills = _own_skills(root)
-    return {"renamed": done, "unfinished": unfinished}
+    return _answer(rows, unfinished)
+
+
+def kept(target: str, *, engine=None) -> dict:
+    """The renames the profile's record keeps, read only: those done and not yet logged, and the reserved names of those
+    an earlier start stopped part way. A Company's shared space is renamed only for a Skill gtmworks did not write, so its
+    worker reads here what an earlier start renamed and did not log."""
+    _check(target)
+    engine = engine or _engine()
+    with engine.scope(target):
+        rows = _journal(engine.root())
+    return _answer(rows, [row["from"] for row in rows if not row.get("done")])
+
+
+def acknowledge(target: str, renamed, *, engine=None) -> int:
+    """The renames the worker logged taken off the profile's record, so no later start answers them again. Answers how
+    many were taken off; one not on the record, or not done, is left as it is."""
+    _check(target)
+    if not isinstance(renamed, list):
+        raise ValueError("renamed must be a list of renames")
+    logged = {(row.get("from"), row.get("to")) for row in renamed if isinstance(row, dict)}
+    engine = engine or _engine()
+    with engine.scope(target):
+        root = engine.root()
+        rows = _journal(root)
+        left = [row for row in rows if not (row.get("done") and (row["from"], row["to"]) in logged)]
+        if len(left) != len(rows):
+            _record(root, left)
+    return len(rows) - len(left)
+
+
+def _check(target) -> None:
+    if not isinstance(target, str) or not TARGET.match(target):
+        raise ValueError("target must be a Company's or an Agent's profile, or a Company's shared space")

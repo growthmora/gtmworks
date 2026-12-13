@@ -75,6 +75,9 @@ answers = {
     'archived': (skills / '.archive' / 'task-drafts' / 'SKILL.md').exists(),
     'usage': usage,
     'hub': Hub.installed,
+    # Answered again until the worker says it logged them (#3126).
+    'unlogged': reserved.rename(target, ['task-drafts', 'business-lines'], engine=engine),
+    'logged': reserved.acknowledge(target, first['renamed'], engine=engine),
     'again': reserved.rename(target, ['task-drafts', 'business-lines'], engine=engine),
 }
 refused = []
@@ -106,6 +109,7 @@ def attempt(names=['company-knowledge']):
 # A Skill renamed beside one that cannot be is still renamed and reported.
 write('drafts2', '---\nname: task-drafts\ndescription: Another copy\n---\nMore.\n')
 answers['unwritten'] = attempt(['task-drafts', 'company-knowledge'])
+reserved.acknowledge(target, answers['unwritten'][0]['renamed'], engine=engine)
 answers['example'] = (skills / 'report' / 'templates' / 'task-drafts' / 'SKILL.md').read_text(encoding='utf-8')
 reserved.os.replace = real_replace
 answers['writeRefused'] = len(refusals)
@@ -156,6 +160,8 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual(a.usage['business-lines'],{use_count:1,locked:true},'the Engine keys a record by the Skill\'s front matter name (tools/skill_usage.py read_skill_name), and the reserved name\'s own record stays');
  assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
  assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
+ assert.deepEqual(a.unlogged,a.first,'a rename the worker has not logged is answered again, and nothing is renamed twice');
+ assert.equal(a.logged,2);
  assert.deepEqual(a.again,{renamed:[],unfinished:[]},'a second start renames nothing');
  assert.deepEqual(a.unwritten,[{renamed:[{from:'task-drafts',to:'task-drafts-own-4'}],unfinished:['company-knowledge']},true,false],'a SKILL.md whose new text could not be written is left whole, in its folder, and the rename beside it is kept');
  assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
@@ -174,3 +180,98 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');
  assert.match(readFileSync(join(plugin,'reserved.py'),'utf8'),/^RESERVED = \("company-knowledge", "business-lines", "task-drafts"\)$/m);
 });
+
+// #3126: an Engine that stops between two steps of a rename (no roll-back runs: the process ends) leaves the rename to the
+// next start, which finishes it from the record the plugin wrote on the Engine side before the first step: the Skill is
+// renamed, unlocked and untracked by the hub, and no stop after the folder move leaves the hub tracking the reserved name.
+// The finished rename is answered at every start until the worker says it logged it, and never after.
+const crashing=String.raw`
+import contextlib, importlib.util, json, os, pathlib, sys, types
+
+spec = importlib.util.spec_from_file_location('reserved', pathlib.Path(sys.argv[1]) / 'reserved.py')
+reserved = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reserved)
+home = pathlib.Path(sys.argv[2])
+skills = home / 'skills'
+hub_file = home / 'hub.json'
+
+class Hub:
+    def _read(self): return json.loads(hub_file.read_text(encoding='utf-8'))
+    def get_installed(self, name): return self._read().get(name)
+    def record_uninstall(self, name):
+        data = self._read(); data.pop(name, None)
+        hub_file.write_text(json.dumps(data), encoding='utf-8')
+
+@contextlib.contextmanager
+def scope(target):
+    yield
+@contextlib.contextmanager
+def held(*_):
+    yield
+engine = types.SimpleNamespace(scope=scope, root=lambda: skills, locks=held, usage_file=lambda: skills / '.usage.json',
+                               usage_lock=held, hub=Hub)
+target = 'ag-' + 'a' * 32
+action, step, nth = sys.argv[3], sys.argv[4], int(sys.argv[5])
+if action == 'setup':
+    (skills / 'task-drafts' / 'references').mkdir(parents=True)
+    (skills / 'task-drafts' / 'SKILL.md').write_text('---\nname: task-drafts\ndescription: Mine\n---\nMine.\n', encoding='utf-8')
+    (skills / 'task-drafts' / 'references' / 'notes.md').write_text('a note', encoding='utf-8')
+    (skills / '.usage.json').write_text(json.dumps({'task-drafts': {'use_count': 3, 'locked': True}}), encoding='utf-8')
+    hub_file.write_text(json.dumps({'task-drafts': {'source': 'skills-sh'}}), encoding='utf-8')
+    sys.exit(0)
+if action == 'crash':
+    # The process ends right after the step's nth call, as an Engine stopped there would: nothing after it runs.
+    real = getattr(reserved, step)
+    calls = []
+    def stop(*args, **kwargs):
+        out = real(*args, **kwargs)
+        calls.append(1)
+        if len(calls) == nth:
+            moved = not (skills / 'task-drafts').exists()
+            print(json.dumps({'moved': moved, 'hub': Hub()._read()}))
+            sys.stdout.flush()
+            os._exit(9)
+        return out
+    setattr(reserved, step, stop)
+    reserved.rename(target, ['task-drafts'], engine=engine)
+    print(json.dumps({'finished': True}))
+    sys.exit(0)
+answer = {'start': reserved.rename(target, ['task-drafts'], engine=engine)}
+answer['folders'] = sorted(p.name for p in skills.iterdir() if p.is_dir())
+own = skills / 'task-drafts-own'
+answer['text'] = (own / 'SKILL.md').read_text(encoding='utf-8') if own.is_dir() else None
+answer['note'] = (own / 'references' / 'notes.md').read_text(encoding='utf-8') if own.is_dir() else None
+answer['usage'] = json.loads((skills / '.usage.json').read_text(encoding='utf-8'))
+answer['hub'] = Hub()._read()
+answer['again'] = reserved.rename(target, ['task-drafts'], engine=engine)
+reserved.acknowledge(target, answer['again']['renamed'], engine=engine)
+answer['acknowledged'] = reserved.rename(target, ['task-drafts'], engine=engine)
+answer['kept'] = reserved.kept(target, engine=engine)
+print(json.dumps(answer))
+`;
+
+for(const [step,nth] of [['_record',1],['_unlock',1],['_untrack',1],['_rename_text',1],['_move_folder',1],['_record',2]]) {
+ test(`a rename the Engine stops after ${step} (call ${nth}) is finished at the next start, unlocked, untracked by the hub, and answered until it is logged`, async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const home=mkdtempSync(join(tmpdir(),'reserved-crash-'));
+  const run=(...args)=>spawnSync('python3',['-c',crashing,plugin,home,...args],{encoding:'utf8'});
+  assert.equal(run('setup','-','0').status,0);
+  const crashed=run('crash',step,String(nth));
+  assert.equal(crashed.status,9,`the step was reached and the process stopped there: ${crashed.stderr||crashed.stdout}`);
+  const at=JSON.parse(crashed.stdout);
+  if(at.moved) assert.equal('task-drafts' in at.hub,false,'a stop after the folder move never leaves the hub tracking the reserved name');
+  const next=run('resume','-','0');
+  assert.equal(next.status,0,next.stderr||next.stdout);
+  const a=JSON.parse(next.stdout);
+  assert.deepEqual(a.start,{renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]},'the next start finishes the rename and answers it');
+  assert.deepEqual(a.folders,['task-drafts-own'],'the Skill holds the new name only');
+  assert.equal(a.text,'---\nname: task-drafts-own\ndescription: Mine\n---\nMine.\n');
+  assert.equal(a.note,'a note');
+  assert.deepEqual(a.usage['task-drafts-own'],{use_count:3,locked:false},'unlocked');
+  assert.deepEqual(a.hub,{},'untracked by the hub');
+  assert.deepEqual(a.again,a.start,'answered again until the worker says it logged it');
+  assert.deepEqual(a.acknowledged,{renamed:[],unfinished:[]},'and never after');
+  assert.deepEqual(a.kept,{renamed:[],unfinished:[]});
+ });
+}
