@@ -161,6 +161,23 @@ Every round ran. Each level is judged against the 3 samples asked, so read it as
   agreeing.
 - **Resources.** Load average at most 3.64 on 4 cores, the Engine at most 77.2% CPU and about 645 MiB.
 
+## After #3028: Open to Send on the pinned Engine
+
+2026-12-13, build `1e10202` (#3028's branch with the shelf's fix), the pinned Engine, `--levels 1 --samples 10`. The
+shelf now answers at once and is read again when the Conversation's live read says it changed, so the page holds no
+20 s long-poll beside its two live streams. Every round ran and the level passed. Report:
+`member-load/pinned-shelf`.
+
+| Stage | Before (`pinned-baseline`) p50 / p95 | After (`pinned-shelf`) p50 / p95 |
+| --- | --- | --- |
+| Open to Send pressable | 100284 ms / 114320 ms | 1019 ms / 1100 ms |
+| First visible real messages | 266 ms / 950 ms | 321 ms / 773 ms |
+| Agent details | 201 ms / 325 ms | 262 ms / 303 ms |
+| Send to actual Turn start | 682 ms / 785 ms | 601 ms / 664 ms |
+| Turn end to reply drawn | 158 ms / 219 ms | 132 ms / 149 ms |
+
+Load average at most 4.68 on 4 cores; the Engine at most 65.1% CPU.
+
 ## A delayed or missing event fails the right measure
 
 `tests/member-load.spec.ts`'s second test runs on the fake Engine with 1 Member and 2 samples, once for each fault
