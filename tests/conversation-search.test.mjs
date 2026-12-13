@@ -108,3 +108,42 @@ test('a match inside a tool\'s output is read with its role and never listed, a 
   assert.doesNotMatch(JSON.stringify(kept), /bytes_written/);
  } finally { await fake.close(); }
 });
+
+// #3285: the Engine indexes an assistant's tool calls too (`messages_fts`: content, tool_name, tool_calls), and a match
+// there carries `role: 'assistant'` with a snippet cut from the stored call's JSON. The box leaves it out by Hermes's own
+// call shape, and keeps a match in what an assistant or a person said, a person's JSON pasted in their words included.
+test('a match inside an assistant\'s tool call is never listed, a match in what was said still is (#3285)', async () => {
+ const fake = await fakeHermes();
+ try {
+  const call = { id: 'call-1', type: 'function', function: { name: 'terminal', arguments: JSON.stringify({ command: 'whoami && pwd && which weasyprint' }) } };
+  fake.settings.sessions.set('session-mine', { profile, started_at: started, messages: [
+   { role: 'user', content: 'Make the PDF of the week', timestamp: started },
+   { role: 'assistant', content: '', tool_calls: [call], timestamp: started + 1 }] });
+  fake.settings.sessions.set('session-said', { profile, started_at: started, messages: [
+   { role: 'user', content: 'Can weasyprint make the PDF?', timestamp: started },
+   { role: 'assistant', content: 'Yes, weasyprint makes it from the page.', timestamp: started + 1 }] });
+  const read = await searchSessions(connection(fake), 'weasyprint');
+  assert.equal(read.state, 'found');
+  assert.deepEqual(read.hits.map(hit => [hit.session, hit.role]).sort(), [['session-mine', 'assistant'], ['session-said', 'user']]);
+  assert.match(read.hits.find(hit => hit.session === 'session-mine').snippet, /\\"command\\"/, 'the Engine\'s snippet is the call\'s JSON');
+  const kept = ownMessageHits([read], [mine, { id: 'said', session: 'session-said', archived: false }]);
+  assert.deepEqual(kept, { items: [{ id: 'said', snippet: 'Can weasyprint make the PDF?' }], failed: false });
+  assert.doesNotMatch(JSON.stringify(kept), /arguments|whoami/);
+ } finally { await fake.close(); }
+});
+
+// The snippet is a window of the stored call, so any of its marks tells it: the call's keys, or the arguments' escaped
+// quotes and \uXXXX letters, which what was said never holds as stored. A person's words are never read this way.
+test('each shape of a tool call\'s snippet is left out, an assistant\'s or a person\'s words are kept (#3285)', () => {
+ const conversations = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(id => ({ id, session: `session-${id}`, archived: false }));
+ const hit = (id, role, snippet) => ({ session: `session-${id}`, root: `session-${id}`, role, snippet });
+ const { items } = ownMessageHits([{ state: 'found', hits: [
+  hit('a', 'assistant', '...function", "function": {"name": "terminal", "arguments": "{\\"command\\":\\"python3 -c report'),
+  hit('b', 'assistant', '...command\\": \\"whoami && pwd && ls && which pandoc weasyprint report'),
+  hit('c', 'assistant', '[{"id": "call-1", "type": "function", "function": {"name": "report'),
+  hit('d', 'assistant', '...\\u062e\\u0637\\u0629 report \\u0627\\u0644'),
+  hit('e', 'assistant', 'The report of the week is ready: three posts went out.'),
+  hit('f', 'user', 'Send me the report as {"format": "pdf"} or \\"pdf\\"'),
+  hit('g', null, 'Weekly report')] }], conversations);
+ assert.deepEqual(items.map(item => item.id), ['e', 'f', 'g']);
+});

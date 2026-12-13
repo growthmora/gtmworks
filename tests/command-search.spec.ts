@@ -21,7 +21,9 @@ test.beforeAll(async({},testInfo)=>{
   {role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60},
   {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30},
   // A tool's output, which the Engine indexes too (#2943): its words are found by no one's search.
-  {role:'tool',tool_name:'write_file',content:'{"bytes_written": 539, "dirs_created": true, "path": "/work/briefing.md"}',timestamp:Math.floor(Date.now()/1000)-20}]});
+  {role:'tool',tool_name:'write_file',content:'{"bytes_written": 539, "dirs_created": true, "path": "/work/briefing.md"}',timestamp:Math.floor(Date.now()/1000)-20},
+  // An assistant's tool call, which the Engine indexes too (#3285): its words are found by no one's search either.
+  {role:'assistant',content:'',tool_calls:[{id:'call-3285',type:'function',function:{name:'terminal',arguments:JSON.stringify({command:'whoami && pwd && which weasyprint'})}}],timestamp:Math.floor(Date.now()/1000)-10}]});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -145,6 +147,21 @@ test('a word found only inside a tool\'s output shows no raw JSON under "In mess
   'the Engine was asked, and its match was inside the tool\'s output').toBe(true);
  await expect(page.getByRole('group',{name:'In messages'})).toHaveCount(0);
  await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('bytes_written');
+});
+
+// #3285: the Engine finds a word inside an assistant's tool call too, with role `assistant` and the call's raw JSON as
+// its snippet. The box lists no such match either: nothing found, and none of the call drawn.
+test('a word found only inside an assistant\'s tool call shows no raw JSON under "In messages"',async({page})=>{
+ await asPerson(page,'reviewer@example.com',contributor);
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ await field.fill('weasyprint');
+ await expect(page.getByRole('dialog',{name:'Search'}).getByRole('strong')).toHaveText('Nothing matches “weasyprint”');
+ expect(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/sessions/search')&&new URL(request.path,'http://engine').searchParams.get('q')==='weasyprint'),
+  'the Engine was asked, and its match was inside the assistant\'s tool call').toBe(true);
+ await expect(page.getByRole('group',{name:'In messages'})).toHaveCount(0);
+ await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('whoami');
+ await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText('"arguments"');
 });
 
 // #1551: a profile whose Engine does not answer leaves everything else working, with the note the box gives.

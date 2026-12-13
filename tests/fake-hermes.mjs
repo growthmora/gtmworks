@@ -2627,17 +2627,28 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      for(const word of words) { const at=wordAt(body,word); if(at>=0) body=body.slice(0,at)+'>>>'+body.slice(at,at+word.length)+'<<<'+body.slice(at+word.length); }
      return (start>0?'...':'')+body;
     };
+    // The index's columns (hermes_state_common.py messages_fts: content, tool_name, tool_calls): an assistant's tool
+    // calls are indexed as stored, `json.dumps(tool_calls)` (hermes_state_messages.py), whose separators are ", " and
+    // ": " and whose text outside ASCII is \uXXXX escapes, the arguments a JSON string inside it. A message matches when
+    // its columns together hold every word (FTS5's implicit AND), and its snippet is cut from the first column holding
+    // one (`snippet(messages_fts, -1, …)` picks the column for itself).
+    const dumps=value=>Array.isArray(value)?`[${value.map(dumps).join(', ')}]`
+     :value&&typeof value==='object'?`{${Object.entries(value).map(([key,each])=>`${dumps(key)}: ${dumps(each)}`).join(', ')}}`
+     :JSON.stringify(value).replace(/[\u0080-\uffff]/g,char=>`\\u${char.charCodeAt(0).toString(16).padStart(4,'0')}`);
+    const columnsOf=message=>[textOf(message.content),message.tool_name??'',Array.isArray(message.tool_calls)&&message.tool_calls.length?dumps(message.tool_calls):''];
+    const matched=message=>{ const columns=columnsOf(message);
+     return words.every(word=>columns.some(text=>wordAt(text,word)>=0))?columns.find(text=>words.some(word=>wordAt(text,word)>=0)):undefined; };
     const results=[];
     for(const [id,session] of settings.sessions) {
      if(session.profile!==profile||results.length>=limit) continue;
      const messages=Array.isArray(session.messages)?session.messages:[];
-     const hit=words.length?messages.find(message=>{ const text=textOf(message.content); return words.every(word=>wordAt(text,word)>=0); }):null;
+     const hit=words.length?messages.find(message=>matched(message)!==undefined):null;
      if(!hit) continue;
      const times=messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
      const first=messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
      const words0=textOf(first?.content).replace(/\s+/g,' ').trim();
      results.push({session_id:id,lineage_root:id,id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,
-      preview:words0.length>63?`${words0.slice(0,63)}...`:words0,snippet:snippetOf(textOf(hit.content)),role:hit.role??'user',
+      preview:words0.length>63?`${words0.slice(0,63)}...`:words0,snippet:snippetOf(matched(hit)),role:hit.role??'user',
       last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
       archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
     }
