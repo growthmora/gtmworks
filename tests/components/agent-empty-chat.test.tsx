@@ -9,6 +9,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { Language } from '@/lib/i18n.mjs';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
@@ -437,4 +438,23 @@ test('picking another Agent from the chips makes it the Agent the Shell marks fo
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-2');
  await screen.getByRole('button', { name: 'Lead', exact: true }).click();
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-1');
+});
+
+// #3028 (#3075 review): the search box opens the ready-made gallery on /chat without a new page, so an Agent picked from
+// the chips before it stays picked; the gallery is still Lead's, and the role is asked of Lead.
+test('a role opened over the chat after another Agent was picked is still asked of Lead', async () => {
+ fetches.mockImplementation(async (url: unknown) => String(url).startsWith('/api/company-apps') ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
+ const known = [{ agent: lead, empty: knownMeta, details: detailsOf('Lead') }, { agent: seo, empty: knownSeo, details: detailsOf('SEO') }, { agent: metaAds, empty: knownMeta, details: detailsOf('Meta Ads') }];
+ const shell = (gallery: ComponentProps<typeof AgentChat>['gallery']) => <div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={engineAbouts}>
+  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={detailsOf('Lead')} writer team empty={knownMeta} agents={known} newAgent gallery={gallery}/>
+ </AgentAboutsValue></LanguageProvider></div>;
+ await page.viewport(1440, 900);
+ const screen = await render(shell(null));
+ await screen.getByRole('button', { name: 'Meta Ads', exact: true }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Meta Ads…');
+ await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', alone: false, roles: readyRoles('en', false), marks: {}, picked: 'writer' }));
+ await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
+ const asks = () => fetches.mock.calls.filter(([url]) => !String(url).startsWith('/api/company-apps'));
+ await expect.poll(() => asks().length).toBe(1);
+ expect(JSON.parse(String(asks()[0][1]?.body))).toMatchObject({ agent: 'ag-1', role: 'writer' });
 });

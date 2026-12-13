@@ -309,12 +309,15 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
  // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).
+ fake.settings.messagesFail=()=>true;
  await page.reload();
  await expect(page.locator('.transcript.sk-hold')).toHaveCount(0,{timeout:20000});
  await drawn(page);
  await expect(said(page)).toHaveCount(0);
  await expect(replies(page)).toHaveCount(0);
  // A read that lands draws the session as the cut left it: three turns, the last on the Engine's new row.
+ fake.settings.messagesFail=()=>false;
  await page.unroute(reads);
  let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
  await comeBack(page,()=>again);

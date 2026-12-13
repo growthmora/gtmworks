@@ -328,8 +328,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
   // The person's Turn a provider's rate limit ended (#1493, #2520): its limit and reset are drawn under their message, read
   // from the session on every read, so a later Turn's end (a wake's that failed) never stands in its place.
+  // A Turn that made calls or wrote before the limit keeps them, drawn as a Turn that did not finish, with the limit under
+  // them as a message of its own (its id the row's, the work's one made from it, as a question's is).
   const limit=started?limitOf(message):null;
-  if(limit) { shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),kind:'limit',turn:turnKey(turn),...(limit.resets?{resets:limit.resets}:{})}); continue; }
+  const limitNote=limit?{id:idOf(message),author:'engine' as const,author_name:'',body:'',created_at:atOf(message),kind:'limit' as const,turn:turnKey(turn),...(limit.resets?{resets:limit.resets}:{})}:null;
   const stoppedLater=(stopRow.get(turn)??-1)>index;
   const beside=besideAsk(message,index)?{body:replyText(message,profile,images),...namedFiles(message,idOf(message),profile,images)}:null;
   const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
@@ -359,6 +361,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
+   if(limitNote) shown.push(limitNote);
    continue;
   }
   const cut=endsHere&&started&&ended;
@@ -367,7 +370,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // that its gateway closed with the boundary naming no error: it failed, and no person's Stop reached it (#3028).
   const closedCut=stopRow.get(turn)===index&&(isCutRow(message)||!started&&message?.display_kind==='failed_turn');
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
-   const short=cut||closedCut;
+   const short=cut||closedCut||!!limitNote;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
@@ -378,9 +381,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
-   if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile,images):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   if((cut||limitNote)&&!list.length&&!said) { if(limitNote) shown.push(limitNote); continue; }
+   shown.push({id:limitNote?Number.parseInt(createHash('sha1').update(`limited:${idOf(message)}`).digest('hex').slice(0,10),16):idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile,images):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest)});
+   if(limitNote) shown.push(limitNote);
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
@@ -389,6 +393,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }
+  if(limitNote) shown.push(limitNote);
  }
  return shown;
 }

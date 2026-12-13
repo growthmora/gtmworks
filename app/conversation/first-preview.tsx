@@ -1,17 +1,21 @@
 'use client';
-import { use, type ReactNode } from 'react';
+import { use, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useHydrated } from '@/lib/hydrated';
-import type { EngineRead } from '@/app/conversation/engine-page';
+import { OpenedWithPage, type EngineRead } from '@/app/conversation/engine-page';
 
 // A private Conversation's first messages, read on the server as its page is drawn (#3028), are in the page's first HTML:
 // a person opening it reads them before the page's code has loaded. Until the page has hydrated, they are drawn here as a
 // plain list, the same on the server and in the browser's first draw, since the transcript also draws what this browser
 // keeps (a send on its way, a Try again, the place it was read to) and the server knows none of it. Once hydrated, the
-// transcript (`children`) takes their place, opened with the same page, so the browser reads nothing more to draw it.
+// transcript (`children`) takes their place, opened with the same page, so the browser reads nothing more to draw it; told
+// it opens with the page (`OpenedWithPage`), it draws the server's newer page rather than the read this browser kept.
 export function FirstPreview({first,children}:{first?:Promise<EngineRead>,children:ReactNode}) {
  const hydrated=useHydrated();
- if(!first||hydrated) return children;
+ // Drawn first from the server's HTML (not reached inside the page, where it is hydrated already).
+ const [withPage]=useState(!hydrated);
+ if(!first) return children;
+ if(hydrated) return <OpenedWithPage value={withPage}>{children}</OpenedWithPage>;
  return <FirstMessages read={use(first)}/>;
 }
 

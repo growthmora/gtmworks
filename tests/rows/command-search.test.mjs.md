@@ -8,3 +8,4 @@ runtime: 0.1 s
 also guarded by: components/command-search.test.tsx
 also guarded by, command-search.spec.ts
 decision: new (#1476)
+decision, extended (#3028 review): an App an Owner added to Connect apps is found by its name, a catalogue key once.

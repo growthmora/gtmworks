@@ -7,3 +7,4 @@ runtime: 4 s
 also guarded by: conversation-turns-provider-wait.test.mjs (the Engine side: what is held and armed)
 decision: new (#2520)
 decision, extended (#2669): the wait line ends with the Turn, and a second tab sees a held limit.
+decision, extended (#3028 review): a limit read from the session keeps Try again under the person's message.

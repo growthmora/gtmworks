@@ -12297,8 +12297,11 @@ begin
   held := existing.hermes_session_id; made := true;
  else
   -- Writing in an archived Conversation brings it back in its Engine (lib/conversation-session-marks.ts, unarchiveOnWrite).
+  -- #3028: a send that finds the row always moves last_message_at past created_at, even when its transaction began no
+  -- later than the send that wrote the row (now() is the transaction's start, not the lock's), so a refused first send
+  -- never lets go a row a later send took (drop_unsent_conversation).
   update public.conversations set hermes_session_id=coalesce(hermes_session_id,'gtmworks-'||gen_random_uuid()::text),
-   last_message_at=greatest(last_message_at,now())
+   last_message_at=greatest(last_message_at,now(),created_at+interval '1 microsecond')
    where id=conversation returning hermes_session_id into held;
  end if;
  return jsonb_build_object('state','engine','agent',agent,'session',held,

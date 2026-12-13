@@ -20,6 +20,7 @@ type BoxMessage={id:string,snippet:string};
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
+import { useCompanyApps, useHeldApps } from './company-apps-read';
 
 // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
 // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
@@ -99,7 +100,10 @@ export function CommandSearch(who:Who) {
  // The field is drawn once the box is open, and takes the focus then.
  useEffect(()=>{ if(open) field.current?.focus(); },[open]);
 
- const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,roles,t}),[slug,role,writer,installOwner,agents,roles,t]);
+ // The Apps an Owner added to Connect apps, by name (#3028 review): the list Connect apps read, asked for only while the box is open.
+ const heldApps=useHeldApps({company,person,language});
+ const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
+ const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,roles,added,t}),[slug,role,writer,installOwner,agents,roles,added,t]);
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
@@ -214,6 +218,7 @@ export function CommandSearch(who:Who) {
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const outside=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(outside) hide(); }}
   onClose={()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); }}>
+  {open&&<AppsRead company={company} person={person} language={language}/>}
   {open&&<div className="pal__in-box">
    <div className="pal__top">
     <span className="pal__sic" aria-hidden="true"><ShellIcon name="search"/></span>
@@ -245,3 +250,6 @@ export function CommandSearch(who:Who) {
  </dialog>;
  return <span ref={anchor} hidden>{open&&createPortal(dialog,document.body)}</span>;
 }
+
+// Asks for the Company's Apps (Connect apps' own read, kept for its few seconds) while the box is open, never at every page.
+function AppsRead(reader:{company:string,person:string,language:string}) { useCompanyApps(reader); return null; }

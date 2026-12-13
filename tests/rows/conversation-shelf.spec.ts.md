@@ -6,6 +6,7 @@ promise: The to-do list updates while the Agent works; hiding the shelf is remem
 runtime: —
 also guarded by: conversation-turns-shelf.test.mjs (the holder alone)
 decision: new (#1508)
+decision, extended (#3028 review): a tab from before the release is paced by the route, and an idle second tab reads its shelf again, so a pause made in another tab reaches it.
 
 ## Cases
 

@@ -192,6 +192,13 @@ test('"meta" finds the Meta Ads App and, for the Owner, the Meta ads manager rol
  assert.deepEqual(findInBox(entries, 'ads').groups.map(({ group }) => group), ['apps', 'roles'], '"ads" leads to both');
  assert.deepEqual(findInBox(entries, 'مدير').items.map(item => item.id), ['role:meta'], 'a role answers to its name in the other language');
 });
+// #3028 review: an App an Owner added to Connect apps is one of its Apps too, found by its name and opening Connect apps
+// on it; one of the same key as a catalogue App is that App once.
+test('an App an Owner added is found by its name, beside the catalogue\'s, each once', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'manager', writer: true, agents: [], roles, added: [{ key: 'sales-crm', name: 'Sales CRM' }, { key: 'meta-ads', name: 'Meta Ads' }], t: key => key });
+ assert.deepEqual(findInBox(entries, 'crm').items.map(item => [item.name, item.app, item.group]), [['Sales CRM', 'sales-crm', 'apps']]);
+ assert.equal(named(entries, 'apps').filter(name => name === 'Meta Ads').length, 1);
+});
 test('a Member who is not the Owner is offered the Apps and no ready-made role', () => {
  const entries = boxEntries({ slug: 'acme', role: 'manager', writer: true, agents: [], roles, t: key => key });
  assert.ok(named(entries, 'apps').includes('Meta Ads'));

@@ -2,14 +2,18 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { Suspense, useState } from 'react';
 import { render } from 'vitest-browser-react';
 import type {} from '@vitest/browser-playwright';
-import { useEnginePage } from '@/app/conversation/engine-page';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
+import { engineKey, useEnginePage } from '@/app/conversation/engine-page';
+import { FirstPreview } from '@/app/conversation/first-preview';
+import { LanguageProvider } from '@/lib/i18n-client';
 import type { EngineRead } from '@/app/conversation/conversation-store';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
 // #3028: a private Conversation's newest page is read by the server as it draws the page and handed to the transcript, so the
 // first messages are drawn with the page, not after the browser's code has run and asked for them. The browser still reads the
 // session once it is running, and that read lands over the page the server drew.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 function Harness({ first }: { first?: Promise<EngineRead> }) {
  const [conversation] = useState(() => `cv-first-${crypto.randomUUID()}`);
@@ -67,4 +71,41 @@ test('without a server read the page waits for the browser\'s own, as before', a
  expect(page$()).toBe('none');
  for (const answer of answers.splice(0)) answer(Response.json(page([person, reply])));
  await expect.poll(page$, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+});
+
+// The page's HTML holds the server's messages, and the transcript takes their place once the page has hydrated. A reload
+// keeps what this tab read before in its session storage: the transcript opened with the page draws the server's page,
+// which is newer, while a chat reached inside the page (no HTML of its own) draws the kept read at once, as before.
+const fulfilled = (read: EngineRead) => Object.assign(Promise.resolve(read), { status: 'fulfilled', value: read });
+function Opened({ conversation, first }: { conversation: string, first: Promise<EngineRead> }) {
+ const engine = useEnginePage('co-1', conversation, undefined, undefined, first);
+ return <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>;
+}
+const opened = (conversation: string, first: Promise<EngineRead>) => <LanguageProvider language="en"><Suspense fallback={<p data-page>waiting</p>}>
+ <FirstPreview first={first}><Opened conversation={conversation} first={first}/></FirstPreview>
+</Suspense></LanguageProvider>;
+const kept = (conversation: string) => sessionStorage.setItem(engineKey('co-1', conversation), JSON.stringify(page([person])));
+
+test('a reload draws the server\'s page in place of its HTML, not the older read this tab kept', async () => {
+ reads();
+ const conversation = `cv-first-${crypto.randomUUID()}`;
+ kept(conversation);
+ const first = fulfilled(page([person, reply]));
+ const root = document.createElement('div');
+ root.innerHTML = renderToString(opened(conversation, first));
+ document.body.append(root);
+ expect(root.textContent).toContain('Hi, Omar.');
+ const errors: unknown[] = [];
+ const hydrated = hydrateRoot(root, opened(conversation, first), { onRecoverableError: error => errors.push(error) });
+ await expect.poll(() => root.querySelector('[data-page]')?.textContent, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ expect(errors, 'the browser\'s first draw is the server\'s HTML').toEqual([]);
+ hydrated.unmount(); root.remove();
+});
+
+test('a chat reached inside the page draws the read this tab kept at once', async () => {
+ reads();
+ const conversation = `cv-first-${crypto.randomUUID()}`;
+ kept(conversation);
+ await render(opened(conversation, fulfilled(page([person, reply]))));
+ expect(page$()).toBe('Hello');
 });

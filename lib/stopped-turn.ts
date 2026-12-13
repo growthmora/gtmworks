@@ -44,8 +44,9 @@ export function limitOf(message?:SessionMessage):{resets?:string}|null {
  if(!message||!isFailedRow(message)) return null;
  const surface=metaOf(message).error_surface as {code?:unknown,resets_at?:unknown}|null|undefined;
  if(!surface||typeof surface!=='object'||typeof surface.code!=='string'||!rateLimits.has(surface.code)) return null;
- const resets=Number(surface.resets_at);
- return Number.isFinite(resets)&&resets>0?{resets:new Date(Math.round(resets*1000)).toISOString()}:{};
+ // A reset no date can hold (the Engine passes the provider's number on as it came) is no reset: the limit still draws.
+ const resets=new Date(Math.round(Number(surface.resets_at)*1000));
+ return Number(surface.resets_at)>0&&Number.isFinite(resets.getTime())?{resets:resets.toISOString()}:{};
 }
 // A turn cut short after it had made calls is closed with the Engine's other failed-turn boundary, which says some of its
 // steps may have run (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE): a turn lost in a restart and discarded

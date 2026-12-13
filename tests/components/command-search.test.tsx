@@ -8,6 +8,7 @@ import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
 import { AppsContext } from '@/app/apps-sheet-open';
+import { useSignedIn } from '@/app/company-apps-read';
 import { readyRoleNames } from '@/lib/ready-roles';
 import '@/app/globals.css';
 
@@ -340,4 +341,27 @@ test('"meta" offers the Meta Ads App, which opens Connect apps on it, and the Me
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta ads manager');
  await screen.getByRole('option', { name: /^Meta ads manager/ }).click();
  expect(push).toHaveBeenCalledWith('/c/rs/chat?new=ready&role=meta');
+});
+
+// #3028 review: an App an Owner added to Connect apps is found by its name too. The box asks for the Company's Apps (the
+// read Connect apps makes) only once it is opened, never at every page.
+function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
+test('an App an Owner added is found by its name once the box is open, and opens Connect apps on it', async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  asked.push(String(url));
+  if (String(url).startsWith('/api/company-apps') && !String(url).includes('kept=1')) return Promise.resolve(Response.json({ apps: [{ key: 'sales-crm', name: 'Sales CRM', state: 'connected', source: 'custom', agents: [] }] }));
+  return Promise.resolve(new Response('', { status: 404 }));
+ });
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ const open = vi.fn();
+ const screen = await render(<LanguageProvider language="en"><AppsContext.Provider value={{ company: 'co-added', person: 'p-added', open }}>
+  <SignedIn person="p-added"/><SearchBoxButton/>
+  <CommandSearch slug="rs" company="co-added" person="p-added" role="manager" writer={true} agents={agents} conversations={conversations} messages={messages}/>
+ </AppsContext.Provider></LanguageProvider>);
+ expect(asked.filter(url => url.startsWith('/api/company-apps')), 'nothing read while the box is closed').toEqual([]);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'crm');
+ await screen.getByRole('group', { name: 'Apps' }).getByRole('option', { name: /^Sales CRM/ }).click();
+ expect(open).toHaveBeenCalledWith(null, 'sales-crm');
 });

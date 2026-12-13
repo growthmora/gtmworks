@@ -1,7 +1,8 @@
 'use client';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { noChange } from '@/lib/hydrated';
 import { counted } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
@@ -26,6 +27,15 @@ const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.
 // through app/api/projects; the list is read back from the Engine after each. A project's Conversations are drawn as the
 // flat list draws them (useChatRows), unread dot and menu included; a folded project with an unread one shows the dot.
 // The sidebar's list holds the newest Conversations, so older ones in a project are in All conversations, as it says.
+// The Projects section's height as it was last drawn, kept in this browser (#3028 review): while a later page reads the
+// Engine's projects, the section holds that much, so a person with projects keeps the Conversations under it in place.
+// The server knows none of it, so the first draw holds the heading's place alone and this follows once hydrated.
+const heightKey=(company:string)=>`gw-projects-height:${company}`;
+function keepHeight(company:string,height:number) { try { if(localStorage.getItem(heightKey(company))!==String(height)) localStorage.setItem(heightKey(company),String(height)); } catch { /* Nothing kept. */ } }
+function useHeldHeight(company:string|undefined):number|null {
+ return useSyncExternalStore(noChange,()=>{ if(!company) return null; try { return Number(localStorage.getItem(heightKey(company)))||null; } catch { return null; } },()=>null);
+}
+
 export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Chat[]|null}) {
  const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
  const {conversation:current}=useShellPlace();
@@ -36,11 +46,13 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const [renaming,setRenaming]=useState<string|null>(null);
  const [deleting,setDeleting]=useState<Placed|null>(null);
  const [picking,setPicking]=useState(false);
+ const section=useRef<HTMLElement>(null); const held=useHeldHeight(projects?.company);
+ useLayoutEffect(()=>{ const height=section.current?.getBoundingClientRect().height; if(height&&projects?.read) keepHeight(projects.company,height); });
  if(!projects) return null;
  // Until the Engine's projects are read, the section's place is held (#3028): its heading at once and one line where its
- // rows come, the line a person with no project reads (kept unseen), so the Conversations under it do not move when the
- // read lands under the pointer.
- if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true">
+ // rows come, the line a person with no project reads (kept unseen), or the height it last had in this browser, so the
+ // Conversations under it do not move when the read lands under the pointer.
+ if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true" style={held?{minHeight:held}:undefined}>
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button></div>
   <ul className="prj-list" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>
@@ -99,7 +111,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
     {inside.length<n&&<p className="prj-none"><Link className="link-btn" href={`/c/${slug}/conversations`}>{t('projectOlderConversations')}</Link></p>}</div>}
   </li>;
  };
- return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects">
+ return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects">
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button></div>
   <ul className="prj-list" aria-labelledby="lbl-projects">{shown.map(row)}

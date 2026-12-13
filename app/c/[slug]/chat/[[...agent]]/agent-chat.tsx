@@ -121,7 +121,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
-    {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null}/></Suspense>}
+    {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
+    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null}/></Suspense>}
     {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} drawn placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);

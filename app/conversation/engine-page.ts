@@ -1,5 +1,5 @@
 'use client';
-import { use, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
@@ -18,6 +18,9 @@ export type { EngineRead, Refreshed } from '@/app/conversation/conversation-stor
 // is the Conversation store's (conversation-store.ts, ADR 0063): every read takes its number from the store when it is asked
 // for and hands its answer back with it.
 const engineReads=new Map<string,Page>();
+// Set by FirstPreview (first-preview.tsx) around a transcript it put in place of the server's HTML once hydrated: that
+// transcript mounts after hydration, yet it is the page's own load, not a chat reached inside the page.
+export const OpenedWithPage=createContext(false);
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):Page|null {
  const held=engineReads.get(storage);
@@ -76,7 +79,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const sentInto=useSentIntoNewChat(conversation);
  // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
  // frame, rather than after it: the placeholder never stands while the answer is already here.
- const inPage=useHydrated();
+ const hydrated=useHydrated(); const withPage=useContext(OpenedWithPage); const inPage=hydrated&&!withPage;
  // The server's page is waited for (the transcript's boundary shows its placeholder meanwhile) only where nothing is drawn
  // sooner: a chat just started here, or reached inside the page with a read this browser kept, draws that at once.
  // Only the page the transcript opened with: the page drawn again (a refresh) hands no newer one, and is never waited for.

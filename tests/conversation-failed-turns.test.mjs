@@ -56,3 +56,19 @@ test('a limit with no reset named is still drawn, and a failure of another kind 
 test('the person\'s own Turn closed with the boundary that names no error is still their stop', () => {
  assert.deepEqual(drawn(read([question,{...wakeFailed,id:2570}])),[{author:'person',kind:null},{author:'agent',kind:null,stopped:true}]);
 });
+
+// #3028 review: a Turn that made calls before the limit keeps them: its Steps are drawn as a Turn that did not finish,
+// with the limit under them, each its own message.
+test('a limit after the Turn made calls keeps its Steps beside the limit', () => {
+ const call={id:2565,role:'assistant',content:'',tool_calls:[{id:'call_1',type:'function',function:{name:'web_search',arguments:'{"query":"certificate"}'}}],finish_reason:'tool_calls',timestamp:1765517460};
+ const result={id:2566,role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:1765517470};
+ const shown=read([question,call,result,limited]);
+ assert.deepEqual(drawn(shown),[{author:'person',kind:null},{author:'agent',kind:null,cut:true},{author:'engine',kind:'limit',resets:new Date(resets*1000).toISOString()}]);
+ assert.equal(shown[1].steps.list.length,1);
+ assert.equal(new Set(shown.map(message=>message.id)).size,shown.length,'each message has its own id');
+});
+
+test('a reset too far to be a date is a limit with no reset, and the read still draws', () => {
+ const far={...limited,display_metadata:{error:'429',error_surface:{code:'rate_limit',resets_at:1e20}}};
+ assert.deepEqual(drawn(read([question,far])),[{author:'person',kind:null},{author:'engine',kind:'limit'}]);
+});

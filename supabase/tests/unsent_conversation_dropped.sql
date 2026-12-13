@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(13);
 -- #3028 (was #2925): a first send refused before the Engine took it leaves no empty Conversation. The send's check says
 -- it wrote the row (`made`), and only the server lets that row go, for the person who sent it, while no later send
 -- touched it; a Conversation that had its row says not made and keeps it.
@@ -48,6 +48,20 @@ select is((public.start_engine_conversation('10000000-0000-0000-0000-00000000302
  'the same id sent again writes its row again');
 reset role;
 select is((select agent_name from public.conversations where id='c3028000-0000-0000-0000-000000000001'),'Lead','with its Agent');
+
+-- A later send whose transaction began no later than the first send's (now() is a transaction's start, here the same
+-- for both) still moves the row past its created_at once it holds the lock, so the first send's refusal cannot let go
+-- a row the later send took.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select is((public.start_engine_conversation('10000000-0000-0000-0000-000000003028','c3028000-0000-0000-0000-000000000003','f3028000-0000-0000-0000-000000000001','Plan the launch')->>'made')::boolean,true,
+ 'a first send writes its row');
+select public.start_engine_conversation('10000000-0000-0000-0000-000000003028','c3028000-0000-0000-0000-000000000003',null,'And the post after it');
+reset role;
+set local role service_role;
+select is(public.drop_unsent_conversation('c3028000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001'),false,
+ 'a row a later send took at the same clock stays');
+reset role;
 
 select * from finish();
 rollback;

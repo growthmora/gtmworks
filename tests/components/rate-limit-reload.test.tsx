@@ -97,6 +97,21 @@ test('a usage limit read from the session is drawn under the person\'s message, 
  expect(note('cut')?.textContent).toContain('Cut off');
 });
 
+// #3028 review: the limit is the Turn's line, not a message that answered: the person's message is still the one with no
+// reply, and Try again sends it once the limit has gone.
+test('a usage limit read from the session keeps Try again under the person\'s message', async () => {
+ const session = [asked, { id: 2, author: 'engine', author_name: '', body: '', created_at: '2026-12-10T17:25:00Z', kind: 'limit', turn: '1' }];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: session, nextOffset: session.length, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(page('en', {}));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('hit the rate limit');
+ await expect.poll(() => note('no-reply')?.querySelector('button')?.textContent).toBe('Try again');
+});
+
 // #2924: a Cancel of the retry that fails says the retry was not cancelled and why, never a send's words about a message
 // still in the box, in both languages.
 test.each([

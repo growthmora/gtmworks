@@ -17,6 +17,14 @@ import type { ShelfView } from '@/lib/engine/turns.mjs';
 // Nothing of it is stored; dismissing an ended process and hiding the shelf are the person's browser's (app/conversation/
 // shelf-store.ts).
 const file='app/api/conversation-shelf/route.ts';
+// A tab loaded before #3028 asks with `seen`, the number its last read answered, and asks again as soon as it is answered,
+// as its read was held until the shelf changed: its answer waits this long, so it asks at that pace, never in a loop, until
+// it is reloaded. The page this release draws sends no `seen` and is answered at once.
+const oldTabPace=3000;
+const paced=(signal:AbortSignal)=>new Promise<void>(resolve=>{
+ const timer=setTimeout(resolve,oldTabPace);
+ signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true});
+});
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Opened={state:'open'}|{state:'none'|'refused',error:string,status:number};
@@ -48,6 +56,7 @@ export async function GET(request:NextRequest) {
   const open=await opened(db,company,conversation,user.id);
   if(open.state==='none') return reply({shelf:null});
   if(open.state==='refused') return reply({error:open.error},open.status);
+  if(params.has('seen')) { await paced(request.signal); if(request.signal.aborted) return reply({error:'conversationFailed'},499); }
   const read=await readShelf({conversation});
   if(read.state!=='shelf') return reply({error:'conversationUnreachable'},503);
   return reply({shelf:read.shelf satisfies ShelfView,seen:read.seen});

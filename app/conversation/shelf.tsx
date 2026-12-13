@@ -32,6 +32,9 @@ type Todo=NonNullable<Shelf['todos']>[number];
 type Act={act:'stop',process:string}|{act:'pause'|'resume'|'clear'};
 // Between reads after a failure: the next read waits this long; while a process runs, the shelf is read this often.
 const againAfter=5000; const runningAfter=3000;
+// A shelf shown while no Turn runs is read again at this pace (#3028 review): a goal paused or cleared from another tab
+// reaches the Engine, and no Turn's live read tells this tab, so it would show the old goal until the next Turn.
+const idleAfter=15000;
 
 // The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028): the shelf of that
 // Conversation is read again then.
@@ -55,8 +58,9 @@ async function post(company:string,conversation:string,act:Act):Promise<{error?:
 // The shelf as the server reads it, which answers at once (#3028): no read is held open waiting for a change, so the
 // page never holds more of the browser's few connections than its live reads. It is read again when the Turn's live read
 // says it changed (shelfChanged), when a Turn begins or ends (`busy`), and every few seconds while a process runs, since
-// the Engine tells no process's end. A Conversation with no session yet answers no shelf, and is read again shortly while
-// a Turn runs, since its first Turn makes the session. Each wait ends when the page leaves.
+// the Engine tells no process's end, and every 15 seconds while one is shown with no Turn running (`idleAfter`). A
+// Conversation with no session yet answers no shelf, and is read again shortly while a Turn runs, since its first Turn
+// makes the session. Each wait ends when the page leaves.
 function useShelf(company:string,conversation:string,busy:boolean) {
  const [shelf,setShelf]=useState<Shelf|null>(null);
  const [nudge,setNudge]=useState(0);
@@ -82,7 +86,7 @@ function useShelf(company:string,conversation:string,busy:boolean) {
      if(!answer.ok) throw new Error(body.error);
      setShelf(body.shelf??null);
      const running=!!body.shelf?.processes.some(each=>each.state==='running');
-     await rest(running?runningAfter:body.shelf||!busy?null:againAfter);
+     await rest(running?runningAfter:body.shelf&&!busy?idleAfter:body.shelf||!busy?null:againAfter);
     } catch {
      if(stop.signal.aborted) return;
      await rest(againAfter);

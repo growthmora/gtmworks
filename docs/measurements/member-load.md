@@ -186,7 +186,7 @@ at most 81.0% CPU.
 ## After #3028: a private Conversation's first messages at 1 and 3 Members
 
 2026-12-13, build `9470e6e` (#3028's branch on `main`), the fake Engine, `--levels 1,3 --samples 20 --baseline
-member-load/fake-baseline.json`. Both levels passed; first target unmet: none. Report: `member-load/fake-3028`.
+docs/measurements/member-load/fake-baseline.json` (from the repository's root). Both levels passed; first target unmet: none. Report: `member-load/fake-3028`.
 
 **Where the wait was.** A run before the fix, with the page's read timed apart (resource timings of
 `intent=read`, 10 samples a level), split each private open's first visible real messages into three waits:

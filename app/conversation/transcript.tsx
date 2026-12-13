@@ -462,8 +462,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&last?.author==='agent';
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
- // A question the Agent asked (#1328) is neither: the person's message before it is still the one left with no reply.
- const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message));
+ // A question the Agent asked (#1328) is neither, nor a limit's line (#3028): the person's message before it is still the one left with no reply.
+ const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message)&&message.kind!=='limit');
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
  // for it when it was stopped (#1330) or cut off before it replied (#1408).
