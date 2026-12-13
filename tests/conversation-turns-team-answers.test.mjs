@@ -207,8 +207,8 @@ test('an answer on its way when the Agent moves is told answered from the old ch
   await start('Message from Mona: clean up.');
   await until(()=>asks().length===1,'the request to be asked');
   const [ask]=asks();
-  let keptName=null;
-  const answering=answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:async()=>(keptName='Nour')});
+  let keptName=null; let keptIn;
+  const answering=answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:async session=>{ keptIn=session; return (keptName='Nour'); }});
   await until(()=>fake.settings.teamCalls.length===1,'the answer to reach the Engine');
   fake.settings.profiles.set('moved',{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
   const made=await fetch(`${fake.address}/p/moved/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
@@ -219,6 +219,7 @@ test('an answer on its way when the Agent moves is told answered from the old ch
   pass();
   assert.deepEqual(await answering,{state:'answered',name:'Nour'},'the Engine took it: told answered, never unreachable');
   assert.equal(keptName,'Nour','who answered is kept');
+  assert.equal(keptIn,chat,'with the session the Engine took it in, the old chat\'s, never the one the Agent has now (#3122)');
   assert.deepEqual(fake.settings.teamCalls.map(call=>[call.profile,call.method,call.params.choice]),[[PROFILE,'approve','once']]);
   await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the old connection to be let go once the answer came');
   assert.equal(fake.settings.chat.watch.watchers(now),1);

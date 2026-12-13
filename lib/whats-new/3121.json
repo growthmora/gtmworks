@@ -1,0 +1,6 @@
+{
+ "issue": 3121,
+ "date": "2026-12-13",
+ "en": { "title": "Your language, look and voice change in place in Settings", "body": "When you open Settings from their own link and choose another language, a light or dark look, or one of Your voice settings, the change now shows at once without reloading the whole page." },
+ "ar": { "title": "اللغة والشكل والصوت بتاعك بيتغيّروا مكانهم في الإعدادات", "body": "لما تفتح الإعدادات من اللينك بتاعها وتختار لغة تانية، أو شكل فاتح أو غامق، أو إعداد من إعدادات صوتك، التغيير بقى بيبان على طول من غير ما الصفحة كلها تتحمّل من الأول." }
+}

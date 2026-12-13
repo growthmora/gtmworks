@@ -105,15 +105,16 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 }
 
 /** Who stopped the Turns whose closing lines are on this page (#2082), read through the rows gtmworks keeps for each stop and
- * joined to the Engine's own line by the moment (lib/team-chat-stops.mjs). A line with no name is left as the Engine wrote it,
- * and an empty one the Engine hides is not drawn. @param {Database} db */
-async function stoppedNames(db:Database,{company,agent,messages,older,newer}:{company:string,agent:string,messages:ConversationMessage[],older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
+ * joined to the Engine's own line by the moment (lib/team-chat-stops.mjs). Only the stops kept in the session the page draws
+ * take part (#3122): one the Agent's old session took, before it moved, never names a line of this one. A line with no name is
+ * left as the Engine wrote it, and an empty one the Engine hides is not drawn. @param {Database} db */
+async function stoppedNames(db:Database,{company,agent,session,messages,older,newer}:{company:string,agent:string,session:string,messages:ConversationMessage[],older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
  const lines=messages.flatMap(message=>message.stoppedBy===''?[{id:message.id,at:message.created_at}]:[]);
  if(!lines.length) return messages;
  const since=new Date(Math.min(...lines.map(line=>Date.parse(line.at)).filter(Number.isFinite))-stopWindow);
  let stops:{at:string,name:string}[]=[];
  if(Number.isFinite(since.getTime())) {
-  const {data,error}=await db.rpc('team_chat_stops_since',{c:company,agent,since:since.toISOString()});
+  const {data,error}=await db.rpc('team_chat_stops_since',{c:company,agent,since:since.toISOString(),session});
   if(!error&&Array.isArray(data)) stops=(data as {stopped_at:unknown,name:unknown}[]).flatMap(row=>typeof row?.stopped_at==='string'&&typeof row?.name==='string'?[{at:row.stopped_at,name:row.name}]:[]);
  }
  // A page that has earlier or later messages unread may be missing the line a stop near its edge belongs to: that stop names
@@ -130,16 +131,16 @@ async function stoppedNames(db:Database,{company,agent,messages,older,newer}:{co
 }
 
 /** Who answered each past question and Permission request on this page (#2834), read through the rows gtmworks keeps for each
- * answer and joined to the card by the moment (lib/team-chat-answers.mjs). A card no row names (answered elsewhere, or a name
- * that could not be kept) is drawn with no name, never another's. @param {Database} db */
-export async function answeredNames(db:Database,{company,agent,messages,waits,older,newer}:{company:string,agent:string,messages:ConversationMessage[],waits:Map<number,CardWait>,older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
+ * answer and joined to the card by the moment (lib/team-chat-answers.mjs), only the answers kept in the session the page draws
+ * (#3122). A card no row names (answered elsewhere, or a name that could not be kept) is drawn with no name, never another's. @param {Database} db */
+export async function answeredNames(db:Database,{company,agent,session,messages,waits,older,newer}:{company:string,agent:string,session:string,messages:ConversationMessage[],waits:Map<number,CardWait>,older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
  // Every card takes part in the join, a closed one too: it names nobody, yet the answer nearest it is its own and never another
  // card's (a Member's answer that reached the Engine after the card closed, or one no card is drawn for, stays unnamed).
  const cards=messages.flatMap(message=>{ const wait=waits.get(message.id); return wait?[{id:message.id,...wait}]:[]; });
  if(!cards.some(card=>card.settled)) return messages;
  const since=new Date(Math.min(...cards.map(card=>Date.parse(card.from)).filter(Number.isFinite))-answerWindow);
  if(!Number.isFinite(since.getTime())) return messages;
- const {data,error}=await db.rpc('team_chat_answers_since',{c:company,agent,since:since.toISOString()});
+ const {data,error}=await db.rpc('team_chat_answers_since',{c:company,agent,since:since.toISOString(),session});
  if(error||!Array.isArray(data)) return messages;
  const answers=(data as {answered_at:unknown,name:unknown}[]).flatMap(row=>typeof row?.answered_at==='string'&&typeof row?.name==='string'?[{at:row.answered_at,name:row.name}]:[]);
  // A page that has earlier or later messages unread may be missing the card an answer near its edge belongs to: that answer
@@ -273,7 +274,8 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
  const waits=new Map<number,CardWait>();
  const thread=drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],from:read.prefix.length,newest:offset===0,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents,waits});
- const messages=await answeredNames(db,{company,agent,messages:await stoppedNames(db,{company,agent,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
+ const session=opened.session;
+ const messages=await answeredNames(db,{company,agent,session,messages:await stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
  // last stored message is not the Agent's and is under ten minutes old is taken as open.
@@ -356,7 +358,8 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
  // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
  // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
- await keptByServer('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation});
+ // It is kept with the session the Engine stopped it in (#3122), so only that session's page names it.
+ await keptByServer('write_team_chat_stop',{c:company,agent,person,generation:stopped.generation,session:stopped.session??''});
  return {state:'stopped'};
 }
 
@@ -403,12 +406,13 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   if(answer===undefined||typeof answer==='string'&&!answer.trim()) return {state:'invalid'};
  }
  
- const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async()=>{
+ const answered=await target.engine.teamChat.answer(agent,{prompt,...(answer!==undefined?{answer}:{}),...(choice!==undefined?{choice}:{}),by:async(session:string|null)=>{
   // The answer stood; the name is kept against the prompt's id and read back through that row, the one record of who answered.
   // Only the server writes it (the service role): the Member was checked above, and no signed-in caller can write a name beside
   // a prompt. A name that could not be kept leaves the card with none.
-  await keptByServer('write_team_chat_answer',{c:company,agent,person,prompt});
-  const {data}=await db.rpc('team_chat_answers_of',{c:company,agent,prompts:[prompt]});
+  // It is kept with the session the Engine took it in (#3122), and read back from that session.
+  await keptByServer('write_team_chat_answer',{c:company,agent,person,prompt,session:session??''});
+  const {data}=await db.rpc('team_chat_answers_of',{c:company,agent,prompts:[prompt],session:session??''});
   const row=Array.isArray(data)?(data as {name:unknown}[])[0]:undefined;
   return typeof row?.name==='string'&&row.name?row.name:null;
  }});

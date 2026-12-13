@@ -11,15 +11,16 @@ import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
 import CompanyHermesAgents from './company-hermes-agents';
-import Skills from './skills';
-import { companySkillAgents } from '@/lib/company-skill-items';
+import Skills, { mayAddSkill, skillsHead } from './skills';
+import Library from './library';
+import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
 import Waiting from './waiting';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 
-export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string}>}) { const {t}=await getI18n();
+export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string}>}) { const {t}=await getI18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
  const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
@@ -56,7 +57,15 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
- const skillAgents=section==='skills'?await companySkillAgents(company.id):null;
+ // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
+ if(section==='skills') {
+  const writers=manage?await companySkillWriters(company.id):[];
+  const canAdd=mayAddSkill(writers,canOwner);
+  const adding=asked.add!==undefined&&canAdd;
+  const agents=adding?null:await companySkillsPage(company.id);
+  const head=await skillsHead({slug,title,canAdd,adding});
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
+ }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
@@ -66,5 +75,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
  // Under Settings reached at their own address this page is the Company's frame, which `data-settings-frame` names for the
  // parts in Settings: over it they draw again by app/settings-redraw.ts's one-off address, never a refresh (#3035).
- return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} slug={slug} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} slug={slug} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

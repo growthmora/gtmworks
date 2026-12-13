@@ -6881,7 +6881,7 @@ begin
     when new.action in ('app_connected','app_disconnected','app_keys_replaced') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
      ||case when new.env_names is null then '{}'::jsonb else jsonb_build_object('keys',to_jsonb(new.env_names)) end
-     ||jsonb_strip_nulls(jsonb_build_object('was',new.app_was,'now',new.app_now))
+     ||jsonb_strip_nulls(jsonb_build_object('was',new.app_was,'now',new.app_now,'recorded_later',case when new.app_recorded_later then true end))
     when new.action in ('tool_key_entered','tool_key_replaced','tool_key_removed') then jsonb_build_object('keys',to_jsonb(new.env_names))
     when new.action='business_line_made' then jsonb_build_object('slug',new.line_slug,'name',new.new_name)
     when new.action='business_line_edited' then jsonb_build_object('slug',new.line_slug,'old_name',new.old_name,'name',new.new_name)
@@ -9516,6 +9516,19 @@ ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env
 --
 
 CREATE FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select public.record_app_connected_missing(c,app_key,agent,env_names,null::timestamptz);
+$$;
+
+ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+
+--
+-- Name: record_app_connected_missing(uuid, text, uuid, text[], timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -9527,19 +9540,21 @@ begin
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected_missing.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||agent::text,0));
  -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
- select g.action, g.details->>'now' as now into latest from public.company_log g
+ select g.action, g.details->>'now' as now, g.created_at into latest from public.company_log g
   left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
   where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
    and coalesce(g.agent_id,a.agent_id)=record_app_connected_missing.agent
   order by g.created_at desc, g.id desc limit 1;
  if latest.action='app_connected' then return false; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was)
+ -- A turn-off or removal logged since the step began came after its profile read: the App may be off now.
+ if latest.action='app_disconnected' and began is not null and latest.created_at>=began-interval '5 seconds' then return null; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later,created_at)
   values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
-   case when latest.now in ('off','absent') then latest.now else 'absent' end);
+   case when latest.now in ('off','absent') then latest.now else 'absent' end,true,clock_timestamp());
  return true;
 end $_$;
 
-ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: record_app_disconnected(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9605,8 +9620,9 @@ begin
   then raise exception 'appsInvalid' using errcode='22023'; end if;
  if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now)
-  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now);
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
 end $_$;
 
 ALTER FUNCTION public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text) OWNER TO postgres;
@@ -12557,6 +12573,22 @@ $$;
 ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) OWNER TO postgres;
 
 --
+-- Name: team_chat_answers_of(uuid, uuid, text[], text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[], session text) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_of.agent and a.prompt_id=any(team_chat_answers_of.prompts)
+   and a.session_id=coalesce(team_chat_answers_of.session,'')
+   and public.can_see_agent(c, team_chat_answers_of.agent);
+$$;
+
+ALTER FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[], session text) OWNER TO postgres;
+
+--
 -- Name: team_chat_answers_since(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12571,6 +12603,23 @@ CREATE FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timesta
 $$;
 
 ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: team_chat_answers_since(uuid, uuid, timestamp with time zone, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) RETURNS TABLE(prompt_id text, answered_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.prompt_id, a.created_at, p.name from public.team_chat_answers a join public.people p on p.id=a.person_id
+  where a.company_id=c and a.agent_id=team_chat_answers_since.agent and a.created_at>=team_chat_answers_since.since
+   and a.session_id in (coalesce(team_chat_answers_since.session,''),'')
+   and public.can_see_agent(c, team_chat_answers_since.agent)
+  order by a.created_at;
+$$;
+
+ALTER FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) OWNER TO postgres;
 
 --
 -- Name: team_chat_opened(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12601,6 +12650,23 @@ CREATE FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp
 $$;
 
 ALTER FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: team_chat_stops_since(uuid, uuid, timestamp with time zone, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone, session text) RETURNS TABLE(execution_generation bigint, stopped_at timestamp with time zone, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select s.execution_generation, s.created_at, p.name from public.team_chat_stops s join public.people p on p.id=s.person_id
+  where s.company_id=c and s.agent_id=team_chat_stops_since.agent and s.created_at>=team_chat_stops_since.since
+   and s.session_id in (coalesce(team_chat_stops_since.session,''),'')
+   and public.can_see_agent(c, team_chat_stops_since.agent)
+  order by s.created_at;
+$$;
+
+ALTER FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone, session text) OWNER TO postgres;
 
 --
 -- Name: team_chat_writer_names(uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12982,6 +13048,31 @@ end $_$;
 ALTER FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) OWNER TO postgres;
 
 --
+-- Name: write_team_chat_answer(uuid, uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare kept text := coalesce(write_team_chat_answer.session,'');
+begin
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=write_team_chat_answer.person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'teamChatNotAllowed' using errcode='42501';
+ end if;
+ if prompt is null or prompt !~ '^[A-Za-z0-9_@-]{1,120}$' or kept !~ '^[A-Za-z0-9_.:-]{0,200}$' then raise exception 'teamChatAnswerInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_answer.agent and h.company_id=c)
+  or not public.agent_visible_to(c,write_team_chat_answer.person,write_team_chat_answer.agent) then
+  raise exception 'teamChatNotFound' using errcode='P0002';
+ end if;
+ insert into public.team_chat_answers(company_id,agent_id,person_id,prompt_id,session_id)
+  values (c,write_team_chat_answer.agent,write_team_chat_answer.person,write_team_chat_answer.prompt,kept)
+  on conflict on constraint team_chat_answers_pkey do nothing;
+end $_$;
+
+ALTER FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) OWNER TO postgres;
+
+--
 -- Name: write_team_chat_stop(uuid, uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13006,6 +13097,34 @@ begin
 end $$;
 
 ALTER FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) OWNER TO postgres;
+
+--
+-- Name: write_team_chat_stop(uuid, uuid, uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint, session text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare kept text := coalesce(write_team_chat_stop.session,'');
+begin
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=write_team_chat_stop.person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'teamChatNotAllowed' using errcode='42501';
+ end if;
+ if generation is null or generation < 0 then raise exception 'teamChatStopInvalid' using errcode='22023'; end if;
+ if kept !~ '^[A-Za-z0-9_.:-]{0,200}$' then raise exception 'teamChatStopInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents h where h.id=write_team_chat_stop.agent and h.company_id=c)
+  or not public.agent_visible_to(c,write_team_chat_stop.person,write_team_chat_stop.agent) then
+  raise exception 'teamChatNotFound' using errcode='P0002';
+ end if;
+ insert into public.team_chat_stops(company_id,agent_id,person_id,execution_generation,session_id)
+  values (c,write_team_chat_stop.agent,write_team_chat_stop.person,write_team_chat_stop.generation,kept)
+  on conflict on constraint team_chat_stops_pkey do update
+   set person_id=excluded.person_id, created_at=excluded.created_at
+   where public.team_chat_stops.created_at < now() - interval '1 minute';
+end $_$;
+
+ALTER FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint, session text) OWNER TO postgres;
 
 --
 -- Name: write_team_chat_writer(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13964,7 +14083,9 @@ CREATE TABLE public.company_audit (
     board_slug text,
     app_was text,
     app_now text,
+    app_recorded_later boolean,
     CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text, 'live_voice_on'::text, 'live_voice_off'::text, 'board_made'::text, 'board_renamed'::text, 'board_deleted'::text, 'board_exported'::text, 'board_imported'::text]))),
+    CONSTRAINT company_audit_app_recorded_later CHECK (((app_recorded_later IS NULL) OR (app_recorded_later AND (action = 'app_connected'::text)))),
     CONSTRAINT company_audit_app_states CHECK ((((app_was IS NULL) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text])) AND (app_was = ANY (ARRAY['absent'::text, 'off'::text, 'on'::text])))) AND ((app_now IS NULL) OR ((action = 'app_disconnected'::text) AND (app_now = ANY (ARRAY['absent'::text, 'off'::text])))))),
     CONSTRAINT company_audit_board_slug CHECK (
 CASE
@@ -15187,10 +15308,18 @@ CREATE TABLE public.team_chat_answers (
     person_id uuid NOT NULL,
     prompt_id text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT team_chat_answers_prompt CHECK ((prompt_id ~ '^[A-Za-z0-9_@-]{1,120}$'::text))
+    session_id text DEFAULT ''::text NOT NULL,
+    CONSTRAINT team_chat_answers_prompt CHECK ((prompt_id ~ '^[A-Za-z0-9_@-]{1,120}$'::text)),
+    CONSTRAINT team_chat_answers_session CHECK ((session_id ~ '^[A-Za-z0-9_.:-]{0,200}$'::text))
 );
 
 ALTER TABLE public.team_chat_answers OWNER TO postgres;
+
+--
+-- Name: COLUMN team_chat_answers.session_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.team_chat_answers.session_id IS 'The Bot Chat session the Engine took the answer in (#3122); empty for an answer kept before it was named.';
 
 --
 -- Name: team_chat_opens; Type: TABLE; Schema: public; Owner: postgres
@@ -15215,10 +15344,18 @@ CREATE TABLE public.team_chat_stops (
     person_id uuid NOT NULL,
     execution_generation bigint NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT team_chat_stops_generation CHECK ((execution_generation >= 0))
+    session_id text DEFAULT ''::text NOT NULL,
+    CONSTRAINT team_chat_stops_generation CHECK ((execution_generation >= 0)),
+    CONSTRAINT team_chat_stops_session CHECK ((session_id ~ '^[A-Za-z0-9_.:-]{0,200}$'::text))
 );
 
 ALTER TABLE public.team_chat_stops OWNER TO postgres;
+
+--
+-- Name: COLUMN team_chat_stops.session_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.team_chat_stops.session_id IS 'The Bot Chat session the Engine stopped the Turn in (#3122); empty for a stop kept before it was named.';
 
 --
 -- Name: team_chat_writers; Type: TABLE; Schema: public; Owner: postgres
@@ -16236,7 +16373,7 @@ ALTER TABLE ONLY public.stopped_runs
 --
 
 ALTER TABLE ONLY public.team_chat_answers
-    ADD CONSTRAINT team_chat_answers_pkey PRIMARY KEY (agent_id, prompt_id);
+    ADD CONSTRAINT team_chat_answers_pkey PRIMARY KEY (agent_id, session_id, prompt_id);
 
 --
 -- Name: team_chat_opens team_chat_opens_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -16250,7 +16387,7 @@ ALTER TABLE ONLY public.team_chat_opens
 --
 
 ALTER TABLE ONLY public.team_chat_stops
-    ADD CONSTRAINT team_chat_stops_pkey PRIMARY KEY (agent_id, execution_generation);
+    ADD CONSTRAINT team_chat_stops_pkey PRIMARY KEY (agent_id, session_id, execution_generation);
 
 --
 -- Name: team_chat_writers team_chat_writers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -22596,6 +22733,13 @@ REVOKE ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text,
 GRANT ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
 
 --
+-- Name: FUNCTION record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) TO authenticated;
+
+--
 -- Name: FUNCTION record_app_disconnected(c uuid, app_key text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23475,11 +23619,25 @@ REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts t
 GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[]) TO authenticated;
 
 --
+-- Name: FUNCTION team_chat_answers_of(c uuid, agent uuid, prompts text[], session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[], session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_of(c uuid, agent uuid, prompts text[], session text) TO authenticated;
+
+--
 -- Name: FUNCTION team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_answers_since(c uuid, agent uuid, since timestamp with time zone, session text) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_opened(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23494,6 +23652,13 @@ GRANT ALL ON FUNCTION public.team_chat_opened(c uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone) TO authenticated;
+
+--
+-- Name: FUNCTION team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since timestamp with time zone, session text) TO authenticated;
 
 --
 -- Name: FUNCTION team_chat_writer_names(c uuid, agent uuid, deliveries text[]); Type: ACL; Schema: public; Owner: postgres
@@ -23593,11 +23758,25 @@ REVOKE ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person 
 GRANT ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text) TO service_role;
 
 --
+-- Name: FUNCTION write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_answer(c uuid, agent uuid, person uuid, prompt text, session text) TO service_role;
+
+--
 -- Name: FUNCTION write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint) TO service_role;
+
+--
+-- Name: FUNCTION write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_team_chat_stop(c uuid, agent uuid, person uuid, generation bigint, session text) TO service_role;
 
 --
 -- Name: FUNCTION write_team_chat_writer(c uuid, agent uuid, delivery text); Type: ACL; Schema: public; Owner: postgres

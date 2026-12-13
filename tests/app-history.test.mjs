@@ -12,11 +12,12 @@ function logOf(rows,{fails=false}={}) {
   const filters=[]; const orders=[]; let limit=Infinity;
   const query={select(columns){ asked.push(columns); return query; },
    eq(column,value){ filters.push([column,value]); return query; },
+   is(column,value){ filters.push([column,value]); return query; },
    order(column,{ascending}){ orders.push([column,ascending]); return query; },
    limit(n){ limit=n; return query; },
    async maybeSingle() {
     if(fails) return {data:null,error:{message:'no'}};
-    const value=(row,column)=>column.startsWith('details->>')?row.details?.[column.slice(10)]:row[column];
+    const value=(row,column)=>column.startsWith('details->>')?row.details?.[column.slice(10)]??null:row[column];
     const found=rows.filter(row=>filters.every(([column,wanted])=>value(row,column)===wanted))
      .sort((a,b)=>{ for(const [column,ascending] of orders) { if(a[column]!==b[column]) return (a[column]<b[column]?-1:1)*(ascending?1:-1); } return 0; }).slice(0,limit);
     return {data:found[0]??null,error:null};
@@ -54,4 +55,22 @@ test('a person no longer named is not made up, and a log that cannot be read is 
 test('only who and when leave the read: no actor id, no key names, no other detail of the row', async () => {
  const read=await readAppHistory(logOf([row(1,'2026-12-01T10:00:00Z',{details:{keys:['API_TOKEN'],agent_name:'Lead'}})]),{company,app:'meta-ads'});
  assert.deepEqual(read,{added:{by:'Karim',at:'2026-12-01T10:00:00Z'},connected:{by:'Karim',at:'2026-12-01T10:00:00Z'}});
+});
+
+// #3111: a line a later step wrote for an Add whose own line was lost names whoever finished it and when, not the Add:
+// an App whose first line is such a one reads as added by someone unknown, as one added before the log began.
+test('an App whose first line was written later is never read as Added by whoever wrote it', async () => {
+ const db=logOf([row(1,'2026-12-04T10:00:00Z',{actor:'Mona',details:{recorded_later:true,was:'absent'}}),row(2,'2026-12-05T10:00:00Z',{actor:'Karim'})]);
+ assert.deepEqual((await readAppHistory(db,{company,app:'meta-ads'}))?.added,null);
+ const ordinary=logOf([row(1,'2026-12-01T10:00:00Z'),row(2,'2026-12-04T10:00:00Z',{actor:'Mona',details:{recorded_later:true}})]);
+ assert.deepEqual((await readAppHistory(ordinary,{company,app:'meta-ads'}))?.added,{by:'Karim',at:'2026-12-01T10:00:00Z'},'a later line after the first changes nothing');
+});
+
+// #3111 review: a line written later names whoever pressed Write the line and when, not a connect by hand: it is never
+// read as the App's latest connect either.
+test('a line written later is never read as the latest connect', async () => {
+ const only=logOf([row(1,'2026-12-04T10:00:00Z',{actor:'Mona',details:{recorded_later:true}})]);
+ assert.deepEqual(await readAppHistory(only,{company,app:'meta-ads'}),{added:null,connected:null});
+ const after=logOf([row(1,'2026-12-01T10:00:00Z'),row(2,'2026-12-04T10:00:00Z',{actor:'Mona',details:{recorded_later:true}})]);
+ assert.deepEqual((await readAppHistory(after,{company,app:'meta-ads'}))?.connected,{by:'Karim',at:'2026-12-01T10:00:00Z'},'the connect by hand before it');
 });

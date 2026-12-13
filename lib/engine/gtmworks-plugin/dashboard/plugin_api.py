@@ -9,7 +9,8 @@ person's answer to a sign-in Hermes's own connections tool started (#1133, conne
 Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer, and how far its Skill locks got as
 the Engine's own lock record keeps them (#2983, skill_locks.py), which its own Skill routes do not say, and its own
-Skills renamed off a name gtmworks reserves for a shared Skill (#2983, reserved.py); and, for one profile, a file
+Skills renamed off a name gtmworks reserves for a shared Skill, each kept on the profile's record until the worker logs it
+(#2983, #3126, reserved.py); and, for one profile, a file
 uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
 sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only; and, for any Agent's
 profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); an
@@ -257,6 +258,40 @@ def reserved_skills(body: Reserved):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
+        raise HTTPException(status_code=500, detail=str(error))
+
+
+# The renames a profile's record keeps (#3126, reserved.py): done and not yet logged, and those an earlier start stopped part
+# way. A Company's shared space is renamed only for a Skill gtmworks did not write, so its worker reads its renames here.
+@router.get("/reserved-skills")
+def reserved_skills_kept(target: str = Query(min_length=1, max_length=64)):
+    try:
+        return {"ok": True, **reserved.kept(target)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except (RuntimeError, OSError) as error:
+        raise HTTPException(status_code=500, detail=str(error))
+
+
+class Renamed(BaseModel):
+    from_: str = Field(alias="from", min_length=1, max_length=64)
+    to: str = Field(min_length=1, max_length=64)
+
+
+class Logged(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+    renamed: list[Renamed] = Field(min_length=1, max_length=64)
+
+
+# The renames the worker wrote to the Activity log, taken off the profile's record so no later start answers them again
+# (#3126): a rename stays answered until this says it was logged, so a lost answer or a stopped worker still logs it once.
+@router.post("/reserved-skills/logged")
+def reserved_skills_logged(body: Logged):
+    try:
+        return {"ok": True, "logged": reserved.acknowledge(body.target, [{"from": row.from_, "to": row.to} for row in body.renamed])}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except (RuntimeError, OSError) as error:
         raise HTTPException(status_code=500, detail=str(error))
 
 
