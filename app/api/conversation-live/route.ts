@@ -19,7 +19,7 @@ import { withBeat } from '@/lib/live-beat.mjs';
 // The open Turn of a private Conversation as it happens (#1473, ADR 0046): the Turn runs on the Engine's socket, which
 // gtmworks's server holds in this process (lib/engine/turns.mjs) from the Turn's start to its end, whether or not a page
 // is open; this route reads it from there and relays it to the Conversation's own person, one JSON line each, as it
-// carries the Screen's stream (ADR 0011, ADR 0029: no browser reaches the Engine or holds its key). A view line is the
+// carries the Screen's stream (ADR 0011, ADR 0060: no browser reaches the Engine or holds its key). A view line is the
 // Turn's steps so far and the call it makes now; a `{delta}` line is the next words of the reply; the last line says how
 // it ended. Between them (#1484), what the Turn waits on its person for, a question or a request to act, with the choices
 // of the request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only).

@@ -1,4 +1,4 @@
-"""An Agent's own saves (#1568, ADR 0046): a Skill it learned, improved or removed, and a note it saved to its memory, each
+"""An Agent's own saves (#1568, ADR 0062): a Skill it learned, improved or removed, and a note it saved to its memory, each
 kept as an act on the Agent's own profile (acts.py), which gtmworks writes into the Activity log under the Agent's name
 (lib/agent-acts.mjs). Read from Hermes's own tools as the post_tool_call hook sees them, on every profile and in every
 session, the Engine's background review included: run_agent.py starts the review's thread with the profile carried into

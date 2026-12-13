@@ -5,7 +5,7 @@ import { webUpgrades } from '../lib/web-upgrades.mjs';
 import { screenStreamPath } from '../lib/screen-stream.mjs';
 import { boardStreamPath } from '../lib/board-stream.mjs';
 
-// ADR 0029: gtmworks's own web server takes the WebSockets it carries itself, the Screen's stream (#713) and the board's
+// ADR 0060: gtmworks's own web server takes the WebSockets it carries itself, the Screen's stream (#713) and the board's
 // live changes (#840), each by its own handler, and a Company's Hermes dashboard's sockets, which go to its gate (#869);
 // in development any other upgrade (the hot reload) is Next's, and in production it is ended.
 test('the web server takes the Screen\'s, the board\'s and the Hermes dashboard\'s upgrades, leaves others to Next in development, and ends any other in production',()=>{

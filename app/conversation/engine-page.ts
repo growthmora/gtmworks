@@ -14,7 +14,7 @@ export type { Refreshed } from '@/app/conversation/conversation-store';
 // says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
 // could not be read, with Try again, or, while the page follows a Turn, is read again (useReadAgain, #1921).
 // This file asks the Engine and keeps what the browser remembers; which answer wins, and how a page joins the rows drawn,
-// is the Conversation store's (conversation-store.ts, ADR 0055): every read takes its number from the store when it is asked
+// is the Conversation store's (conversation-store.ts, ADR 0063): every read takes its number from the store when it is asked
 // for and hands its answer back with it.
 const engineReads=new Map<string,Page>();
 const noChange=()=>()=>{};

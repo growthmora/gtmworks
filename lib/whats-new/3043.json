@@ -1,0 +1,6 @@
+{
+ "issue": 3043,
+ "date": "2026-12-13",
+ "en": { "title": "An Agent no longer hands you a step on its Screen", "body": "The handed step on an Agent's Screen, with its Open the screen and Done it, and the draft and review cards in a chat were removed on November 30: an Agent asks you in the chat with its question card, and you can still take control of its Screen to finish a step yourself." },
+ "ar": { "title": "الوكيل مبقاش بيسلّمك خطوة على شاشته", "body": "الخطوة اللي الوكيل كان بيسلّمهالك على شاشته، بـ«افتح الشاشة» و«عملتها»، وبطاقات المسودة والمراجعة في الشات اتشالوا يوم 30 نوفمبر: الوكيل بيسألك في الشات ببطاقة السؤال، ولسه تقدر تاخد الدفة من شاشته عشان تخلّص خطوة بنفسك." }
+}

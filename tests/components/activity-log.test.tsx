@@ -93,7 +93,7 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
  }
 });
 
-// #1568 (ADR 0046): an Agent's own save is a line under the Agent's name and face: the Skill it learned, improved or
+// #1568 (ADR 0062): an Agent's own save is a line under the Agent's name and face: the Skill it learned, improved or
 // removed, or that it updated one of its memory stores, which never shows a note.
 test('an Agent\'s own Skill and memory saves read under the Agent, in English and Arabic', async () => {
  const agent = '30000000-0000-0000-0000-000000001568';

@@ -170,7 +170,7 @@ docker-compose.install.yml -f docker-compose.engines.yml up -d web worker`. An
 Engine counts as healthy only while both its Run API and its management listener
 answer.
 
-**The work sandbox image (ADR 0020).** Every Company's work sandbox runs it: one image,
+**The work sandbox image (ADR 0059).** Every Company's work sandbox runs it: one image,
 built on the Engine's own sandbox image with ffmpeg, Chromium, Node, Python and the
 Arabic fonts added and an ordinary user to work as. A release pins it by tag and digest
 and the install pulls it, so a release install builds nothing; a source checkout builds
@@ -349,7 +349,7 @@ gtmworks update --channel stable             # a main install back to the latest
 The install owner can also update from the app: **Update now** asks the install's updater, a
 small timer the install puts on the server (a systemd user timer, or cron), which
 runs `gtmworks update` within a minute and shows "Updated to <version>", or that
-the update failed and which version still runs (ADR 0020). The app never reaches
+the update failed and which version still runs (ADR 0058). The app never reaches
 Docker and never names the version: the updater always takes the newest of the
 install's channel.
 
