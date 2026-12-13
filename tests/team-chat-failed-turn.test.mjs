@@ -45,6 +45,13 @@ test('a settled question\'s card is no reply: the Run that failed after it is st
  assert.equal(failedOf(session,omarDelivery),'pick a plan');
 });
 
+test('a Routine\'s result begins another Turn: the Agent\'s answer to it is no reply to the failed message',()=>{
+ const routine={id:++row,role:'user',content:'[Cronjob "Morning report" output — 2026-12-13 10:00] All good.',timestamp:start+10};
+ const session=[person('Omar','lost hello',omarDelivery,0),routine,reply('Noted the report.',12),person('Nour','my hello',nourDelivery,30)];
+ assert.ok(draw(session).some(message=>message.kind==='routine'),'the Routine is drawn');
+ assert.equal(failedOf(session,omarDelivery),'lost hello');
+});
+
 test('a Run whose message the Agent answered, by its reply or the Engine\'s closing line, is no failed turn',()=>{
  assert.equal(failedOf([person('Omar','hello',omarDelivery,0),reply('Your request was not processed.',3),person('Nour','my hello',nourDelivery,5)],omarDelivery),null);
 });
