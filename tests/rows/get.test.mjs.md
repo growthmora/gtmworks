@@ -13,6 +13,7 @@ promise: Going back to a release without an Add-on's service removes its contain
 promise: An automatic update checks again, before its backup and before its switch, that nobody came back and no Agent began working since it was decided; otherwise nothing is switched, the backup it took is kept and the update stays due, while Update now and an owner's own update never wait (#3079).
 promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
 promise: An automatic update reads each Engine's own live work, asked inside the Engine through its gateway's control socket, not its saved count: a stale count no longer holds the quiet hour, an Engine whose work cannot be known holds it, a stopped Engine holds nothing, and the log and `gtmworks status` say which, with the time left (#3096).
+promise: The #3096 test's steps after its fallback case clear the 24 hours that case made due, so they prove the quiet hour at any hour of the day and no longer update between 04:00 and 04:59, the fallback's default hour (#3159).
 promise: Automatic updates that wait after their backup keep one archive for their target: a later wait for the same target removes the archive the earlier wait kept, and an archive taken by hand, named by a person or kept for another target stays (#3084).
 promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed, put back only when the update said the previous release serves again (#3098).
 runtime: 15.1 s
@@ -25,3 +26,4 @@ decision, extended (#2685)
 decision, extended (#3096)
 decision, extended (#3084)
 decision, extended (#3098)
+decision, extended (#3159)

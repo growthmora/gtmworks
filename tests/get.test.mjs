@@ -2246,6 +2246,9 @@ test('an Engine whose work cannot be known holds the automatic update and its fa
  fallen.clear(); fallen.clearUpdates();
  ok(fallen.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
  assert.deepEqual(fallen.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
+ // The steps below are about the quiet hour, not the fallback (#3159): the 24 hours this one made due go, or from 04:00
+ // to 04:59, the fallback's default hour, they would update.
+ rmSync(join(m.dir,'.gtmworks-auto-due'));
  // The app that reads the answers does not answer: a running Engine is not known to be idle.
  m.idle();
  m.clear(); m.clearUpdates();
