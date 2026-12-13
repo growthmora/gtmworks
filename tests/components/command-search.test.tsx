@@ -350,7 +350,7 @@ test('an App an Owner added is found by its name once the box is open, and opens
  const asked: string[] = [];
  vi.stubGlobal('fetch', (url: string) => {
   asked.push(String(url));
-  if (String(url).startsWith('/api/company-apps') && !String(url).includes('kept=1')) return Promise.resolve(Response.json({ apps: [{ key: 'sales-crm', name: 'Sales CRM', state: 'connected', source: 'custom', agents: [] }] }));
+  if (String(url).startsWith('/api/company-apps') && !String(url).includes('kept=1')) return Promise.resolve(Response.json({ apps: [{ key: 'sales-crm', name: 'Sales CRM', state: 'connected', source: 'custom', agents: [] }], person: 'p-added' }));
   return Promise.resolve(new Response('', { status: 404 }));
  });
  onTestFinished(() => { vi.unstubAllGlobals(); });
