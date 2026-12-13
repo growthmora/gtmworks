@@ -71,7 +71,7 @@ test('a Conversation of 2 000 messages opens on its last 50, and scrolling back 
  // The 50 before, then the 50 before that, and on until the first: each page starts where the last one ended.
  for(let count=100;count<=2000;count+=50) {
   // Setting the top and dispatching the scroll makes the read start even when the element was already at the top.
-  await page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+  await page.locator('.transcript:not(.sk-hold)').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
   await expect(rows).toHaveCount(count,{timeout:20000});
  }
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 0',{exact:true})).toBeVisible();
@@ -244,7 +244,7 @@ test('a tab that comes back keeps the pages the person scrolled back through',as
  await expect(rows).toHaveCount(50,{timeout:20000});
  // The last 50 come in the page's HTML before its code runs (#3028); a scroll back reads on once the transcript is live.
  await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
- await page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ await page.locator('.transcript:not(.sk-hold)').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
  await expect(rows).toHaveCount(100,{timeout:20000});
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 100')).toBeVisible();
  // Past the debounce, a tab that comes back reads the newest page again. It merges into what is drawn: the page the
@@ -271,10 +271,10 @@ test('a reply split across the page boundary is drawn once',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  await expect(page.getByText('Here is the plan.')).toBeVisible();
- await expect(page.locator('.transcript'),'the transcript is live, not the page\'s HTML (#3028)').toHaveAttribute('aria-busy','false',{timeout:20000});
+ await expect(page.locator('.transcript:not(.sk-hold)'),'the transcript is live, not the page\'s HTML (#3028)').toHaveAttribute('aria-busy','false',{timeout:20000});
  // The older page holds the interim words beside the call, but its reply is in the page already drawn: the interim is
  // no reply, and the one reply is not drawn twice.
- await page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ await page.locator('.transcript:not(.sk-hold)').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
  await expect(page.getByText('Older 14',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.getByText('Let me check.')).toHaveCount(0);
  await expect(page.getByText('Here is the plan.')).toBeVisible();
@@ -300,7 +300,7 @@ test('a tab that comes back after more than a page replaces the window, never le
  for(let n=0;n<30;n++) fake.settings.sessions.get(session)!.messages.push(user(5000+n*2,`New ${n*2}`),replied(5001+n*2,`New ${n*2+1}`));
  // Scrolling back first reads a window shifted by the new messages: the newer tail is not prepended, the older page
  // before the drawn one is.
- await page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ await page.locator('.transcript:not(.sk-hold)').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 112',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.getByText('New 10',{exact:true})).toHaveCount(0);
  await moveClockOn(page,1100);
