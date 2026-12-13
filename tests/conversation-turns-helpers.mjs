@@ -89,3 +89,19 @@ export const codexLog=()=>logOf([{type:'session_meta',payload:{id:'codex-1'}},
  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
 export const leftOnDisk=()=>[...fake.settings.fileBytes.keys()].filter(path=>/^\/opt\/data\/\.(claude|codex)\//.test(path));
+
+// A Team chat's Agent moved (#2844): the Bot Chat of another profile, made on the fake Engine, and a Run started on a profile's chat.
+export const MOVED='moved';
+export async function movedChat() {
+ fake.settings.profiles.set(MOVED,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const made=await fetch(`${fake.address}/p/${MOVED}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
+ const id=(await made.json()).session.id;
+ fake.settings.botChats.set(MOVED,{id,title:'Bot Chat'});
+ fake.settings.chat.watch.trim(id,false); fake.settings.chat.watch.keep(id,false);
+ return id;
+}
+export const startOn=async(profile,session,input)=>{
+ const answer=await fetch(`${fake.address}/p/${profile}/v1/runs`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({input,session_id:session})});
+ assert.equal(answer.status,202);
+ return (await answer.json()).run_id;
+};
