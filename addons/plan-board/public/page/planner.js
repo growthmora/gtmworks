@@ -1,6 +1,7 @@
 import { api, el, failedWith, locale, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
 import { hold, reading, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // The Planner (#1394, spec #1365 story 84; #2359 draws it as Trello's Planner): the person's own day, a panel of the split
 // screen (split.js). One day of their own time zone at a time, the day before and after a press away, today's at another,
@@ -43,19 +44,23 @@ const stretch = () => `from=${encodeURIComponent(day.toISOString())}&to=${encode
 const at = clock => { const [hours, minutes] = clock.split(':').map(Number); const made = new Date(day); made.setHours(hours, minutes, 0, 0); return made; };
 const isToday = () => day.getTime() === midnight(new Date()).getTime();
 
-/** Each read of the Planner and each Plan my day in turn: only the last one asked for is drawn, so a day's answer never lands over the days ahead (or the other way). */
-let asks = 0;
-/** The Planner of the day shown, read again and drawn. */
-export async function readPlanner() {
+/**
+ * The order of the Planner's reads (#3082, ADR 0058): each read and each Plan my day (whose answer is the day's Planner)
+ * takes its number as it is asked, and an answer older than one drawn is not drawn. Another day or view shown asks anew,
+ * so a day's answer never lands over the days ahead (or the other way).
+ */
+const plannerReads = readOrder();
+/** The Planner of the day shown, read again and drawn; `anew` when another day or view is shown. */
+export async function readPlanner(anew = false) {
   // The panel is busy while it is open (#2890).
-  const mine = ++asks, done = hold('planner');
+  const mine = anew ? plannerReads.anew() : plannerReads.next(), done = hold('planner');
   try {
     const read = await api('GET', `me/planner?${stretch()}`);
-    if (mine !== asks) return;
+    if (!plannerReads.draw(mine)) return;
     held = read;
     draw();
   } catch (error) {
-    if (mine !== asks) return;
+    if (plannerReads.older(mine)) return;
     panel.querySelector('.planner-days').replaceChildren(el('p', { class: 'planner-empty', text: t('loadFailed') }));
     say(failedWith(error));
   } finally { done(); }
@@ -66,7 +71,7 @@ const show = to => {
   closeMenus();
   drawHeader();
   panel.querySelector('.planner-days').replaceChildren(el('p', { class: 'planner-empty', text: '…' }));
-  readPlanner();
+  readPlanner(true);
 };
 
 /** The head's month and day navigation, and the view it shows. */
@@ -209,19 +214,20 @@ async function planDay() {
     if (quarter > start) start = quarter;
   }
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
-  const mine = ++asks, done = hold('planner');
+  const mine = plannerReads.next(), done = hold('planner');
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
-    // Laid all the same; drawn only while its day is the one shown and nothing was read since. A read since may have
-    // come before these blocks were laid, so the stretch shown now is read again.
-    if (mine !== asks) { await readPlanner(); return; }
+    // Laid all the same; drawn only while its day is the one shown and no read asked after it was drawn first, which may
+    // have come before these blocks were laid, so the stretch shown now is read again. Drawn, it is the newest answer: a
+    // read asked before it lands is older.
+    if (!plannerReads.drawNewest(mine)) { await readPlanner(); return; }
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));
   } catch (error) {
     // A read this plan overtook (an Inbox card dropped on a day, say) is asked again, so a change made before it still shows.
     say(failedWith(error));
-    if (mine === asks) await readPlanner();
+    if (!plannerReads.older(mine)) await readPlanner();
   } finally { done(); }
 }
 

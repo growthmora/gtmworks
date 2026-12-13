@@ -3,6 +3,7 @@ import { sentenceOf } from './activity-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { emailPanel } from './email-notifications.js';
 import { reading, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // A person's own pages (#1395, #2362): their Profile and Visibility, their cards and their activity, read from the
 // Add-on's API and drawn here, each showing only what the person may see (store/home.mjs); and their settings' Theme,
@@ -52,7 +53,10 @@ const choices = {
 const shownAtOnce = 50;
 const asked = new URLSearchParams(location.search);
 const filters = Object.fromEntries(['q', 'board', 'sort', 'complete', 'due', 'active'].map(name => [name, asked.get(name) ?? '']));
-let cardsTurn = 0, typing = 0, shown = shownAtOnce, read = null;
+let typing = 0, shown = shownAtOnce, read = null;
+// The order of the cards' reads (#3082, ADR 0058): each is asked for the filters as they are then, a new question, so an
+// answer to filters changed since is never drawn.
+const cardReads = readOrder();
 
 /** One filter: a labelled choice that reads the cards again once it changes. */
 function select(name, label, options) {
@@ -61,13 +65,12 @@ function select(name, label, options) {
       options.map(([value, text]) => el('option', { value, selected: filters[name] === value, text }))));
 }
 const readCards = () => reading('mine', async () => {
-  const turn = ++cardsTurn;
+  const mine = cardReads.anew();
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
   history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
   let got;
-  try { got = await api('GET', `me/cards${query.size ? `?${query}` : ''}`); } catch { if (turn === cardsTurn) failed(); return; }
-  // Only the latest asked is drawn: an earlier answer that comes after it is left.
-  if (turn !== cardsTurn) return;
+  try { got = await api('GET', `me/cards${query.size ? `?${query}` : ''}`); } catch { if (!cardReads.older(mine)) failed(); return; }
+  if (!cardReads.draw(mine)) return;
   read = got;
   shown = shownAtOnce;
   drawCards();
@@ -107,14 +110,17 @@ function drawCards() {
 }
 
 // ---------- their activity ----------
-let entries = [], more = false, activityTurn = 0;
+let entries = [], more = false;
+// The order of the activity's reads (#3082, ADR 0058): its first page and each next page in turn, each a new question, so
+// a page asked before another is never drawn after it.
+const activityReads = readOrder();
 const readMine = (next = false) => reading('mine', async () => {
-  const turn = ++activityTurn;
+  const mine = activityReads.anew();
   const before = next && entries.length ? entries[entries.length - 1].id : null;
   if (next) { const button = document.getElementById('activity-more'); if (button) { button.disabled = true; button.textContent = t('loadingActivity'); } }
   let got;
-  try { got = await api('GET', `me/activity${before ? `?before=${before}` : ''}`); } catch { if (turn === activityTurn) failed(); return; }
-  if (turn !== activityTurn) return;
+  try { got = await api('GET', `me/activity${before ? `?before=${before}` : ''}`); } catch { if (!activityReads.older(mine)) failed(); return; }
+  if (!activityReads.draw(mine)) return;
   entries = next ? [...entries, ...got] : got;
   more = got.length === 50;
   drawMine();

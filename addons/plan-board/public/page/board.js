@@ -6,6 +6,7 @@ import { readHistory } from './comments.js';
 import { closed, readArchived } from './board-menu.js';
 import { held } from './state.js';
 import { hold, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -54,15 +55,29 @@ export const heardFrom = upTo => {
  */
 export const boardGone = () => {
   held.gone = true;
+  boardReads.anew();
   held.board = null;
   clearTimeout(readAgain);
   canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
 };
 export const busy = () => held.dragging || held.renaming !== null;
+/**
+ * The order of the board's reads (#3082, ADR 0058): one is open at a time, and one asked while it is open is asked once it
+ * is back (`loadAgain`), so a read that holds more is never drawn over by one that holds less. Each takes its number as it
+ * is sent and is drawn through the order, so a read the board's end fenced (`boardGone`) is never drawn.
+ */
+const boardReads = readOrder();
 // The board's lists and cards are a region that reads (#2890, settled.js): busy from the page's start until its first
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
 region('board', () => canvas);
 let firstRead = hold('board');
+/**
+ * The regions a board's read or write draws anew once its answer is drawn (#3082, #3074): the board, the open card (draw
+ * draws it again) and the Dashboard (drawn from the board, every tile anew). Each is held busy from the ask until the
+ * answer is drawn, so nothing that waits on one is told it settled while an answer on its way will draw over it.
+ */
+export const redrawn = ['board', 'card', 'dashboard'];
+const holdRedrawn = () => { const holds = redrawn.map(name => hold(name)); return () => { for (const done of holds) done(); }; };
 export const load = () => {
   clearTimeout(readAgain);
   if (held.gone) return;
@@ -74,15 +89,17 @@ export const load = () => {
   const writesBefore = held.writesMade;
   // Begun before the socket said hello: what it reads may be older than the first change the socket carries.
   const beforeHello = held.socketFrom === null;
-  const done = hold('board');
+  const done = holdRedrawn();
+  const mine = boardReads.next();
   api('GET', `boards/${boardId}`).then(read => {
-    if (held.gone) return;
+    if (held.gone || boardReads.older(mine)) return;
     if (busy()) { held.stale = true; return; }
     // A write made on the page while the board was read may be missing from what was read: the page keeps its own
     // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
     if (held.writesMade !== writesBefore) { if (held.waiting > 0) held.stale = true; else held.loadAgain = true; return; }
     // Closed or reopened while this page missed it (its socket was down): the page is drawn again for what it is now.
     if (Boolean(read.closed) !== closed) { location.reload(); return; }
+    boardReads.draw(mine);
     held.board = read;
     held.lastChange = read.lastChange ?? 0;
     // Undo, redo and repeat (#1391) read the acts made since the page first read the board.
@@ -100,7 +117,7 @@ export const load = () => {
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
     else if (held.opened && !held.cell) readHistory();
   }, error => {
-    if (held.gone) return;
+    if (held.gone || boardReads.older(mine)) return;
     // A board deleted, or no longer the person's to see, is not read again.
     if (error.status === 404 || error.status === 403) {
       held.board = null;
@@ -151,16 +168,24 @@ Object.assign(held, { writes: Promise.resolve(), waiting: 0, stale: false, write
 Object.assign(held, { ownOnItsWay: 0 });
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
-/** @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed;
- * @param headers go with a file sent as it is (#1375) */
-export const write = (method, path, body, { gone, headers } = {}) => {
+/**
+ * Each write holds the regions its answer draws anew busy (`redrawn`) from the moment it is made until its answer is
+ * drawn (#3082, from #3068): its caller draws the answer as soon as it has it, in the reactions of the promise this
+ * returns, so the regions are let go on the page's next task once the answer is read, refused or lost.
+ * @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed;
+ * @param headers go with a file sent as it is (#1375)
+ * @param changes how many changes of the board it makes, each coming back on the socket as the page's own: one unless the
+ * answer says how many (`entries`); 0 for a write that changes none, such as the Dashboard's tiles
+ */
+export const write = (method, path, body, { gone, headers, changes } = {}) => {
   held.waiting++;
   held.writesMade++;
+  const drawnAll = holdRedrawn();
   const run = held.writes.then(async () => {
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
       // A write that changed many cards at once (#1378) says how many changes it sent; any other sent one.
-      held.ownOnItsWay += Number.isInteger(made?.entries) ? made.entries : 1;
+      held.ownOnItsWay += changes ?? (Number.isInteger(made?.entries) ? made.entries : 1);
       if (made?.spreadOut) placed(made.spreadOut);
       return made;
     }
@@ -168,6 +193,8 @@ export const write = (method, path, body, { gone, headers } = {}) => {
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});
+  const letGo = () => { setTimeout(drawnAll, 0); };
+  run.then(letGo, letGo);
   return run;
 };
 /** Where the store put each list or Plan card it spread out. */
