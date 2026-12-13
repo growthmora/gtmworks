@@ -6,6 +6,7 @@ import { readHistory } from './comments.js';
 import { closed, readArchived } from './board-menu.js';
 import { held } from './state.js';
 import { hold, region } from './settled.js';
+import { visiting } from './who.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -56,6 +57,7 @@ export const boardGone = () => {
   held.gone = true;
   held.board = null;
   clearTimeout(readAgain);
+  untilHello?.(); untilHello = null;
   canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
 };
 export const busy = () => held.dragging || held.renaming !== null;
@@ -63,6 +65,11 @@ export const busy = () => held.dragging || held.renaming !== null;
 // read is drawn, and while each read after it is open. A read that hands over to the next (`loadAgain`) keeps it busy.
 region('board', () => canvas);
 let firstRead = hold('board');
+// A board that shows a mirror, read before its socket's hello, is read again at the hello (heardFrom) and drawn anew: it
+// stays busy until that read is drawn, so a person or a test that takes a card from the first drawing once it says it is
+// settled is not left holding a card drawn over (#3133). A visitor's page has no socket, so no hello and no second read.
+/** @type {(() => void) | null} */
+let untilHello = null;
 export const load = () => {
   clearTimeout(readAgain);
   if (held.gone) return;
@@ -89,6 +96,7 @@ export const load = () => {
     held.since ??= held.lastChange;
     // Read before the hello, and older than what the socket carries from: it is drawn, and read again at once.
     if (beforeHello && missesSome()) held.loadAgain = true;
+    if (beforeHello && !visiting && showsMirror()) untilHello ??= hold('board');
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;
@@ -119,6 +127,7 @@ export const load = () => {
     if (held.loadAgain) { held.loadAgain = false; load(); } else drain();
     done();
     firstRead?.(); firstRead = null;
+    if (!beforeHello) { untilHello?.(); untilHello = null; }
   });
 };
 /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */

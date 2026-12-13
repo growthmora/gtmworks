@@ -61,6 +61,7 @@ const middle=async(locator:ReturnType<FrameLocator['locator']>)=>{ const box=(aw
 const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextContents();
 const listOf=(board:FrameLocator,name:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${name}")`)});
 const cardNames=(board:FrameLocator,list:string)=>listOf(board,list).locator('.card').allTextContents();
+const titles=(board:FrameLocator,list:string)=>listOf(board,list).locator('.card .card-title-text').allTextContents();
 /** Every list's name and its Plan cards' names, in order, as the page shows them. */
 const shown=(board:FrameLocator)=>board.locator('.list').evaluateAll(lists=>lists.map(list=>[list.querySelector('.list-name')?.textContent,[...list.querySelectorAll('.card')].map(card=>card.textContent)]));
 /** The same, as the store holds the board. */
@@ -762,5 +763,31 @@ test('a board read answered before the person lost the board is not drawn once i
   await expect(theirs.locator('#canvas .empty')).toHaveText(en.boardMissing);
   await expect(theirs.locator('#canvas .list')).toHaveCount(0);
   await expect(theirs.getByText('Secret plan')).toHaveCount(0);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});
+
+test('a board that shows a mirror, read before its socket\'s hello, is said busy until the hello\'s second read is drawn, so nothing taken from the first drawing is drawn over after it settled (#3133)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Shows a mirror',['Ideas']);
+  const elsewhere=await boardWith(one.page.request,'Mirrored from',['Source']);
+  const source=(await call(one.page.request,'POST',`lists/${elsewhere.lists.Source}/cards`,{name:'Shown here'})).body.id as string;
+  expect((await call(one.page.request,'POST',`cards/${source}/mirror`,{board,list:lists.Ideas,position:2**47})).status).toBe(201);
+  const socket=await heldSocket(other.context);
+  socket.connect();
+  const reads=boardReads(other.page,board);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  // Drawn from the read beside the socket, but a mirror's card may have changed before the socket watched: the board is
+  // read again at the hello, so it is not settled yet.
+  await expect.poll(()=>titles(theirs,'Ideas')).toEqual(['One','Shown here']);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','true');
+  socket.release();
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  // Settled only once the second read is drawn: a test or a person taking a card's place from it now keeps it.
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  expect(reads).toHaveLength(2);
+  expect(await titles(theirs,'Ideas')).toEqual(['One','Shown here']);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });

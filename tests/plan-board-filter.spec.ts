@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 
 // #1390 (spec #1365 stories 75 and 76): the board's filter and the search. The filter narrows a board's cards by a
 // keyword, members (none, me, each), complete or not, due dates, labels (none, each) and activity, with Any or Exact
@@ -539,6 +540,9 @@ for(const language of ['en','ar'] as const) {
    await call(request,'POST',`cards/${source}/mirror`,{board:second,list:from,position:1});
    await page.goto(`${frame}/b/${second}?filter=keyword:keep`);
    await expect(names).toHaveText(['keep moved','keep one','keep two']);
+   // The board shows a mirror, so it is read again at its socket's hello and drawn anew: the cards' places are taken
+   // once it has settled (#3133).
+   await settled(inner.locator('#canvas'),'the board');
    const target=(await fronts.filter({hasText:'keep two'}).boundingBox())!;
    const start=(await fronts.filter({hasText:'keep moved'}).boundingBox())!;
    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
