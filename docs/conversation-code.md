@@ -125,6 +125,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |
 | A Team chat Run that ended with no reply tied to the message it delivered, never the chat's newest (#3250) | `team-chat-failed-turn.test.mjs` |
+| A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
 | A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |

@@ -50,4 +50,10 @@ test('a chat whose newest row is a fresh delegation result is still writing; an 
  assert.equal(delegationOpen([person,ack,{...back,timestamp:now-30}]),true);
  assert.equal(delegationOpen([person,ack,{...back,timestamp:now-30},{...answer,timestamp:now}]),false);
  assert.equal(delegationOpen([person,ack,{...back,timestamp:now-20*60}]),false);
+ // The Agent working on the result, through a call and its answer, is still writing.
+ const working={id:6,role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'t1',type:'function',function:{name:'web_search',arguments:'{}'}}],timestamp:now-10};
+ const result={id:7,role:'tool',tool_call_id:'t1',tool_name:'web_search',content:'{}',timestamp:now-5};
+ assert.equal(delegationOpen([person,ack,{...back,timestamp:now-30},working]),true);
+ assert.equal(delegationOpen([person,ack,{...back,timestamp:now-30},working,result]),true);
+ assert.equal(delegationOpen([person,ack]),false);
 });

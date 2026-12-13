@@ -154,7 +154,7 @@ export async function answeredNames(db:Database,{company,agent,session,messages,
 
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
 // Routine's result under its name or its failure as one line, a past question or Permission request as its settled card
-// (#2834), and every other user turn as a plain line. Only the Engine's own bookkeeping is dropped.
+// (#2834), and every other user turn as a plain line. Only bookkeeping is dropped: the Engine's hidden and delegation rows, and gtmworks's wake.
 type Agents=Map<string,{id:string,name:string}>;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
 function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
@@ -246,13 +246,22 @@ const openTurn=(messages:ConversationMessage[])=>{
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
 
-/** The chat's newest stored row is a background delegation's result the Agent has not answered yet, under ten minutes old
- * (#3332): its row is not drawn, so the Agent's answer to it is still to come and the turn is open. */
+/** A background delegation's result the Agent has not answered yet ends the chat (#3332): its row is not drawn, so the newest
+ * drawn message may be the Agent's acknowledgement, while the Agent still works toward its answer, through calls and their
+ * results, after the row. Open while the newest stored row is under ten minutes old, as `openTurn` takes a turn. */
 export function delegationOpen(stored:SessionMessage[]):boolean {
  const last=stored.at(-1);
- if(!delegationRow(last)) return false;
- const at=Date.parse(atOf(last as SessionMessage));
- return Date.now()-at<openSeconds;
+ if(!last) return false;
+ for(const message of stored.toReversed()) {
+  if(delegationRow(message)) {
+   const at=Date.parse(atOf(last));
+   return !Number.isFinite(at)||Date.now()-at<openSeconds;
+  }
+  // A call and its result are the Turn going on; anything else (the Agent's reply, a person's message) ends the walk.
+  if(message?.role==='tool'||message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) continue;
+  return false;
+ }
+ return false;
 }
 
 /** The drawn message a Run delivered, by the delivery id its record names and the stored message carries as `bot:<delivery_id>`,
