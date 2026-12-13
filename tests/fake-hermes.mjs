@@ -2630,14 +2630,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // The index's columns (hermes_state_common.py messages_fts: content, tool_name, tool_calls): an assistant's tool
     // calls are indexed as stored, `json.dumps(tool_calls)` (hermes_state_messages.py), whose separators are ", " and
     // ": " and whose text outside ASCII is \uXXXX escapes, the arguments a JSON string inside it. A message matches when
-    // its columns together hold every word (FTS5's implicit AND), and its snippet is cut from the first column holding
-    // one (`snippet(messages_fts, -1, …)` picks the column for itself).
+    // its columns together hold every word (FTS5's implicit AND), and its snippet is cut from the column that holds the
+    // most of them, the earlier column on a tie (`snippet(messages_fts, -1, …)` scores each column's best window by the
+    // distinct phrases in it and keeps the first best).
     const dumps=value=>Array.isArray(value)?`[${value.map(dumps).join(', ')}]`
      :value&&typeof value==='object'?`{${Object.entries(value).map(([key,each])=>`${dumps(key)}: ${dumps(each)}`).join(', ')}}`
      :JSON.stringify(value).replace(/[\u0080-\uffff]/g,char=>`\\u${char.charCodeAt(0).toString(16).padStart(4,'0')}`);
     const columnsOf=message=>[textOf(message.content),message.tool_name??'',Array.isArray(message.tool_calls)&&message.tool_calls.length?dumps(message.tool_calls):''];
     const matched=message=>{ const columns=columnsOf(message);
-     return words.every(word=>columns.some(text=>wordAt(text,word)>=0))?columns.find(text=>words.some(word=>wordAt(text,word)>=0)):undefined; };
+     if(!words.every(word=>columns.some(text=>wordAt(text,word)>=0))) return undefined;
+     const held=columns.map(text=>words.filter(word=>wordAt(text,word)>=0).length);
+     return columns[held.indexOf(Math.max(...held))]; };
     const results=[];
     for(const [id,session] of settings.sessions) {
      if(session.profile!==profile||results.length>=limit) continue;
