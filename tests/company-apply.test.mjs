@@ -127,6 +127,14 @@ test('a Company-wide Undo writes back only to the Agents its apply changed, and 
   assert.deepEqual(chainAt(fake,notes),[sonnet],'an Agent the apply did not change is not undone');
   assert.deepEqual(chainAt(fake,made),[sonnet],'an Agent made since is never reached');
   assert.deepEqual(logged(db).map(row=>row.agent),['a0','a1']);
+  // An Agent made since on the profile of an Agent the apply wrote: the Undo leaves that profile, so neither changes.
+  const again=await apply(session(),'anthropic/claude-sonnet-4-6');
+  const wroteNow=again.agents.filter(row=>row.outcome==='written').map(row=>row.agent);
+  const sharing=session({listed:[...agents,{agent:'a5',name:'Sharing',profile:writer}]});
+  const kept=await applyCompanySetting(sharing,{company,setting:'fallbackModel',value:null,access:offered,undo:{agents:wroteNow,holds:'anthropic/claude-sonnet-4-6'}});
+  assert.equal(kept.agents.find(row=>row.agent==='a1')?.outcome,'changed');
+  assert.deepEqual(chainAt(fake,writer),[sonnet],'a profile an Agent outside the Undo shares is not written');
+  assert.ok(!logged(sharing).some(row=>row.agent==='a1'||row.agent==='a5'));
   // An Undo whose Agents or held value are not of the shape is refused, writing nothing.
   for(const undo of [{agents:'a0',holds:null},{agents:[7],holds:null},{agents:['a0'],holds:'claude-sonnet-4-6'},{agents:['a0']}]) {
    const refused=session();
