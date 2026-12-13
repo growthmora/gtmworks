@@ -54,7 +54,6 @@ test('the row that closes a turn cut short after its calls is told from a stop',
  const discarded={role:'assistant',content:'This turn did not complete. Some actions may already have run; verify their effects before resending.',display_kind:'failed_turn',display_metadata:null};
  assert.equal(isStopRow(discarded),true);
  assert.equal(isCutRow(discarded),true);
- assert.equal(isCutRow({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:null}),false);
  assert.equal(isCutRow({...discarded,display_metadata:{error:'boom'}}),false,'a failed turn names its error');
  assert.equal(isCutRow({role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}}),false);
 });
@@ -72,4 +71,20 @@ test('the row the Engine closes a failed turn with is told, a rate limit\'s incl
  // A stop's boundary, which names no error, and a reply are not.
  assert.equal(isFailedRow({...limited,display_metadata:null}),false);
  assert.equal(isFailedRow({role:'assistant',content:'Done.',finish_reason:'stop'}),false);
+});
+
+// #3194: the pinned Engine closes a turn stopped before any step and one it could not finish (a restart under a Turn
+// waiting in a rate limit's backoff) with the same bare boundary. Only the boundary gtmworks's plugin marked after a Stop
+// gtmworks sent is a stop; a bare one is a turn that did not finish, whoever's turn it was.
+test('a bare failed-turn boundary is a turn that did not finish, and one marked by its stop is a stop (#3194)', () => {
+ const bare={role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:null};
+ assert.equal(isCutRow(bare),true,'a bare boundary is no stop');
+ for(const meta of [{interrupted:true},'{"interrupted": true}']) {
+  const marked={...bare,display_metadata:meta};
+  assert.equal(isStopRow(marked),true);
+  assert.equal(isCutRow(marked),false,'a marked boundary is a stop');
+  assert.equal(isFailedRow(marked),false);
+ }
+ // A stop mid-reply carries the Engine's own mark and was never a boundary.
+ assert.equal(isCutRow({role:'assistant',content:'Operation interrupted: waiting for model response (3.0s elapsed).',display_metadata:{interrupted:true}}),false);
 });

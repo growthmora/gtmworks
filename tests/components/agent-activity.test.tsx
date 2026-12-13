@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { SidebarLive } from '@/app/sidebar-live';
+import { AgentTile, SidebarLive } from '@/app/sidebar-live';
+import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import { AgentActivity } from '@/app/agent-activity';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/shell.css';
@@ -70,4 +71,31 @@ test('a Run the server draws after the last one ended gives the row its start ag
  </LanguageProvider>);
  await expect.poll(() => screen.container.querySelector('.dp-now time')?.getAttribute('datetime')).toBe('2026-12-05T11:20:00Z');
  expect(screen.container.querySelector('.dp-now')?.textContent).toContain('On a teammate’s request');
+});
+
+// #3194: a Run the open chat sees waiting out the Engine's retry of a provider's usage limit says so in the details' row
+// and in the sidebar tile's name, not "Working now" and "Thinking", for the whole backoff; once it goes on, it works.
+function Chat({ run }: { run: WatchedRun }) { useReportRun('lead', run); return null; }
+test('a Run waiting on the Engine\'s usage-limit retry reads so in the details and on the sidebar tile', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ polls(['working']);
+ const drawn = (run: WatchedRun) => <LanguageProvider language="en">
+  <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
+   <AgentTile agent="lead" href="/c/rs/team/lead" named={['Team chat with Lead']} title="Lead"><span/></AgentTile>
+   <AgentActivity agent="lead" state="working" run={{ startedAt: '2026-12-13T05:05:00Z', mine: true }}/>
+   <Chat run={run}/>
+  </SidebarLive>
+ </LanguageProvider>;
+ const screen = await render(drawn('limited'));
+ const tile = () => screen.container.querySelector('.agent-tile')?.getAttribute('aria-label');
+ await expect.poll(tile).toBe('Team chat with Lead · Waiting on a usage limit');
+ const row = screen.container.querySelector('.dp-now');
+ expect(row?.textContent).toContain('Waiting on a usage limit');
+ expect(row?.textContent).not.toContain('Working now');
+ expect(row?.querySelector('.dot--limited')).not.toBeNull();
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(tile()).toBe('Team chat with Lead · Waiting on a usage limit');
+ await screen.rerender(drawn('working'));
+ await expect.poll(tile).toBe('Team chat with Lead · Working');
+ expect(screen.container.querySelector('.dp-now')?.textContent).toContain('Working now');
 });

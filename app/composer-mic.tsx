@@ -58,6 +58,9 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
  const [seconds,setSeconds]=useState(0);
  const [bars,setBars]=useState<number[]>(baseBars);
  const [writing,setWriting]=useState(false);
+ // Between the press and the browser handing the microphone over (#3194): the bar says it is opening the microphone, and
+ // neither the clock nor the wave runs, so no second is counted that nobody could be heard in.
+ const [opening,setOpening]=useState(false);
  const [error,setError]=useState('');
  const [unavailable,setUnavailable]=useState(false);
  // Who reads the unavailable line (#430): an Owner is linked to the Company's speech-to-text setting, anyone else is told
@@ -161,15 +164,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
   setError(''); setSeconds(0); counted.current=0; recordingLimit.current=limits.current.get(placeKeyOf(place))??LIMIT_S; setLimit(recordingLimit.current); put({mode,started:Date.now()});
   onStart?.();
   askLanguage(id);
-  startWave();
-  clockTimer.current=setInterval(()=>{
-   if(!live.current) return;
-   counted.current+=1;
-   const most=recordingLimit.current;
-   setLimit(most);
-   if(counted.current>=most) { setSeconds(most); finish(true); return; }
-   setSeconds(counted.current);
-  },1000);
+  setOpening(true);
   try {
    if(!navigator.mediaDevices?.getUserMedia) throw new Error('no microphone');
    const media=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -192,9 +187,20 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
    assets.chunks=[];
    made.ondataavailable=event=>{ if(id!==sessionNo.current) return; if(event.data?.size) assets.chunks.push(event.data); };
    assets.recorder=made; made.start();
+   // The microphone is open and recording: the clock counts from here, and the wave follows it.
+   setOpening(false);
+   startWave();
+   clockTimer.current=setInterval(()=>{
+    if(!live.current) return;
+    counted.current+=1;
+    const most=recordingLimit.current;
+    setLimit(most);
+    if(counted.current>=most) { setSeconds(most); finish(true); return; }
+    setSeconds(counted.current);
+   },1000);
   } catch {
    if(id!==sessionNo.current) return;
-   clearTimers(); stopAudio(assets); owned.current.delete(id); put(null); setSeconds(0); setBars(baseBars()); focusAfterDraw();
+   setOpening(false); clearTimers(); stopAudio(assets); owned.current.delete(id); put(null); setSeconds(0); setBars(baseBars()); focusAfterDraw();
    if(mounted.current) setError('chatDictationDenied');
   }
  }
@@ -226,7 +232,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
   finishing.current=true;
   const id=sessionNo.current;
   const assets=currentAssets();
-  put(null); clearTimers(); stopWave(); setSeconds(0);
+  put(null); clearTimers(); stopWave(); setSeconds(0); setOpening(false);
   const made=assets?.recorder??null; if(assets) assets.recorder=null;
   if(!keep) {
    try { made?.stop(); } catch {}
@@ -237,7 +243,9 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
    stopAudio(assets); owned.current.delete(id);
    if(id!==sessionNo.current) { finishing.current=false; return; }
    const chunks=assets?.chunks??[];
-   if(!chunks.length) { focusAfterDraw(); finishing.current=false; return; }
+   // Stopped before anything was recorded (the microphone was still opening): the person is told, not left with an
+   // empty box (#3194).
+   if(!chunks.length) { if(mounted.current) setError('chatDictationNothingHeard'); focusAfterDraw(); finishing.current=false; return; }
    void send(chunks[0]); finishing.current=false;
   };
   if(made&&made.state!=='inactive') { made.onstop=done; try { made.stop(); } catch { done(); } }
@@ -341,7 +349,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart}:
  const left=limit-seconds;
  const near=!!session&&left<=10;
  const ending=near?` · ${t('chatDictationLeft',String(left),clock(limit))}`:mode==='hold'?` ${t('chatDictationHold')}`:mode==='click'?` ${t('chatDictationClick')}`:mode==='key'?` ${t('chatDictationKey',keyNames)}`:'';
- const hint=session?`${listeningLine}${listening?` · ${languageName(listening,interfaceLanguage)}`:''}${ending}`:'';
+ const hint=session&&opening?t('chatDictationOpening'):session?`${listeningLine}${listening?` · ${languageName(listening,interfaceLanguage)}`:''}${ending}`:'';
  const disabled=unavailable?'true':undefined;
  const label=session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationStart');
  const cancelButton=<button type="button" className="composer__btn" aria-label={t('chatDictationCancel')} title={t('chatDictationCancel')} onClick={cancel}><ShellIcon name="x"/></button>;

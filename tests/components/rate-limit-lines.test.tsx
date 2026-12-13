@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { LimitLine, RetryLine } from '@/app/conversation/notes';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { AgentFace } from '@/components/agent-face';
 import { localeFor } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -35,6 +36,20 @@ test.each(['en', 'ar'] as const)('in the %s interface, the working line says the
  await screen.rerender(chat(''));
  await expect.poll(() => document.querySelector('.activity')?.textContent).not.toContain(wait);
  expect(document.querySelector('.activity__wait')).toBeNull();
+});
+
+// #3194: the chat's Run waiting in the Engine's retry reports so to every live face of its Agent on the page, which then
+// says the limit, not "Thinking", and thinks again once the wait ends.
+test('a Turn in the Engine\'s usage-limit retry sets the Agent\'s live faces waiting on the limit, not thinking', async () => {
+ const wait = 'rate limited — resets in ~18h 54m, retrying in 600s (attempt 1/3)';
+ const chat = (said: string) => page('en', <><AgentFace agent="a-1" size={56} state="working" dot live/>
+  <ConversationTurns slug="rs-learning" company="co-1" record={working} writer asked={() => {}} live={{ view: null, reply: '', working: true, wait: said }}/></>);
+ const face = () => document.querySelector<HTMLElement>('.face[data-agent="a-1"]')?.dataset.state;
+ const screen = await render(chat(wait));
+ await expect.poll(face).toBe('limited');
+ expect(document.querySelector('.fw > .dot--limited')).not.toBeNull();
+ await screen.rerender(chat(''));
+ await expect.poll(face).toBe('thinking');
 });
 
 test.each([

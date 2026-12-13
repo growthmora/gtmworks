@@ -19,7 +19,8 @@ write for a named profile; and a refresh of the stored system prompt of every Ag
 knowledge edit reaches them on their next turn (#1923, prompts.py); and many of the Engine's own read routes answered in
 one call, so a Settings part reads every Agent's profile with one request instead of one per profile and route (#2478,
 profile_reads.py), with the key and address of a provider that lists its own models among them (#2499); and an Agent's Team
-chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py). Only the hub check
+chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py); and a Turn its
+person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -60,6 +61,7 @@ names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
 team_watch = _beside("team_watch")
+stops = _beside("stops")
 
 router = APIRouter()
 
@@ -390,6 +392,22 @@ async def prompt_refresh(request: Request):
         raise HTTPException(status_code=422, detail=str(error)) from None
     except prompts.Unrecorded as error:
         raise HTTPException(status_code=500, detail={"code": "unrecorded", "profiles": error.args[0]}) from None
+
+
+class Stopped(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    session_id: str = Field(min_length=1, max_length=200)
+
+
+# A Turn its person stopped (#3194, stops.py): the bare failed-turn boundary the Engine closed the session's newest Turn
+# with takes the stop's mark, once gtmworks has seen that Turn end; anything else on the session's tail is left alone.
+@router.post("/turn-stops")
+async def turn_stop(stopped: Stopped):
+    try:
+        # The profile's state.db is written off the event loop, as a plain route of the dashboard runs.
+        return {"ok": True, "marked": await run_in_threadpool(stops.mark, stopped.profile, stopped.session_id)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 class Reads(BaseModel):

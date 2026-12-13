@@ -86,5 +86,7 @@
   "chatLinkAdded": "«{0}» اتربطت في رسالتك.",
   "chatLinkAlready": "«{0}» مربوطة في رسالتك بالفعل.",
   "chatLinkOpen": "افتح المحادثة",
-  "steerNotRunning": "الرد ده خلص خلاص، فمفيش حاجة توجّهها. ابعت كلامك كرسالة."
+  "steerNotRunning": "الرد ده خلص خلاص، فمفيش حاجة توجّهها. ابعت كلامك كرسالة.",
+  "chatDictationOpening": "بنفتح الميكروفون…",
+  "chatDictationNothingHeard": "مسمعناش حاجة. ابدأ تاني لما الميكروفون يفتح."
 }
