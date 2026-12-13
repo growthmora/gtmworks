@@ -27,7 +27,13 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.bundledPlugin=true;
- fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // Klaviyo is signed in to; Notion is on and nobody signed in to it yet, so its test says it waits. Set before any page
+ // reads the list: the sidebar's count read at the sign-in below is kept by the web process (#2498), and a list kept
+ // from before they were on would be drawn first.
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{mcp_servers:{
+  klaviyo:{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true},
+  notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}}},credentials:{}});
+ fake.settings.appTokens.add(`${profile}:klaviyo`);
  fake.settings.profiles.set(writerProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
@@ -51,11 +57,6 @@ const groupOf=(page:Page,name:RegExp)=>sheetOf(page).locator('.apps-sec').filter
 const lines=async(app:string)=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='${app}'`))[0]?.n;
 
 test('Connect apps lists an app still being checked under Connected, and moves it to Waiting for you only when its test says it waits',async({page})=>{
- // Klaviyo is signed in to; Notion is on and nobody signed in to it yet, so its test says it waits.
- fake.settings.profiles.get(profile)!.config.mcp_servers={
-  klaviyo:{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true},
-  notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
- fake.settings.appTokens.add(`${profile}:klaviyo`);
  // Each app's own test is held, as a slow Engine holds it.
  const held:Route[]=[]; let open=false;
  await page.route(url=>url.pathname==='/api/company-apps'&&url.searchParams.has('test'),route=>{ if(open) void route.continue(); else held.push(route); });
