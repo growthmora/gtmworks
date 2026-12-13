@@ -237,8 +237,9 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
   fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',theirs]]));
   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space(rs)}:${skill}`);
   fake.settings.hubInstalled.set(space(rs),new Map([['task-drafts',{identifier:'skills-sh/acme/drafts/task-drafts',source:'skills-sh',trust_level:'community',version:1,edited:false}]]));
-  // A text that only shares the rule's front matter is not gtmworks's either.
-  assert.equal(isTaskDraftsSkill(taskDraftsSkill.replace(/\n[^\n]*$/,'\nAnd one more line of theirs.\n')),false);
+  // A text with another front matter is not gtmworks's; gtmworks's rule edited below its front matter still is.
+  assert.equal(isTaskDraftsSkill(theirs),false);
+  assert.equal(isTaskDraftsSkill(taskDraftsSkill.replace(/\n[^\n]*$/,'\nAnd one more line of ours.\n')),true);
   assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}],unfinished:[]});
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'),'their text is kept under the new name');
   assert.equal(skillOf(fake,rs,'task-drafts'),taskDraftsSkill,'the space holds the rule');
@@ -247,6 +248,25 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
   assert.equal(fake.settings.hubInstalled.get(space(rs)).has('task-drafts'),false,'no hub update brings the name back');
   assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]},'a second start renames nothing');
   assert.equal(skillOf(fake,rs,'task-drafts-own'),theirs.replace('name: task-drafts','name: task-drafts-own'));
+ } finally { await fake.close(); }
+});
+
+// #2983 review: an Administrator who unlocked gtmworks's rule in the space and edited it keeps the edit where it is: the rule
+// is told apart by its front matter, so no start renames it or writes a second rule beside it.
+test('gtmworks\'s rule edited in the space by an Administrator stays under its name, unrenamed and unlocked', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  const edited=taskDraftsSkill.replace(/\n[^\n]*$/,'\nKeep the draft in the Task, and say so in the chat.\n');
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',edited]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space(rs)}:${skill}`);
+  fake.settings.skillLockRecords.set(`${space(rs)}:task-drafts`,false);
+  for(let start=0;start<2;start++) assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]});
+  assert.equal(skillOf(fake,rs,'task-drafts'),edited,'the edit is kept');
+  assert.equal(fake.settings.skills.get(space(rs)).has('task-drafts-own'),false,'no copy is made');
+  assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),false,'the Administrator\'s unlock is kept');
+  assert.deepEqual(fake.settings.reservedRenameCalls,[],'the plugin is never asked to rename it');
  } finally { await fake.close(); }
 });
 
