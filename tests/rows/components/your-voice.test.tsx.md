@@ -6,3 +6,4 @@ runtime: 3 s
 also guarded by: voice-preferences.test.mjs (the choices)
 also guarded by; dictation.spec.ts (the page and the override on the app)
 decision: new
+decision, extended (#3121)

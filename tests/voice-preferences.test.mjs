@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voicePreferencesOf, voicePreferencesFromRow, voicePreferencesRead, longestRecordings, turnEnds, thinkingSounds } from '../lib/voice-preferences.mjs';
+import { sameVoicePreferences, voicePreferencesOf, voicePreferencesFromRow, voicePreferencesRead, longestRecordings, turnEnds, thinkingSounds } from '../lib/voice-preferences.mjs';
 
 // #1481: a Member's own voice preferences are the approved design's choices, each null when the person chose none, so
 // the Agent profile's own value holds (Omar, 2026-12-05).
@@ -29,4 +29,10 @@ test('a failed read of the row is no preferences at all, so nothing is drawn to 
   assert.equal(voicePreferencesRead({ data: { voice_longest_recording: 30 }, error: { message: 'late' } }), null);
   assert.deepEqual(voicePreferencesRead({ data: null, error: null }), { longestRecording: null, turnEnd: null, thinkingSound: null });
   assert.deepEqual(voicePreferencesRead({ data: { voice_longest_recording: 60, voice_turn_end: 1, voice_thinking_sound: 'hum' }, error: null }), { longestRecording: 60, turnEnd: 1, thinkingSound: 'hum' });
+});
+
+test('two sets of preferences are the same when their three choices are (#3121)', () => {
+  const one = { longestRecording: 120, turnEnd: 1.5, thinkingSound: 'hum' };
+  assert.equal(sameVoicePreferences(one, { ...one }), true);
+  for (const change of [{ longestRecording: null }, { turnEnd: 2.5 }, { thinkingSound: 'tick' }]) assert.equal(sameVoicePreferences(one, { ...one, ...change }), false);
 });

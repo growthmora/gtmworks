@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 
 // How a part draws again from the server after a change (#3063, #3035). Off Settings' address, and on it while a page of the
@@ -91,5 +91,5 @@ type Save<A extends unknown[]>=(...args:A)=>Promise<string>;
 // language, look and voice, saved by server actions that revalidate nothing.
 export function useRedrawnSave<A extends unknown[]>(save:Save<A>):Save<A> {
  const {inPlace}=useSettingsRedraw();
- return useCallback(async(...args:A)=>{ const failure=await save(...args); if(!failure) inPlace(); return failure; },[save,inPlace]);
+ return async(...args:A)=>{ const failure=await save(...args); if(!failure) inPlace(); return failure; };
 }
