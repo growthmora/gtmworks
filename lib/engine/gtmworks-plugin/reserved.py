@@ -26,6 +26,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 
 # A Company's main Agent, an Agent, or a Company's shared space.
 TARGET = re.compile(r"^(co|ag|cs)-[0-9a-f]{32}$")
@@ -114,10 +115,15 @@ def _renamed_text(text: str, new: str) -> str:
 
 
 def _replace(path, data: bytes) -> None:
-    """`path` holding `data`, written beside it first and then moved over it, so a write that fails leaves it whole."""
-    tmp = path.with_name(path.name + ".gtmworks")
+    """`path` holding `data`, written beside it first and then moved over it, so a write that fails leaves it whole. The
+    file written first has a name of its own (never one a Skill's own files could hold), so nothing beside it is overwritten."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".", suffix=".gtmworks")
+    tmp = path.with_name(os.path.basename(name))
     try:
-        tmp.write_bytes(data)
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
         os.replace(tmp, path)
     finally:
         if tmp.is_file():

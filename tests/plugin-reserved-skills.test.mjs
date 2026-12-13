@@ -14,7 +14,7 @@ import { sharedSkillNames } from '../lib/shared-skills.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
-import contextlib, importlib.util, json, pathlib, sys, tempfile, types
+import contextlib, importlib.util, json, os, pathlib, sys, tempfile, types
 
 spec = importlib.util.spec_from_file_location('reserved', pathlib.Path(sys.argv[1]) / 'reserved.py')
 reserved = importlib.util.module_from_spec(spec)
@@ -89,20 +89,36 @@ answers['refused'] = len(refused)
 ours = b'---\r\nname: company-knowledge\r\ndescription: Mine\r\n---\r\nOurs.\r\n'
 (skills / 'company-knowledge').mkdir()
 (skills / 'company-knowledge' / 'SKILL.md').write_bytes(ours)
-(skills / 'company-knowledge' / 'SKILL.md.gtmworks').mkdir()
+# A file of the Skill's own whose name a fixed temporary name could have taken is kept.
+(skills / 'company-knowledge' / 'SKILL.md.gtmworks').write_bytes(b'Mine too.')
+os.chmod(skills / 'company-knowledge' / 'SKILL.md', 0o644)
+# The new text's write fails where it is moved over SKILL.md (as a full disk would): the real write is reached.
+real_replace = reserved.os.replace
+refusals = []
+def refuse(src, dst):
+    if str(src).endswith('.gtmworks') and pathlib.Path(dst).parent.name.startswith('company-knowledge') and not refusals:
+        refusals.append(dst)
+        raise OSError(27, 'File too large')
+    return real_replace(src, dst)
+reserved.os.replace = refuse
 def attempt(names=['company-knowledge']):
     return [reserved.rename(target, names, engine=engine), (skills / 'company-knowledge' / 'SKILL.md').read_bytes() == ours, (skills / 'company-knowledge-own').exists()]
 # A Skill renamed beside one that cannot be is still renamed and reported.
 write('drafts2', '---\nname: task-drafts\ndescription: Another copy\n---\nMore.\n')
 answers['unwritten'] = attempt(['task-drafts', 'company-knowledge'])
 answers['example'] = (skills / 'report' / 'templates' / 'task-drafts' / 'SKILL.md').read_text(encoding='utf-8')
-(skills / 'company-knowledge' / 'SKILL.md.gtmworks').rmdir()
+reserved.os.replace = real_replace
+answers['writeRefused'] = len(refusals)
+answers['leftover'] = sorted(p.name for p in (skills / 'company-knowledge').iterdir())
 records = (skills / '.usage.json').read_text(encoding='utf-8')
 (skills / '.usage.json').write_text('{not json', encoding='utf-8')
 answers['unrecorded'] = attempt()
 (skills / '.usage.json').write_text(records, encoding='utf-8')
 answers['retried'] = reserved.rename(target, ['company-knowledge'], engine=engine)
 answers['crlf'] = (skills / 'company-knowledge-own' / 'SKILL.md').read_bytes().decode('utf-8')
+answers['kept'] = (skills / 'company-knowledge-own' / 'SKILL.md.gtmworks').read_bytes().decode('utf-8')
+answers['mode'] = oct((skills / 'company-knowledge-own' / 'SKILL.md').stat().st_mode & 0o777)
+answers['after'] = sorted(p.name for p in (skills / 'company-knowledge-own').iterdir())
 answers['scoped'] = sorted(set(scoped))
 print(json.dumps(answers))
 `;
@@ -129,6 +145,11 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual(a.unwritten,[{renamed:[{from:'task-drafts',to:'task-drafts-own-4'}],unfinished:['company-knowledge']},true,false],'a SKILL.md whose new text could not be written is left whole, in its folder, and the rename beside it is kept');
  assert.deepEqual(a.unrecorded,[{renamed:[],unfinished:['company-knowledge']},true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
  assert.equal(a.example,'---\nname: task-drafts\ndescription: An example\n---\nExample.\n','an example in a Skill\'s support folder is not a Skill');
+ assert.equal(a.writeRefused,1,'the new text\'s real write was reached and refused');
+ assert.deepEqual(a.leftover,['SKILL.md','SKILL.md.gtmworks'],'a failed write leaves no file of its own behind');
+ assert.equal(a.kept,'Mine too.','a Skill\'s own file on the name a fixed temporary file would take is kept');
+ assert.equal(a.mode,'0o644','the new SKILL.md keeps the old one\'s mode');
+ assert.deepEqual(a.after,['SKILL.md','SKILL.md.gtmworks']);
  assert.deepEqual(a.retried,{renamed:[{from:'company-knowledge',to:'company-knowledge-own'}],unfinished:[]},'and the next start renames it once');
  assert.equal(a.crlf,'---\r\nname: company-knowledge-own\r\ndescription: Mine\r\n---\r\nOurs.\r\n','every byte but the name kept, line ends included');
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
