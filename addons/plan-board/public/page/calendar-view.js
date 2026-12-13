@@ -1,5 +1,5 @@
 import { canChange, canvas, colourOf, el, locale, rtl, say, t, visitor } from './shared.js';
-import { idle, write } from './board.js';
+import { current, idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
 import { showPanel } from './board-menu.js';
 import { initials, localDate, openCard, personOf, saveCard, saveDates, zone } from './card.js';
@@ -79,6 +79,7 @@ function entriesByDay() {
  * occurrence a completion has moved on from — during a drag, or before it — changes nothing (#1881).
  */
 function moveDue(card, key, seen) {
+  card = current(card);
   const due = new Date(seen.due), [year, month, date] = key.split('-').map(Number);
   const moved = new Date(due);
   moved.setFullYear(year, month - 1, date);

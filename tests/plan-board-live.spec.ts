@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -118,7 +119,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const brief=(await (await answer).json()).id as string;
    await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Brief']);
    await listOf(mine,'Ideas').getByRole('textbox',{name:t.cardName}).press('Escape');
-   // Dragged into Doing.
+   // Dragged into Doing, once the add's answer is drawn: a drag pressed on a card drawn over under it drops nothing (#1911, #3082).
+   await settled(mine.locator('#canvas'),'the board');
    answer=saved(one.page,'PATCH','cards/');
    await drag(one.page,await middle(listOf(mine,'Ideas').locator('.card',{hasText:'Brief'})),await middle(listOf(mine,'Doing').locator('.cards')));
    await answer;
@@ -319,11 +321,11 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
   const {board,lists}=await boardWith(one.page.request,'Late frames',['Ideas','Doing']);
   // The second person's socket: what the Add-on sends it can be held back, and the socket dropped.
   let holding=false;
-  const heldBack:Array<()=>void>=[];
+  const heldBack:Array<{kind:string,send:()=>void}>=[];
   const open:Array<()=>Promise<void>>=[];
   await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
    const server=socket.connectToServer();
-   server.onMessage(message=>{ if(holding) heldBack.push(()=>socket.send(message)); else socket.send(message); });
+   server.onMessage(message=>{ if(holding) heldBack.push({kind:JSON.parse(String(message)).kind,send:()=>socket.send(message)}); else socket.send(message); });
    open.push(async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); });
   });
   // The board's reads, failed while `failing` says so.
@@ -346,9 +348,10 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
   await theirs.getByRole('textbox',{name:en.listName}).fill('Mine');
   await theirs.getByRole('textbox',{name:en.listName}).press('Enter');
   await answer;
-  await expect.poll(()=>heldBack.length).toBe(2);
+  // The two renames' changes are held back; the test stack's disorder may also hold a read again it asked for (#3082).
+  await expect.poll(()=>heldBack.filter(({kind})=>kind==='change').length).toBe(2);
   holding=false;
-  for(const send of heldBack.splice(0)) send();
+  for(const {send} of heldBack.splice(0)) send();
   await expect.poll(()=>held(one.page.request,board)).toEqual([['Mine',['One']],['Doing',[]]]);
   await expect.poll(()=>listNames(theirs)).toEqual(['Mine','Doing']);
   // Dropped, and its board read failing twice once it is back: the board stays shown, and is read again until it is.
@@ -678,6 +681,75 @@ test('a Plan card added between the board\'s read and its socket\'s watch is on 
   await expect.poll(()=>cardNames(lateBoard,'Ideas'),{timeout:second}).toEqual(['One, newer','Meanwhile','After']);
   await expect(lateBoard.locator('#canvas')).toHaveAttribute('aria-busy','false');
  } finally { holdRead(); await Promise.all([one.context.close(),other.context.close(),third.context.close()]); }
+});
+
+test('a board that shows a mirror, drawn before its socket\'s hello, says it still reads until the hello\'s second read is drawn, and one whose socket closes for good, drops or says no newest change settles (#3119)',async({browser})=>{
+ let closedBoard='';
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Shows a mirror',['Ideas']);
+  const elsewhere=await boardWith(one.page.request,'Mirrored from',['Shown']);
+  expect((await call(one.page.request,'POST',`cards/${elsewhere.card}/mirror`,{board,list:lists.Ideas,position:2**47})).status).toBe(201);
+  const shut=await boardWith(one.page.request,'Closed for good',['Ideas']);
+  expect((await call(one.page.request,'POST',`cards/${elsewhere.card}/mirror`,{board:shut.board,list:shut.lists.Ideas,position:2**47})).status).toBe(201);
+  closedBoard=shut.board;
+  const socket=await heldSocket(other.context);
+  socket.connect();
+  const reads=boardReads(other.page,board);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  // Drawn at once, the mirror with it, while the hello waits: the hello reads it again, so it is not settled yet.
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','opening');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','true');
+  expect(reads).toHaveLength(1);
+  // The hello: the board is read once more, and settles once that read is drawn.
+  socket.release();
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  expect(reads).toHaveLength(2);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+ // A socket the gate refuses for good (the person's session over) never says hello: the board drawn is settled as it is.
+ const third=await signedIn(browser,'manager@example.com');
+ try {
+  await third.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ socket.close(); });
+  await third.context.route(url=>url.pathname===`${addon}/api/me`,route=>route.fulfill({status:404,body:'{}'}));
+  await third.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(third.page);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','closed');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await third.context.close(); }
+ // A socket that drops before its hello and is opened again, and again: the page says it is reconnecting, and the board
+ // drawn is settled as it is, not held for a hello that may be long in coming.
+ const fourth=await signedIn(browser,'manager@example.com');
+ try {
+  await fourth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ socket.close(); });
+  await fourth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fourth.page);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fourth.context.close(); }
+ // A hello that says no newest change (a store that keeps none): the board is read again, and settles once it is drawn.
+ const fifth=await signedIn(browser,'manager@example.com');
+ try {
+  await fifth.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    let read:{kind?:string,lastChange?:number}|null=null;
+    try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+    if(read?.kind==='hello') { delete read.lastChange; socket.send(JSON.stringify(read)); } else socket.send(message);
+   });
+  });
+  await fifth.page.goto(`${frame}/b/${closedBoard}`);
+  const theirs=inside(fifth.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect(theirs.locator('#canvas .card')).toHaveCount(2);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ } finally { await fifth.context.close(); }
 });
 
 test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{

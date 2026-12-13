@@ -1,3 +1,4 @@
+import { current } from './board.js';
 import { api, el, failedWith, say, t } from './shared.js';
 import { cardOf, cardWindow, drawCard, saveCard } from './card.js';
 import { layers, tileMap } from './map-tiles.js';
@@ -28,7 +29,7 @@ function placeCard(given, location) {
   if (!card) return;
   card.location = location;
   held.popover = null;
-  saveCard(card, '/location', location ? 'PUT' : 'DELETE', location ?? undefined).then(made => { if (made) card.location = made.location; });
+  saveCard(card, '/location', location ? 'PUT' : 'DELETE', location ?? undefined).then(made => { if (made) current(card).location = made.location; });
   say(location ? t('locationSetTo', location.name) : t('locationRemoved'));
   cardWindow.querySelector('[data-focus="location-action"]')?.focus();
 }

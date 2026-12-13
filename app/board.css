@@ -48,9 +48,12 @@
    and the `?` stays in the one row of tools. */
 .gw .board-view .board-about { margin: 0; padding: var(--s6) var(--s8) 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gw .board-view .board-about + .board-tools { padding-top: var(--s3); }
+/* Where a person's work goes, under the header's line while the Plan board Add-on is on (#2984). */
+.gw .board-view .board-plan { margin: 0; padding: var(--s1) var(--s8) 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .board-view .board-plan + .board-tools { padding-top: var(--s3); }
 .gw .board-view .board-docs { font-weight: var(--gw-fw-semibold); text-decoration: none; }
-@media (max-width: 1023px) { .gw .board-view .board-about { padding-inline: var(--s5); } }
-@media (max-width: 767px) { .gw .board-view .board-about { display: none; } }
+@media (max-width: 1023px) { .gw .board-view .board-about, .gw .board-view .board-plan { padding-inline: var(--s5); } }
+@media (max-width: 767px) { .gw .board-view .board-about, .gw .board-view .board-plan { display: none; } }
 
 /* ---------- the board's one row of tools (#1780) ---------- */
 .gw .board-view .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; min-height: 0; text-decoration: none; }

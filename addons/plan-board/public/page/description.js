@@ -122,7 +122,9 @@ function stopDescribing(save) {
         // Saved: an image put on the card and taken out of the text before the save goes too.
         if (made) { discardImages(id); return; }
         if (sent.get(id) !== mine || drafts.has(id)) return;
-        if (found.card.description === description) found.card.description = before;
+        // The card as the board holds it now (#3082): a read since the save was sent may hold a new one.
+        const now = cardOf(id)?.card;
+        if (now?.description === description) now.description = before;
         drafts.set(id, area.value);
         startedOn.set(id, onBoard ?? null);
         draw();

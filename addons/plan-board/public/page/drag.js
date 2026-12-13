@@ -1,5 +1,6 @@
 import { canvas, moveOf, placedAmong, putBack, rtl } from './shared.js';
-import { idle, listOf, write } from './board.js';
+import { current, currentList, idle, listOf, write } from './board.js';
+
 import { draw, warnPast } from './lists.js';
 import { closeOpenMenu, placeListAt } from './list-menu.js';
 import { held } from './state.js';
@@ -139,8 +140,10 @@ export function moveCardTo(card, target, index) {
   const owns = moveOf(card);
   write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: placed() }))
     .then(made => {
-      if (made) card.position = made.position;
-      else if (owns()) { putBack(card, from.cards, target.cards); card.list = from.id; draw(); }
+      // The card and lists the board holds by the time the answer comes, a read meanwhile having drawn new ones (#3082).
+      const now = current(card);
+      if (made) now.position = made.position;
+      else if (owns()) { putBack(now, currentList(from).cards, currentList(target).cards); now.list = from.id; draw(); }
     });
   return true;
 }

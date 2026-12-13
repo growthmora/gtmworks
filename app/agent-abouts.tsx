@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { partUrl } from './settings-part-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
@@ -14,7 +15,7 @@ const none:Record<string,string>={};
 // still waiting to be revealed (a Suspense boundary React has not hydrated yet), and React would draw each of those again
 // in the browser while the server's copy still waits, hidden, beside it: Settings → Models held every section twice.
 type Store={get:()=>Record<string,string>,server:()=>Record<string,string>,subscribe:(listener:()=>void)=>()=>void};
-const given=(abouts:Record<string,string>):Store=>({get:()=>abouts,server:()=>abouts,subscribe:()=>()=>{}});
+const given=(abouts:Record<string,string>):Store=>({get:()=>abouts,server:()=>abouts,subscribe:noChange});
 function heldStore() {
  let abouts=none; const listeners=new Set<()=>void>();
  return {get:()=>abouts,server:()=>none,subscribe:(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
-import { longestRecordings, turnEnds, type VoicePreferences } from '@/lib/voice-preferences.mjs';
+import { longestRecordings, sameVoicePreferences, turnEnds, type VoicePreferences } from '@/lib/voice-preferences.mjs';
 import { Label } from './settings-overlay-parts';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
@@ -16,7 +17,6 @@ type Save=(state:string,form:FormData)=>Promise<string>;
 const limitWords:Record<number,string>={30:'yourVoiceLimit30',60:'yourVoiceLimit60',120:'yourVoiceLimit120',300:'yourVoiceLimit300'};
 const sounds=[['none','yourVoiceSoundNone'],['tick','yourVoiceSoundTick'],['hum','yourVoiceSoundHum']] as const;
 const pauseText=(value:number)=>`${value}s`;
-const noChange=()=>()=>{};
 const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
 // Listen plays the chosen sound for three seconds, made in the page (the reference's preview does the same).
 const LISTEN_MS=3000;
@@ -25,6 +25,10 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
  const {t}=useI18n();
  const [current,setCurrent]=useState(preferences);
  const [pending,startTransition]=useTransition();
+ // The page can be drawn again with other preferences: a section reached again shows the router's older copy first and
+ // the fresh read of it after (app/settings-redraw.ts, #3121). Each new value is shown, unless a save is on its way.
+ const [given,setGiven]=useState(preferences);
+ if(!sameVoicePreferences(preferences,given)&&!pending) { setGiven(preferences); setCurrent(preferences); }
  const [error,setError]=useState('');
  const [playing,setPlaying]=useState(false);
  const stopSound=useRef<(()=>void)|null>(null);

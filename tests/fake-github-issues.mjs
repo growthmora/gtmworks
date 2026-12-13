@@ -19,11 +19,11 @@ export const AREA_LABELS = [
   ['area:tests', 'Test helpers and specs'],
 ].map(([name, description]) => ({ name, description }));
 
-// A stand-in `gh` for scripts/finding.mjs (#2903): it answers the REST calls the script makes over a map of issues and the
-// labels of the repository `o/r`, fails any other call and any GraphQL (a cloud session's `gh issue` fails), and records
-// each call with what it was given on stdin. A list filtered by `labels=a,b` holds the issues that carry every one, as
-// GitHub's does.
-export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }] } = {}) => {
+// A stand-in `gh` for scripts/finding.mjs (#2903, #3130): it answers the REST calls the script makes over a map of issues,
+// the labels of the repository `o/r` and its open pull requests (`pulls`, each `{ body }`), fails any other call and any
+// GraphQL (a cloud session's `gh issue` fails), and records each call with what it was given on stdin. A list filtered by
+// `labels=a,b` holds the issues that carry every one, as GitHub's does.
+export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }], pulls = [] } = {}) => {
   const calls = [];
   // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
   const lagging = new Set();
@@ -36,6 +36,8 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     const line = args.join(' ');
     const labelList = line.match(/^api repos\/o\/r\/labels\?per_page=100&page=(\d+)$/);
     if (labelList) return page(labels, Number(labelList[1]));
+    const pullList = line.match(/^api repos\/o\/r\/pulls\?state=open&per_page=100&page=(\d+)$/);
+    if (pullList) return page(pulls.map((pull, n) => ({ number: 900 + n, ...pull })), Number(pullList[1]));
     const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=([^&]+)&per_page=100&page=(\d+)$/);
     if (list) {
       const wanted = list[1].split(',').map(decodeURIComponent);
@@ -46,7 +48,7 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     const read = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
     if (read) {
       const issue = issues[read[1]];
-      return JSON.stringify({ number: Number(read[1]), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), html_url: `https://example.test/${read[1]}` });
+      return JSON.stringify({ number: Number(read[1]), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), comments: issue.comments.length, html_url: `https://example.test/${read[1]}` });
     }
     const data = input === undefined ? undefined : JSON.parse(input);
     if (line === 'api --method POST repos/o/r/issues --input -') {
@@ -58,11 +60,13 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     if (close && data.state) { issues[close[1]].state = data.state; issues[close[1]].state_reason = data.state_reason; return '{}'; }
     const edit = line.match(/^api --method PATCH repos\/o\/r\/issues\/(\d+) --input -$/);
     if (edit) { issues[edit[1]].body = data.body; return '{}'; }
+    const labelled = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/labels --input -$/);
+    if (labelled) { issues[labelled[1]].labels.push(...data.labels.filter(name => !issues[labelled[1]].labels.includes(name))); return '[]'; }
     const comment = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/comments --input -$/);
     if (comment) { issues[comment[1]].comments.push(data.body); return JSON.stringify({ html_url: `https://example.test/${comment[1]}#c` }); }
     throw new Error(`unexpected call: ${line}`);
   };
   // This stand-in shows every issue at once unless told to lag, so a filing need not wait for it.
   gh.settle = () => {};
-  return { gh, calls, issues, lagging };
+  return { gh, calls, issues, lagging, pulls };
 };

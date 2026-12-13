@@ -1,6 +1,7 @@
 import { api, el, failedWith, say, t } from './shared.js';
 import { icon } from './plan-icons.js';
 import { reading, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // The Inbox's "More" menu and its sources (#2596, spec #2350; the Drawer's panel is drawer.js): the "More" button at the
 // head of the Drawer opens a popover of three things - Email to your Drawer (the person's own address, which turns each mail
@@ -43,19 +44,33 @@ function openMore(which = 'menu') {
   (box.querySelector('[data-first]') ?? box.querySelector('button'))?.focus();
 }
 
+/**
+ * The order of each panel's reads (#3082, ADR 0064): a read takes its number as it is asked, and an answer older than one
+ * drawn is not drawn. The address made again (Make a new address) is the newest answer of the address: a read asked before
+ * it, which may hold the old address, never replaces it; and once a read drawn first may hold the old one, it is read again.
+ */
+const addressReads = readOrder(), archiveReads = readOrder();
 // The popover is busy while the panel it shows reads (#2890).
 const readAddress = () => reading('inbox', async () => {
+  const mine = addressReads.next();
   address = null;
   addressFailed = '';
-  try { address = (await api('GET', 'me/inbox/email')).address; }
-  catch (error) { addressFailed = error?.reason === 'noReceiving' ? t('inboxEmailOff') : t('inboxEmailFailed'); }
+  let read = null, failed = '';
+  try { read = (await api('GET', 'me/inbox/email')).address; }
+  catch (error) { failed = error?.reason === 'noReceiving' ? t('inboxEmailOff') : t('inboxEmailFailed'); }
+  if (!addressReads.draw(mine)) return;
+  address = read; addressFailed = failed;
   if (mode === 'email') draw();
 });
 const readArchive = () => reading('inbox', async () => {
+  const mine = archiveReads.next();
   archive = null;
   archiveFailed = false;
-  try { archive = (await api('GET', 'me/inbox/archived')).cards; }
-  catch { archiveFailed = true; }
+  let read = null, failed = false;
+  try { read = (await api('GET', 'me/inbox/archived')).cards; }
+  catch { failed = true; }
+  if (!archiveReads.draw(mine)) return;
+  archive = read; archiveFailed = failed;
   if (mode === 'archived') draw();
 });
 
@@ -82,7 +97,9 @@ function drawEmail(body) {
         if (renewing) return;
         renewing = true;
         let now = said;
-        try { address = (await api('PUT', 'me/inbox/email', { renew: true })).address; now = t('inboxEmailRenewed'); }
+        const mine = addressReads.next();
+        // A read of the address drawn while the renewal was on its way may hold the old one: the address is read again.
+        try { const made = (await api('PUT', 'me/inbox/email', { renew: true })).address; if (addressReads.drawNewest(mine)) address = made; else void readAddress(); now = t('inboxEmailRenewed'); }
         catch { now = t('inboxEmailFailed'); }
         renewing = false;
         // Drawn only while the person is still at this panel: another panel's form keeps what they typed.

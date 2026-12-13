@@ -145,6 +145,9 @@ export const motionTable = [
   // The toast rises in and leaves upward (#157).
   { built: '.gw .toast', file: 'app/toast.css', html: '<div class="gw toast-host" role="status"><div class="toast"></div></div>' },
   { built: '.gw .toast.is-leaving', file: 'app/toast.css', html: '<div class="gw toast-host" role="status"><div class="toast is-leaving"></div></div>' },
+  // Update now's progress bar (#3098): a measured bar grows to its share, and one with no known total moves a band along it.
+  { built: '.gw .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
+  { built: '.gw .update-bar.is-unknown .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar is-unknown" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
   // The settings overlay fades in and leaves (#130); a Member × Agent switch.
   { built: '.gw .sov', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"></div></div>' },
   { built: '.gw .sov.is-closing', file: 'app/settings.css', html: '<div class="gw"><div class="sov is-closing" role="dialog"></div></div>' },
@@ -153,6 +156,10 @@ export const motionTable = [
   // name a part's ::before or ::after; tests/components/motion.test.tsx reads that pseudo-element of the part.
   { built: '.gw .sov .switch::after', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
   { built: '.gw .modal.team-dlg .switch::after', file: 'app/settings.css', html: '<div class="gw"><dialog class="gw modal team-dlg" open><button type="button" class="switch" role="switch" aria-checked="false"></button></dialog></div>' },
+  // The Skills page (#2039): its switch's track fades and its thumb travels on the spring, and an Agent chip fades its colour.
+  { built: '.gw .sk-page .switch', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="false"></button></div></div>' },
+  { built: '.gw .sk-page .switch::after', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="switch" role="switch" aria-checked="true"></button></div></div>' },
+  { built: '.gw .sk-chip', file: 'app/skills-page.css', html: '<div class="gw"><div class="sk-page"><button type="button" class="sk-chip" aria-pressed="false"></button></div></div>' },
   // First run fades in and leaves once answered (#130), its column rises, its choices answer the pointer.
   { built: '.gw .fr', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr" role="dialog"></div></div>' },
   { built: '.gw .fr.is-closing', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr is-closing" role="dialog"></div></div>' },

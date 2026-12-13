@@ -21,7 +21,7 @@ const say = (language: Language) => {
 };
 const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
  id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' },
- question: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
+ question: null, limit: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
  priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null,
  waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
 });
@@ -52,7 +52,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the answer box stops at 20
  refused('/api/board/card/comments', posted);
  const c = say(language);
  const done = vi.fn();
- const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={<span/>} onDone={done}/>);
+ const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={<span/>} at={String} onDone={done}/>);
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans')!;
  expect(box.getAttribute('maxlength')).toBe('20000');
  await screen.getByRole('textbox').fill('Too long answer.');

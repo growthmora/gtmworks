@@ -226,3 +226,32 @@ test('the settings read right to left in Arabic',async({page})=>{
   query(`update public.people set language='en' where id='${omar}'`);
  }
 });
+
+// #2984: a change whose write fails and whose read after it fails too is not drawn as saved. The Engine may hold it or not,
+// so the switch is mixed and says it cannot be trusted, neither the refused value nor the old one, until a read succeeds.
+test('a change whose save and whose read after it both fail is drawn as not confirmed until the settings are read again',async({page})=>{
+ const writes=fake.settings.kanban.orchestrationWrites.length;
+ await openSettings(page);
+ const promote=dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'});
+ await expect(promote).not.toBeChecked();
+ let refusedRead=false;
+ await page.route(url=>url.pathname==='/api/board/orchestration',async route=>{
+  if(route.request().method()==='PUT') return route.fulfill({status:502,body:'Bad gateway'});
+  if(!refusedRead) { refusedRead=true; return route.fulfill({status:502,body:'Bad gateway'}); }
+  return route.fallback();
+ });
+ await promote.click();
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t save. Try again.'})).toBeVisible();
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t read the orchestration settings.'})).toBeVisible();
+ await expect(promote).toBeChecked({indeterminate:true});
+ await expect(promote).toHaveAccessibleDescription('Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.');
+ await expect(dialog(page).getByText('A child that waited for its parent becomes ready.')).toHaveCount(0);
+ await expect(dialog(page).getByText('A child that waited for its parent stays where it is.')).toHaveCount(0);
+ // A read that succeeds draws what the Engine holds: the refused change never reached it.
+ await dialog(page).getByRole('button',{name:'Read again'}).click();
+ await expect(promote).not.toBeChecked();
+ await expect(promote).toHaveAccessibleDescription('A child that waited for its parent stays where it is.');
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t read the orchestration settings.'})).toHaveCount(0);
+ await page.unrouteAll({behavior:'wait'});
+ expect(fake.settings.kanban.orchestrationWrites).toHaveLength(writes);
+});

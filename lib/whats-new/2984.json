@@ -1,0 +1,6 @@
+{
+ "issue": 2984,
+ "date": "2026-12-13",
+ "en": { "title": "A file an agent hands in shows on its task", "body": "A file an agent hands in when it finishes a task now shows in the task’s files and opens for anyone who may read the task, and a task’s text, CSV or Excel file opens in the Library’s preview; Complete takes an optional note, such as the link where you posted the work, which the task’s Activity shows; a task stopped by the AI provider’s usage limit says so and when the limit resets; the Kanban board points to the Plan board for work a member does; and a search of the archived tasks finds a word in a task’s description, result or agent, as the board’s search does." },
+ "ar": { "title": "الملف اللي الوكيل بيسلّمه بيبان على مهمته", "body": "الملف اللي الوكيل بيسلّمه لما يخلّص مهمة بقى بيبان في ملفات المهمة وبيتفتح لأي حد يقدر يقرا المهمة، وملف المهمة النصي أو الـ CSV أو الإكسل بيتفتح في معاينة المكتبة؛ وزرار «خلّصها» بقى بياخد ملاحظة اختيارية، زي لينك المكان اللي نشرت فيه الشغل، وبتبان في نشاط المهمة؛ والمهمة اللي وقفت عشان حد الاستخدام عند مزوّد الذكاء الاصطناعي بتقول كده وبتقول الحد بيتجدّد إمتى؛ وبورد الكانبان بيوديك لبورد الخطة للشغل اللي على عضو؛ والبحث في المهام المؤرشفة بيلاقي الكلمة في وصف المهمة أو نتيجتها أو وكيلها، زي بحث البورد." }
+}

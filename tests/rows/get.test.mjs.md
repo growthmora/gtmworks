@@ -11,11 +11,19 @@ promise, recorded under the owner it came from, updates from that path and never
 promise, and names another owner when `lib/repository.json` does
 promise: Going back to a release without an Add-on's service removes its container and writes nothing on its row, at `restore --version` once that release's files are in place and on an updater run after a person put them back by hand; never from a compose file read half-written or from a folder that does not own the install (#1672)
 promise: An automatic update checks again, before its backup and before its switch, that nobody came back and no Agent began working since it was decided; otherwise nothing is switched, the backup it took is kept and the update stays due, while Update now and an owner's own update never wait (#3079).
+promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
 promise: An automatic update reads each Engine's own live work, asked inside the Engine through its gateway's control socket, not its saved count: a stale count no longer holds the quiet hour, an Engine whose work cannot be known holds it, a stopped Engine holds nothing, and the log and `gtmworks status` say which, with the time left (#3096).
+promise: Automatic updates that wait after their backup keep one archive for their target: a later wait for the same target removes the archive the earlier wait kept, and an archive taken by hand, named by a person or kept for another target stays (#3084).
+promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed, put back only when the update said the previous release serves again (#3098).
+promise: The quiet hour's minutes are counted on one clock the test and its updater runs share, so they read exactly: 60 to go at the instant work was last seen, 59 a second on, 0 a second before the hour, and the update runs at the hour (#3138).
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)
 decision, extended (#2889)
 decision, extended (#1672)
 decision, extended (#3079)
+decision, extended (#2685)
 decision, extended (#3096)
+decision, extended (#3084)
+decision, extended (#3098)
+decision, extended (#3138)
