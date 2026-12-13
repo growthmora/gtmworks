@@ -178,3 +178,40 @@ test('a message sent while the Engine answers a Task\'s notice waits behind it u
  await expect(mine).toHaveCount(1);
  await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
 });
+
+// #3028: a Conversation's session is the dashboard's own (`tui`), so its Task's notice wakes it from the dashboard's poller
+// (tui_gateway/session_notifications.py), on the live session gtmworks's socket holds, not in the gateway. While that Turn
+// runs the page shows the Agent at work under the notice, and its Stop stops it with the socket's own `session.interrupt`.
+// The same once the socket was cut while the session was idle: the page opened again finds the Turn the Engine runs.
+test('a Task\'s notice the Engine answers on its own shows the Agent at work, and Stop stops it',async({page})=>{
+ test.setTimeout(150000);
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
+ await send(page,giveAds('Give Ads the May plan'));
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ const stored=storedOf(page.url().split('/').at(-1)!);
+ const made=madeBy('Plan the March ads').at(-1)!;
+ const stop=page.getByRole('button',{name:'Stop Lead'});
+ const working=page.locator('.activity');
+ const stops=async()=>{
+  const before=fake.settings.chat.interrupts;
+  await expect(working).toBeVisible({timeout:20000});
+  await expect(page.locator('li[data-kind=notice]').last()).toHaveText(/The task “Plan the March ads” is done · The Kanban board told Lead/,{timeout:20000});
+  await stop.click();
+  await expect.poll(()=>fake.settings.chat.interrupts,{timeout:20000}).toBe(before+1);
+  await expect(working).toHaveCount(0,{timeout:20000});
+  await expect.poll(()=>[...fake.settings.chat.live.values()].some(chat=>chat.stored===stored&&chat.running),{timeout:20000}).toBe(false);
+ };
+ // The Engine wakes the session while gtmworks's socket holds it.
+ expect(fake.settings.chat.notify(stored,kanbanWake(made,'completed'),'DELAY 60\nREPLY Read the notice.')).toBe(true);
+ await stops();
+ await page.screenshot({path:test.info().outputPath('wake-stopped.png')});
+ // The socket is cut while the session is idle, and the Engine wakes it again: the page opened again shows it and stops it.
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await page.goto('/c/rs-learning/home');
+ expect(fake.settings.chat.notify(stored,kanbanWake(made,'completed'),'DELAY 60\nREPLY Read the notice again.')).toBe(true);
+ await page.goBack();
+ await stops();
+ await expect(page.getByText('Read the notice')).toHaveCount(0);
+});

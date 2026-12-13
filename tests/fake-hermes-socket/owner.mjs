@@ -35,6 +35,21 @@ export function ownerOf(ctx) {
    emit(chat,'session.info',infoOf(chat));
   }
  };
+ // The dashboard's own wake (#3028), read in the pinned Engine's code: a Conversation's session is the dashboard's (`tui`), so
+ // a Task made in it subscribes it on the `tui` platform, which the gateway's notifier skips. The dashboard's poller wakes the
+ // session itself while it is live there (tui_gateway/session_notifications.py `_notif_poll_kanban_scoped`, every 5 s): the
+ // notice as a `status.update` of kind `process`, then a Turn on the same live session (`_run_prompt_submit`, as prompt.submit
+ // runs one), whose frames go to the socket that holds the session and which that socket's `session.interrupt` stops. A test
+ // wakes a session with the notice's words and the script its Turn plays (`DELAY 30` holds it until `release`); false when the
+ // session is not live here or a Turn runs in it, as the poller then waits.
+ state.notify=(/** @type {string} */ stored,/** @type {string} */ notice,/** @type {string} */ script='REPLY Noted.')=>{
+  const chat=[...state.live.values()].find(each=>each.stored===stored&&!each.gone);
+  if(!chat||chat.running) return false;
+  emit(chat,'status.update',{kind:'process',text:notice});
+  chat.userRow=ctx.push(chat,{role:'user',content:notice});
+  void ctx.play(chat,script);
+  return true;
+ };
  /** A send while the gateway runs its own Turn in the chat's session: forwarded, and true; false when none runs.
   * @param {any} chat @param {string} text @param {(result:any)=>void} ok */
  const forward=(chat,text,ok)=>{

@@ -83,6 +83,8 @@ export function sessionsOf(ctx) {
   // words, and its end, with the Agent's answer. Set by the socket's parts.
   wake:/** @type {(stored:string,notice:string)=>void} */(()=>{}),
   wakeEnd:/** @type {(stored:string,answer:string)=>void} */(()=>{}),
+  // The dashboard's own wake of a session live here (#3028, owner.mjs): its notice, then a Turn playing `script`.
+  notify:/** @type {(stored:string,notice:string,script?:string)=>boolean} */(()=>false),
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
