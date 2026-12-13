@@ -15,6 +15,7 @@ test('a Skill\'s plain name is its own SKILL.md\'s title, else its first heading
  assert.equal(skillTitle("---\nname: a\ntitle: 'Customer''s voice'\n---\n",'a'),'Customer\'s voice','a quoted title keeps its doubled quote');
  assert.equal(skillTitle('---\nname: a\ntitle: "The \\"best\\" hook"\n---\n','a'),'The "best" hook','and its escaped one');
  assert.equal(skillTitle('---\nname: a\ntitle: "\\u0627\\u0644\\u062c\\u0645\\u0647\\u0648\\u0631 \\x41ds\\tnow"\n---\n','a'),'الجمهور Ads now','a character escape is the character it names');
+ assert.equal(skillTitle('---\nname: a\ntitle: "Weekly\\Nreport \\U00110000"\n---\n','a'),'Weekly report','a line break escape is a space in one line, and a code past Unicode is dropped, not thrown');
  assert.equal(skillTitle('---\nname: a\ntitle: >\n  Weekly report\n  for the team\ndescription: d\n---\n','a'),'Weekly report for the team','a folded title is read from the lines below it');
  assert.equal(skillTitle('---\nname: a\ntitle: |-\n  Launch checklist\n---\n','a'),'Launch checklist','and a literal one');
  assert.equal(skillTitle('---\nname: a\ntitle: >\ndescription: d\n---\n# Heading\n','a'),'Heading','an empty block title falls back to the heading');

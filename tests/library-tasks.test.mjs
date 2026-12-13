@@ -22,10 +22,12 @@ const reader=(rows=[])=>({rpc:async name=>{
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
  const answer=table==='kanban_cards'?{data:rows,error:null}:table==='members'?{data:members,error:null}:{data:null,error:{message:`unexpected ${table}`}};
- const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer).then(done,failed)};
+ const asked={};
+ const read={select:()=>read,eq:(column,value)=>{ asked[column]=value; return read; },not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer).then(done,failed),
+  maybeSingle:async()=>({data:table==='members'?members.find(row=>row.person_id===asked.person_id)??null:null,error:null})};
  return read;
 }});
-const library=(db,me)=>readTaskLibrary(db,{company,boards:['default'],read:board=>readCompanyBoard(db,{company,me,board})});
+const library=(db,me)=>readTaskLibrary(db,{company,me,boards:['default'],read:board=>readCompanyBoard(db,{company,me,board})});
 
 test('a Task\'s files an Agent made are listed with their Agent, Card and time; a person\'s own, a hidden Agent\'s and an outside tag are not', async () => {
  const fake=await engineServing(company);
@@ -83,7 +85,7 @@ test('a Task given to an Agent hidden from the reader after the board was read i
   kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md`});
   // The board shows Ads's Card; before the Library reads the Task, a member gives it to Seo, hidden from this reader.
   const db=reader();
-  const files=await readTaskLibrary(db,{company,boards:['default'],read:async board=>{
+  const files=await readTaskLibrary(db,{company,me:omar,boards:['default'],read:async board=>{
    const shown=await readCompanyBoard(db,{company,me:omar,board});
    kanban.tasks.find(task=>task.id===report).assignee=profileOf(seo);
    return shown;
@@ -92,7 +94,7 @@ test('a Task given to an Agent hidden from the reader after the board was read i
  } finally { await fake.close(); }
 });
 
-test('a Task the board showed with an Agent that has none by the time it is read is not listed for a reader whose Role does not see it', async () => {
+test('a Task the board showed with an Agent that has none by the time it is read is listed only for a reader whose Role sees a Card with no Agent', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
@@ -101,11 +103,14 @@ test('a Task the board showed with an Agent that has none by the time it is read
   kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md`});
   // Mona sees Ads's Card; before the Library reads the Task, its Agent is taken off, and a Card with no Agent is not hers.
   const db=reader();
-  const files=await readTaskLibrary(db,{company,boards:['default'],read:async board=>{
-   const shown=await readCompanyBoard(db,{company,me:mona,board});
+  const lose=reader=>readTaskLibrary(db,{company,me:reader,boards:['default'],read:async board=>{
+   const shown=await readCompanyBoard(db,{company,me:reader,board});
    kanban.tasks.find(task=>task.id===report).assignee=null;
    return shown;
   }});
-  assert.deepEqual(files,{files:[],failed:false});
+  assert.deepEqual(await lose(mona),{files:[],failed:false});
+  // An Administrator sees every Card with no Agent on the board, so the Task's files stay theirs.
+  kanban.tasks.find(task=>task.id===report).assignee=ad;
+  assert.deepEqual((await lose(omar)).files.map(file=>file.name),['weekly-report.md']);
  } finally { await fake.close(); }
 });
