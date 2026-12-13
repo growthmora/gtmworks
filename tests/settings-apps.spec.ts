@@ -1,5 +1,4 @@
 import { test, expect, freshSeed, type Page, type Locator } from './fresh-seed';
-import type { Request } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -7,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { dropKept } from './drop-kept';
+import { drawnWithoutReload } from './drawn-without-reload';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 
@@ -70,29 +70,6 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
-}
-
-// #3063: a press that changes an App on Settings at their own address draws the page again from the server by moving to
-// an address, never by reloading the whole page, which would cut off a click made meanwhile. `act` presses and waits for
-// what it shows; then every answer the page asked for since is drawn, and no page was loaded in between.
-async function drawnWithoutReload(page:Page,act:()=>Promise<void>) {
- const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
- const watch=(request:Request)=>{
-  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
-  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>answer?.finished()));
- };
- page.on('request',watch);
- try {
-  await act();
-  await expect.poll(()=>redraws.length,'the page reads itself again').toBeGreaterThan(0);
-  // A read that starts after the last one answered (the fresh read once the address shows the move) is waited for too.
-  await expect.poll(async()=>{
-   const asked=redraws.length; await Promise.all(redraws);
-   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(done)))));
-   return redraws.length===asked;
-  },'every read the page asked for is drawn').toBe(true);
- } finally { page.off('request',watch); }
- expect(reloads,'the page is never loaded again').toEqual([]);
 }
 
 // #1362: Notion is on and nobody signed in to it yet, so it waits for its sign-in; Airtable's token worked and was then

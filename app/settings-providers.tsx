@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
@@ -13,6 +12,7 @@ import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/l
 import { keyAccount, nameKey, nameLimit } from '@/lib/provider-names.mjs';
 import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
 import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
+import { useSettingsRedraw } from './settings-redraw';
 
 // The Company's Providers (#617, spec #611; GLOSSARY: Provider): one list of the ways its Engine reaches models, a
 // subscription the Company signed in to or an API key it holds, each with its brand's own mark, and the selected one's
@@ -213,7 +213,7 @@ const orderReason=(code:string)=>code==='providerNotAllowed'?'providersOrderNotA
 // Every other Member reads both. The switch shows its new state at once and goes back, with a line, when it was not kept.
 // A Provider with no place (an older sign-in the Engine lists no account for) has neither.
 function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate}) {
- const {t,language}=useI18n(); const router=useRouter(); const rtl=language==='ar';
+ const {t,language}=useI18n(); const redraw=useSettingsRedraw(); const rtl=language==='ar';
  const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const [turned,setTurned]=useState<boolean|null>(null);
  const up=useRef<HTMLButtonElement>(null); const down=useRef<HTMLButtonElement>(null);
  // A switch the server now reads as asked is the server's again.
@@ -252,14 +252,14 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
   gate.saved(next.map(found=>found.id).join(' '));
   if(at+by===0) setRefocus('down'); else if(at+by===placed.length-1) setRefocus('up');
   toast(t('providersOrderSaved'));
-  router.refresh();
+  redraw.inPlace();
  };
  const turn=async()=>{
   if(busy) return;
   const next=!on; setTurned(next);
   if(!await save({intent:'switch',provider:entry.provider,account:entry.account,enabled:next})) { setTurned(null); return; }
   toast(t(next?'providersOnSaved':'providersOffSaved',entry.name));
-  router.refresh();
+  redraw.inPlace();
  };
  const place=t('providersPlace',String(at+1),String(placed.length));
  return <>
@@ -304,7 +304,7 @@ const nameReason:Record<string,string>={providerNotAllowed:'providersNotAllowed'
 // The Provider's name: what the Owner named it, or its kind's own. The Owner changes it here; an empty name gives the
 // kind's own back. Every other Member reads it.
 function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entry}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [value,setValue]=useState(entry.name); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // A name the server changed (a refresh after a save) is the field's new start.
  const [was,setWas]=useState(entry.name);
@@ -325,7 +325,7 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
   setBusy(false);
   if(!answer.ok) { setError(answer.error||'providersNameFailed'); return; }
   toast(t('providersNameSaved'));
-  router.refresh();
+  redraw.inPlace();
  };
  return <form className="pv-rename" onSubmit={event=>{ event.preventDefault(); void save(); }}>
   <label className="set-label" htmlFor={id}>{t('providersName')}</label>
@@ -355,7 +355,7 @@ const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
 // mark and only its sign-in: one already connected then adds another account beside it (#618). In a Provider's details
 // the header shows the mark, and `account` is the one account its Disconnect removes, every other one staying.
 function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [started,setStarted]=useState<Started|null>(null);
  const [note,setNote]=useState<{key:string,alert?:boolean}|null>(null);
  const [pending,startTransition]=useTransition();
@@ -374,11 +374,11 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
    setStarted(null);
    if(answer.ok&&status==='approved') toast(t('signInDone'));
    else setNote({key:answer.ok?'signInEnded':String(answer.body.error||'signInFailed'),alert:true});
-   router.refresh();
+   redraw.inPlace();
   };
   timer.current=setTimeout(poll,started.interval*1000);
   return ()=>{ stopped=true; if(timer.current) clearTimeout(timer.current); };
- },[started,company,provider,router,t]);
+ },[started,company,provider,redraw,t]);
  const act=(intent:'start'|'cancel'|'disconnect')=>startTransition(async()=>{
   setNote(null);
   const answer=await ask({company,provider,intent,...(intent==='cancel'&&started?{session:started.session}:{}),...(intent==='disconnect'&&account?{account}:{})});
@@ -389,7 +389,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
   }
   if(intent==='cancel') { setStarted(null); return; }
   if(!answer.ok) { setNote({key:String(answer.body.error||'signInFailed'),alert:true}); return; }
-  router.refresh();
+  redraw.inPlace();
  });
  const another=row&&state==='connected';
  // A connected subscription the Engine did not list account by account has no Disconnect: the whole provider's would
@@ -430,7 +430,7 @@ const keyReason=(code:string)=>code==='keyNotAllowed'?'settingsModelsKeyRefused'
 // draws it as a row of the list of what is not connected yet, with the provider's mark.
 // `out`: the Engine's pool found the key out of usage (#2702), so its status says that, not only that it is set.
 function KeyActions({company,owner,row,rowed=false,out=false}:{company:string,owner:boolean,row:KeyRow,rowed?:boolean,out?:boolean}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [open,setOpen]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const act=async(intent:'set'|'remove')=>{
   if(busy) return;
@@ -443,7 +443,7 @@ function KeyActions({company,owner,row,rowed=false,out=false}:{company:string,ow
   if(!answer.ok) { setError(answer.error||'keyFailed'); return; }
   setOpen(false);
   toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
-  router.refresh();
+  redraw.inPlace();
  };
  const id=`mdl-key-${row.provider}`;
  return <>
