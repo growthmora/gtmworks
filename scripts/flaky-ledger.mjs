@@ -26,6 +26,15 @@ export const RECORDER_LOGIN = 'github-actions[bot]';
 export const COMMENT_JQ = '.[] | {body, created_at, login: .user.login}';
 export const byRecorder = comment => comment?.login === RECORDER_LOGIN;
 
+/** The `Fix closed: <time>` line flaky-shape.yml writes on a flaky issue its fix closed (scripts/flaky-shape.mjs, `withStamp`).
+ * It lives here, beside the other words both the recorder and the shape count read, so neither script imports the other's. */
+export const STAMP_LINE = /^[ \t]*Fix closed:[ \t]*(\S+)[ \t]*$/im;
+/** When an issue's fix closed it, as milliseconds, or undefined for an issue with no stamp. */
+export function stampOf(body) {
+  const time = Date.parse(body ? String(body).match(STAMP_LINE)?.[1] ?? '' : '');
+  return Number.isNaN(time) ? undefined : time;
+}
+
 export const LEDGER_BODY = [
   `<!-- ${LEDGER_LABEL} -->`,
   'Each browser test that passed only on its retry in a run on `main` or in the merge queue is written here by the `flaky-record` job, one comment per run, with the run, each shard and the first line of the failure (#2902).',

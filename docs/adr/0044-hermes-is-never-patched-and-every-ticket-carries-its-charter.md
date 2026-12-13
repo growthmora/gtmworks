@@ -16,7 +16,7 @@ Omar's decisions of 2026-12-03 (vault, gtmworks decisions 0118 and 0119, #1332).
 
 1. **Hermes's own code and image are never changed.** No patch and no fork: the Engine is the pinned release as published. What Hermes needs and lacks is a setting, a plugin, a skill or an API call; failing those, it is asked of Hermes's maintainers. ADR 0022 item 3's last step, the patch on the pinned Engine image, is ended.
 2. **Every ticket carries the Hermes charter** at the end of its acceptance list, word for word as `docs/agents/issue-tracker.md` holds it, with its Home line filled in by the writer from the pinned Engine's source or Hermes Desktop's. A ticket whose Home line cannot be filled is not ready and does not get `ready-for-agent`.
-3. **A pull request is opened only with its ticket's acceptance list ticked**, the charter's four lines included, each with where it was proved: a test, a file and line, a screenshot. One step of the required `check` fails a pull request whose body holds an unticked box (`scripts/pr-body-ticked.mjs`); it reads the pull request's body only.
+3. **A pull request is opened only with its ticket's acceptance list ticked**, the charter's four lines included, each with where it was proved: a test, a file and line, a screenshot. One step of the required `check` fails a pull request whose body holds an unticked box (`scripts/pr-body-ticked.mjs`); it reads the pull request's body, and only for a findings line left unticked with its answer's link, the findings ticket and the comment that link names (#3130, #3136).
 
 ## Considered options
 

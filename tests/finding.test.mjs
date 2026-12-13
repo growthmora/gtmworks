@@ -375,7 +375,7 @@ test('a fault opens its area\'s findings ticket when none is open: ready-for-age
   assert.deepEqual([filed.action, filed.kind], ['opened', 'fault']);
   const ticket = issues[filed.number];
   assert.equal(ticket.title, 'apps: findings of 2026-12-13');
-  assert.deepEqual(ticket.labels, ['ready-for-agent', 'bug', 'area:apps']);
+  assert.deepEqual(ticket.labels, ['bug', 'area:apps', 'ready-for-agent'], 'ready-for-agent is added once its brief is posted');
   assert.ok(ticket.body.includes(TICKET), 'it carries the mark');
   assert.deepEqual(lines(ticket.body), ['- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1']);
   assert.match(ticket.body, /## Hermes charter[\s\S]*\*\*Home\.\*\* Each line names its own Home/);
@@ -387,7 +387,7 @@ test('a fault opens its area\'s findings ticket when none is open: ready-for-age
   assert.equal(lines(ticket.body).length, 2);
   const enhancement = file(gh, { title: 'The list could sort by name', category: 'enhancement' });
   assert.equal(enhancement.action, 'opened', 'a fault of the other category opens the area\'s ticket of its own category');
-  assert.deepEqual(issues[enhancement.number].labels, ['ready-for-agent', 'enhancement', 'area:apps']);
+  assert.deepEqual(issues[enhancement.number].labels, ['enhancement', 'area:apps', 'ready-for-agent']);
   assert.equal(file(gh, { title: 'And by date', category: 'enhancement' }).number, enhancement.number);
   assert.equal(lines(ticket.body).length, 2, 'the bug ticket holds bugs alone');
   const other = file(gh, { area: 'area:ci', title: 'The check step is slow', body: faultBody({ wrong: 'scripts/ci-verdict.mjs reads every run.' }) });
@@ -455,7 +455,7 @@ test('--effort high labels the ticket effort:high, opened or found; a medium fin
   assert.ok(issues[first.number].labels.includes('effort:high'), 'added to the open ticket');
   issues[first.number].labels.push('building');
   const next = file(gh, { title: 'Large too', effort: 'high' });
-  assert.deepEqual(issues[next.number].labels, ['ready-for-agent', 'bug', 'area:apps', 'effort:high'], 'opened with it');
+  assert.deepEqual(issues[next.number].labels, ['bug', 'area:apps', 'effort:high', 'ready-for-agent'], 'opened with it');
   assert.throws(() => file(gh, { effort: 'low' }), /effort is high/);
 });
 
@@ -481,6 +481,111 @@ test('faults filed while GitHub\'s list lags behind a new ticket converge on one
   const extra = Object.keys(issues).map(Number).find(number => number !== first.number);
   assert.equal(issues[extra].state_reason, 'duplicate');
   assert.match(issues[extra].comments.at(-1), /the area's findings ticket/);
+});
+
+// #3136: the dispatcher launches a session on a `ready-for-agent` ticket, so a ticket carries the label only once the
+// brief of its first line is posted.
+test('a new findings ticket is ready-for-agent only once its first brief is posted: a comment write that fails leaves no ready ticket without its brief', () => {
+  const { gh: working, issues, calls } = fakeGithub();
+  let labelledBeforeBrief = false;
+  const watching = Object.assign((args, input) => {
+    const out = working(args, input);
+    if (args.join(' ') === 'api --method POST repos/o/r/issues --input -') labelledBeforeBrief = JSON.parse(input).labels.includes('ready-for-agent');
+    return out;
+  }, { settle: working.settle });
+  const filed = file(watching);
+  assert.equal(labelledBeforeBrief, false, 'opened without ready-for-agent');
+  const order = calls.map(({ args }) => args.join(' ')).filter(line => /--method POST repos\/o\/r\/issues\/\d+\/(comments|labels)/.test(line));
+  assert.deepEqual(order, [`api --method POST repos/o/r/issues/${filed.number}/comments --input -`, `api --method POST repos/o/r/issues/${filed.number}/labels --input -`], 'the brief, then the label');
+
+  const { gh: base, issues: broken } = fakeGithub();
+  const failing = Object.assign((args, input) => {
+    if (/\/comments --input -$/.test(args.join(' '))) throw new Error('HTTP 502: comment write failed');
+    return base(args, input);
+  }, { settle: base.settle });
+  assert.throws(() => file(failing), /comment write failed/);
+  const ready = Object.values(broken).filter(issue => issue.state === 'open' && issue.labels.includes('ready-for-agent'));
+  assert.deepEqual(ready, [], 'no open issue is ready for a session with a line that has no brief');
+  assert.ok(Object.values(broken).every(issue => issue.state === 'closed'), 'the ticket left without its brief is closed');
+  assert.equal(Object.keys(issues).length, 1);
+
+  const { gh: base2, issues: unlabelled } = fakeGithub();
+  const noLabel = Object.assign((args, input) => {
+    if (/\/labels --input -$/.test(args.join(' '))) throw new Error('HTTP 502: label write failed');
+    return base2(args, input);
+  }, { settle: base2.settle });
+  assert.throws(() => file(noLabel), /label write failed/);
+  assert.ok(Object.values(unlabelled).every(issue => issue.state === 'closed'), 'a ticket that could not be made ready is closed, never left for no list to find');
+});
+
+// #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.
+test('a fault whose brief would pass a comment\'s 65,536 characters is refused before any call, naming the part to shorten; a triage finding of the same length is still filed, cut', () => {
+  const { gh, calls, issues } = fakeGithub();
+  assert.throws(() => file(gh, { body: faultBody({ wrong: `The log of \`scripts/a.mjs\`:\n${'x'.repeat(70000)}` }) }), error => {
+    assert.match(error.message, /65,536/);
+    assert.match(error.message, /shorten its \*\*What is wrong\*\*/);
+    return true;
+  });
+  assert.throws(() => file(gh, { body: faultBody({ proof: 'y'.repeat(70000) }) }), /shorten its \*\*Proved by\*\*/);
+  assert.equal(calls.length, 0, 'nothing is read or written');
+  const triage = fileFinding({ repository: 'o/r', finding: finding({ wrong: 'x'.repeat(70000) }), gh });
+  assert.match(issues[triage.number].comments[0], /cut here/);
+  // A brief just under the limit is filed whole, even into a full list, whose note it must also hold.
+  const near = file(gh, { title: 'Near the limit', body: faultBody({ wrong: `In \`a.mjs\`: ${'z'.repeat(64000)}` }) });
+  assert.doesNotMatch(issues[near.number].comments.at(-1), /cut here/);
+});
+
+// #3145: a filing that opened a ticket the list did not show, and then finds a lower one, closes its own only when its own
+// finding is all it holds and no session took it.
+const lagged = () => {
+  const github = fakeGithub();
+  const opening = Object.assign((args, input) => {
+    const out = github.gh(args, input);
+    if (args.join(' ') === 'api --method POST repos/o/r/issues --input -') github.lagging.add(JSON.parse(out).number);
+    return out;
+  }, { settle: () => {} });
+  return { ...github, opening };
+};
+
+test('duplicate cleanup keeps a new ticket open when another filing added a line to it before the settle', () => {
+  const { issues, lagging, opening } = lagged();
+  const first = file(opening);
+  let own;
+  const second = file(opening, { title: 'Second' }, { settle: () => {
+    own = Math.max(...Object.keys(issues).map(Number));
+    // A third filing, which saw the second's ticket, adds its line there before the second one settles.
+    lagging.clear();
+    lagging.add(first.number);
+    file(opening, { title: 'Third' });
+    lagging.clear();
+  } });
+  assert.deepEqual([second.action, second.number], ['opened', own], 'its finding stays on its own ticket');
+  assert.equal(issues[own].state, 'open');
+  assert.deepEqual(lines(issues[own].body).map(line => line.split(' — ')[0]), ['- [ ] Second', '- [ ] Third']);
+  assert.equal(lines(issues[first.number].body).length, 1, 'nothing moved to the lower ticket');
+});
+
+test('duplicate cleanup keeps a new ticket open when a session took it before the settle', () => {
+  const { issues, lagging, opening } = lagged();
+  const first = file(opening);
+  let own;
+  const second = file(opening, { title: 'Second' }, { settle: () => {
+    own = Math.max(...Object.keys(issues).map(Number));
+    issues[own].labels.push('building');
+    lagging.clear();
+  } });
+  assert.deepEqual([second.action, second.number], ['opened', own]);
+  assert.equal(issues[own].state, 'open', 'the ticket under its session is not closed');
+  assert.equal(lines(issues[first.number].body).length, 1);
+});
+
+test('duplicate cleanup still closes a new ticket that holds only its own finding', () => {
+  const { issues, lagging, opening } = lagged();
+  const first = file(opening);
+  const second = file(opening, { title: 'Second' }, { settle: () => lagging.clear() });
+  assert.deepEqual([second.action, second.number], ['added', first.number]);
+  const extra = Object.keys(issues).map(Number).find(number => number !== first.number);
+  assert.equal(issues[extra].state, 'closed');
 });
 
 test('the areas list names each area\'s open findings ticket beside its triage issue, and not a taken one', () => {
@@ -589,7 +694,9 @@ else process.stdout.write('{"number":78,"html_url":"https://example.test/78"}');
     const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const created = JSON.parse(calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues --input -').input);
     assert.match(created.title, /^ci: findings of \d{4}-\d{2}-\d{2}$/);
-    assert.deepEqual(created.labels, ['ready-for-agent', 'bug', 'area:ci', 'effort:high']);
+    assert.deepEqual(created.labels, ['bug', 'area:ci', 'effort:high']);
+    const labelled = calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues/78/labels --input -');
+    assert.deepEqual(JSON.parse(labelled.input).labels, ['ready-for-agent'], 'ready once its brief is posted (#3136)');
     const form = spawnSync('node', ['scripts/finding.mjs', 'form'], { encoding: 'utf8', env });
     assert.equal(form.stdout.trim(), FORM);
     const incomplete = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A', '--source', 'B', '--body', 'It is slow.', '--category', 'bug'], { encoding: 'utf8', env });
