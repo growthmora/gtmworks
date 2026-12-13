@@ -90,14 +90,27 @@ test('the rows read a few at a time are the ones each profile answers, in the Ag
  assert.deepEqual(routines.agents?.map(row=>[row.name,row.state]),agentsOf(company).map(({name,profile})=>[name,profile===silent?'unreachable':'found']));
 });
 
-test('a Settings page of twenty Agents still loads every part within twice the least time the listener allowed before', async () => {
+test('a Settings page of twenty Agents still loads every part within twice the least time the listener allowed before', async t => {
  const company=companies[0];
  engineRecord(company,{address:'http://127.0.0.1:9'});
+ // The page is timed in held rounds, not by the wall clock (#3246): under mock timers the clock moves `hold` ms at a time,
+ // once every call the gates let through has started, so a loaded runner cannot slow the page and a gate that sends its
+ // calls one wave too many still does.
+ t.mock.timers.enable({apis:['setTimeout','Date']});
  // The listener takes `callLimit` calls at once, as the transport does; four parts are read at once, as the browser does.
  const engine=fakeEngine({listener:callLimit});
  const started=Date.now();
  const page=partQueue(4);
- const answers=await withDriver(CALLS,engine.stub,()=>Promise.all(Object.values(parts).map(read=>page(()=>read(company)))));
+ let settled=false;
+ const loading=withDriver(CALLS,engine.stub,()=>Promise.all(Object.values(parts).map(read=>page(()=>read(company)))))
+  .finally(()=>{ settled=true; });
+ // setImmediate is not mocked: each turn lets every microtask the last step queued run before the clock moves; one turn
+ // is enough while the page awaits only promises, and the other four are a margin (a late call only makes `took` larger).
+ const drain=async()=>{ for(let turn=0;turn<5;turn++) await new Promise(resolve=>setImmediate(resolve)); };
+ for(let round=0;!settled&&round<1000;round++) { await drain(); if(!settled) t.mock.timers.tick(hold); }
+ // A page that never settles fails here rather than waiting on a mocked timer nobody moves.
+ assert.ok(settled,'the page settles within 1000 held rounds');
+ const answers=await loading;
  const took=Date.now()-started;
  assert.ok(answers.every(Boolean),'every part loads');
  // Before #899 every call was sent at once and only the listener held them back: no page could load faster than this.
