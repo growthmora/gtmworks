@@ -120,7 +120,7 @@ type Bar={company:string,count:number,columnName:(column:string)=>string,busy:bo
 export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel}:Bar) {
  const b=useBulkText();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
- const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [empty,setEmpty]=useState(false);
+ const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState('');
  const [choices,setChoices]=useState<Choices|null>(null);
  useEffect(()=>{
   let live=true;
@@ -132,7 +132,8 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
  const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
  const number=priority.trim()===''?null:Number(priority);
- const complete=()=>{ if(!summary.trim()) { setEmpty(true); return; } onComplete(summary.trim()); setCompleting(false); setSummary(''); setEmpty(false); };
+ // The note is optional (#2984): with none, the person's own line is the Engine's evidence.
+ const complete=()=>{ onComplete(summary.trim()); setCompleting(false); setSummary(''); };
  return <div className="bbar" role="region" aria-label={b('bulkBar')}>
   <div className="bbar__row">
    <span className="bbar__n" aria-live="polite"><b className="num">{b('bulkSelected',count)}</b></span>
@@ -140,7 +141,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    {button('ready',arrow('ready'),()=>onMove('ready'))}
    {button('block',b('bulkBlock'),()=>onMove('blocked'),<ShellIcon name="stop"/>)}
    {button('unblock',b('bulkUnblock'),()=>onMove('ready'),<ShellIcon name="play"/>)}
-   {button('complete',b('bulkComplete'),()=>{ setCompleting(!completing); setEmpty(false); },<ShellIcon name="check"/>)}
+   {button('complete',b('bulkComplete'),()=>setCompleting(!completing),<ShellIcon name="check"/>)}
    {button('archive',b('bulkArchive'),onArchive,<ShellIcon name="archive"/>)}
    {onDelete&&button('delete',deleteLabel,onDelete,<ShellIcon name="trash"/>)}
    <span className="bbar__group">
@@ -165,11 +166,10 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
   {completing&&<div className="bbar__complete">
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')}
-    aria-describedby="bbar-summary-err" aria-invalid={empty||undefined} onChange={event=>{ setSummary(event.target.value); if(event.target.value.trim()) setEmpty(false); }}/>
-   <p className="bbar__hint">{b('bulkCompleteStored')}</p>
-   <span className="set-err" id="bbar-summary-err" hidden={!empty}>{b('bulkCompleteRequired')}</span>
+    aria-describedby="bbar-summary-hint" onChange={event=>setSummary(event.target.value)}/>
+   <p className="bbar__hint" id="bbar-summary-hint">{b('bulkCompleteStored')}</p>
    <div className="bbar__send">
-    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setEmpty(false); setSummary(''); }}>{b('bulkCancel')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{b('bulkCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={stuck} onClick={complete}>{b('bulkCompleteSend')}</button>
    </div>
   </div>}

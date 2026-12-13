@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
-import { addCardFile, readCardFile, removeCardFile, cardFileLimit } from '../lib/company-card-files.mjs';
+import { addCardFile, previewCardFile, readCardFile, removeCardFile, cardFileLimit } from '../lib/company-card-files.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 
 // Spec #831 (#843): a person adds a file to a Card, and every Member who sees the Card reads it back; a file the Agent
@@ -254,5 +254,96 @@ test('a person removes their own file from the Task on the Engine; an Agent\'s n
   kanban.attach(hidden,{filename:'secret.txt',body:'secret'});
   assert.deepEqual(await removeCardFile(reader(),{company,card:hidden,person:omar,file:'a3'}),{state:'missing'});
   assert.equal(kanban.attachments.length,2);
+ } finally { await fake.close(); }
+});
+
+// #2984: a file a worker hands in with kanban_complete(artifacts=[…]) from the work sandbox. The Engine copies an artifact
+// into the Task's attachments only from the Task's scratch folder, so a `/work` path stays a string on the `completed`
+// event. The Card lists each one in the Company's work folder and reads it where it lies, through the guarded work-folder
+// read the Agents' other files use; nothing is copied. A path outside the work folder, or in another Agent's own folder, is
+// named and cannot be read, as a reply's is; one the Engine already made an attachment is listed once, as that attachment.
+test('a file a worker hands in from the work sandbox reaches its Card and is read where it lies; one outside the work folder is refused', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads); const kanban=fake.settings.kanban;
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const id=kanban.task({title:'Landing page headlines',status:'done',assignee:ad}).id;
+  fake.settings.files.set('/opt/data/work',[{name:id,isFolder:true},{name:ad,isFolder:true}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'وفّر ساعتين كل أسبوع',type:'text/plain'});
+  fake.settings.files.set(`/opt/data/work/${id}`,[{name:'landing-headlines-ar.txt',size:23},{name:'cta.txt',size:8}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'سجّل الآن',type:'text/plain'});
+  fake.settings.files.set(`/opt/data/work/${profileOf(seo)}`,[{name:'secret.txt',size:6}]);
+  // Another Task's own folder in the same work folder, which its own Card's readers may see and this one's may not.
+  const other=kanban.task({title:'Pricing page',status:'done',assignee:ad}).id;
+  fake.settings.files.set(`/opt/data/work/${other}`,[{name:'pricing.txt',size:6}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${other}/pricing.txt`,{body:'pricey',type:'text/plain'});
+  kanban.attach(id,{filename:'brief.txt',body:'the brief'});
+  const run=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,summary:'Three headlines, attached as a text file.'});
+  kanban.event(id,'completed',{summary:'Three headlines, attached as a text file.',artifacts:[`/work/${id}/landing-headlines-ar.txt`,'/opt/data/auth.json',
+   `/work/${profileOf(seo)}/secret.txt`,`/opt/data/kanban/attachments/${id}/brief.txt`,`/opt/data/work/${id}/cta.txt`,`/work/${other}/pricing.txt`]},run.id);
+  const done=kanban.events.at(-1);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  const handed=`h${done.id}`;
+  assert.deepEqual(card.files.map(file=>[file.key,file.name,file.from,file.state]),[['a1','brief.txt','person','ready'],
+   [`${handed}-0`,'landing-headlines-ar.txt','run','ready'],[`${handed}-1`,'auth.json','run','unservable'],[`${handed}-2`,'secret.txt','run','unservable'],
+   [`${handed}-4`,'cta.txt','run','ready'],[`${handed}-5`,'pricing.txt','run','unservable']]);
+  assert.deepEqual(card.files[1].by,{agent:{id:ads,name:'Ads'}});
+  assert.ok(!JSON.stringify(card).includes('/work/'),'no path is sent');
+  const read=await readCardFile(reader(),{company,card:id,file:`${handed}-0`});
+  assert.equal(read.state,'found');
+  assert.equal(read.name,'landing-headlines-ar.txt');
+  assert.equal(text(read.body),'وفّر ساعتين كل أسبوع');
+  assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download?')&&String(request.path).includes(encodeURIComponent(`/work/${id}/landing-headlines-ar.txt`))),'read in the sandbox');
+  // The Engine's own name for the work folder is the same file, read in the sandbox.
+  assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'سجّل الآن');
+  // Outside the work folder, in another Agent's own folder, or in another Task's: never asked for.
+  for(const n of [1,2,5]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
+  assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt|pricing\.txt/.test(decodeURIComponent(String(request.path)))));
+  // Nothing is copied: the Engine holds no new attachment, and gtmworks wrote nothing.
+  assert.equal(kanban.attachments.length,1);
+  fake.settings.sandboxDown=true;
+  assert.equal((await readCompanyCard(reader(),{company,card:id})).card.files[1].state,'notNow');
+  assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-0`}),{state:'notNow'});
+ } finally { await fake.close(); }
+});
+
+// #2984 (wish #3097): a Card's file the Library previews (text, Markdown as text, CSV, Excel) opens in the same read-only
+// preview, read through the Card's own file reader; anything else stays a download.
+test('a Card\'s text, Markdown and CSV files are read for the Library\'s preview, and any other file is not drawn', async () => {
+ const fake=await engineServing(company);
+ try {
+  const id=fake.settings.kanban.task({title:'Landing page',status:'ready',assignee:profileOf(ads)}).id;
+  const add=(name,body)=>addCardFile(reader(),{company,card:id,person:omar,file:{name,type:'application/octet-stream',body:new TextEncoder().encode(body)}});
+  await add('headlines.txt','عناوين الصفحة\nTwo');
+  await add('notes.md','# Plan\n- one');
+  await add('leads.csv','name,city\nMona,Cairo\n');
+  await add('brief.pdf','%PDF-1.4');
+  const preview=file=>previewCardFile(reader(),{company,card:id,me:omar,file});
+  const size=words=>new TextEncoder().encode(words).byteLength;
+  const type='application/octet-stream';
+  assert.deepEqual(await preview('a1'),{state:'found',preview:{name:'headlines.txt',kind:'text',type,byteSize:size('عناوين الصفحة\nTwo'),truncated:false,text:'عناوين الصفحة\nTwo'}});
+  assert.deepEqual((await preview('a2')).preview,{name:'notes.md',kind:'text',type,byteSize:size('# Plan\n- one'),truncated:false,text:'# Plan\n- one'});
+  assert.deepEqual((await preview('a3')).preview,{name:'leads.csv',kind:'table',type,byteSize:size('name,city\nMona,Cairo\n'),truncated:false,text:'name,city\nMona,Cairo\n'});
+  assert.deepEqual((await preview('a4')).preview,{name:'brief.pdf',kind:'none',type,byteSize:8,truncated:false,text:null});
+  assert.deepEqual(await preview('a9'),{state:'missing',preview:null});
+ } finally { await fake.close(); }
+});
+
+// A path the Run's own words named (`MEDIA:`) and also handed in keeps its one entry, its key and its words, and is read
+// where it lies like any handed-in file (CodeRabbit on #3108).
+test('a file a Run both named and handed in is listed once, under its first key, and opens', async () => {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads); const kanban=fake.settings.kanban;
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const id=kanban.task({title:'Landing page plan',status:'done',assignee:ad}).id;
+  fake.settings.files.set('/opt/data/work',[{name:id,isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${id}`,[{name:'plan.txt',size:4}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/plan.txt`,{body:'plan',type:'text/plain'});
+  const run=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,summary:`The plan.\nMEDIA:/work/${id}/plan.txt`});
+  kanban.event(id,'completed',{summary:'The plan.',artifacts:[`/work/${id}/plan.txt`]},run.id);
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.files.map(file=>[file.key,file.name,file.state]),[['s0','plan.txt','ready']]);
+  assert.equal(text((await readCardFile(reader(),{company,card:id,file:'s0'})).body),'plan');
  } finally { await fake.close(); }
 });

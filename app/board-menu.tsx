@@ -93,26 +93,25 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
  </>;
 }
 
-// Complete asks for what the Task finished with, which the Engine keeps as its result (the window's and the bar's own
-// words); an empty summary is refused where it is written.
+// Complete asks for an optional note of what the Task finished with, which the Engine keeps as its result (the window's
+// and the bar's own words); with none, the person's own line is the Engine's evidence (#2984).
 function CompleteDialog({many,count,send,cancel}:{many:boolean,count:number,send:(summary:string)=>Promise<boolean>,cancel:()=>void}) {
  const b=useBulkText(); const c=useWindowText(); const {t}=useI18n();
  const say=many?b:c; const key=(bulk:string,one:string)=>many?bulk:one;
  const box=useRef<HTMLDialogElement>(null);
- const [summary,setSummary]=useState(''); const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false);
+ const [summary,setSummary]=useState(''); const [busy,setBusy]=useState(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const heading=many?t('taskMenuMany',count):c('cwComplete');
  // The summary stays in its field until the write is taken, so a refusal can be tried again without typing it twice, as in the window.
- const go=async()=>{ if(busy) return; if(!summary.trim()) { setEmpty(true); return; } setBusy(true); const taken=await send(summary.trim()); setBusy(false); if(taken) box.current?.close(); };
+ const go=async()=>{ if(busy) return; setBusy(true); const taken=await send(summary.trim()); setBusy(false); if(taken) box.current?.close(); };
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="tm-title" onClose={cancel}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="tm-title">{heading}</h2></div></header>
    <div className="modal__body">
     <label className="sr-only" htmlFor="tm-summary">{say(key('bulkCompleteSummary','cwCompleteSummary'))}</label>
     <textarea id="tm-summary" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))}
-     aria-describedby="tm-err" aria-invalid={empty||undefined} onChange={event=>{ setSummary(event.target.value); if(event.target.value.trim()) setEmpty(false); }}/>
-    <p className="bbar__hint">{say(key('bulkCompleteStored','cwCompleteStored'))}</p>
-    <span className="set-err" id="tm-err" hidden={!empty}>{say(key('bulkCompleteRequired','cwCompleteRequired'))}</span>
+     aria-describedby="tm-hint" onChange={event=>setSummary(event.target.value)}/>
+    <p className="bbar__hint" id="tm-hint">{say(key('bulkCompleteStored','cwCompleteStored'))}</p>
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{say(key('bulkCancel','cwCancel'))}</button>

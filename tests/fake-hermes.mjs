@@ -2275,11 +2275,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(typeof body?.card!=='string'||!body.card||!person||!field||typeof body.was!=='string') return send(response,422,{detail:'card, person, one of title or body, was'});
     const value=field==='title'?body.title.trim():body.body;
     if(field==='title'&&(!value||value.length>500)) return send(response,422,{detail:'title cannot be empty'});
-    const task=settings.kanban.tasks.find(found=>found.id===body.card);
+    // The board the Card is on (#2162), as the plugin opens it; the default when none (#2984).
+    const state=settings.kanban.on(typeof body.board==='string'&&body.board?body.board:'default');
+    const task=state?.tasks.find(found=>found.id===body.card);
     if(!task) return send(response,404,{detail:`Card ${body.card} not found`});
     if((task[field]??'')!==(field==='title'?body.was.trim():body.was)) return send(response,409,{detail:`Card ${body.card} changed since it was read`});
     task[field]=value;
-    settings.kanban.event(task.id,'edited',{fields:[field],by:person});
+    state.event(task.id,'edited',{fields:[field],by:person});
     return send(response,200,{ok:true,card:task.id,fields:[field],by:person});
    }
    // #1160: a removed line's own Skill, deleted from the Company's shared space as the plugin's route deletes it

@@ -75,8 +75,9 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
-export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean}) {
+export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false,plan=null}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
+ const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
@@ -229,6 +230,8 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
       renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <p className="board-about" title={t('boardAbout')}>{t('boardAbout')}</p>
+  {/* Where a person's work goes (#2984, wish #3075): with the Plan board Add-on on, work for a Member is planned there. */}
+  {plan&&<p className="board-plan">{planAbout.flatMap((part,at)=>at?[<Link key={at} href={plan}>{t('planBoard')}</Link>,part]:[part])}</p>}
   <div className="board-tools">
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>

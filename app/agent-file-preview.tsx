@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
@@ -29,21 +29,32 @@ type Body={kind:'image'|'text'|'table'|'sheet'|'none',type:string,byteSize:numbe
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
+ const {t}=useI18n();
+ const query=new URLSearchParams({company,agent,name:file.name,...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{})});
+ const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
+ return <FilePreview name={file.name} read={`/api/agent-files/preview?${query}`} download={download} readOnly={t('agentFilePreviewReadOnly',agentName)} onClosed={onClosed}
+  sub={<p className="modal__sub"><bdi>{agentName}</bdi>{file.time?<>{' · '}<FeedWhen value={file.time}/></>:null}{file.size===null?null:<>{' · '}<bdi dir="ltr">{fileSize(file.size)}</bdi></>}</p>}/>;
+}
+
+/**
+ * The read-only preview of one file (the Library's, and a Card's file since #2984): `read` answers what to draw (the
+ * Library's preview body), `download` serves the file, `sub` is the line under its name and `readOnly` the foot's words.
+ */
+export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{name:string,read:string,download:string,sub:ReactNode,readOnly:string,onClosed:()=>void}) {
  const {t,language,locale}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
  const downloadButton=useRef<HTMLAnchorElement>(null);
+ const file={name};
 
  useEffect(()=>{
   let live=true;
-  const query=new URLSearchParams({company,agent,name:file.name,...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{})});
-  void fetch(`/api/agent-files/preview?${query}`,{cache:'no-store'})
+  void fetch(address,{cache:'no-store'})
    .then(response=>response.json().catch(()=>null))
    .then(body=>{ if(live) setRead(typeof body?.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body?.error==='workSandboxNotRunning'}); })
    .catch(()=>{ if(live) setRead({state:'failed'}); });
   return ()=>{ live=false; };
- },[company,agent,file.name,file.folder,file.root]);
+ },[address]);
 
- const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
  const body=read.state==='found'?read.body:null;
  const table=useMemo(()=>body?.kind==='table'&&body.text!==null?csvTable(body.text):body?.kind==='sheet'?body.sheet??null:null,[body]);
  let content=null; let more:string|null=null;
@@ -71,9 +82,9 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
  // The keyboard starts on Download, as the reference puts it; however it closed, the Library takes it back to the file's row.
  return <PreviewDialog title={<FileName name={file.name}/>} focus={downloadButton} onClosed={onClosed}
   thumb={<span className="lib-thumb lib-thumb--lg">{body?.kind==='image'?<img className="lib-thumb__img" src={download} alt=""/>:<ShellIcon name="file"/>}</span>}
-  sub={<p className="modal__sub"><bdi>{agentName}</bdi>{file.time?<>{' · '}<FeedWhen value={file.time}/></>:null}{file.size===null?null:<>{' · '}<bdi dir="ltr">{fileSize(file.size)}</bdi></>}</p>}
+  sub={sub}
   foot={<footer className="modal__foot">
-   <span className="modal__foot-t">{t('agentFilePreviewReadOnly',agentName)}</span>
+   <span className="modal__foot-t">{readOnly}</span>
    <a ref={downloadButton} className="btn btn--primary" href={download} download onClick={()=>toast(t('agentLibraryDownloading',file.name),{icon:'download'})}><ShellIcon name="download"/><span>{t('agentFilePreviewDownload')}</span></a>
   </footer>}>
   {content}{body?.truncated?<p className="pv-more">{t('agentFilePreviewMore',fileSize(body.byteSize))}</p>:more?<p className="pv-more">{more}</p>:null}
