@@ -26,7 +26,6 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  // Klaviyo is signed in to; Notion is on and nobody signed in to it yet, so its test says it waits. Set before any page
  // reads the list: the sidebar's count read at the sign-in below is kept by the web process (#2498), and a list kept
  // from before they were on would be drawn first.
