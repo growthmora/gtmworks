@@ -1,4 +1,5 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
+import { laneClock } from '../lane.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
 // sessions and their state, their events, rows and requests, and the methods that make, resume and read a session.
@@ -172,7 +173,9 @@ export function sessionsOf(ctx) {
   raise:(/** @type {any} */ chat,/** @type {string} */ method,/** @type {object} */ params)=>{ void ask(chat,method,params); return [...chat.pending.keys()].at(-1); },
   withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
  };
- const at=()=>Date.now()/1000;
+ // The Engine's clock is the lane's (tests/lane.mjs `laneClock`, #3153): a reset it names is read by a server whose clock a
+ // spec moved on, and must lie as far ahead of that server's now as of the Engine's.
+ const at=()=>(Date.now()+laneClock.offset)/1000;
  const open=ws=>ws&&ws.readyState===1;
  const store=chat=>settings.sessions.get(chat.stored);
  // The session's usage in its seventeen fields, counted from the model calls its turns made.

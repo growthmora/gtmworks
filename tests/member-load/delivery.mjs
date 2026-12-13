@@ -52,3 +52,18 @@ export function deliveryFaults({conversations,sent,views}) {
  }
  return faults;
 }
+
+/**
+ * A level's delivery verdict from the evidence the workload read (#3104): the views each reader's page drew and the
+ * Engine's stored sessions (`views`), the required views it could not have (`missing`: a page that did not open or draw,
+ * an Engine read that failed, each with its reason), and the faults it saw itself (`seen`: a delayed read not recovered,
+ * a peek at another Member's Conversation). A verified fault (lost, duplicated, misrouted, disordered) fails it whatever
+ * else is missing; otherwise anything missing leaves it `inconclusive`, never proven lost, since a view not had shows
+ * nothing either way; with every required view had and no fault it is `verified`. A view had that drew none of what it
+ * should (observed empty) is evidence, and its messages are lost.
+ * @param {Parameters<typeof deliveryFaults>[0]&{missing?:{viewer:string,conversation:string,source:'page'|'engine',reason:string}[],seen?:ReturnType<typeof deliveryFaults>}} evidence
+ */
+export function deliveryEvidence({conversations,sent,views,missing=[],seen=[]}) {
+ const faults=[...seen,...deliveryFaults({conversations,sent,views})];
+ return {verdict:faults.length?'fail':missing.length?'inconclusive':'verified',faults,missing};
+}

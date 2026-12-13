@@ -24,6 +24,20 @@ export const projectOf = (n = lane) => `repo${n ? `-lane-${n}` : ''}`;
 export const dbContainerOf = (n = lane) => `supabase_db_${projectOf(n)}`;
 export const seedSnapshotOf = (n = lane) => resolve(`supabase/.temp/lanes/${n}/seed-data.sql`);
 export const appOrigin = originOf();
+/**
+ * How far ahead of the machine's clock the lane's web server runs, in ms (lib/test-hooks.mjs `testClock`): a spec moves it
+ * on (tests/server-time.ts `moveServerClockOn`), never back, so every later spec on the lane meets a server that far
+ * ahead. A fake Engine keeps the same time (#3153): a reset or a deadline it names on the machine's clock would read as
+ * already past to a server 16 s ahead, and a rate limit's retry at its reset would never be scheduled.
+ */
+export const laneClock = { offset: 0 };
+/** Reads the lane server's offset into `laneClock`, in a Playwright worker only; 0 when the server does not answer. */
+export async function readLaneClock() {
+ if (process.env.TEST_WORKER_INDEX === undefined) return laneClock.offset;
+ const answer = await fetch(`${appOrigin}/__test/clock`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok ? got.json() : null).catch(() => null);
+ laneClock.offset = typeof answer?.offset === 'number' && answer.offset >= 0 ? answer.offset : 0;
+ return laneClock.offset;
+}
 /** The bundled Hermes a lane's app and worker are given (scripts/web.sh, #342): a spec starts its fake Hermes there. */
 export const hermesHostOf = (n = lane) => `127.0.0.${110 + n}`;
 /** Where a lane's app reads the newest gtmworks (scripts/web.sh, #442): a spec starts its fake release source there. */

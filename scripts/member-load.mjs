@@ -4,6 +4,7 @@
 //   node scripts/member-load.mjs [--engine fake|pinned] [--levels 1,3] [--samples 20] [--model-ms 1500]
 //                                [--fault none|drop-start|delay-end:<ms>|delay-read:<ms>] [--baseline <report.json>]
 //                                [--out <dir>] [--name <name>] [--max-errors 3] [--max-load <load>] [--level-seconds 900]
+//   node scripts/member-load.mjs --replay <report.json>
 //
 // It runs tests/member-load.spec.ts's workload on the browser suite's own isolated lane (its local Supabase stack, seeded
 // with synthetic data only, and the app's production build, which Playwright's webServer starts): nothing public, no
@@ -19,6 +20,8 @@
 // The report is written as <out>/<name>.md and .json (default playwright-report/member-load/member-load-<engine>),
 // whether the targets are met or not; --baseline adds a comparison with an earlier report's .json, so the same workload
 // is repeated after each change. docs/measurements/member-load.md holds the first measured report.
+// --replay judges a report already written again, journey by journey, and prints it, running nothing (#3104): a report
+// written before #3104 keeps its measurements, and its levels are marked not comparable (tests/member-load/measure.mjs replay).
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, connect } from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -26,13 +29,16 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { availableParallelism } from 'node:os';
+import { markdown, replay } from '../tests/member-load/measure.mjs';
 
 const repo=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const {values}=parseArgs({options:{
  engine:{type:'string',default:'fake'},levels:{type:'string',default:'1,3'},samples:{type:'string',default:'20'},
  'model-ms':{type:'string',default:'1500'},fault:{type:'string',default:'none'},baseline:{type:'string'},out:{type:'string'},
  name:{type:'string'},'max-errors':{type:'string',default:'3'},'max-load':{type:'string'},'level-seconds':{type:'string',default:'900'},
+ replay:{type:'string'},
 }});
+if(values.replay) { process.stdout.write(markdown(replay(JSON.parse(readFileSync(resolve(values.replay),'utf8'))))); process.exit(0); }
 if(!['fake','pinned'].includes(values.engine)) { console.error('--engine is fake or pinned'); process.exit(2); }
 for(const key of ['samples','model-ms','max-errors','level-seconds']) if(!/^\d+$/.test(values[key])) { console.error(`--${key} is a whole number`); process.exit(2); }
 const samples=Number(values.samples);
