@@ -31,8 +31,9 @@ const leaveMs=190;
 export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{company:string,slug?:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
  const {language}=useI18n(); const text:Record<string,string>=language==='ar'?ar:en;
  useSignedIn(person);
- const reader={company,person,language}; const items=useCompanyApps(reader); const busy=useAppsBusy(reader);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
+ // The open sheet shows the list, so a read it asks for (a tab come back to) goes at once (#3228); closed, it only counts it.
+ const reader={company,person,language}; const items=useCompanyApps(reader,{shows:sheet.phase==='open'}); const busy=useAppsBusy(reader);
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);

@@ -646,10 +646,11 @@ test('a kept list\'s read behind it waits while a Settings part that shows nothi
 test('a kept list\'s read behind it is asked once Settings\' parts are read', async () => {
  const seen = listReads('c-kept-after', items);
  const part = settingsReads.hold();
- await render(shell(true, 'c-kept-after'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- expect(seen.reads).toBe(0);
- part();
+ try {
+  await render(shell(true, 'c-kept-after'));
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+  expect(seen.reads).toBe(0);
+ } finally { part(); }
  await expect.poll(() => seen.reads).toBe(1);
 });
 
