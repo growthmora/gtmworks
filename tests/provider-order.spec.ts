@@ -60,6 +60,8 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  for(const place of ['3 of 4','2 of 4','1 of 4']) {
   await keyDetail.getByRole('button',{name:'Move OpenRouter up'}).click();
   await expect(keyDetail.locator('#pv-d-key-openrouter-place')).toHaveText(place);
+  // The move is drawn again in place, and the key's details stay the ones open (#3143): a place read from hidden details passes.
+  await expect(keyDetail).toBeVisible();
  }
  await expect(keyDetail.getByRole('button',{name:'Move OpenRouter up'})).toBeDisabled();
  // The first ChatGPT, switched off.
