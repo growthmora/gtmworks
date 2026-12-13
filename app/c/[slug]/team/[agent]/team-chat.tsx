@@ -180,7 +180,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
   if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
-  return body.writing&&body.failedMessage===null?'again':'read';
+  // Nor does a Turn of the reader's that failed (#3250): once the poll took the Run's answer, a read no longer names the Run, and
+  // the failed message, the chat's newest, would read as a Turn still open, keeping the live parts and Stop for every retry.
+  const failedNewest=failedTurnRef.current!==null&&body.messages.at(-1)?.id===failedTurnRef.current;
+  return body.writing&&body.failedMessage===null&&!failedNewest?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
