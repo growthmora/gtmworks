@@ -33,8 +33,8 @@ const listeners=new Set<()=>void>();
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
 // has already answered. Kept by the reader's key, and by the key and app for a test.
 // Each read on its way holds how to send it at once if it still waits (`send`) and how to retire it (`retire`): a read that a
-// sign-in or a change retires is dropped from `going` with its waiting dispatch, so it never sends its GET later nor wakes
-// when a later read under its key is asked `now` (#3236).
+// sign-in or a change retires is dropped from `going` with its waiting dispatch, so it never sends its GET later, never wakes
+// when a later read under its key is asked `now`, and draws nothing (#3236).
 type Going={run:Promise<void>,send:()=>void,retire:()=>void};
 const going=new Map<string,Going>();
 const retire=(key:string)=>{ going.get(key)?.retire(); going.delete(key); };
@@ -93,11 +93,11 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
 // One read of a Company's apps is on its way at a time for each reader: every part of a page that asks for it meanwhile (the
 // Shell's button, the sheet, Settings) is given that read, so one reload reads the list once and tests each app once (#2634).
 // A change to an app asks a read of its own, which is not given a read begun before it (`appsChanged`).
-export function readApps(reader:Reader,{now:asked=false}:{now?:boolean}={}):Promise<void> {
+export function readApps(reader:Reader,{now:wanted=false}:{now?:boolean}={}):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
  // A list a change made stale (in this language or another) follows that change, not a page load: it is read at once (#3236).
- const now=asked||held.get(key)?.changed===true;
+ const now=wanted||held.get(key)?.changed===true;
  const on=going.get(key); if(on) { if(now) on.send(); return on.run; }
  // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
  // read a sign-in or a change retired (`going` no longer holds it) never keeps the list busy.
@@ -126,24 +126,25 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
  // Asked `now`, the read goes beside the ask for the kept list as before; otherwise it waits for that ask, and then, with a list
  // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
- // A read retired before it went out never goes (#3236): its dispatch is skipped and it draws nothing.
- let refused=false; let retired=false; let went=false;
+ // A retired read draws nothing (#3236): one still waiting is skipped and never goes, and the answer of one already sent is
+ // dropped, since the read that retired it (a change's, or the next person's) is the one that answers.
+ let refused=false; let retired=false;
+ control.retire=()=>{ retired=true; control.send(); };
  let asking:Promise<Response>|undefined;
- const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):(went=true,fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})));
+ const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'}));
  let sent:Promise<Response>;
  if(now) sent=ask();
  else {
   const skip=new AbortController();
   let pressed=()=>{}; const wanted=new Promise<void>(resolve=>{ pressed=resolve; });
   control.send=()=>{ skip.abort(); pressed(); };
-  control.retire=()=>{ retired=true; control.send(); };
   // A read the queue skips because it was sent meanwhile is that same read.
   const waited=shown.then(has=>has?behindReads(ask,skip.signal).catch(error=>skip.signal.aborted?ask():Promise.reject(error)):ask());
   sent=Promise.race([waited,wanted.then(ask)]);
  }
  const read=await sent
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
- if(retired&&!went) return;
+ if(retired) return;
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
  if(!current(reader)||(reader.person&&asked!==signIns)) return;

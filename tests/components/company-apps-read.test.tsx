@@ -270,3 +270,22 @@ test('a read a change retires while it waits behind Settings\' reads is never se
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(asked.lists, 'releasing the Settings part sends nothing for the retired read').toBe(lists + 1);
 });
+
+test('a read a sign-in retires while it waits behind Settings\' reads is never sent', async () => {
+ const asked = heldReads();
+ const company = `c-retired-sign-in-${++companies}`;
+ function SignedIn({ person }: { person: string }) { useSignedIn(person); return null; }
+ const screen = await render(<SignedIn person="p-before"/>);
+ const reader = { company, person: 'p-before', language: 'en' };
+ await readApps(reader, { now: true });
+ const lists = asked.lists;
+ const part = settingsReads.hold();
+ try {
+  void readApps(reader);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(asked.lists, 'the read waits behind the Settings part').toBe(lists);
+  await screen.rerender(<SignedIn person="p-after"/>);
+ } finally { part(); }
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(asked.lists, 'releasing the Settings part sends nothing for the read of the person before').toBe(lists);
+});
