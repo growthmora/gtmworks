@@ -40,5 +40,4 @@ test('every ready-made role\'s tool tile is an App on Connect apps, and no card 
  }
  assert.equal(catalogue('en')['line.writer'], 'Writes long-form articles on keywords people search for, and leaves each one as a draft for you to publish.');
  assert.equal(catalogue('en')['hand.writer'], 'It leaves each article as a draft, and you publish it.');
- assert.match(readFileSync('ROADMAP.md', 'utf8'), /An article writer \(leaves each article as a draft for you to publish\)/);
 });

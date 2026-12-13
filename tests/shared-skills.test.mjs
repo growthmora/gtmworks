@@ -227,7 +227,7 @@ test('a head upgrade writes the text read at the write, never an older body', as
 // #2959 (review of #2973): before task-drafts was reserved, an Administrator could install a hub Skill of that name for
 // the Company. The first start after the update keeps its text and gives the space nothing in its place.
 test('a task-drafts Skill the space held before the name was reserved is renamed at the first start, its text kept, and the space given the rule', async () => {
- // #2983 (decision 0192, option a): the hub Skill keeps its text under task-drafts-own, still shared, unlocked, no longer
+ // #2983 (vault decision 0192, option a): the hub Skill keeps its text under task-drafts-own, still shared, unlocked, no longer
  // the hub's; the space holds gtmworks's rule under the name, locked; a second start renames nothing.
  const fake=await bothServing();
  try {

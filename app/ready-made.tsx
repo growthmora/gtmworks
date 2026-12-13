@@ -27,7 +27,7 @@ const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe'
 // ask the Engine holds in one of the reader's Conversations with Lead (lib/ready-role-marks.ts) is asked, whatever this
 // browser remembers; otherwise what this browser remembers of its own press.
 const askOf=(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined=>
- own?.state==='sending'||own?.state==='asked'?own:mark?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
+ own?.state==='sending'||own?.state==='asked'?own:mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
 // The time of a press's ask, read only in its handler: the compiler takes `add`, handed to a card's foot, for render code.
 const clock=()=>Date.now();
 // The chat's failures that say the message is still in the box, in the gallery's own words (#2879).
@@ -84,7 +84,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
   const now=readyAsks(scope);
   if(askSending(now)||!active.current) return;
   setFailure('');
-  const known=askOf(now[role.id],marks[role.id]?.state==='asked'?marks[role.id]:undefined);
+  const known=askOf(now[role.id],marks[role.id]);
   const pick={conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId()};
   setReadyAsk(scope,role.id,{...pick,state:'sending',at:clock()});
   // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
@@ -135,7 +135,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
      <div className="tpl__foot">
       {/* The tiles draw the apps (design-reference: tplCardHTML), each a button that names its App and its state. */}
       <span className="tpl__tools">{role.apps.length?role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>):<span className="tpl__none">{t('noApps')}</span>}</span>
-      <RoleFoot role={role} mark={marks[role.id]} ask={askOf(asks[role.id],marks[role.id]?.state==='asked'?marks[role.id]:undefined)} sending={sending} t={t}
+      <RoleFoot role={role} mark={marks[role.id]} ask={askOf(asks[role.id],marks[role.id])} sending={sending} t={t}
        add={()=>void add(role)} leave={leave} chat={chat} slug={slug}/>
      </div>
     </article>):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>

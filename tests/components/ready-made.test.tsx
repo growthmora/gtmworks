@@ -415,7 +415,7 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
  } finally { write.mockRestore(); }
 });
 
-// #2983 (decision 0192): each category chip counts the roles the search finds, so a search that finds nothing reads 0 on
+// #2983 (vault decision 0192): each category chip counts the roles the search finds, so a search that finds nothing reads 0 on
 // every chip instead of the whole gallery's counts.
 test('the category counts follow the search', async () => {
  const screen = await gallery();

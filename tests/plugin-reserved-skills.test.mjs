@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 
-// #2983 (decision 0192, option a): a profile's own Skill, or a hub Skill, holding a name gtmworks reserves for a shared
+// #2983 (vault decision 0192, option a): a profile's own Skill, or a hub Skill, holding a name gtmworks reserves for a shared
 // Skill hides the shared one from that profile's sessions (docs/engine-probes/locked-skills.md question 6). The plugin
 // renames it to <name>-own, never over a Skill or folder already there, its text kept but its front matter's name, its lock
 // taken off and its hub tracking dropped; the reserved name's own lock record stays, so an Administrator's unlock is kept.
@@ -49,14 +49,14 @@ write('task-drafts', mine)
 # A Skill already called task-drafts-own and a stray folder task-drafts-own-2: neither is written over.
 write('task-drafts-own', '---\nname: task-drafts-own\ndescription: Taken\n---\nTaken.\n')
 (skills / 'task-drafts-own-2').mkdir()
-# A Skill whose folder differs but whose front matter takes the name.
+# A Skill whose folder differs but whose front matter takes the name: the Engine keys its records by that name.
 write('notes/lines', '---\nname: business-lines\ndescription: An Agent wrote this\n---\nOur lines.\n')
 write('report', '---\nname: report\ndescription: Unrelated\n---\nReport.\n')
 (skills / '.hub').mkdir()
 write('.archive/task-drafts', '---\nname: task-drafts\ndescription: archived\n---\nOld.\n')
 (skills / '.usage.json').write_text(json.dumps({
     'task-drafts': {'use_count': 4, 'locked': False},
-    'lines': {'use_count': 1, 'locked': True},
+    'business-lines': {'use_count': 1, 'locked': True},
     'report': {'use_count': 2}}), encoding='utf-8')
 
 target = 'ag-' + 'a' * 32
@@ -82,6 +82,18 @@ for t, names in [('default', ['task-drafts']), (target, ['report']), (target, []
     except ValueError:
         refused.append(t)
 answers['refused'] = len(refused)
+# A name line that cannot be written leaves the Skill where it was, untouched, so the next start renames it once.
+write('company-knowledge', '---\nname: company-knowledge\ndescription: Mine\n---\nOurs.\n')
+renamed_text = reserved._renamed_text
+def broken(*_): raise OSError('disk full')
+reserved._renamed_text = broken
+try:
+    reserved.rename(target, ['company-knowledge'], engine=engine)
+    answers['broken'] = 'renamed'
+except OSError:
+    answers['broken'] = [(skills / 'company-knowledge' / 'SKILL.md').read_text(encoding='utf-8'), (skills / 'company-knowledge-own').exists()]
+reserved._renamed_text = renamed_text
+answers['retried'] = reserved.rename(target, ['company-knowledge'], engine=engine)
 answers['scoped'] = sorted(set(scoped))
 print(json.dumps(answers))
 `;
@@ -101,10 +113,12 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual(a.usage['task-drafts-own-3'],{use_count:4,locked:false},'the renamed Skill\'s lock is off');
  assert.deepEqual(a.usage['business-lines-own'],{use_count:1,locked:false});
  assert.deepEqual(a.usage['task-drafts'],{use_count:4,locked:false},'the reserved name\'s record stays: an Administrator\'s unlock is kept');
- assert.deepEqual(a.usage.lines,{use_count:1,locked:true});
+ assert.deepEqual(a.usage['business-lines'],{use_count:1,locked:true},'the Engine keys a record by the Skill\'s front matter name (tools/skill_usage.py read_skill_name), and the reserved name\'s own record stays');
  assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
  assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
  assert.deepEqual(a.again,[],'a second start renames nothing');
+ assert.deepEqual(a.broken,['---\nname: company-knowledge\ndescription: Mine\n---\nOurs.\n',false],'a Skill whose name line could not be written goes back untouched');
+ assert.deepEqual(a.retried,[{from:'company-knowledge',to:'company-knowledge-own'}],'and the next start renames it once');
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
  assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
  assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');

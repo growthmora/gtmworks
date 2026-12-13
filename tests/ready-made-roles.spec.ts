@@ -132,7 +132,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  expect(sentIn(picked)).toEqual([pickOf(asked,'writer')]);
 });
 
-// #2983 (decision 0192): what the gallery says of a role is what the Engine holds, never one browser's memory. Another
+// #2983 (vault decision 0192): what the gallery says of a role is what the Engine holds, never one browser's memory. Another
 // browser of the same Owner sees the role asked for, opening the Conversation that asked, and, once Lead made the Agent
 // there with its make tool, sees it added, opening that Agent; neither offers Add it.
 test('a role asked for in one browser is marked asked in another, and added once Lead made its Agent',async({page,browser})=>{
@@ -167,7 +167,7 @@ test('a role asked for in one browser is marked asked in another, and added once
  } finally { await other.close(); }
 });
 
-// #2983 (decision 0192): each App tile says whether the Company connected its App, as Connect apps reads it from the
+// #2983 (vault decision 0192): each App tile says whether the Company connected its App, as Connect apps reads it from the
 // Engine, and opens Connect apps on that App over Lead's chat. Meta Ads is connected on Lead's profile; Google Analytics
 // is not.
 test('a card\'s App tiles say which App the Company connected, and open Connect apps on it',async({page})=>{

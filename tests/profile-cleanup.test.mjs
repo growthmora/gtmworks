@@ -373,7 +373,7 @@ test('profiles whose lock failed past the start\'s wait are locked at the next s
  } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFail=false; await fake.close(); }
 });
 
-// #2983 (decision 0192, option a): an Agent's own Skill on a reserved name, a hub Skill on the main Agent's profile, and an
+// #2983 (vault decision 0192, option a): an Agent's own Skill on a reserved name, a hub Skill on the main Agent's profile, and an
 // Administrator's hub Skill in the shared space each hid the shared Skill. The first start renames each to <name>-own,
 // text kept, lock off, nothing written over, and writes one Activity log line per rename for the Administrators; the
 // shared Skill is then locked on each profile unless an Administrator took that lock off; a second start renames nothing.

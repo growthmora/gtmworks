@@ -1,4 +1,4 @@
--- #2983 (decision 0192, option a): at the first start after an update, a Skill that holds a name gtmworks reserves for a
+-- #2983 (vault decision 0192, option a): at the first start after an update, a Skill that holds a name gtmworks reserves for a
 -- shared Skill (an Agent's own, or an Administrator's hub Skill on a profile or in the Company's shared space) is renamed
 -- to <name>-own in the Engine, its text kept, so the shared Skill loads for every Agent (lib/engine/gtmworks-plugin/
 -- reserved.py). One Activity log line tells the Company's Administrators which Skill was renamed and why: the worker

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(9);
--- #2983 (decision 0192, option a): a Skill renamed off a name gtmworks reserves for a shared Skill is one Activity log line
+-- #2983 (vault decision 0192, option a): a Skill renamed off a name gtmworks reserves for a shared Skill is one Activity log line
 -- for the Company's Administrators, under gtmworks, naming whose Skill it was and its two names, written once. RS
 -- Learning's Agent Faye; Aleem is another Company.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values

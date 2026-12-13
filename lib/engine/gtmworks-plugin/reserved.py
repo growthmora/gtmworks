@@ -1,4 +1,4 @@
-"""A Skill that holds a name gtmworks reserves for a shared Skill, renamed so the shared one loads (#2983, decision 0192).
+"""A Skill that holds a name gtmworks reserves for a shared Skill, renamed so the shared one loads (#2983, vault decision 0192).
 
 A Company's locked shared Skills (lib/shared-skills.mjs lockedSkills: `company-knowledge`, `business-lines`,
 `task-drafts`) live in the Company's shared space, which every profile reads as an external Skills folder. A profile's
@@ -118,21 +118,31 @@ def rename(target: str, names, *, engine=None) -> list:
         root = engine.root()
         for name in dict.fromkeys(names):
             skills = _own_skills(root)
-            held = [folder for folder, front in skills if folder.name == name or front == name]
-            for folder in held:
+            held = [(folder, front) for folder, front in skills if folder.name == name or front == name]
+            for folder, front in held:
                 new = _free(name, skills, folder.parent)
+                # The Engine keys a Skill's lock record and its hub record by the Skill's name, its front matter's when it
+                # has one, else its folder's.
+                known = list(dict.fromkeys(key for key in (front, folder.name) if key))
                 with engine.locks([folder.name, new]):
                     destination = folder.parent / new
                     if destination.exists():
                         raise RuntimeError(f"{new} appeared while renaming {name}")
                     folder.rename(destination)
                     skill_md = destination / "SKILL.md"
-                    text = skill_md.read_text(encoding="utf-8")
-                    skill_md.write_text(_renamed_text(text, new), encoding="utf-8")
-                    _unlock(engine, folder.name, new)
+                    try:
+                        text = skill_md.read_text(encoding="utf-8")
+                        skill_md.write_text(_renamed_text(text, new), encoding="utf-8")
+                    except BaseException:
+                        # A Skill whose name line could not be written goes back where it was, untouched, so the next
+                        # start renames it once rather than renaming its moved folder a second time.
+                        destination.rename(folder)
+                        raise
+                    _unlock(engine, known[0], new)
                     hub = engine.hub()
-                    if hub.get_installed(folder.name):
-                        hub.record_uninstall(folder.name)
+                    for key in known:
+                        if hub.get_installed(key):
+                            hub.record_uninstall(key)
                 done.append({"from": name, "to": new})
                 skills = _own_skills(root)
     return done

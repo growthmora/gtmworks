@@ -1,0 +1,6 @@
+{
+ "issue": 2983,
+ "date": "2026-12-13",
+ "en": { "title": "Ready-made agents remember what you already asked for", "body": "The ready-made gallery now marks a role you already asked the main agent for, or one it already made, in any browser, shows which of a role’s apps your company connected and opens Connect apps on one, and its category counts follow your search." },
+ "ar": { "title": "الوكلاء الجاهزين فاكرين انت طلبت إيه قبل كده", "body": "معرض الوكلاء الجاهزين بقى بيعلّم على الدور اللي طلبته من الوكيل الرئيسي أو اللي عمله خلاص، من أي متصفح، وبيوريك أنهي تطبيقات الدور شركتك وصّلتها وبيفتح ربط التطبيقات عليه، وأرقام الأقسام بتمشي مع البحث." }
+}

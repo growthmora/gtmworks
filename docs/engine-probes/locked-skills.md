@@ -52,7 +52,7 @@ ADR 0040 holds, and nothing checks a profile again:
   `GET /api/plugins/gtmworks/skill-locks`), and a later start locks the space or a profile only on a Skill whose record
   never held the lock (`lib/engine/skills.mjs` `finishSpaceLock`, `holdSharedSkill`). gtmworks keeps no record of its
   own.
-- **A Skill that already holds a shared Skill's name is renamed, never shadowed** (#2983, decision 0192). A profile's own
+- **A Skill that already holds a shared Skill's name is renamed, never shadowed** (#2983, vault decision 0192). A profile's own
   Skill beats the shared one of the same name in its sessions (question 6), so an Agent or a hub install that took
   `task-drafts`, `business-lines` or `company-knowledge` before gtmworks reserved it would hide the shared rule. The first
   start asks the plugin (`gtmworks-plugin/reserved.py`, `POST /api/plugins/gtmworks/reserved-skills`) to move that Skill,
