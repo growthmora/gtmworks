@@ -14,6 +14,9 @@ const people=roles=>({auth:{getUser:async()=>({data:{user:{id:'p'}}})},from:tabl
  const read={select:()=>read,eq:()=>read,is:()=>read,maybeSingle:async()=>({data:roles?{role:roles}:null,error:null})};
  return read;
 }});
+// An Agent's profile, and the path of every POST /dispatch the fake Engine heard, in order (#3103).
+const agent='ag-3b0000000000000000000000000000aa';
+const dispatches=fake=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban/dispatch')).map(request=>String(request.path));
 const reader={rpc:async name=>name==='company_engine_target'?{data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null}:{data:null,error:{message:'unexpected'}}};
 
 test('the route asks for a Member who may write: Administrator, Manager and Contributor pass, a Viewer and a stranger do not', async () => {
@@ -57,15 +60,13 @@ test('Nudge dispatcher says why it could not: no Company, no Engine, an Engine t
 test('Nudge dispatcher asks for the tick on the board named, and only that board\'s Task starts', async () => {
  const fake=await engineServing(company);
  try {
-  const agent='ag-3b0000000000000000000000000000aa';
   fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'}); fake.settings.kanban.makeBoard({slug:'content',name:'Content'});
   const on=slug=>fake.settings.kanban.on(slug);
   const waiting=Object.fromEntries(['default','launch','content'].map(slug=>[slug,on(slug).task({title:`Work on ${slug}`,status:'ready',assignee:agent}).id]));
   const status=slug=>on(slug).tasks.find(task=>task.id===waiting[slug]).status;
-  const dispatches=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban/dispatch')).map(request=>String(request.path));
   const states=()=>Object.fromEntries(['default','launch','content'].map(slug=>[slug,status(slug)]));
   assert.deepEqual(await nudgeCompanyDispatcher(reader,{company,board:'launch'}),{state:'asked'});
-  assert.deepEqual(dispatches(),['/api/plugins/kanban/dispatch?board=launch']);
+  assert.deepEqual(dispatches(fake),['/api/plugins/kanban/dispatch?board=launch']);
   assert.deepEqual(states(),{default:'ready',launch:'running',content:'ready'});
   assert.deepEqual(await nudgeCompanyDispatcher(reader,{company,board:'content'}),{state:'asked'});
   assert.deepEqual(states(),{default:'ready',launch:'running',content:'running'});
@@ -77,14 +78,13 @@ test('Nudge dispatcher asks for the tick on the board named, and only that board
   // The default board, named or by default, is the default board.
   assert.deepEqual(await nudgeCompanyDispatcher(reader,{company,board:'default'}),{state:'asked'});
   assert.equal(status('default'),'running');
-  assert.deepEqual(dispatches(),['launch','content','launch','default'].map(slug=>`/api/plugins/kanban/dispatch?board=${slug}`));
+  assert.deepEqual(dispatches(fake),['launch','content','launch','default'].map(slug=>`/api/plugins/kanban/dispatch?board=${slug}`));
  } finally { await fake.close(); }
 });
 
 test('a board that is not one the Engine reads, or no longer has, dispatches nothing and is not called asked', async () => {
  const fake=await engineServing(company);
  try {
-  const agent='ag-3b0000000000000000000000000000aa';
   const waiting=fake.settings.kanban.task({title:'Default work',status:'ready',assignee:agent}).id;
   fake.settings.kanban.makeBoard({slug:'old',name:'Old'}); fake.settings.kanban.removeBoard('old');
   // A slug the Engine would not read is refused before the Engine is asked.
@@ -95,7 +95,6 @@ test('a board that is not one the Engine reads, or no longer has, dispatches not
   assert.deepEqual(await nudgeCompanyDispatcher(reader,{company,board:'old'}),{state:'missing'});
   assert.equal(fake.settings.kanban.ticks??0,0);
   assert.equal(fake.settings.kanban.tasks.find(task=>task.id===waiting).status,'ready');
-  assert.deepEqual(fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban/dispatch')).map(request=>String(request.path)),
-   ['/api/plugins/kanban/dispatch?board=nowhere','/api/plugins/kanban/dispatch?board=old']);
+  assert.deepEqual(dispatches(fake),['/api/plugins/kanban/dispatch?board=nowhere','/api/plugins/kanban/dispatch?board=old']);
  } finally { await fake.close(); }
 });

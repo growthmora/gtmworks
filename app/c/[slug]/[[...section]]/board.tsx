@@ -129,12 +129,13 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const refresh=()=>{ if(showArchived) setVersion(now=>now+1); else rereadBoard(company); };
  const nudging=useRef(new Set<string>());
  const nudge=async()=>{
-  const on=boardChoice(company);
-  if(nudging.current.has(on)) return; nudging.current.add(on);
+  const pressed=boardChoice(company);
+  if(nudging.current.has(pressed)) return; nudging.current.add(pressed);
   try {
-   const response=await fetch(`/api/board/dispatch?board=${encodeURIComponent(on)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
-   if(response?.ok) { rereadBoard(company,on); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t('boardNudgeFailed'),{icon:'x'});
-  } finally { nudging.current.delete(on); }
+   const response=await fetch(`/api/board/dispatch?board=${encodeURIComponent(pressed)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
+   // A board the Engine no longer has (deleted or archived elsewhere) started nothing, and says so in its own words.
+   if(response?.ok) { rereadBoard(company,pressed); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t(response?.status===404?'boardNudgeMissing':'boardNudgeFailed'),{icon:'x'});
+  } finally { nudging.current.delete(pressed); }
  };
  const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
  // A Task opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening

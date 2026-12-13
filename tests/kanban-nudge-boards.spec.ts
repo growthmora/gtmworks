@@ -110,7 +110,8 @@ test('a late answer after a switch keeps the new choice and its board, and asks 
  await expect(page.getByRole('button',{name:'Boards: Content'})).toBeVisible();
  await expect(page.getByRole('article',{name:/Drawn on Content/})).toBeVisible();
  await expect(page.getByRole('article',{name:/Drawn on Launch/})).toHaveCount(0);
- await page.waitForTimeout(500);
+ // The late answer has been handled once its toast shows; still one request.
+ await expect(page.getByText('Asked the dispatcher to start waiting tasks.')).toBeVisible();
  expect(dispatches().slice(before)).toHaveLength(1);
  expect(switches()).toEqual([]);
 });
@@ -138,20 +139,35 @@ test('another Member\'s choice is their own: each press dispatches the presser\'
  } finally { await other.close(); }
 });
 
-test('a board the Engine would not read, or does not have, dispatches nothing and is not told as asked; a Viewer is refused',async({page})=>{
+test('a board the Engine would not read, or no longer has, dispatches nothing and says so; a Viewer is refused',async({page})=>{
  const left=board('content').task({title:'Content work left alone',status:'ready',assignee:rsProfile}).id;
  const home=board('default').task({title:'Default work left alone',status:'ready',assignee:rsProfile}).id;
+ fake.settings.kanban.makeBoard({slug:'brief',name:'Brief'});
  await signIn(page,'omar@example.com',kanban);
  const before=dispatches().length;
+ // A board chosen here and deleted elsewhere: the press asks for that board alone, starts nothing and says why.
+ // The request is held in the browser while the board goes, as the page would otherwise fall back to the default board.
+ await choose(page,'Brief');
+ let release:()=>void=()=>{}; const held=new Promise<void>(done=>{ release=done; });
+ let sent:()=>void=()=>{}; const pressed=new Promise<void>(done=>{ sent=done; });
+ await page.route('**/api/board/dispatch*',async route=>{ sent(); await held; await route.continue(); });
+ const answered=nudge(page);
+ await pressed;
+ fake.settings.kanban.removeBoard('brief',true);
+ release();
+ expect((await answered).status()).toBe(404);
+ await page.unroute('**/api/board/dispatch*');
+ await expect(page.getByText('That board is no longer there, so nothing was started.')).toBeVisible();
+ expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=brief']);
  const bad=await page.request.post('/api/board/dispatch?board=Not%20a%20board!',{data:{company:rs}});
  expect(bad.status()).toBe(400);
  expect(await bad.json()).toEqual({error:'boardInvalid'});
- expect(dispatches().length).toBe(before);
+ expect(dispatches().length).toBe(before+1);
  const gone=await page.request.post('/api/board/dispatch?board=nowhere',{data:{company:rs}});
  expect(gone.status()).toBe(404);
  expect(await gone.json()).toEqual({error:'boardNotFound'});
  // The Engine was asked for that board alone, answered its 404, and no Task started on any board.
- expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=nowhere']);
+ expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=brief','/api/plugins/kanban/dispatch?board=nowhere']);
  expect(statusOf('content',left)).toBe('ready');
  expect(statusOf('default',home)).toBe('ready');
  // A Viewer's press on a named board is refused before the Engine hears of it.
@@ -159,6 +175,6 @@ test('a board the Engine would not read, or does not have, dispatches nothing an
  await signIn(page,'viewer@example.com',kanban);
  const refused=await page.request.post('/api/board/dispatch?board=content',{data:{company:rs}});
  expect(refused.status()).toBe(403);
- expect(dispatches().slice(before)).toHaveLength(1);
+ expect(dispatches().slice(before)).toHaveLength(2);
  expect(statusOf('content',left)).toBe('ready');
 });
