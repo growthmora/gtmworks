@@ -4844,7 +4844,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
  delete from public.conversations v
   where v.id=conversation and v.person_id=person and v.last_message_at=v.created_at and not v.lead_opening
-   and v.archived_at is null and v.pinned_at is null and v.created_at>now()-interval '1 hour';
+   and v.pinned_at is null and v.created_at>now()-interval '1 hour';
  return found;
 exception when foreign_key_violation then return false;
 end $$;
