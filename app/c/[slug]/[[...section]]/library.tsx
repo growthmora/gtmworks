@@ -134,7 +134,7 @@ function LibraryRow({file,language,onOpen}:{file:LibraryFile,language:string,onO
 }
 
 type Content={state:'reading'}|{state:'failed',gone:boolean}|{state:'text',text:string}|{state:'table',text:string}|{state:'image'}|{state:'other'};
-// The most of a text file the dialog draws; the rest is a download away.
+// The most of a text file the dialog draws; Copy still takes the whole file, and a longer one keeps Download beside it.
 const textLimit=200000;
 
 function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:string,file:LibraryFile,onClosed:()=>void}) {
@@ -150,12 +150,13 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
   void fetch(href,{cache:'no-store'}).then(async response=>{
    if(!live) return;
    if(!response.ok) { setContent({state:'failed',gone:response.status===404}); return; }
-   const text=(await response.text()).slice(0,textLimit);
+   const text=await response.text();
    if(live) setContent(drawn==='table'?{state:'table',text}:{state:'text',text});
   }).catch(()=>{ if(live) setContent({state:'failed',gone:false}); });
   return ()=>{ live=false; };
  },[href,drawn]);
- const table=useMemo(()=>content.state==='table'?csvTable(content.text):null,[content]);
+ const table=useMemo(()=>content.state==='table'?csvTable(content.text.slice(0,textLimit)):null,[content]);
+ const cut=(content.state==='text'||content.state==='table')&&content.text.length>textLimit;
  const copyable=content.state==='text'||content.state==='table'?content.text:null;
  let body=null;
  if(content.state==='reading') body=<p role="status" className="pv-note">{t('libraryReading')}</p>;
@@ -166,7 +167,7 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
  else if(table) body=<div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr')}><table className="table">
   {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
   <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>;
- else if(content.state==='text') body=<pre className="pv-text" dir="auto">{content.text}</pre>;
+ else if(content.state==='text') body=<pre className="pv-text" dir="auto">{content.text.slice(0,textLimit)}</pre>;
  else body=<div className="pv-none"><ShellIcon name={kindIcons[file.kind]}/><span><FileName name={file.name}/></span></div>;
  const task=file.origin.type==='task';
  return <PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} focus={first} onClosed={onClosed}
@@ -174,8 +175,8 @@ function LibraryFileDialog({slug,company,file,onClosed}:{slug:string,company:str
   sub={<p className="modal__sub lib-sub"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
    <When at={file.at} language={language}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}</p>}
   foot={<footer className="modal__foot lib-foot">
-   {copyable!==null?<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>
-    :<a ref={first as RefObject<HTMLAnchorElement>} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}
+   {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
+   {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}
    <Link className="btn btn--primary" href={originHref(slug,file)} onClick={()=>{ if(task) chooseBoard(company,file.origin.board??'default'); }}>
     <ShellIcon name={task?'board':'chat'}/><span>{t(task?'libraryGoTask':'libraryGoConversation')}</span></Link>
   </footer>}>

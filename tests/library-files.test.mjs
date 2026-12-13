@@ -34,6 +34,10 @@ test('the Library is newest first, and a file\'s key names its origin so its dia
  assert.deepEqual(newestFirst(rows).map(row=>row.name),['weekly-report.md','morning-brief.txt','ad-15-percent.png','facebook-post-excel-certificate.txt']);
  assert.equal(libraryKey(rows[0]),'t.t_45be8db8.r2-0');
  assert.equal(libraryKey(rows[3]),'c.c1.r5-0');
+ // An imported board keeps its Tasks' ids, so a Task on another board is told apart by its board.
+ const copy={...rows[0],origin:{...rows[0].origin,board:'launch'}};
+ assert.equal(libraryKey(copy),'t@launch.t_45be8db8.r2-0');
+ assert.notEqual(libraryKey(copy),libraryKey(rows[0]));
 });
 
 test('search, the source segment and the Agent chips filter together, and none of them is a filter by default', () => {

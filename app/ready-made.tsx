@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { clockOf, useZone } from '@/app/agent-made';
+import { dateFormatter } from '@/lib/activity-log.mjs';
+import { localeFor } from '@/lib/i18n.mjs';
 import { useLeave } from '@/lib/motion';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { AgentFace } from '@/components/agent-face';
@@ -10,7 +13,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { newId, postMessageAnswer } from '@/app/conversation-composer';
 import { toast } from '@/app/toast';
-import { askSending, readyAsks, setReadyAsk, useReadyAsks, type ReadyAsk } from '@/app/ready-made-asks';
+import { askSending, forgetReadyAsk, readyAsks, setReadyAsk, useReadyAsks, type ReadyAsk } from '@/app/ready-made-asks';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useCompanyApps } from '@/app/company-apps-read';
 import type { ReadyRole } from '@/lib/ready-roles';
@@ -28,13 +31,31 @@ const opens=(ask:ReadyAsk|undefined)=>ask?.state==='asked'||ask?.state==='maybe'
 // browser remembers; otherwise what this browser remembers of its own press.
 // An ask the Engine says made an Agent since removed no longer counts, so the role can be added again; a press still
 // sending, or an ask in another Conversation (one made after the marks were read), still does.
-const askOf=(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined=>
- own?.state==='sending'?own:mark?.state==='removed'&&own&&mark.conversations.includes(own.conversation)?undefined
- :own?.state==='asked'?own:mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
+// An ask the Engine ended without finishing (#3193) says so over any press this browser made before that end. An Ask again
+// pressed on that failure (`failedAt`, the Engine's own time of it) is this browser's own until a later failure, unless it
+// was refused: nothing was sent, so the failure still stands and Ask again is offered again. A send on its way is always
+// the browser's (#2878).
+type Failed=Extract<RoleMark,{state:'failed'}>;
+function failedOf(own:ReadyAsk|undefined,mark:RoleMark|undefined):Failed|undefined {
+ if(mark?.state!=='failed'||own?.state==='sending') return undefined;
+ if(!own||own.state==='refused'&&own.failedAt!==undefined) return mark;
+ return (own.failedAt!==undefined?own.failedAt>=mark.at:own.at>mark.at)?undefined:mark;
+}
+function askOf(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefined {
+ if(failedOf(own,mark)) return undefined;
+ if(own?.state==='sending') return own;
+ if(mark?.state==='removed'&&own&&mark.conversations.includes(own.conversation)) return undefined;
+ if(own?.state==='asked') return own;
+ return mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
+}
 // The time of a press's ask, read only in its handler: the compiler takes `add`, handed to a card's foot, for render code.
 const clock=()=>Date.now();
+const aDay=24*60*60*1000;
 // The chat's failures that say the message is still in the box, in the gallery's own words (#2879).
 const boxed:Record<string,string>={conversationHermesFailed:'failEngine',conversationModelGone:'failModel',conversationEngineBusy:'failBusy',conversationImageStray:'failStray'};
+// An ask asked again runs as Regenerate (#3193), whose refusals name the Engine's two causes in its own words; the
+// gallery's say to press Ask again.
+const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine',conversationRerunBusy:'againFailBusy',conversationModelGone:'failModel'};
 
 // The ready-made gallery (#14, #189; design-reference: galleryHTML, tplCardHTML, tplGridHTML), at ?new=ready over Lead's
 // chat. The cards come from the server (lib/ready-roles.ts), with no role's instructions. The Owner adds a role: Lead
@@ -48,7 +69,9 @@ const boxed:Record<string,string>={conversationHermesFailed:'failEngine',convers
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
 // where they land, as a toast, however it ends. What the Engine holds says the rest, in any browser and on any day
 // (#2983, `marks`): a role the reader asked Lead for in a Conversation is asked, and one Lead made an Agent from there is
-// added, its card opening that Agent; neither offers Add it.
+// added, its card opening that Agent; neither offers Add it. An ask the Engine ended without finishing (#3193) says so,
+// with the provider's limit and its reset when the Engine named them, and offers Ask again: the Engine's Regenerate of that
+// ask in the same Conversation, never a new Conversation, so the role is still asked for once (decision 0192).
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
@@ -69,7 +92,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  const chat=(conversation:string)=>`/c/${slug}/conversations/${conversation}`;
  // The send's failures say what the person meets here: there is no box and they typed nothing (#2879). Any other
  // refusal says the chat's own words, which name no box.
- const failed=(key:string,role:string)=>key in boxed?t(boxed[key],lead,role):say(key);
+ const failed=(key:string,role:string,again=false)=>{ const words=again?boxedAgain:boxed; return key in words?t(words[key],lead,role):say(key); };
  // A send still on its way when the gallery closes must not move the page that took its place.
  const active=useRef(true);
  useEffect(()=>{ active.current=true; return ()=>{ active.current=false; }; },[]);
@@ -88,12 +111,23 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
   const now=readyAsks(scope);
   if(askSending(now)||!active.current) return;
   setFailure('');
-  const known=askOf(now[role.id],marks[role.id]);
-  const pick={conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId()};
+  // Ask again runs the failed ask's row again in its Conversation with a key of its own; a press of a refused or lost
+  // one sends the same row and key again.
+  const mark=marks[role.id]; const retried=failedOf(now[role.id],mark);
+  const known=askOf(now[role.id],mark);
+  const pick:Pick<ReadyAsk,'conversation'|'sendKey'|'row'|'failedAt'>=retried?{conversation:retried.conversation,sendKey:newId(),row:retried.row??undefined,failedAt:retried.at}
+   :{conversation:known?.conversation??newId(),sendKey:known?.sendKey??newId(),row:known?.row,failedAt:known?.failedAt};
   setReadyAsk(scope,role.id,{...pick,state:'sending',at:clock()});
   // The pick names the role; the server sends Lead its words and instructions (lib/ready-roles.ts: readyRoleAsk, #993).
-  const {failure:refused,lost}=await postMessageAnswer({company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
+  // One asked again names the ask's row: the Engine cuts the session there and sends the ask's own words again
+  // (lib/conversation-rerun.ts). An answer that the session no longer ends on that row (`nothing`: another tab ran it, or
+  // the Conversation went on) asks nothing: the press's mark is let go, the Engine's next read says what the ask came to,
+  // and the gallery moves to the chat, where the person sees it.
+  const {failure:refused,lost,answer}=await postMessageAnswer(pick.row!==undefined
+   ?{company,conversation:pick.conversation,intent:'regenerate',row:pick.row,sendKey:pick.sendKey}
+   :{company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
   const at=clock(); const stillOpen=active.current;
+  if(!refused&&!lost&&(answer as {state?:string}|null)?.state==='nothing') { forgetReadyAsk(scope,role.id); if(stillOpen) leave(chat(pick.conversation)); return; }
   const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
   // Another tab may have had the same key's ask taken meanwhile (#2946): a confirmed ask is never made uncertain again.
   const confirmed=readyAsks(scope)[role.id];
@@ -105,7 +139,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
   }
   // No answer that could be read: the server may have taken it. Add it again sends the same key, which the server answers with the ask it
   // took (`again`) while it remembers it.
-  const words=lost?t('maybe',lead,role.role):failed(refused??'conversationFailed',role.role);
+  const words=lost?t('maybe',lead,role.role):failed(refused??'conversationFailed',role.role,pick.row!==undefined);
   setReadyAsk(scope,role.id,{...pick,state:lost?'maybe':'refused',at});
   if(stillOpen) setFailure(words);
   else toast(words,{icon:'alert',...(lost?{action:open}:{})});
@@ -131,18 +165,19 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
      {failure&&<p role="alert" className="composer-error">{failure}</p>}
     </div>
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}
-    <LooksProvider looks={{agents:Object.fromEntries(roles.map(role=>[`ready-${role.id}`,role.look])),removed:{}}}><div className="tpl-grid" aria-live="polite">{shown.length?shown.map(role=><article key={role.id} className="tpl" aria-labelledby={`tpl-t-${role.id}`}>
+    <LooksProvider looks={{agents:Object.fromEntries(roles.map(role=>[`ready-${role.id}`,role.look])),removed:{}}}><div className="tpl-grid" aria-live="polite">{shown.length?shown.map(role=>{ const mark=marks[role.id], failed=failedOf(asks[role.id],mark); return <article key={role.id} className="tpl" aria-labelledby={`tpl-t-${role.id}`}>
      <div className="tpl__top"><span className="tpl__face" aria-hidden="true"><AgentFace agent={`ready-${role.id}`} size={44}/></span>
       <div className="tpl__titles"><h3 className="tpl__role" id={`tpl-t-${role.id}`}>{role.role}</h3><span className="tpl__cat">{t(`category.${role.category}`)}{alone?'':` · ${t('team')}`}</span></div></div>
      <p className="tpl__line">{role.line}</p>
      {role.handoff&&<p className="tpl__hand"><ShellIcon name="hand"/><span>{role.handoff}</span></p>}
+     <FailedLine mark={failed} lead={lead} t={t}/>
      <div className="tpl__foot">
       {/* The tiles draw the apps (design-reference: tplCardHTML), each a button that names its App and its state. */}
       <span className="tpl__tools">{role.apps.length?role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>):<span className="tpl__none">{t('noApps')}</span>}</span>
-      <RoleFoot role={role} mark={marks[role.id]} ask={askOf(asks[role.id],marks[role.id])} sending={sending} t={t}
+      <RoleFoot role={role} mark={mark} ask={askOf(asks[role.id],mark)} failed={failed} lead={lead} sending={sending} t={t}
        add={()=>void add(role)} leave={leave} chat={chat} slug={slug}/>
      </div>
-    </article>):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>
+    </article>; }):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b><span>{t('emptyHint')}</span>
      <div className="tpl-empty__acts">{needle&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{t('clear')}</button>}
       <button type="button" className="btn btn--secondary btn--sm" onClick={()=>leave()}>{t('scratch')}</button></div></div>}</div></LooksProvider>
     <footer className="modal__foot"><span className="modal__foot-t">{t('notFound')}</span><button type="button" className="btn btn--secondary" onClick={()=>leave()}>{t('scratch')}</button></footer>
@@ -158,12 +193,29 @@ function RoleApp({app,on,label,open}:{app:ReadyRole['apps'][number],on:boolean,l
 }
 
 // A card's foot past its tiles: what the role's ask came to, and the button it leaves.
-function RoleFoot({role,mark,ask,sending,t,add,leave,chat,slug}:{role:ReadyRole,mark:RoleMark|undefined,ask:ReadyAsk|undefined,sending:boolean,t:(key:string,...values:string[])=>string,add:()=>void,leave:(to:string)=>void,chat:(conversation:string)=>string,slug:string}) {
+function RoleFoot({role,mark,ask,failed,lead,sending,t,add,leave,chat,slug}:{role:ReadyRole,mark:RoleMark|undefined,ask:ReadyAsk|undefined,failed:Failed|undefined,lead:string,sending:boolean,t:(key:string,...values:string[])=>string,add:()=>void,leave:(to:string)=>void,chat:(conversation:string)=>string,slug:string}) {
  // An Agent made from the role opens; nothing is asked again (design-reference: tplCardHTML's added foot).
  if(mark?.state==='made') return <><span className="tpl__added"><ShellIcon name="check"/>{t('added')}</span>
   <button type="button" className="btn btn--secondary btn--sm" aria-label={t('openAgentLabel',mark.name)} onClick={()=>leave(`/c/${slug}/chat/${mark.agent}`)}>{t('openAgent')}</button></>;
+ // An ask that did not finish opens its chat, and asks again there when the Engine named the ask's row (#3193).
+ if(failed) return <><button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(failed.conversation))}>{t('open')}</button>
+  {failed.row!==null&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('againLabel',lead,role.role)} disabled={sending} onClick={add}>{t('again')}</button>}</>;
  // A role asked for, or maybe asked for, opens its chat; one asked for is not offered again (#2878).
  return <>{ask?.state==='asked'&&<span className="tpl__added"><ShellIcon name="check"/>{t('asked')}</span>}
   {opens(ask)&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('openLabel',role.role)} onClick={()=>leave(chat(ask?.conversation??''))}>{t('open')}</button>}
-  {ask?.state!=='asked'&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('addLabel',role.role)} disabled={sending} onClick={add}>{ask?.state==='sending'?t('adding'):t('add')}</button>}</>;
+  {/* A press of an ask asked again, whose answer was lost, runs that ask again: it reads Ask again, not Add it. */}
+  {ask?.state!=='asked'&&<button type="button" className="btn btn--secondary btn--sm" aria-label={ask?.row!==undefined?t('againLabel',lead,role.role):t('addLabel',role.role)} disabled={sending} onClick={add}>{ask?.state==='sending'?t('adding'):ask?.row!==undefined?t('again'):t('add')}</button>}</>;
+}
+
+// What a card says of an ask the Engine ended without finishing (#3193): that no Agent was added, and, for a provider's
+// limit, when it resets in the reader's own zone (the time alone within a day, else the day with it, as the chat says it).
+function FailedLine({mark,lead,t}:{mark:Failed|undefined,lead:string,t:(key:string,...values:string[])=>string}) {
+ const {language}=useI18n(); const zone=useZone();
+ const [now]=useState(()=>Date.now());
+ if(!mark) return null;
+ const when=mark.resetsAt!==undefined?new Date(mark.resetsAt):null;
+ const time=when?clockOf(when,language,zone,'2-digit'):'';
+ const resets=!when?'':Math.abs(when.getTime()-now)<aDay?t('failedResets',time)
+  :t('failedResetsOn',dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when),time);
+ return <p className="tpl__failed" role="status"><ShellIcon name="alert"/><span>{t(mark.cause==='rateLimit'?'failedLimit':'failed',lead)}{resets&&` ${resets}`}</span></p>;
 }

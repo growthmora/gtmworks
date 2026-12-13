@@ -1,7 +1,7 @@
 import { api, between, boardPage, canChange, canvas, colours, colourWords, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
-import { boardId, holdUntilDrawn, listOf, write } from './board.js';
+import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
@@ -154,9 +154,8 @@ function showFeatures() {
  * answer the card all the same); `headers`: go with a file sent as it is (#1375)
  */
 export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, path: at, headers } = {}) {
-  // A control drawn before the board was read again holds the card the board then had; the answer is put on the card the
-  // board has now, or nothing on the page would show what was saved (#2546).
-  card = foundOf(card.id)?.card ?? card;
+  // The card the board holds now, as board.js's `current` says (#2546, ADR 0064).
+  card = current(card);
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);
   const where = () => { if (at) return at(); const asked = typeof path === 'function' ? path() : path; return asked === '' || asked.startsWith('/') ? `cards/${card.id}${asked}` : asked; };
@@ -209,11 +208,13 @@ export function redrawFront(card) {
   onFront?.();
 }
 export function toggleMember(card, person) {
+  card = current(card);
   const on = card.members.includes(person);
   card.members = on ? card.members.filter(one => one !== person) : [...card.members, person];
   return saveCard(card, on ? `/members/${person}` : '/members', on ? 'DELETE' : 'POST', on ? undefined : { person });
 }
 export function toggleLabel(card, label) {
+  card = current(card);
   const on = card.labels.includes(label.id);
   card.labels = on ? card.labels.filter(one => one !== label.id) : held.board.labels.filter(one => one.id === label.id || card.labels.includes(one.id)).map(one => one.id);
   // The label's id is read when the write's turn comes: one made a moment ago has its saved id by then.
@@ -456,33 +457,32 @@ export function placeByPosition(list, card) {
   list.cards.splice(index === -1 ? list.cards.length : index, 0, card);
 }
 /** The open card archived (#1379): off its list, among the board's archived cards, and still open, saying so. */
-export function archiveCard(card) {
-  const found = cardOf(card.id);
-  if (!found) return;
-  found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
+export function archiveCard(given) {
+  const { card, list } = cardOf(given.id) ?? {};
+  if (!card) return;
+  list.cards.splice(list.cards.indexOf(card), 1);
   card.archivedAt = new Date().toISOString();
   held.board.archivedCards.unshift(card);
-  held.popover = null;
-  held.actionsOpen = false;
+  Object.assign(held, { popover: null, actionsOpen: false });
   draw();
   saveCard(card, '', 'PATCH', { archived: true });
   cardWindow.querySelector('[data-focus="restore"]')?.focus();
 }
 /** An archived card sent back to its list, where its position places it. */
-export function restoreCard(card) {
-  const list = listOf(card.list);
-  if (!list || !held.board.archivedCards.includes(card)) return;
+export function restoreCard(given) {
+  const card = held.board.archivedCards.find(one => one.id === given.id), list = card && listOf(card.list);
+  if (!list) return;
   held.board.archivedCards.splice(held.board.archivedCards.indexOf(card), 1);
   card.archivedAt = null;
   placeByPosition(list, card);
-  held.popover = null;
-  held.actionsOpen = false;
+  Object.assign(held, { popover: null, actionsOpen: false });
   draw();
   saveCard(card, '', 'PATCH', { archived: false });
   if (held.opened === card.id) cardWindow.querySelector('[data-focus="archive"]')?.focus();
 }
 /** The card made a template, or no longer one. */
 export function setTemplate(card) {
+  card = current(card);
   card.template = !card.template;
   draw();
   saveCard(card, '', 'PATCH', { template: card.template });
@@ -491,6 +491,7 @@ export function setTemplate(card) {
 export const votesHiddenFrom = card => Boolean(held.board?.settings?.votesHidden) && !card.voters.includes(myself);
 /** The person's vote on the card, given or taken back. */
 export function vote(card) {
+  card = current(card);
   const on = !card.voters.includes(myself);
   card.voters = on ? [...card.voters, myself] : card.voters.filter(one => one !== myself);
   held.actionsOpen = false;

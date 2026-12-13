@@ -165,8 +165,8 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await wizard.getByLabel(t.tileChart_line).check();
    await wizard.getByRole('button',{name:t.tileNext}).click();
    await expect(wizard.getByRole('button',{name:t.tileEdit_line})).toBeVisible();
-   // The change is sent, and the Dashboard is busy until its answer is drawn, which draws every tile anew: a point
-   // measured before then may be drawn over as it is read (#3088).
+   // The change is sent, and the Dashboard is busy from its send until its answer is drawn, which draws every tile anew:
+   // a point measured before then may be drawn over as it is read (#3088). The write holds it (#3068, #3082).
    let answer!:()=>void;
    const answered=new Promise<void>(go=>{ answer=go; });
    const change=`**/boards/${board}/dashboard/tiles/*`;

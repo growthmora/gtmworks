@@ -1,5 +1,5 @@
 import { canChange, colourOf, el, locale, rtl, t } from './shared.js';
-import { idle, write } from './board.js';
+import { current, idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
 import { initials, openCard, personOf, saveCard, saveDates, zone } from './card.js';
@@ -130,10 +130,12 @@ function completeBox(card) {
   if (!canChange) return box;
   box.type = 'button';
   box.addEventListener('click', () => {
-    if (card.id.startsWith('pending-')) return;
-    card.complete = !card.complete;
+    // The card the board holds when the box is pressed, a read since this bar was drawn having made new ones (#3082).
+    const now = current(card);
+    if (now.id.startsWith('pending-')) return;
+    now.complete = !now.complete;
     draw();
-    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete }, { draw: false }).then(redrawn);
+    saveCard(now, '', 'PATCH', now.due ? { complete: now.complete, due: now.due } : { complete: now.complete }, { draw: false }).then(redrawn);
   });
   return box;
 }
@@ -174,9 +176,11 @@ function dragBar(event, look, card, width) {
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
     const dates = movedDates(seen, part, days);
     if (dates.start === seen.start && dates.due === seen.due) { draw(); return; }
-    card.start = dates.start; card.due = dates.due;
+    // The card the board holds once the bar is let go, a read during the drag having made new ones (#3082).
+    const now = current(card);
+    now.start = dates.start; now.due = dates.due;
     draw();
-    saveDates(card, { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due, { draw: false }).then(redrawn);
+    saveDates(now, { start: dates.start, due: dates.due, repeat: now.repeat, reminder: now.reminder, zone }, seen.due, { draw: false }).then(redrawn);
   };
   const cancel = () => end(false);
   look.addEventListener('pointermove', move);

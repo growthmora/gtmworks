@@ -2,6 +2,7 @@ import { api, el, later, say, t } from './shared.js';
 import { noteQuote, noteSaid } from './note-words.js';
 import { emailPanel } from './email-notifications.js';
 import { hold, reading, region } from './settled.js';
+import { readOrder } from './read-order.js';
 
 // The Plan board's bell (#1377, spec #1365 story 89), on every page of a person's (a visitor has none): how many of their
 // notifications are unread, and a panel of them, grouped by Plan card (a board's own in the board's group), newest
@@ -27,7 +28,13 @@ region('bell', () => panel);
  * What the panel holds: its notifications as read, newest first, whether more are left, and how many are unread in all;
  * the read it waits for, and how many notifications the socket has brought (a read they overtake is read again).
  */
-const held = { notes: [], more: false, unread: 0, loading: 0, heard: 0 };
+const held = { notes: [], more: false, unread: 0, heard: 0 };
+/**
+ * The order of the panel's reads (#3082, ADR 0064): each takes its number as it is asked, and an answer older than one
+ * drawn is not drawn, so a first page read before a next page was drawn never takes the next page's place, nor a next page
+ * one read anew. A filter changed asks anew: an answer to the filter before is never drawn.
+ */
+const noteReads = readOrder();
 
 function showCount() {
   count.textContent = held.unread > 99 ? '99+' : String(held.unread);
@@ -37,25 +44,28 @@ function showCount() {
 /** Whether a notification is one the panel shows now, by its filters. */
 const shown = note => (!onlyUnread.checked || !note.read) && (!filter.value || (filter.selectedOptions[0]?.dataset.kinds ?? '').split(' ').includes(note.kind));
 
-/** The panel's notifications read again from the start, or the next page of them (`more`). */
-async function read(more = false, again = 2) {
-  const asked = ++held.loading, heard = held.heard, done = hold('bell');
+/** The panel's notifications read again from the start, or the next page of them (`more`); `mine` is the read's number. */
+async function read(more = false, again = 2, mine = noteReads.next()) {
+  const heard = held.heard, done = hold('bell');
   const query = new URLSearchParams();
   if (onlyUnread.checked) query.set('unread', '1');
   if (filter.value) query.set('filter', filter.value);
-  if (more && held.notes.length) query.set('before', String(held.notes[held.notes.length - 1].id));
+  const last = () => held.notes[held.notes.length - 1]?.id;
+  const before = more ? last() : undefined;
+  if (before !== undefined) query.set('before', String(before));
   try {
     const answer = await api('GET', `notifications?${query}`);
-    // A read the panel asked for since takes its place.
-    if (asked !== held.loading) return;
+    // A read the panel drew since is newer than this one, and a next page another More drew already is not added twice.
+    if (noteReads.older(mine) || (more && last() !== before)) return;
     // A notification the socket brought while this was read may be missing from it: the panel is read again.
     if (held.heard !== heard && again > 0) { void read(more, again - 1); return; }
+    noteReads.draw(mine);
     held.notes = more ? [...held.notes, ...answer.notifications] : answer.notifications;
     held.more = answer.notifications.length >= pageSize;
     held.unread = answer.unread;
     showCount();
     draw();
-  } catch { if (asked === held.loading) say(t('saveFailed')); } finally { done(); }
+  } catch { if (!noteReads.older(mine)) say(t('saveFailed')); } finally { done(); }
 }
 
 /** One notification's mark: read, or unread again. */
@@ -263,8 +273,8 @@ async function turnDesktop() {
 if (bell) {
   bell.addEventListener('click', () => open(panel.hidden));
   document.getElementById('bell-close').addEventListener('click', () => { open(false); bell.focus(); });
-  onlyUnread.addEventListener('change', () => read());
-  filter.addEventListener('change', () => read());
+  onlyUnread.addEventListener('change', () => read(false, 2, noteReads.anew()));
+  filter.addEventListener('change', () => read(false, 2, noteReads.anew()));
   document.getElementById('bell-read-all').addEventListener('click', () => markAll());
   document.getElementById('bell-more').addEventListener('click', () => read(true));
   desktop.addEventListener('click', turnDesktop);

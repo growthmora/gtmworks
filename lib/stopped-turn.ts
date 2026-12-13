@@ -1,4 +1,5 @@
 import type { SessionMessage } from './engine.mjs';
+import { rateLimits } from './engine/turns/retry.mjs';
 
 // A turn its person stopped (#1330), as the Engine keeps it in the Conversation's session and gtmworks reads it back on
 // every read: nothing of it is stored here. The pinned release closes a stopped turn with one assistant row of its own
@@ -35,15 +36,21 @@ export function isFailedRow(message?:SessionMessage):boolean {
  const meta=metaOf(message);
  return !!meta.error||!!meta.error_surface;
 }
-// A turn a provider's rate limit ended (#1493, #2520): its failed-turn boundary names the limit's code, the codes the live
-// end reads too (lib/engine/turns/retry.mjs), and the moment it resets when the provider named one (`resets_at`, epoch
-// seconds). Read from the session, so a page opened later still says why the person's message has no reply.
-const rateLimits=new Set(['rate_limit','upstream_rate_limit']);
+/** The error a failed-turn boundary carries, as the Engine surfaced it (`display_metadata.error_surface`): its `code` (a
+ * provider's `rate_limit` among them) and, for a rate limit, `resets_at` in epoch seconds; empty when it names none. */
+export function failedSurface(message?:SessionMessage):{code?:unknown,resets_at?:unknown} {
+ const surface=message?metaOf(message).error_surface:undefined;
+ return surface&&typeof surface==='object'?surface as {code?:unknown,resets_at?:unknown}:{};
+}
+// A turn a provider's rate limit ended (#1493, #2520): its failed-turn boundary names one of the limit's codes, the codes
+// the live end reads too (lib/engine/turns/retry.mjs), and the moment it resets when the provider named one (`resets_at`,
+// epoch seconds). Read from the session, so a page opened later still says why the person's message has no reply (#3028).
+// A stop's boundary is no failure (isFailedRow), so a Turn the person stopped is never read as limited.
 /** The rate limit a failed turn's boundary names, with its reset when known; null for any other row. */
 export function limitOf(message?:SessionMessage):{resets?:string}|null {
  if(!message||!isFailedRow(message)) return null;
- const surface=metaOf(message).error_surface as {code?:unknown,resets_at?:unknown}|null|undefined;
- if(!surface||typeof surface!=='object'||typeof surface.code!=='string'||!rateLimits.has(surface.code)) return null;
+ const surface=failedSurface(message);
+ if(typeof surface.code!=='string'||!rateLimits.has(surface.code)) return null;
  // A reset no date can hold (the Engine passes the provider's number on as it came) is no reset: the limit still draws.
  const resets=new Date(Math.round(Number(surface.resets_at)*1000));
  return Number(surface.resets_at)>0&&Number.isFinite(resets.getTime())?{resets:resets.toISOString()}:{};

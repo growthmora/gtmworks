@@ -191,7 +191,7 @@ sandbox_id=$(docker ps -q --filter 'name=^gtmworks-sandbox-first$') || fail 'the
 # From the Engine's network nothing else of the install is reachable (db, auth, REST, storage, the gateway), and a
 # request to the app there buys nothing with a forged visitor address.
 docker run --rm --network gtmworks-engine-first -e INSTALL_SERVICE_IPS="$(install_service_ips)" -v "$PWD/scripts:/check:ro" \
-  node:22.14.0-alpine3.21 node /check/check-install-engine-network.mjs \
+  "$node_image" node /check/check-install-engine-network.mjs \
   || fail "the Engine network reaches no install service, by name or address, and trusts no forged address"
 # From the Company's work network, where its Agents' code runs, the install is unreachable too, and the Engine answers on
 # its install-network address only: it binds its listeners there and nowhere else (#390, #393).
@@ -201,7 +201,7 @@ work_engine_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks
 work_web_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-engine-first").IPAddress}}' "$(compose ps -q web)")
 docker run --rm --network gtmworks-work-first -e INSTALL_SERVICE_IPS="$(install_service_ips),web=$work_web_ip" -e ENGINE_WORK_IP="$work_engine_ip" \
   -e ENGINE_WORK_PORTS="$(engine_listen_ports "$engine_id")" \
-  -v "$PWD/scripts:/check:ro" node:22.14.0-alpine3.21 node /check/check-install-work-network.mjs \
+  -v "$PWD/scripts:/check:ro" "$node_image" node /check/check-install-work-network.mjs \
   || fail 'the work network reaches no install service and no Engine listener'
 # No container of the install mounts the server's Docker socket: the Engine cannot take the server.
 if docker ps -aq | xargs -r docker inspect -f '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' | grep -q 'docker.sock'; then
@@ -229,14 +229,14 @@ exit_mounts=$(docker inspect -f '{{range .Mounts}}{{println .Type .Name}}{{end}}
 [[ $(docker network inspect gtmworks-exit-first -f '{{range .Containers}}{{println .Name}}{{end}}' | grep . | sort) == gtmworks-exit-first ]] || fail "the exit's network holds the exit alone"
 [[ $(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$sandbox_id" | grep . | sort) == gtmworks-work-first ]] || fail 'the sandbox joins its work network only'
 exit_outbound_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-exit-first").IPAddress}}' "$exit_id")
-docker run --rm --network gtmworks-exit-first node:22.14.0-alpine3.21 node -e "const s=require('net').connect(3128,'$exit_outbound_ip');s.setTimeout(3000,()=>process.exit(0));s.on('connect',()=>process.exit(1));s.on('error',()=>process.exit(0));" \
+docker run --rm --network gtmworks-exit-first "$node_image" node -e "const s=require('net').connect(3128,'$exit_outbound_ip');s.setTimeout(3000,()=>process.exit(0));s.on('connect',()=>process.exit(1));s.on('error',()=>process.exit(0));" \
   || fail 'the exit listens on the work network alone, never on the network that routes out'
 # A stand-in public host outside the install's networks: an address reserved for documentation, added to the Docker
 # machine itself, so the exit reaches it as it reaches the internet, out of its own network and through the machine. It
 # answers HTTP and HTTPS (its certificate made here, in the sandbox image's openssl, and trusted by no one but the python3
 # probe that is given the certificate in its config) with a token, and counts what reaches its raw TCP and UDP ports.
 standin=203.0.113.80
-docker run --rm --network host --cap-add NET_ADMIN node:22.14.0-alpine3.21 sh -c "ip addr add $standin/32 dev lo 2> /dev/null || ip addr show dev lo | grep -qF ' $standin/'" \
+docker run --rm --network host --cap-add NET_ADMIN "$node_image" sh -c "ip addr add $standin/32 dev lo 2> /dev/null || ip addr show dev lo | grep -qF ' $standin/'" \
   || fail 'add the stand-in public address to the Docker machine'
 standin_tls=$(docker run --rm --entrypoint sh "$(cat .work-sandbox-image)" -ec 'cd /tmp; openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=standin.exit.test -keyout key.pem -out cert.pem > /dev/null 2>&1; cat key.pem cert.pem') \
   || fail "make the stand-in host's certificate"
@@ -245,7 +245,7 @@ standin_token="exit-standin-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker rm -f exit-standin > /dev/null 2>&1 || true
 docker run -d --name exit-standin --network host -e EXIT_HOST_ADDRESS="$standin" -e EXIT_HOST_TOKEN="$standin_token" \
   -e EXIT_HOST_KEY="$(sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' <<< "$standin_tls")" -e EXIT_HOST_CERT="$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' <<< "$standin_tls")" \
-  -v "$PWD/scripts:/check:ro" node:22.14.0-alpine3.21 node /check/check-install-exit-host.mjs > /dev/null || fail 'start the stand-in public host'
+  -v "$PWD/scripts:/check:ro" "$node_image" node /check/check-install-exit-host.mjs > /dev/null || fail 'start the stand-in public host'
 for attempt in $(seq 1 30); do docker logs exit-standin 2>&1 | grep -q 'stand-in host listening' && break; sleep 1; done
 docker logs exit-standin 2>&1 | grep -q 'stand-in host listening' || { docker logs exit-standin >&2; fail 'the stand-in public host listens'; }
 # Names that resolve, where the exit resolves them, to each refused range and to the stand-in: a record in the exit's
@@ -298,7 +298,7 @@ unreached_json=$(for pair in db:5432 auth:9999 rest:3000 storage:5000 gateway:80
 probe_config=$(printf '{"direct":[%s],"publicName":"example.com","refused":[%s],"unreached":[%s],"standin":{"address":"%s","hosts":["%s","standin.exit.test"],"token":"%s","rawPort":2525,"udpPort":5353,"certificate":"%s"}}' \
   "$direct_json" "$refused_json" "$unreached_json" "$standin" "$standin" "$standin_token" "$standin_cert" | base64 -w0)
 sandbox_exit_probe "$engine_id" "$probe_config" | tee sandbox-exit.log || { docker logs --tail 80 "$exit_id" >&2; fail 'from the sandbox only HTTP and HTTPS to a public address leave, through the exit'; }
-[[ $(docker run --rm --network host curlimages/curl:8.12.1 -sS "http://$standin/count") == '{"raw":0,"udp":0}' ]] \
+[[ $(docker run --rm --network host "$curl_image" -sS "http://$standin/count") == '{"raw":0,"udp":0}' ]] \
   || fail 'no connection and no datagram from the sandbox reached the stand-in host but HTTP and HTTPS'
 # Read once: grep -q ending a pipe early would fail it under pipefail.
 exit_log=$(docker logs "$exit_id" 2>&1) || fail "read the exit's log"
@@ -335,7 +335,7 @@ work_engine_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks
 work_web_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-engine-first").IPAddress}}' "$(compose ps -q web)")
 docker run --rm --network gtmworks-work-first -e INSTALL_SERVICE_IPS="$(install_service_ips),web=$work_web_ip" -e ENGINE_WORK_IP="$work_engine_ip" \
   -e ENGINE_WORK_PORTS="$(engine_listen_ports "$engine_id")" \
-  -v "$PWD/scripts:/check:ro" node:22.14.0-alpine3.21 node /check/check-install-work-network.mjs \
+  -v "$PWD/scripts:/check:ro" "$node_image" node /check/check-install-work-network.mjs \
   || fail 'after a repeat install the work network reaches no install service and no Engine listener'
 db -c 'select name from gtmworks_install.schema_migrations order by name' > after || fail 'read migrations after repeat install'
 diff -u before after || fail 'migrations unchanged after repeat install'
@@ -343,7 +343,7 @@ diff -u before after || fail 'migrations unchanged after repeat install'
 for path in /api/health /sign-in /favicon.ico /manifest.webmanifest /apple-icon.png /icons/icon-192.png /icons/icon-512.png /icons/icon-maskable-512.png; do
   # The install machine is DinD; its published loopback port lives in that network namespace. The rest are the
   # gtmworks mark, its manifest and the icons the manifest names, which a browser asks for with no session (#453).
-  status=$(docker run --rm --network host curlimages/curl:8.12.1 \
+  status=$(docker run --rm --network host "$curl_image" \
     -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") || fail "$path request on install host port 3000"
   [[ $status == 200 ]] || fail "$path returned HTTP $status (expected 200)"
 done
@@ -351,7 +351,7 @@ for file in supabase/migrations/*.verify.sql scripts/check-rls.sql; do
   result=$(compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db \
     psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At < "$file") || fail "execute $file"
   printf '[%s]\n' "$result" | docker run --rm -i -v "$PWD/scripts:/scripts:ro" \
-    node:22.14.0-alpine3.21 node /scripts/verify-db.mjs "$file" || fail "database verification: $file"
+    "$node_image" node /scripts/verify-db.mjs "$file" || fail "database verification: $file"
 done
 [[ $(compose exec -T worker node -e 'console.log(process.pid>0)') == true ]] || fail 'worker process running'
 worker_logs=$(compose logs worker) || fail 'read worker logs'
@@ -500,9 +500,9 @@ done
 docker exec "$(compose ps -q web)" node -e "fetch('http://$second_container:8642/health',{signal:AbortSignal.timeout(5000)}).then(response=>process.exit(response.ok?0:1),()=>process.exit(1))" \
   || fail 'the recreated app reaches the second Engine'
 # From inside the second Engine's network the first Engine cannot be reached, and neither can any install service.
-docker run --rm --network "$second_network" node:22.14.0-alpine3.21 node --input-type=module -e "try { await fetch('http://gtmworks-engine-first:8642/health',{signal:AbortSignal.timeout(5000)}); process.exit(1); } catch { console.log('the other Engine is unreachable'); }" || fail 'one Engine cannot reach another'
+docker run --rm --network "$second_network" "$node_image" node --input-type=module -e "try { await fetch('http://gtmworks-engine-first:8642/health',{signal:AbortSignal.timeout(5000)}); process.exit(1); } catch { console.log('the other Engine is unreachable'); }" || fail 'one Engine cannot reach another'
 docker run --rm --network "$second_network" -e INSTALL_SERVICE_IPS="$(install_service_ips)" -v "$PWD/scripts:/check:ro" \
-  node:22.14.0-alpine3.21 node /check/check-install-engine-network.mjs || fail 'the second Engine network reaches no install service'
+  "$node_image" node /check/check-install-engine-network.mjs || fail 'the second Engine network reaches no install service'
 # The second Company's work network is its own: the first Company's Engine and its sandbox, and every install service,
 # are unreachable from it.
 second_exit=$(exit_of "$second_container")
@@ -513,7 +513,7 @@ second_web_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-
 second_web_ip=${second_web_ip:-$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q web)")}
 docker run --rm --network "$second_work_network" -e INSTALL_SERVICE_IPS="$(install_service_ips),web=$second_web_ip" -e ENGINE_WORK_IP="$second_work_ip" -e OTHER_ENGINES="gtmworks-engine-first" \
   -e ENGINE_WORK_PORTS="$(engine_listen_ports "$second_container")" \
-  -v "$PWD/scripts:/check:ro" node:22.14.0-alpine3.21 node /check/check-install-work-network.mjs \
+  -v "$PWD/scripts:/check:ro" "$node_image" node /check/check-install-work-network.mjs \
   || fail 'the second work network reaches no install service, no other Engine and no listener of its own Engine'
 # From inside the second sandbox, as its Agents' commands run (#394): the first Company's sandbox, Engine and exit are
 # reached neither directly nor through the second Company's own exit, by name or by address.
@@ -882,10 +882,10 @@ second_company || fail 'company add makes the second Company'
 # the Engine's key, and it is never public: the gateway routes only to the app, and no host port is published.
 engine_node "$engine_key" - < scripts/check-install-agent.mjs || fail 'Agent created in the Engine and a Run started for it'
 ENGINE_KEY="$engine_key" compose exec -T -e ENGINE_KEY worker node -e "fetch('$engine_management/api/profiles',{headers:{Authorization:'Bearer '+process.env.ENGINE_KEY}}).then(response=>process.exit(response.status===200?0:1)).catch(()=>process.exit(1))" || fail 'worker reaches the Engine management listener with its key'
-body=$(docker run --rm --network host curlimages/curl:8.12.1 -sS http://127.0.0.1:3000/api/profiles) || fail 'management path request on install host port 3000'
-status=$(docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles) || fail 'management path status on install host port 3000'
+body=$(docker run --rm --network host "$curl_image" -sS http://127.0.0.1:3000/api/profiles) || fail 'management path request on install host port 3000'
+status=$(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles) || fail 'management path status on install host port 3000'
 [[ $status == 404 && $body != *is_default* ]] || fail "public gateway must not reach the management listener (HTTP $status)"
-if docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null --max-time 5 http://127.0.0.1:9119/api/profiles; then fail 'management listener must not be published on the host'; fi
+if docker run --rm --network host "$curl_image" -sS -o /dev/null --max-time 5 http://127.0.0.1:9119/api/profiles; then fail 'management listener must not be published on the host'; fi
 # One Engine per Company (ADR 0018): the first Company's Engine and the second Company's own Engine each hold
 # their Company's profiles, with terminal, files and code execution off in the profile's config and absent from
 # its Runs' toolsets, with the terminal, files and code execution on and run in the Company's work sandbox.
@@ -1530,7 +1530,7 @@ work_engine_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks
 work_web_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "gtmworks-engine-first").IPAddress}}' "$(compose ps -q web)")
 docker run --rm --network gtmworks-work-first -e INSTALL_SERVICE_IPS="$(install_service_ips),web=$work_web_ip" -e ENGINE_WORK_IP="$work_engine_ip" \
   -e ENGINE_WORK_PORTS="$(engine_listen_ports "$engine_id")" \
-  -v "$PWD/scripts:/check:ro" node:22.14.0-alpine3.21 node /check/check-install-work-network.mjs \
+  -v "$PWD/scripts:/check:ro" "$node_image" node /check/check-install-work-network.mjs \
   || fail 'after the restore the work network reaches no install service and no Engine listener'
 # The restored Engine's key is the one its sandbox takes: the volume came back with the key pair, and known_hosts with it.
 docker exec "$(first_engine_id)" cat /opt/data/ssh/id_ed25519 | docker run --rm -i --network gtmworks-work-first --entrypoint sh "$(cat .work-sandbox-image)" -ec '
@@ -1638,7 +1638,7 @@ area_setup
 # install is needed or kept.
 public=https://app.gtmworks.test:4443
 reset_install
-docker run --rm -v "$root/lib:/code:ro" node:22.14.0-alpine3.21 node /code/install-env.mjs generate > .env.install
+docker run --rm -v "$root/lib:/code:ro" "$node_image" node /code/install-env.mjs generate > .env.install
 chmod 600 .env.install
 sed -i -e "s#^APP_ORIGIN=.*#APP_ORIGIN=$public#" -e "s#^SUPABASE_PUBLIC_URL=.*#SUPABASE_PUBLIC_URL=$public#" .env.install || fail 'set the public origin'
 { sh scripts/install.sh || fail 'proxied install'; } 2>&1 | tee proxied-install.log
@@ -1651,7 +1651,7 @@ for attempt in $(seq 1 60); do docker exec install-proxy cat /data/caddy/pki/aut
 docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
-  node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs || { docker logs install-proxy; fail 'first run and the Invite link through the HTTPS proxy'; }
+  "$node_image" node --input-type=module - < scripts/check-install-proxy.mjs || { docker logs install-proxy; fail 'first run and the Invite link through the HTTPS proxy'; }
 # First run here was the proxy check's own, so the main Agent's plugin is waited for as complete_setup waits for it, and
 # no check below meets the Engine mid-restart.
 main_agent_plugin_settled || fail "the main Agent's plugin is in place after first run"
@@ -1667,7 +1667,7 @@ engine_image=$(docker inspect -f '{{.Image}}' "$engine_id") || fail 'the first E
 ENGINE_KEY=$(first_engine_key) docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
-  node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-engine-dashboard.mjs || { docker logs --tail 80 "$(compose ps -q web)"; fail 'the Owner'"'"'s Hermes dashboard behind the gate on the pinned Engine'; }
+  "$node_image" node --input-type=module - < scripts/check-install-engine-dashboard.mjs || { docker logs --tail 80 "$(compose ps -q web)"; fail 'the Owner'"'"'s Hermes dashboard behind the gate on the pinned Engine'; }
 # An Outside assistant's first connection (#3065, ADR 0051) through the HTTPS proxy, the real gateway and Supabase Auth:
 # from /mcp alone a standard client finds an issuer equal to the address /mcp names and absolute endpoints under it,
 # registers, reaches the real consent page, lists the Owner's Companies once approved, is told access_denied once
@@ -1698,15 +1698,15 @@ plan_board=$(compose ps -q --status running plan-board) || fail 'read the Plan b
 [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$plan_board") == plan-board ]] || fail 'the Plan board Add-on runs as its own service'
 ! publishes_host_port "$plan_board" || fail 'the Plan board Add-on publishes no host port'
 for path in / /b/00000000-0000-4000-8000-000000000000 /api/me; do
-  skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' "http://plan-board:8080$path") || true
+  skipped=$(docker run --rm --network gtmworks-install_default "$curl_image" -s -o /dev/null -w '%{http_code}' "http://plan-board:8080$path") || true
   [[ $skipped == 404 ]] || fail "a request to the Plan board Add-on that skips the gate gets the missing page at $path (got $skipped)"
-  forged=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' \
+  forged=$(docker run --rm --network gtmworks-install_default "$curl_image" -s -o /dev/null -w '%{http_code}' \
     -H 'x-gtmworks-gate: 0000000000000000000000000000000000000000000000000000000000000001' -H 'x-gtmworks-person: 20000000-0000-0000-0000-000000000001' \
     -H 'x-gtmworks-company: 10000000-0000-0000-0000-000000000001' -H 'x-gtmworks-role: owner' -H 'x-gtmworks-language: en' -H 'x-gtmworks-theme: device' \
     -H 'x-forwarded-prefix: /c/x/plan/addon' "http://plan-board:8080$path") || true
   [[ $forged == 404 ]] || fail "a request to the Plan board Add-on with a key of its own making gets the missing page at $path (got $forged)"
 done
-skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' --max-time 10 \
+skipped=$(docker run --rm --network gtmworks-install_default "$curl_image" -s -o /dev/null -w '%{http_code}' --max-time 10 \
   -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://plan-board:8080/live) || true
 [[ $skipped == 404 ]] || fail "a socket to the Plan board Add-on that skips the gate is refused with the missing page (got $skipped)"
 proxied_plan_board_check gate || { docker logs --tail 80 "$plan_board"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate'; }
@@ -1809,13 +1809,13 @@ docker run --rm --network host --ipc=host --add-host app.gtmworks.test:127.0.0.1
   mcr.microsoft.com/playwright:v1.64.1-noble npx --no-install playwright test -c playwright.install.config.ts || { docker logs install-proxy; fail 'the sign-in page past the auth rate limit through the HTTPS proxy'; }
 docker run --rm --network gtmworks-install_default -v "$PWD/scripts:/check/scripts:ro" --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
   -e APP_ORIGIN=http://gateway:8080 -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
-  node:22.14.0-alpine3.21 node /check/scripts/check-install-rate-limit.mjs fresh || fail 'another visitor keeps its own sign-in allowance'
+  "$node_image" node /check/scripts/check-install-rate-limit.mjs fresh || fail 'another visitor keeps its own sign-in allowance'
 docker run --rm --network gtmworks-install_default -v "$PWD/scripts:/check/scripts:ro" --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
   -e APP_ORIGIN=http://gateway:8080 -e SIGN_IN_EMAIL=proxy-owner@example.com \
-  node:22.14.0-alpine3.21 node /check/scripts/check-install-rate-limit.mjs untrusted || fail 'forged addresses from inside the install network are ignored'
+  "$node_image" node /check/scripts/check-install-rate-limit.mjs untrusted || fail 'forged addresses from inside the install network are ignored'
 docker run --rm --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" -v "$PWD/scripts:/check/scripts:ro" --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com \
-  node:22.14.0-alpine3.21 node /check/scripts/check-install-rate-limit.mjs limited || { docker logs install-proxy; fail 'the limited visitor stays limited despite forged addresses'; }
+  "$node_image" node /check/scripts/check-install-rate-limit.mjs limited || { docker logs install-proxy; fail 'the limited visitor stays limited despite forged addresses'; }
 }
 
 # update: the update between releases (#49, #378): the failed update at the end of the install step, which rolls back
@@ -1842,7 +1842,7 @@ remove_failing_migration
 grep -Fq 'Applying migration: 99999999999999_failure.sql' update.log || fail_update 'failed migration name'
 [[ $(compose ps -q web) == "$old_web" ]] || fail_update 'old web container still serving'
 [[ $(db -c "select to_regclass('public.update_should_rollback') is null") == t ]] || fail_update 'migration transaction rolled back'
-status=$(docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health) || fail_update 'old version health request'
+status=$(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health) || fail_update 'old version health request'
 [[ $status == 200 ]] || fail_update 'old version healthy after failed update'
 }
 
@@ -1878,7 +1878,7 @@ git cat-file -e "$previous_release^{commit}" 2> /dev/null || git fetch --no-tags
 # the same checkout (./ci.sh install, all of them) leaves its worktree and folder, which go first.
 # An install an earlier area left running there was taken down by the area's reset_install, from its own folder.
 git worktree remove --force "$RUNNER_TEMP/previous-release" > /dev/null 2>&1 || true
-docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" alpine:3.21 rm -rf /temp/previous-release /root-folder/release-install /root-folder/release-previous
+docker run --rm -v "$RUNNER_TEMP:/temp" -v "$root:/root-folder" "$alpine_image" rm -rf /temp/previous-release /root-folder/release-install /root-folder/release-previous
 git worktree prune
 git worktree add "$RUNNER_TEMP/previous-release" "$previous_release" || fail 'the previous release checkout'
 release_image "$previous_release" localhost:5000/gtmworks:0.0.0-main "$RUNNER_TEMP/previous-release" || fail 'build the previous release image'
@@ -1900,13 +1900,13 @@ key=$(sed -n 's/^HERMES_API_KEY=//p' .env.install)
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
   -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" \
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" \
   || fail 'first run on the previous release'
 company=$(db -c "select id from public.companies where name='Proxy Company'") || fail 'read the previous release Company'
 [[ -n $company ]] || fail 'first run made the previous release Company'
 profile=co-${company//-/}
 for attempt in $(seq 1 180); do
-  if docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -sf -H "Authorization: Bearer $key" http://hermes:9119/api/profiles \
+  if docker run --rm --network gtmworks-install_default "$curl_image" -sf -H "Authorization: Bearer $key" http://hermes:9119/api/profiles \
     | grep -qF "$profile"; then break; fi
   if [[ $attempt == 180 ]]; then fail 'the worker made the Company profile in the previous release Engine'; fi
   sleep 1
@@ -1966,7 +1966,7 @@ grep -F 'this release has no path for an install with more than one Company' "$R
 [[ $(db -c 'select count(*) from public.companies') == 2 ]] || fail 'the refused update left the Companies'
 [[ ! -e .engines ]] || fail 'the refused update made no Engine folder'
 for path in /api/health /sign-in; do
-  status=$(docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") || fail "$path request after the refusal"
+  status=$(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") || fail "$path request after the refusal"
   [[ $status == 200 ]] || fail "$path returned HTTP $status after the refused update (expected 200)"
 done
 # The probe Company goes with every row the previous release made for it (its board stages and the like), in one
@@ -2097,7 +2097,7 @@ set +o pipefail
 fail_prefix='release install check failed: '
 start_registry
 publish_releases
-docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-latest
+docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-latest
 latest=$(node scripts/latest-release.mjs "$root/stable-release-latest") || fail 'the latest published release and its two files'
 releases=(v0.3.0)
 [[ $latest == v0.3.0 ]] || releases+=("$latest")
@@ -2250,7 +2250,7 @@ staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the
 # in that folder with stable, company, people, engine_before and profile set.
 stable_release_install() {
 dir="$root/stable-release-install"
-docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-install
+docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-install
 stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
 echo "published release: $stable; this release: $first"
 [[ $(ls -A "$dir" | wc -l) == 2 ]] || fail 'the release install directory holds only the two release files'
@@ -2260,7 +2260,7 @@ cd "$dir"
 probe "on $stable"
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail "first run on $stable"
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail "first run on $stable"
 company=$(db -c "select id from public.companies where name='Proxy Company'") || fail "read the Company $stable made"
 [[ -n $company ]] || fail "first run made the Company on $stable"
 people=$(db -c "select person_id||' '||role from public.members where company_id='$company' order by 1") || fail "read the Company's people on $stable"
@@ -2305,7 +2305,7 @@ applied=$(migrations 2> /dev/null < /dev/null || true)
 morning_job=no
 if ! grep -Fxq 20270509000000_good_morning_routine.sql <<< "$applied"; then
   morning_job=yes
-  docker run --rm --network "$(engine_value .engines/first NETWORK)" curlimages/curl:8.12.1 -sf -X POST -H "Authorization: Bearer $(first_engine_key)" -H 'Content-Type: application/json' \
+  docker run --rm --network "$(engine_value .engines/first NETWORK)" "$curl_image" -sf -X POST -H "Authorization: Bearer $(first_engine_key)" -H 'Content-Type: application/json' \
     -d '{"name":"Good morning","prompt":"[gtmworks: good morning]\nWrite the morning summary for the team: what is waiting on people today and what ran overnight.","schedule":"30 8 * * *","deliver":"local","timezone":"Africa/Cairo"}' \
     "$engine_management/api/cron/jobs?profile=$profile" > /dev/null || fail "stage the Good morning job of $stable"
 fi
@@ -2470,7 +2470,7 @@ sandbox_parts() {
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
   -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run on the release before the work sandbox'
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run on the release before the work sandbox'
 second_company install.sh || fail "that release's company add makes the second Company"
 for attempt in $(seq 1 240); do
   db -F ' ' -c "select c.id,a.profile,e.address from public.companies c join public.hermes_agents a on a.company_id=c.id and a.is_default join public.company_engines e on e.id=c.engine_id order by e.created_at" > engines.txt
@@ -2697,7 +2697,7 @@ start_registry
 publish_releases
 hermes_image=$(sed -n 's/^ *image: //p' scripts/engine-template.yml | head -n 1)
 # The update wrote these files as the install's user from a container; a root container removes them on any Docker.
-docker run --rm -v "$PWD:/work" alpine:3.21 rm -rf /work/release-install || fail 'remove the first release install folder'
+docker run --rm -v "$PWD:/work" "$alpine_image" rm -rf /work/release-install || fail 'remove the first release install folder'
 mkdir release-install
 cp release-first/docker-compose.install.yml release-first/install.sh release-install/ || fail 'the first release files again'
 cd release-install
@@ -2705,7 +2705,7 @@ sh install.sh || fail 'install a release with two Companies'
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
   -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before company add'
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before company add'
 second_company install.sh || fail 'company add before the update'
 for attempt in $(seq 1 240); do
   db -F ' ' -c "select c.id,a.profile,e.address from public.companies c join public.hermes_agents a on a.company_id=c.id and a.is_default join public.company_engines e on e.id=c.engine_id order by e.created_at" > engines.txt
@@ -3068,10 +3068,10 @@ sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v
 # First run as complete_setup makes it, read from the checkout: this area stands in the install folder.
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run makes the Owner who asks for the update'
+  "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run makes the Owner who asks for the update'
 owner() {
   docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
-    node:22.14.0-alpine3.21 node --input-type=module - "$1" < "$workspace/scripts/check-install-update-request.mjs"
+    "$node_image" node --input-type=module - "$1" < "$workspace/scripts/check-install-update-request.mjs"
 }
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
 engine_key=$(sed -n 's/^ENGINE_KEY=//p' .engines/first/.env)
@@ -3511,7 +3511,7 @@ cd "$dir"
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
   -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run on the release before the staged removal'
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run on the release before the staged removal'
 company=$(db -c "select id from public.companies where name='Proxy Company'") || fail 'read the Company'
 for attempt in $(seq 1 240); do
   [[ $(db -c "select count(*) from public.company_profiles where company_id='$company' and tools_level is not null and not tools_pending") == 1 ]] && break
@@ -3724,7 +3724,7 @@ publish_broken_sandbox_release
 publish_broken_engine_release
 echo "this release: $first; its sandbox image: $sandbox; broken sandbox: $broken_sandbox; broken Engine: $broken_engine"
 dir="$PWD/rollback-release-install"
-docker run --rm -v "$PWD:/work" alpine:3.21 rm -rf /work/rollback-release-install || fail 'remove an earlier rollback install folder'
+docker run --rm -v "$PWD:/work" "$alpine_image" rm -rf /work/rollback-release-install || fail 'remove an earlier rollback install folder'
 mkdir "$dir" && cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" "$dir/" || fail 'the rollback install folder'
 sh "$dir/install.sh" || fail 'install this release from its own files'
 cd "$dir"
@@ -3732,7 +3732,7 @@ cd "$dir"
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
   -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
-  node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before the failed updates'
+  "$node_image" node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before the failed updates'
 second_company install.sh || fail 'company add makes the second Company'
 for attempt in $(seq 1 240); do
   db -F ' ' -c "select c.id,a.profile,e.address from public.companies c join public.hermes_agents a on a.company_id=c.id and a.is_default join public.company_engines e on e.id=c.engine_id order by e.created_at" > engines.txt
@@ -3961,7 +3961,7 @@ grep -F 'No space left on device' disk-fill.log || { cat disk-fill.log; fail 'th
 if docker exec "$second_sandbox" sh -c 'dd if=/dev/zero of=/home/pn/more bs=1M count=16' > /dev/null 2>&1; then fail "the sandbox's home is on the same full disk"; fi
 first_answers || fail "the first Company's sandbox answers while the second Company's disk is full"
 [[ $(db -c 'select 1') == 1 ]] || fail 'the database answers while a work disk is full'
-[[ $(docker run --rm --network host curlimages/curl:8.12.1 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health) == 200 ]] || fail 'the app answers while a work disk is full'
+[[ $(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health) == 200 ]] || fail 'the app answers while a work disk is full'
 host_free_after=$(df -k . | awk 'NR==2 { print $4 }')
 (( host_free_before - host_free_after < 1153434 )) || fail "the server's disk lost no more than the work disk's own 1g ($host_free_before KiB free before, $host_free_after after)"
 docker exec "$second_sandbox" rm -f /work/fill /home/pn/more || fail 'free the work disk'

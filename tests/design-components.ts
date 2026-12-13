@@ -124,14 +124,15 @@ const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
-  // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
-  button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
-  'button-hover': { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
+  // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button, behind
+  // Add a skill since #2039.
+  button: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button' },
+  'button-hover': { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
   // The board's toolbar opens New task (#836, #2155).
   'button-toolbar-primary': { path: board, selector: 'main .bt-new' },
   // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
   // search field is a plain input of the design system.
-  input: { path: '/c/rs-learning/skills', selector: 'main #skill-hub-q' },
+  input: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub-q' },
   // The old sections that drew an empty panel are gone (#1335): Home's Recent cards is the same neutral panel.
   panel: { path: '/c/rs-learning/home', selector: 'main .home-recent .panel' },
   'board-card': { path: board, selector: 'main .kcard' },

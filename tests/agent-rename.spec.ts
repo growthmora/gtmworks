@@ -177,3 +177,30 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
   expect(fake.settings.profiles.get(profile)?.description).toBe(aboutBefore);
  } finally { fake.settings.managedFail=null; }
 });
+
+// #3139: once a person moved inside Settings opened at their own address, a save reads only the page again (a refresh
+// there would load the whole page, app/settings-redraw.ts): the sidebar, drawn by the Company's layout, still draws the
+// saved name at once, and the bar's line stays while the page under it is drawn again.
+test('after a move inside Settings, a saved name is drawn in the sidebar at once, beside the line for what was not saved',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/settings?section=agents');
+ const overlay=page.getByRole('dialog',{name:'Settings'});
+ await hydrated(overlay.locator(`#sov-ag-${agent}`));
+ await overlay.locator(`#sov-ag-${agent}`).click();
+ await expect(page.locator('[data-settings-moved]')).toBeAttached();
+ const field=overlay.locator('#set-name');
+ await hydrated(field);
+ await hydrated(overlay.locator('#set-desc'));
+ fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
+ try {
+  await field.fill('Docs Room');
+  await overlay.locator('#set-desc').fill('Answers the room\'s questions.');
+  await overlay.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
+  await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Room');
+  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Room']);
+  // The page under the bar was drawn again, and the line is still there.
+  await expect(page).not.toHaveURL(/redrawn=/);
+  await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
+  expect(nameOf()).toBe('Docs Room');
+ } finally { fake.settings.managedFail=null; }
+});

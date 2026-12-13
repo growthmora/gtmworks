@@ -12,6 +12,26 @@ test('a Skill\'s plain name is its own SKILL.md\'s title, else its first heading
  assert.equal(skillTitle(null,'test-driven_development'),'Test driven development','an unread SKILL.md too');
  assert.equal(skillTitle('# '+'x'.repeat(200),'long').length,80,'a title is one short line');
  assert.equal(skillTitle('---\r\nname: a\r\ntitle: Windows\r\n---\r\n','a'),'Windows');
+ assert.equal(skillTitle("---\nname: a\ntitle: 'Customer''s voice'\n---\n",'a'),'Customer\'s voice','a quoted title keeps its doubled quote');
+ assert.equal(skillTitle('---\nname: a\ntitle: "The \\"best\\" hook"\n---\n','a'),'The "best" hook','and its escaped one');
+ assert.equal(skillTitle('---\nname: a\ntitle: "\\u0627\\u0644\\u062c\\u0645\\u0647\\u0648\\u0631 \\x41ds\\tnow"\n---\n','a'),'الجمهور Ads now','a character escape is the character it names');
+ assert.equal(skillTitle('---\nname: a\ntitle: "Weekly\\Nreport \\U00110000"\n---\n','a'),'Weekly report','a line break escape is a space in one line, and a code past Unicode is dropped, not thrown');
+ assert.equal(skillTitle('---\nname: a\ntitle: >\n  Weekly report\n  for the team\ndescription: d\n---\n','a'),'Weekly report for the team','a folded title is read from the lines below it');
+ assert.equal(skillTitle('---\nname: a\ntitle: |-\n  Launch checklist\n---\n','a'),'Launch checklist','and a literal one');
+ assert.equal(skillTitle('---\nname: a\ntitle: >\ndescription: d\n---\n# Heading\n','a'),'Heading','an empty block title falls back to the heading');
+});
+
+test('two Agents holding one Skill name with their own SKILL.md each show and find their own title', () => {
+ const own=(id,title,description)=>({id,name:id,own:true,skills:[{name:'weekly-recap',title,description,provenance:'local',shared:false,enabled:true,learned:false}]});
+ const model=skillsModel([own('lead','Weekly report','Monday numbers'),own('writer','Launch checklist','Before a launch')]);
+ assert.equal(model.skills.length,1);
+ const titles=agent=>shownGroups(model,{agent,query:'',labels}).flatMap(({items})=>items.map(({skill})=>[skill.title,skill.description]));
+ assert.deepEqual(titles('lead'),[['Weekly report','Monday numbers']]);
+ assert.deepEqual(titles('writer'),[['Launch checklist','Before a launch']]);
+ const found=(agent,query)=>shownGroups(model,{agent,query,labels}).flatMap(({items})=>items.map(({skill})=>skill.title));
+ assert.deepEqual(found('writer','launch checklist'),['Launch checklist'],'searched by the picked Agent\'s own title');
+ assert.deepEqual(found('lead','launch checklist'),[],'not by another Agent\'s');
+ assert.deepEqual(found(null,'launch checklist'),['Weekly report'],'with All agents, any holder\'s title finds it');
 });
 
 test('each Skill falls in one of the four groups, by where the Engine says it came from', () => {
