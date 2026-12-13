@@ -18,7 +18,7 @@ import { hydrated } from './hydrated';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const co=`co-${hex}`;
+const co=`co-${hex}`; const space=`cs-${hex}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const lead=randomUUID(); const critic=randomUUID();
 const criticProfile=`ag-${critic.replaceAll('-','')}`;
@@ -31,6 +31,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.profiles.set(space,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.profiles.set(criticProfile,profile());
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-answering-0123';
@@ -46,6 +47,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
+  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -158,7 +160,7 @@ test('on a phone every row is closed and shows its value, the page is under 2500
  await hydrated(row);
  await row.click();
  await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('button',{name:/Remove/}).click();
- const asked=page.getByRole('dialog');
+ const asked=page.locator('dialog.cf-dlg');
  await expect(asked).toContainText('Lead');
  await expect(asked).toContainText('Critic');
  await asked.getByRole('button',{name:'Cancel'}).click();
@@ -187,8 +189,12 @@ test('the delivery screenshots', async({page})=>{
    await page.setViewportSize({width,height:width===390?844:900});
    await open(page);
    await expect(page.locator('#md-status .pvs-card')).toHaveAttribute('data-state','stopped');
+   // Settings is a window over the page that scrolls inside itself: the window is made as tall as the section, so the
+   // picture holds all of it.
+   const tall=await page.evaluate(()=>{ const main=document.querySelector('.sov-main'); return main?main.scrollHeight-main.clientHeight:0; });
+   await page.setViewportSize({width,height:(width===390?844:900)+tall});
    await page.waitForTimeout(500);
-   await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`,fullPage:true});
+   await page.screenshot({path:`design/compare/2705/after-${language}-${theme}-${width}.png`});
   }
  }
  query(`update public.people set language='en' where id='${omar}'`);

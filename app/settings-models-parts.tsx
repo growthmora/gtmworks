@@ -62,7 +62,8 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const heldFallbacks=useSavedEach(agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null as {model:string|null}|null})),models.readAt);
  // Whether the Agents can answer: drawn once the accounts and the Agents are read; a read that failed with nothing kept
  // is an account whose state is not known.
- const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine;
+ // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
+ const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!(poolUnread&&keysOut===null);
  const answering=choices&&listed?agentsAnswering({agents:agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]})),
   accounts:accountsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
  // The row the status part opens, and the dialog it opens on a provider whose account was removed.

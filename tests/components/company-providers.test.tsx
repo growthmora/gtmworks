@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { CompanyProviders, type ProviderKeysData, type ProviderModelsData } from '@/app/settings-providers';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
@@ -200,6 +200,43 @@ test('the Owner\'s last row opens Add an account: a search and a grid of logos; 
   await expect.element(screen.getByText(new RegExp(en.settingsModelsKeyWaiting))).toBeVisible();
 });
 
+// Settings closes on Escape from a listener on the document: Escape in the dialog, or in Remove's question, closes that only.
+test('Escape closes Add an account, and Remove\'s question, and nothing under them hears it', async () => {
+  const heard = vi.fn();
+  const listen = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) heard(); };
+  document.addEventListener('keydown', listen);
+  try {
+    const screen = await providers();
+    await screen.getByRole('button', { name: en.providersAdd }).click();
+    await expect.poll(() => document.querySelector<HTMLDialogElement>('.pv-add')?.open).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
+    open('key-anthropic');
+    await screen.getByRole('button', { name: 'Remove Anthropic' }).click();
+    await expect.poll(() => document.querySelector<HTMLDialogElement>('dialog.cf-dlg')?.open).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelector('dialog.cf-dlg')).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+    await screen.unmount();
+  } finally { document.removeEventListener('keydown', listen); }
+});
+
+// Anthropic is both a subscription (Claude) and a key: each is a tile of its own, and each opens its own step.
+test('Claude\'s subscription and the Anthropic key are two tiles of their own, each opening its own step', async () => {
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), keys: keys({ keys: [{ provider: 'anthropic', label: 'Anthropic', set: false }] }) });
+  await screen.getByRole('button', { name: en.providersAdd }).click();
+  expect(document.querySelectorAll('#pv-add-anthropic').length).toBe(1);
+  expect(document.querySelectorAll('#pv-add-key-anthropic').length).toBe(1);
+  await screen.getByRole('button', { name: /^Anthropic/ }).click();
+  await expect.poll(() => document.querySelector('#pv-add-key-anthropic-step #mdl-key-anthropic-value')).not.toBeNull();
+  expect(document.querySelector('#add-sub-anthropic')).toBeNull();
+  await screen.getByRole('button', { name: en.providersAddBack }).click();
+  await screen.getByRole('button', { name: /^Claude/ }).click();
+  await expect.poll(() => document.querySelector('#pv-add-anthropic-step #add-sub-anthropic')).not.toBeNull();
+  expect(document.querySelector('#mdl-key-anthropic-value')).toBeNull();
+  await screen.unmount();
+});
+
 test('with nothing connected the list says so, and the last row adds the first account', async () => {
   await providers({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }] }) });
   expect(rows()).toEqual([en.providersAdd]);
@@ -284,7 +321,7 @@ test('an Engine without the Company\'s profile still lists the held keys, says s
   expect(rows()).toEqual([`Anthropic ${en.providersWorking}`, en.providersAdd]);
   expect(document.getElementById('pv-no-profile')?.textContent).toBe(en.signInNoProfile);
   await screen.getByRole('button', { name: en.providersAdd }).click();
-  await expect.poll(() => document.querySelector('#pv-add-openrouter')).not.toBeNull();
+  await expect.poll(() => document.querySelector('#pv-add-key-openrouter')).not.toBeNull();
   expect(document.querySelector('#pv-add-openai-codex')).toBeNull();
 });
 
@@ -324,7 +361,7 @@ test('each account shows its own brand mark, or its first letter', async () => {
     'svg', 'svg', '/logos/lobe/openrouter-color.svg', '/logos/lobe/anthropic.svg', 'M']);
   expect([...document.querySelectorAll('.pv-list .tool-tile')].every(found => found.getAttribute('aria-hidden') === 'true')).toBe(true);
   await screen.getByRole('button', { name: en.providersAdd }).click();
-  await expect.poll(() => tile('#pv-add-nvidia')).toBe('/logos/lobe/nvidia-color.svg');
+  await expect.poll(() => tile('#pv-add-key-nvidia')).toBe('/logos/lobe/nvidia-color.svg');
   const loaded = [...document.querySelectorAll<HTMLImageElement>('img.tool-logo')];
   await expect.poll(() => loaded.every(image => image.complete && image.naturalWidth > 0)).toBe(true);
 });

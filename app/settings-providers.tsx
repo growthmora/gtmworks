@@ -193,24 +193,30 @@ function AddAccount({company,companyName,subs,keys,chosen,choose,close,rtl}:{com
   ...unkeyed.map(row=>({provider:row.provider,kind:'key' as const,name:row.label}))];
  const wanted=query.trim().toLocaleLowerCase();
  const shown=wanted?tiles.filter(tile=>tile.name.toLocaleLowerCase().includes(wanted)):tiles;
- const picked=chosen?tiles.find(tile=>tile.provider===chosen)??null:null;
- return <dialog ref={box} className="gw modal modal--sm pv-add" aria-labelledby="pv-add-title" onClose={close}>
+ // A tile is named by its kind and provider, since Anthropic is both a subscription (Claude) and a key: `key:<provider>`
+ // for a key, the provider alone for a subscription; a provider alone that has no subscription tile is its key's.
+ const tileKey=(tile:{provider:string,kind:'subscription'|'key'})=>tile.kind==='key'?`key:${tile.provider}`:tile.provider;
+ const picked=chosen?tiles.find(tile=>tileKey(tile)===chosen)??tiles.find(tile=>tile.provider===chosen)??null:null;
+ // Escape closes the dialog, not Settings under it (whose listener is on the document, where React's is).
+ return <dialog ref={box} className="gw modal modal--sm pv-add" aria-labelledby="pv-add-title" onClose={close}
+  onKeyDown={event=>{ if(event.key==='Escape'&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); event.nativeEvent.stopImmediatePropagation(); box.current?.close(); } }}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pv-add-title">{t('providersAdd')}</h2></div>
     <button type="button" className="circle-btn" aria-label={t('close')} onClick={()=>box.current?.close()}><SettingsIcon name="x"/></button></header>
    <div className="modal__body">
-    {picked?<div className="pv-add__step" id={`pv-add-${picked.provider}-step`}>
-     <button type="button" className="link-btn sov-back" onClick={()=>choose(null)}><SettingsIcon name="back" rtl={rtl}/><span>{t('providersAddBack')}</span></button>
+    {picked?<div className="pv-add__step" id={`pv-add-${picked.kind==='key'?'key-':''}${picked.provider}-step`}>
+     {/* The step takes the focus from the tile it replaced (a key's field, drawn after, takes it in turn). */}
+     <button type="button" className="link-btn sov-back" autoFocus onClick={()=>choose(null)}><SettingsIcon name="back" rtl={rtl}/><span>{t('providersAddBack')}</span></button>
      {picked.kind==='subscription'
       ?<div className="panel-card"><div className="sub-row" id={`add-sub-${picked.provider}`}><SubscriptionActions company={company} companyName={companyName} owner provider={picked.provider as SubscriptionProvider} name={picked.name} state={subs.signIns![picked.provider as SubscriptionProvider].state} row/></div>
        <p className="set-hint pv-add__hint">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</p></div>
       :<div className="panel-card md-keys"><div className="md-key" id={`mdl-key-row-${picked.provider}`}><KeyActions company={company} owner row={{provider:picked.provider,label:picked.name,set:false}} rowed startOpen/></div>
        <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></div>}
     </div>:<>
-     <span className="md-search"><SettingsIcon name="search"/><input className="set-input md-search__input" id="pv-add-search" type="search" autoComplete="off" spellCheck={false} value={query}
+     <span className="md-search"><SettingsIcon name="search"/><input className="set-input md-search__input" id="pv-add-search" type="search" autoComplete="off" spellCheck={false} autoFocus value={query}
       placeholder={t('providersAddSearch')} aria-label={t('providersAddSearch')} aria-controls="pv-add-grid" onChange={event=>setQuery(event.target.value)}/></span>
      <ul className="pv-add__grid" id="pv-add-grid">{shown.map(tile=><li key={`${tile.kind}-${tile.provider}`}>
-      <button type="button" className="pv-add__tile" id={`pv-add-${tile.provider}`} onClick={()=>choose(tile.provider)}>
+      <button type="button" className="pv-add__tile" id={`pv-add-${tile.kind==='key'?'key-':''}${tile.provider}`} onClick={()=>choose(tileKey(tile))}>
        <AppTile app={tileOf(tile)} size="lg"/><span className="pv-add__name"><bdi>{tile.name}</bdi></span>
        <span className="pv-add__kind">{t(tile.kind==='key'?'providersKey':'providersSubscription')}</span></button></li>)}</ul>
      {!shown.length&&<p className="panel-empty" role="status">{t(tiles.length?'providersAddNone':!subs.signIns?subs.available?'signInUnknown':'signInNoProfile':keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p>}

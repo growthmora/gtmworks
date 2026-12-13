@@ -59,7 +59,7 @@ async function fallbackPicks(page:Page) {
  await page.goto('/c/rs-learning/settings?section=models');
  const group=page.locator('#md-fallback [role="radiogroup"]');
  // A closed row (#2705), opened once its choices are there.
- await expect(group.getByRole('radio').nth(1)).toBeAttached({timeout:30000});
+ await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
  await hydrated(page.locator('#md-fallback-head'));
  await page.locator('#md-fallback-head').click();
  await expect(group.getByRole('radio').nth(1)).toBeVisible();

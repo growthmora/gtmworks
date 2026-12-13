@@ -98,7 +98,7 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
    if(await row.getAttribute('aria-expanded')!=='true') await row.click();
    await page.locator(`#pv-d-sub-openai-codex-${id}`).getByRole('button',{name:`Remove ${name}`}).click();
    const asked=page.locator('dialog').filter({hasText:`Remove ${name}?`});
-   await asked.getByRole('button',{name:'Remove',exact:true}).click();
+   await asked.getByRole('button',{name:'Remove the account',exact:true}).click();
   };
   await remove(secondId,'ChatGPT 2');
   await expect(page.locator(`#pv-row-sub-openai-codex-${secondId}`)).toHaveCount(0);

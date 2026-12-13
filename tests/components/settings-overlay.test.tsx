@@ -155,6 +155,24 @@ test('closing goes back to where the gear was pressed and leaves the gear its fo
  }
 });
 
+// #2705: a modal dialog open over Settings (Add an account) takes its own Escape, even with the focus on the page behind it.
+test('an Escape while a modal dialog is open over Settings closes that dialog only, wherever the focus is', async () => {
+ await agentPage();
+ const dialog = document.createElement('dialog');
+ dialog.append(document.createElement('button'));
+ document.body.append(dialog);
+ onTestFinished(() => dialog.remove());
+ dialog.showModal();
+ (document.activeElement as HTMLElement | null)?.blur();
+ document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+ await twoFrames();
+ expect(push).not.toHaveBeenCalled();
+ expect(document.querySelector('.sov')).not.toHaveClass('is-closing');
+ dialog.close();
+ document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+ await expect.poll(() => document.querySelector('.sov')?.classList.contains('is-closing')).toBe(true);
+});
+
 // #130: the overlay leaves with the dialog's exit (design-reference: sovClose) and returns only once it has run.
 test('closing keeps the overlay in the page with its exit running, then takes it out and goes back, once', async () => {
  const screen = await agentPage();

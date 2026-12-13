@@ -47,7 +47,8 @@ test('Models opened a second time after a reload shows what it read before, then
  test.setTimeout(180000);
  await page.setViewportSize({width:1440,height:900});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
- const choices=page.locator('#md-fallback [role="radiogroup"]').getByRole('radio');
+ // Read by their role attribute: the row is closed (#2705), and a role query skips what is hidden.
+ const choices=page.locator('#md-fallback [role="radiogroup"] [role="radio"]');
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the parts say they are reading, then fill in.
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
@@ -87,7 +88,7 @@ test('a save written to the Engine drops what the web process kept, so the next 
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  // The Fallback model is a closed row (#2705): its choices are there once the part read them.
- await expect(page.locator('#md-fallback [role="radiogroup"]').getByRole('radio').nth(1)).toBeAttached({timeout:30000});
+ await expect(page.locator('#md-fallback [role="radiogroup"] [role="radio"]').nth(1)).toBeAttached({timeout:30000});
  await expect(reading).toHaveCount(0);
  await dropKept(page,company,lead);
  fake.settings.managedDelay=()=>3000;
