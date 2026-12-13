@@ -15,7 +15,7 @@ import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
-import { agentWords, isCutRow, isFailedRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
 import { rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
@@ -323,6 +323,13 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    continue;
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
+  // Only a Turn a person's message or the Engine's summary started is the person's: the Engine's Kanban notice wakes a Turn
+  // of its own, and a sub-agent's result is the Engine's (#2882).
+  const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  // The person's Turn a provider's rate limit ended (#1493, #2520): its limit and reset are drawn under their message, read
+  // from the session on every read, so a later Turn's end (a wake's that failed) never stands in its place.
+  const limit=started?limitOf(message):null;
+  if(limit) { shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),kind:'limit',turn:turnKey(turn),...(limit.resets?{resets:limit.resets}:{})}); continue; }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
   const beside=besideAsk(message,index)?{body:replyText(message,profile,images),...namedFiles(message,idOf(message),profile,images)}:null;
   const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
@@ -338,10 +345,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // leaves it, and it made steps. It is drawn at its last message as a stopped turn is, with its steps and the lines for
   // what they made, and the Conversation says the Agent was cut off. The newest one may still be the Run working now,
   // which the page does not draw as cut while it follows it (app/c/[slug]/conversations/[id]/conversation.tsx).
-  // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
-  // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
-  // not known as a person's, and is not drawn as cut.
-  const started=startsTurn(all[turn])&&!isKanbanNotice(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  // Only a turn a person's message or the Engine's summary started is one (`started`): the Engine's Kanban notice wakes no
+  // turn of the person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not
+  // read is not known as a person's, and is not drawn as cut.
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
@@ -357,8 +363,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   }
   const cut=endsHere&&started&&ended;
   // A turn the Engine closed with its own "did not complete" row (a lost turn discarded, #1407, or one that failed after
-  // its calls) is cut short too, never stopped: nobody stopped it.
-  const closedCut=stopRow.get(turn)===index&&isCutRow(message);
+  // its calls) is cut short too, never stopped: nobody stopped it. So is a Turn the Engine started itself (a Kanban wake)
+  // that its gateway closed with the boundary naming no error: it failed, and no person's Stop reached it (#3028).
+  const closedCut=stopRow.get(turn)===index&&(isCutRow(message)||!started&&message?.display_kind==='failed_turn');
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const short=cut||closedCut;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));

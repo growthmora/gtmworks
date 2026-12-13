@@ -8,6 +8,9 @@ import type { SessionMessage } from './engine.mjs';
 // - stopped while a step ran: the same mark on an empty row the Engine hides (`display_kind: hidden`);
 // - stopped before any step: the Engine's failed-turn boundary ("Your request was not processed. …"), which names no
 //   error, as a turn that failed does.
+// The gateway closes a Turn of its own that failed (a Kanban wake, gateway/run_turn_persistence.py `_hmwa_close_failed_turn`)
+// with the same boundary and no error, and nobody stopped it: the reader draws that one as a Turn that did not finish
+// (lib/conversation-messages.ts), so a stop row is told a stop only in a Turn its person started.
 // The Engine's own lines are never the Agent's words.
 type Meta={interrupted?:unknown,error?:unknown,error_surface?:unknown};
 const metaOf=(message:SessionMessage):Meta=>{
@@ -31,6 +34,18 @@ export function isFailedRow(message?:SessionMessage):boolean {
  if(message?.role!=='assistant'||message.display_kind!=='failed_turn') return false;
  const meta=metaOf(message);
  return !!meta.error||!!meta.error_surface;
+}
+// A turn a provider's rate limit ended (#1493, #2520): its failed-turn boundary names the limit's code, the codes the live
+// end reads too (lib/engine/turns/retry.mjs), and the moment it resets when the provider named one (`resets_at`, epoch
+// seconds). Read from the session, so a page opened later still says why the person's message has no reply.
+const rateLimits=new Set(['rate_limit','upstream_rate_limit']);
+/** The rate limit a failed turn's boundary names, with its reset when known; null for any other row. */
+export function limitOf(message?:SessionMessage):{resets?:string}|null {
+ if(!message||!isFailedRow(message)) return null;
+ const surface=metaOf(message).error_surface as {code?:unknown,resets_at?:unknown}|null|undefined;
+ if(!surface||typeof surface!=='object'||typeof surface.code!=='string'||!rateLimits.has(surface.code)) return null;
+ const resets=Number(surface.resets_at);
+ return Number.isFinite(resets)&&resets>0?{resets:new Date(Math.round(resets*1000)).toISOString()}:{};
 }
 // A turn cut short after it had made calls is closed with the Engine's other failed-turn boundary, which says some of its
 // steps may have run (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE): a turn lost in a restart and discarded

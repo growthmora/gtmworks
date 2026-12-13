@@ -70,6 +70,33 @@ test('a page opened while a retry today waits follows it and shows its time and 
  await expect.poll(() => note('retry-at')?.querySelector('[data-left]') ?? null).toBeTruthy();
 });
 
+// #3028: the person's Turn a usage limit ended is read from the session as its line under their message, with its reset,
+// though the Engine's wake failed after it; that wake's end says it did not finish, never that anyone stopped it.
+test('a usage limit read from the session is drawn under the person\'s message, and a wake that failed after it is no stop', async () => {
+ const reset = Date.now() + 78 * hours;
+ const session = [asked,
+  { id: 2, author: 'engine', author_name: '', body: '', created_at: '2026-12-10T17:25:00Z', kind: 'limit', turn: '1', resets: new Date(reset).toISOString() },
+  { id: 3, author: 'engine', author_name: '', body: 'Facebook post', created_at: '2026-12-11T09:51:00Z', kind: 'notice', turn: '3', notice: { task: 't_45be8db8', title: 'Facebook post', state: 'gaveUp' } },
+  { id: 4, author: 'agent', author_name: 'Ads', body: '', created_at: '2026-12-11T09:54:00Z', turn: '3', cut: true, steps: { list: [], seconds: null } }];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: session, nextOffset: session.length, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response('{"end":"none"}\n', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ await render(page('en', {}));
+ await expect.poll(() => note('rate-limit')?.textContent).toContain('ran out of its allowance');
+ const limit = note('rate-limit')!;
+ expect(limit.textContent).toContain(dayOf(reset, 'en'));
+ expect(limit.getAttribute('role'), 'a line of the thread, not an alert').toBeNull();
+ // Under the person's message, before the wake's line.
+ const kinds = [...document.querySelectorAll('.turns > li')].map(item => item.getAttribute('data-kind') ?? item.getAttribute('data-author'));
+ expect(kinds.slice(0, 3)).toEqual(['person', 'limit', 'notice']);
+ expect(document.querySelector('.turns > li[data-author="person"]')?.nextElementSibling?.getAttribute('data-kind')).toBe('limit');
+ expect(document.body.textContent).not.toContain('Stopped.');
+ expect(note('cut')?.textContent).toContain('Cut off');
+});
+
 // #2924: a Cancel of the retry that fails says the retry was not cancelled and why, never a send's words about a message
 // still in the box, in both languages.
 test.each([

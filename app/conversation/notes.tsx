@@ -74,14 +74,15 @@ export function retryNotCancelled(failure:string) {
 // reset a day or more away says the allowance ran out and names the day (#2520); one a day or more away is retried only when
 // the person presses Retry at the reset (`arm`), never on its own.
 // The distance is read on the line's own clock, a minute apart, so a line left open across hours (or the reader's
-// midnight) reads as one drawn now would (#2669).
-export function LimitLine({agent,resets,arm,again}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void}) {
+// midnight) reads as one drawn now would (#2669). `kept`: the line of an earlier Turn, read from the session in the thread
+// under its message (#3028), which is no alert.
+export function LimitLine({agent,resets,arm,again,kept=false}:{agent:string,resets?:string,arm?:()=>void,again?:()=>void,kept?:boolean}) {
  const {c,cb}=useConversationText();
  const now=useClock(60_000);
  const when=resets?new Date(resets):null; const moment=useMoment(when&&!Number.isNaN(when.getTime())?when:new Date(now),now);
  const known=!!when&&!Number.isNaN(when.getTime());
  const stamp=(text:string)=><time dateTime={known?when.toISOString():undefined} data-utc={moment.zone}>{text}</time>;
- return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb(known&&!moment.near?'conversationRateLimitedOut':'conversationRateLimited',agent)}
+ return <p className={`note${kept?'':' convo-status'}`} role={kept?undefined:'alert'} data-outcome="rate-limit">{cb(known&&!moment.near?'conversationRateLimitedOut':'conversationRateLimited',agent)}
   {known&&<> {moment.near?cb('conversationRateLimitResets',stamp(moment.time)):cb('conversationRateLimitResetsOn',stamp(moment.day),stamp(moment.time))}</>}
   {arm&&<> <button type="button" className="link-btn" onClick={arm}>{c('conversationRetryArm')}</button></>}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</p>;
