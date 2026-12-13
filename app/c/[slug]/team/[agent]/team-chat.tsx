@@ -41,7 +41,7 @@ const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\
 // and the Engine queues it behind the turn already working the chat.
 const withSent=(record:ConversationRecord,sent:ConversationMessage[]):ConversationRecord=>!sent.length?record:{...record,messages:[...record.messages,...sent]};
 // The message a Run of the reader's ended without a reply to (#3250), marked so the thread says so under it.
-const withUnanswered=(messages:ConversationMessage[],failed:number|null)=>failed===null||!messages.some(message=>message.id===failed)?messages:messages.map(message=>message.id===failed?{...message,unanswered:true as const}:message);
+const withUnanswered=(messages:ConversationMessage[],failed:number|null)=>failed===null?messages:messages.map(message=>message.id===failed?{...message,unanswered:true as const}:message);
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
 const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
  if(!asking.length) return record;

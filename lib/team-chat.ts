@@ -248,7 +248,7 @@ const openTurn=(messages:ConversationMessage[])=>{
  * when nothing the Agent wrote answers it before the next person's message (#3250). In a shared chat the newest message can be
  * another Member's, written after it: the failed turn is the Run's own message, never the newest. Null when the Run names no
  * delivery or the page does not hold its message. */
-export function unansweredMessage(stored:SessionMessage[],messages:ConversationMessage[],delivery:string|undefined):number|null {
+export function unansweredMessageId(stored:SessionMessage[],messages:ConversationMessage[],delivery:string|undefined):number|null {
  const own=delivery?stored.find(message=>message?.role==='user'&&deliveryOf(message)===delivery):undefined;
  if(!own) return null;
  const id=idOf(own);
@@ -298,7 +298,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // says whether it is still open and which message of theirs it ended without a reply to (#3250); without one (another
  // Member's page), a turn whose last stored message is not the Agent's and is under ten minutes old is taken as open.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
- const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessage(read.messages,messages,held.delivery):null;
+ const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessageId(read.messages,messages,held.delivery):null;
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   writing:offset===0&&(held?held.state==='running':openTurn(messages)&&!isStopRow(read.messages.at(-1))),failedMessage,

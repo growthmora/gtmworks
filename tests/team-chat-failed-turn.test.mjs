@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {drawn,unansweredMessage}=await import('../lib/team-chat.ts');
+const {drawn,unansweredMessageId}=await import('../lib/team-chat.ts');
 
 const start=Date.UTC(2026,11,13,10,0,0)/1000;
 let row=0;
@@ -25,7 +25,7 @@ const nourDelivery='b'.repeat(32);
 const person=(name,text,delivery,seconds)=>({id:++row,role:'user',content:`Message from ${name}: ${text}`,platform_message_id:`bot:${delivery}`,timestamp:start+seconds});
 const reply=(text,seconds)=>({id:++row,role:'assistant',content:text,finish_reason:'stop',timestamp:start+seconds});
 const draw=session=>drawn({messages:session,context:session,from:0,newest:true,names:new Map(),agentName:'Mona',agents:new Map(),waits:new Map()});
-const failedOf=(session,delivery)=>{ const messages=draw(session); const id=unansweredMessage(session,messages,delivery); return id===null?null:messages.find(message=>message.id===id)?.body??'?'; };
+const failedOf=(session,delivery)=>{ const messages=draw(session); const id=unansweredMessageId(session,messages,delivery); return id===null?null:messages.find(message=>message.id===id)?.body??'?'; };
 
 test('the failed Run is its own message, though another Member wrote after it',()=>{
  const session=[person('Omar','lost hello',omarDelivery,0),person('Nour','my hello',nourDelivery,5)];
