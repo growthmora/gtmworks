@@ -223,6 +223,10 @@ test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({p
  await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'A held one');
  await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ // Its Run has begun on the Engine before the test ends (#3244): Stop shows once the page sent, while the send still goes
+ // through the Engine's calls, each held a while by the disorderly fake. A Run that lands after `afterEach` released the
+ // Runs plays in the next test, under that test's reply and holds, and the Turn sent there waits behind it.
+ await expect.poll(()=>runsIn().filter(run=>run.input==='Message from Omar: A held one'&&run.turnStarted).length,{timeout:20000}).toBe(1);
  // The Viewer reads the Turn and has no composer, so no Stop.
  await expect(viewer.locator('.composer')).toHaveCount(0);
  await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);

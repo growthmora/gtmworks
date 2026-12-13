@@ -226,3 +226,68 @@ test('an answer on its way when the Agent moves is told answered from the old ch
   reader.leave();
  } finally { fake.settings.teamCallGate=null; }
 });
+
+// #3244: the route's frames of a Turn and its prompt reach the watch in either order, and after a stopped Turn: the question
+// is drawn as one card of the Turn that asked it, whichever came first, keyed by the prompt's id. The frames are the route's
+// own, sent down the watch's connection here in each order, so no timing of the fake decides which comes first.
+const routeOf=()=>fake.settings.teamWatches.at(-1).socket;
+const frameTo=(type,generation,seq,payload={})=>routeOf().send(JSON.stringify({method:'event',params:{type,session_id:chat,payload,seq,execution_generation:generation}}));
+const questionOf=(generation,id)=>({kind:'clarify',prompt_id:id,execution_generation:generation,question:'Which plan?',choices:['Starter','Team'],multi_select:false,timeout_s:3600});
+const turnsBegun=()=>reading().filter(event=>event.kind==='turn').map(event=>event.turn);
+async function watched() {
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.teamWatches.some(watch=>watch.socket.readyState===1)&&teamChatAsk(agent,'none')===null,'the watch to attach');
+ await new Promise(resolve=>setTimeout(resolve,30));
+ return reader;
+}
+// The card the open Turn's reader is told, and every card the chat holds.
+async function cardsTold(id) {
+ await until(()=>asks().some(ask=>ask.id===id),'the question to be asked');
+ const lines=await told(seen=>seen.some(line=>'asking' in line));
+ return {told:lines.filter(line=>'asking' in line).map(line=>line.asking.id),held:asks().map(ask=>ask.id),open:reading().filter(event=>event.kind==='asking').map(event=>event.turn)};
+}
+
+for(const order of ['the prompt before the Turn\'s start','the prompt after the Turn\'s start']) test(`a Team chat question is one card of its Turn with ${order}`,async()=>{
+ const reader=await watched();
+ const id='p3244a';
+ if(order.includes('before')) { frameTo('clarify.request',1,1,questionOf(1,id)); frameTo('message.start',1,2); }
+ else { frameTo('message.start',1,1); frameTo('clarify.request',1,2,questionOf(1,id)); }
+ const cards=await cardsTold(id);
+ assert.deepEqual(cards.held,[id],'one card');
+ assert.deepEqual(cards.told,[id],'the open Turn\'s reader is told it');
+ assert.deepEqual(cards.open,[turnsBegun().at(-1)],'of the Turn open now');
+ assert.equal(teamChatAsk(agent,id)?.kind,'question','and it can be answered');
+ reader.leave();
+});
+
+for(const order of ['before','after']) test(`after a stopped Turn, the next Turn's question is one card of that Turn with the prompt ${order} its start`,async()=>{
+ const reader=await watched();
+ frameTo('message.start',1,1); frameTo('message.complete',1,2,{text:'Operation interrupted.',outcome:'cancelled'});
+ await until(ended,'the stopped Turn to end');
+ const id=`p3244s${order}`;
+ if(order==='before') { frameTo('clarify.request',2,1,questionOf(2,id)); frameTo('message.start',2,2); }
+ else { frameTo('message.start',2,1); frameTo('clarify.request',2,2,questionOf(2,id)); }
+ const cards=await cardsTold(id);
+ assert.deepEqual(cards.held,[id]);
+ assert.deepEqual(cards.told,[id]);
+ assert.deepEqual(cards.open,[turnsBegun().at(-1)]);
+ assert.equal(turnsBegun().length,2);
+ reader.leave();
+});
+
+for(const order of ['before','after']) test(`a Turn the watch never read the end of is over once the next Turn's frames come: its question, ${order} its start, is one card of the new Turn`,async()=>{
+ const reader=await watched();
+ // The stopped Turn's end is not read (it came while the watch was away, or is late): the next generation's frames say it is over.
+ frameTo('message.start',1,1); frameTo('agent.step',1,2,{step:1});
+ await until(()=>turnsBegun().length===1,'the first Turn to begin');
+ const id=`p3244u${order}`;
+ if(order==='before') { frameTo('clarify.request',2,1,questionOf(2,id)); frameTo('message.start',2,2); }
+ else { frameTo('message.start',2,1); frameTo('clarify.request',2,2,questionOf(2,id)); }
+ const cards=await cardsTold(id);
+ assert.deepEqual(cards.held,[id],'one card');
+ assert.deepEqual(cards.told,[id],'told to the reader of the Turn open now');
+ assert.deepEqual(cards.open,[turnsBegun().at(-1)],'of the new Turn, never the one before');
+ assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.turn),[turnsBegun()[0]],'the Turn before is told ended');
+ assert.equal(teamChatAsk(agent,id)?.kind,'question');
+ reader.leave();
+});
