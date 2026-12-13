@@ -10,8 +10,10 @@ export const realGh = (args, input) => execFileSync('gh', args, { encoding: 'utf
 /** Every page of a REST list, up to `cap` pages; past the cap it fails, so a list cut short is never read as whole (#2927). */
 export function pages(gh, path, cap = 50) {
   const all = [];
-  for (let page = 1; page <= cap; page++) {
+  // One page past the cap is read too: a list of exactly `cap` full pages is whole when that page is empty.
+  for (let page = 1; page <= cap + 1; page++) {
     const items = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`]));
+    if (page > cap && items.length > 0) break;
     all.push(...items);
     if (items.length < 100) return all;
   }

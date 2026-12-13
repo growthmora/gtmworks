@@ -188,19 +188,24 @@ test('the closes of 2026-12-12 that only proved earlier fixes held open no desig
       .map(([number, time, failed]) => at(number, 'render or timer', `2026-12-12T${time}Z`, failed)),
     ...[[1911, '13:35:18', '2026-12-12T09:08:10Z'], [1942, '16:13:27', '2026-12-08T07:41:04Z'], [2101, '11:35:58', '2026-12-11T18:31:06Z'], [2439, '16:13:28', '2026-12-11T18:28:02Z'], [1740, '18:29:24', '2026-12-06T18:29:43Z'], [2097, '20:37:54', '2026-12-09T04:22:37Z'], [2652, '20:37:55', '2026-12-11T21:54:40Z']]
       .map(([number, time, failed]) => at(number, 'test wait', `2026-12-12T${time}Z`, failed)),
+    // #3082's: no design issue of "several reads" had closed, so these three, whose tests last failed on 9, 10 and 12
+    // December, are the shape met three times in 14 days; triage kept #3082 open as real work (the Plan board's reads).
+    ...[[2124, '11:35:59', '2026-12-09T14:05:30Z'], [2412, '11:36:00', '2026-12-10T14:25:15Z'], [2474, '18:29:25', '2026-12-12T12:08:36Z']]
+      .map(([number, time, failed]) => at(number, 'several reads', `2026-12-12T${time}Z`, failed)),
   ];
   const designs = [
     { number: 2858, state: 'closed', closed_at: '2026-12-12T06:56:39Z', body: designIssue('render or timer', [{ number: 2437, title: 'a', body: '' }, { number: 2467, title: 'b', body: '' }, { number: 2484, title: 'c', body: '' }]).body },
     { number: 2848, state: 'closed', closed_at: '2026-12-12T06:56:34Z', body: designIssue('test wait', [{ number: 2374, title: 'a', body: '' }, { number: 2438, title: 'b', body: '' }, { number: 2466, title: 'c', body: '' }, { number: 2491, title: 'd', body: '' }]).body },
   ];
   const evening = Date.parse('2026-12-12T22:15:00Z');
-  assert.deepEqual(designPlan({ flaky, designs, now: evening }), [], 'only #2813 (no recording, so its stamp) and #1911 failed after their shape\'s design issue closed: one each');
-  // Counted by their closes, as before, the same issues opened both design issues.
+  assert.deepEqual(designPlan({ flaky, designs, now: evening }).map(plan => [plan.shape, plan.action, plan.issues]), [['several reads', 'open', [2124, 2412, 2474]]],
+    'of render or timer and test wait only #2813 (no recording, so its stamp) and #1911 failed after their shape\'s design issue closed: one each, so neither opens');
+  // Counted by their closes, as before, the same issues opened all three.
   const byClose = designPlan({ flaky: flaky.map(issue => ({ ...issue, failedAt: undefined })), designs, now: evening });
-  assert.deepEqual(byClose.map(plan => [plan.shape, plan.action, plan.issues.length]), [['render or timer', 'open', 11], ['test wait', 'open', 7]]);
+  assert.deepEqual(byClose.map(plan => [plan.shape, plan.action, plan.issues.length]), [['several reads', 'open', 3], ['render or timer', 'open', 11], ['test wait', 'open', 7]]);
   // Three tests that failed again after it closed are the shape back in new places: they open the next design issue.
   const again = ['2026-12-12T10:00:00Z', '2026-12-12T12:00:00Z', '2026-12-12T14:00:00Z'].map((failed, index) => at(3200 + index, 'test wait', '2026-12-12T21:00:00Z', failed));
-  assert.deepEqual(designPlan({ flaky: [...flaky, ...again], designs, now: evening }).map(plan => [plan.shape, plan.issues]), [['test wait', [1911, 3200, 3201, 3202]]]);
+  assert.deepEqual(designPlan({ flaky: [...flaky, ...again], designs, now: evening }).map(plan => [plan.shape, plan.issues]), [['several reads', [2124, 2412, 2474]], ['test wait', [1911, 3200, 3201, 3202]]]);
 });
 
 test('a stamp is written once and replaced by a later close', () => {
@@ -327,7 +332,7 @@ test('count reads each stamped issue\'s recorder comments, and an issue whose te
   const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
   const old = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(5), 2: recorded(4), 3: recorded(6) } } });
   assert.equal(old.result.status, 0, old.result.stderr);
-  assert.deepEqual(old.made.filter(call => call[1]?.endsWith('/comments') && call.includes('--paginate')).map(call => call[1]), ['repos/o/r/issues/1/comments', 'repos/o/r/issues/2/comments', 'repos/o/r/issues/3/comments']);
+  assert.deepEqual(old.made.filter(call => call[1]?.endsWith('/comments') && call.includes('--paginate')).map(call => call[1]), [1, 2, 3].map(number => `repos/o/r/issues/${number}/comments`));
   assert.equal(old.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'their tests last failed before the design issue closed');
   const fresh = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(2), 2: recorded(1.5), 3: recorded(1) } } });
   const opened = fresh.made.filter(call => call.some(arg => arg.startsWith('title=')));

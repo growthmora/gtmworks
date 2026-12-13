@@ -273,8 +273,9 @@ test('every page of the closed p0 list is read, and events past their page cap f
   const out = file(cut, [testItem]);
   assert.deepEqual(cut.written.map(item => item.path), ['repos/o/r/issues']);
   assert.ok(out.logged.some(line => /could not read the events of #39/.test(line)));
-  assert.throws(() => pages(fakeGh({ events: { 7: noise } }).gh, 'repos/o/r/issues/7/events', 20), /more than 20 pages/);
-  assert.equal(pages(fakeGh({ events: { 7: noise.slice(0, 1999) } }).gh, 'repos/o/r/issues/7/events', 20).length, 1999);
+  assert.throws(() => pages(fakeGh({ events: { 70: [...noise, noise[0]] } }).gh, 'repos/o/r/issues/70/events', 20), /more than 20 pages/);
+  assert.equal(pages(fakeGh({ events: { 70: noise.slice(0, 1999) } }).gh, 'repos/o/r/issues/70/events', 20).length, 1999);
+  assert.equal(pages(fakeGh({ events: { 70: noise } }).gh, 'repos/o/r/issues/70/events', 20).length, 2000, 'and so at the cap itself');
 });
 
 // The command lines the workflow's ticket job runs: the run's jobs and each shard's report in, one ticket a line out; and
