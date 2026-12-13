@@ -186,6 +186,37 @@ test('a repeat\'s complete circle drawn before another person completed it marks
   await drawn();
 });
 
+test('a repeat\'s tick and circle kept drawn while a save\'s answer moves the card on mark the date drawn (#3082, CodeRabbit on #3135)', async () => {
+  for (const press of [() => cardWindow.querySelector('.card-due-tick'), () => cardWindow.querySelector('[data-focus="done"]')]) {
+    await readWith({ repeat: 'weekly' });
+    card.openCard('c1', { push: false });
+    await drawn();
+    // The Add checklist form is open: the card behind it is not drawn again under the person's hands.
+    card.openPopover('checklist', null, 'checklist');
+    await drawn();
+    const title = cardWindow.querySelector('#card-title');
+    title.value = 'Shoot again';
+    title.dispatchEvent(new Event('blur'));
+    await drawn();
+    // The controls as the rename drew them, with this week's date.
+    const control = press();
+    // Another person completed this week's date meanwhile: the rename's answer brings next week's onto the same card.
+    const next = '2026-12-27T12:00:00.000Z';
+    only('PATCH', 'cards/c1').answer(cardOf('Shoot again', { repeat: 'weekly', due: next }));
+    await drawn();
+    assert.equal(onBoard().due, next, 'the card the board holds has moved on');
+    assert.equal(press(), control, 'while the control drawn with this week\'s date stays');
+    if (control.classList.contains('card-due-tick')) { control.checked = true; control.dispatchEvent(new Event('change')); } else control.click();
+    await drawn();
+    const save = only('PATCH', 'cards/c1');
+    assert.deepEqual(save.body, { complete: true, due }, 'the date the person saw is the one sent');
+    save.answer(cardOf('Shoot again', { repeat: 'weekly', due: next }));
+    await drawn();
+    card.closeCard(false);
+    await drawn();
+  }
+});
+
 test('an attachment\'s name form left untouched while another person renamed it saves nothing over the new name (#3082, CodeRabbit on #3135)', async () => {
   const link = name => ({ id: 'a1', name, url: 'https://example.com/brief', at: '2026-12-12T10:00:00Z' });
   await readWith({ attachments: [link('Brief')] });
