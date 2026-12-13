@@ -4,6 +4,7 @@ promise: (#1332)
 promise: An unticked line passes only when it is a findings line (`<title> — from <source>`) with the link to a comment (`#issuecomment-`) on an issue the body closes by a closing keyword, in this repository: no link, the issue's own address, a comment on another issue, an issue only mentioned, another repository's, a charter line or an ordinary acceptance line fails (#3130).
 promise: The step reads the closed issue and the comment the link names over `gh api` with the job's token (`issues: read`): the line passes only when the issue carries the findings-ticket mark, lists the line's title and holds the comment; a missing comment, a comment on another issue, an issue without the mark, a line the ticket does not list or a read that fails each fail with the reason, and a ticked body reads nothing (#3136).
 promise: A line is listed when one of the ticket's findings lines, as written, starts it, so a title that holds ` — from ` passes copied whole and fails with its source changed or extended (`#30011`, `…/pull/3001/files`): only nothing, or the answer after a space or `:`, `,`, `;` and a space, may follow it; a line a person shortened still passes by its title; the closing rule's refusals name the ticket's own line (#3179).
+promise: Read against a line as written, the answer link must follow it: a link the finding's own source cites answers nothing (#3188).
 runtime: 0.5 s
 also guarded by: —
 decision: new

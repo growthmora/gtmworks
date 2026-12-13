@@ -152,6 +152,12 @@ test('an answered line whose title holds the source separator passes as the tick
   const url = answered({ 'repos/o/r/issues/3012': { ...ticket([]), body: `${MARK}\n\n## Acceptance\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001 <!-- finding: a%20%E2%80%94%20from%20b -->\n` } });
   assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 0);
   assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from https://github.com/o/r/pull/3001/files: judged wrong, answered at ${answer}\n`, 'o/r', url).status, 1, 'a source the line extends is another source');
+  // A finding whose own source cites the comment, copied with nothing after it, carries no answer (CodeRabbit's review of #3188).
+  const cited = answered({ 'repos/o/r/issues/3012': { ...ticket([]), body: `${MARK}\n\n## Acceptance\n\n- [ ] A — from B — from ${answer} <!-- finding: a%20%E2%80%94%20from%20b -->\n` } });
+  const quoted = run(`Closes #3012\n\n- [ ] A — from B — from ${answer}\n`, 'o/r', cited);
+  assert.equal(quoted.status, 1);
+  assert.match(quoted.stderr, /is in the finding as #3012 wrote it, not in its answer/);
+  assert.equal(run(`Closes #3012\n\n- [ ] A — from B — from ${answer}: judged wrong, answered at ${answer}\n`, 'o/r', cited).status, 0);
   // A line a person shortened to its title still passes by its title.
   assert.equal(run(`Closes #3012\n\n- [ ] The key field blurs — from the review: judged wrong, answered at ${answer}\n`, 'o/r', answered()).status, 0);
 });

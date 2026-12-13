@@ -22,10 +22,10 @@ export const needsState = labels => !labels.some(label => STATES.includes(label)
  * and written here because the workflow checks out this one file. */
 export const FINDINGS_TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
 
-/** Who may open a findings ticket: a person with write access (a session files with its owner's token) or a workflow's bot.
- * An issue an outsider writes the mark into is triaged like any other (CodeRabbit's review of #3188). */
-const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-const filedByTrusted = issue => TRUSTED.includes(issue.author_association) || issue.user?.type === 'Bot';
+/** Who may open a findings ticket: the repository's owner (a session files with its owner's token) or a workflow's bot. An
+ * organization member or a collaborator may hold read access alone, so an issue anyone else writes the mark into is
+ * triaged like any other (CodeRabbit's reviews of #3188). */
+const filedByTrusted = issue => issue.author_association === 'OWNER' || issue.user?.type === 'Bot';
 
 const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
 

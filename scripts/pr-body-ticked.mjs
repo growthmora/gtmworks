@@ -25,11 +25,15 @@ const body = process.env.PR_BODY ?? '';
 const repository = process.env.GITHUB_REPOSITORY ?? '';
 const closed = closedBy(body, repository);
 const reasons = [];
-/** Whether the ticket lists the line: one of its findings lines, as written (`findingTexts`), starts it, so a title that
- * holds ` — from ` itself is read whole (#3179); else, for a line a person shortened, its text before its first ` — from `
- * is a title the ticket lists. */
-const lists = (ticketBody, text, title) => findingTexts(ticketBody).some(written => text.startsWith(written) && answerFollows(text.slice(written.length)))
-  || listed(ticketBody, title);
+/** The answer the line adds to a findings line the ticket lists, or undefined when it lists none: one of its findings lines,
+ * as written (`findingTexts`), starts the line, so a title that holds ` — from ` itself is read whole (#3179), and the answer
+ * is what follows it, so a link the finding's own source cites answers nothing; else, for a line a person shortened, its
+ * text before its first ` — from ` is a title the ticket lists, and the answer is read from the whole line. */
+function answerOf(ticketBody, text, title) {
+  const written = findingTexts(ticketBody).find(line => text.startsWith(line) && answerFollows(text.slice(line.length)));
+  if (written !== undefined) return text.slice(written.length);
+  return listed(ticketBody, title) ? text : undefined;
+}
 /** What may follow a written line: nothing, or the answer after a space or a `:`, `,` or `;` and a space, so a source the
  * line extends (`#30011`, `…/pull/3001/files`) is another source. */
 const answerFollows = rest => rest === '' || /^(\s|[:,;](\s|$))/.test(rest);
@@ -39,7 +43,9 @@ function refusal(text, title, name, number, id) {
   let issue;
   try { issue = JSON.parse(realGh(['api', `repos/${name}/issues/${number}`])); } catch (error) { return `could not read #${number}: ${firstLineOf(error)}`; }
   if (!String(issue.body ?? '').includes(TICKET)) return `#${number} is no findings ticket (it carries no \`${TICKET}\` mark)`;
-  if (!lists(issue.body, text, title)) return `#${number} does not list ${JSON.stringify(title)}`;
+  const answer = answerOf(issue.body, text, title);
+  if (answer === undefined) return `#${number} does not list ${JSON.stringify(title)}`;
+  if (!answer.includes(`/issues/${number}#issuecomment-${id}`)) return `the link to comment ${id} is in the finding as #${number} wrote it, not in its answer`;
   let comment;
   try { comment = JSON.parse(realGh(['api', `repos/${name}/issues/comments/${id}`])); } catch (error) { return `could not read comment ${id} on #${number}: ${firstLineOf(error)}`; }
   const on = String(comment.issue_url ?? '').match(/\/issues\/(\d+)$/)?.[1];

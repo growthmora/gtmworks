@@ -74,11 +74,12 @@ test('a findings ticket opened with no state is read once and left, never labell
   assert.equal(run({ issue: 27, repository: 'o/r', gh: bot.gh }), 'left', 'a workflow\'s bot files one too');
 });
 
-// CodeRabbit's review of #3188: the mark is text anyone can write into an issue, so only a filer with write access, or a
-// workflow's bot, takes the triage label off an issue.
-test('an issue an outsider opened with the findings-ticket mark still gets needs-triage', t => {
+// CodeRabbit's reviews of #3188: the mark is text anyone can write into an issue, so only the repository's owner, whose
+// token a session files with, or a workflow's bot takes the triage label off an issue.
+test('an issue anyone but the owner or a bot opened with the findings-ticket mark still gets needs-triage', t => {
   quiet(t);
-  for (const author_association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR']) {
+  // A member or a collaborator may hold read access alone.
+  for (const author_association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'MEMBER', 'COLLABORATOR']) {
     const { gh } = fakeGh([], TICKET, { author_association, user: { type: 'User' } });
     assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'labelled', author_association);
   }
