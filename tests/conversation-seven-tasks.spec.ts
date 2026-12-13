@@ -387,9 +387,10 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
  // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
- // The Turn's end is heard after its reply is drawn, and the read must cover it too: the wait is on the sidebar's own
- // answer, which dates the row by the last thing the server heard, not on the database's read time against the reply's.
- await expect.poll(()=>unreadInSidebar(page,conversation),{timeout:30000}).toBe(false);
+ // The Turn's end is heard after its reply is drawn, and the read must cover it too: the Turn is waited out first, then
+ // the sidebar's own answer, which dates the row by the last thing the server heard, not the database's read time.
+ await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
+ await expect.poll(()=>unreadInSidebar(page,conversation),{timeout:20000}).toBe(false);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});
