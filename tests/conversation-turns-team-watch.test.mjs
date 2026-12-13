@@ -390,6 +390,27 @@ test('a Stop on a Turn whose model is slow goes through the watch with the Turn\
  reader.leave();
 });
 
+// #3225: the Stop reads the stopped Turn's own row before it is sent. A Turn that ends while that row is read is over: nothing
+// is sent and nothing is marked, so the Stop record of a Turn that began meanwhile is never replaced by this one's.
+test('a Stop whose Turn ends while its row is read is told as over: the Engine is asked nothing and nothing is marked',async()=>{
+ fake.settings.liveHold=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: a held one.\nREPLY held');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ fake.settings.sessionDelay=1000;
+ try {
+  const stopping=stopTeamChatTurn(agent);
+  fake.settings.release(run);
+  await until(ended,'the Turn to end');
+  assert.deepEqual(await stopping,{state:'over'});
+ } finally { fake.settings.sessionDelay=0; }
+ assert.deepEqual(fake.settings.teamCalls,[],'nothing reached the route');
+ assert.ok(!fake.settings.turnStops.some(call=>call.session===chat),'nothing is marked');
+ assert.deepEqual(reading().filter(event=>event.kind==='end').map(event=>event.outcome),['done']);
+ reader.leave();
+});
+
 test('a Stop with no Turn open or after the Turn ended asks the Engine nothing, and with no watch attached it is told unreachable',async()=>{
  assert.deepEqual(await stopTeamChatTurn(agent),{state:'unreachable'},'no watch is held, so nothing says the chat is idle');
  const reader=watchTeamChat(connection,{agent,company});
@@ -426,6 +447,8 @@ test('a Stop that reaches the Engine after the Turn ended, which answers the ses
  const run=await start('Message from Mona: a held one.\nREPLY held');
  await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
  const stopping=stopTeamChatTurn(agent);
+ // The Turn ends once the Stop is on its way (one that ends while its row is read sends nothing, #3225).
+ await until(()=>fake.settings.teamCalls.length===1,'the Stop to be sent');
  fake.settings.release(run);
  await until(ended,'the Turn to end');
  assert.deepEqual(await stopping,{state:'over'});

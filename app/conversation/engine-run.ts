@@ -26,7 +26,7 @@ import { shelfChanged } from '@/app/conversation/shelf';
 // settled (answered here or in another tab, or no longer waited on), until the Run's end.
 // `at`: when this page first saw it settle, the time a settled request shows.
 // `partsBefore` (#3225): how many question parts the followed Turn asked before this card, so the thread knows the session's
-// own copy of it by its place (sessionAheadOfLive, below).
+// own copy of it by its place (sessionAheadOfLive, below); none once the Turn's count is not known (a recovered question).
 export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null,partsBefore?:number};
 // The words of each part a card asks (#3225): a question's parts, or its one text; a Permission request asks none.
 const questionTexts=(card:LiveAsking)=>card.kind==='question'?card.parts?.map(part=>part.text)??[card.text]:[];
@@ -109,7 +109,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  // The question parts each card of the followed Turn came after, by the card's id (#3225): a read again replays the Turn's
  // cards from its start, so each is counted once.
- const askedParts=useRef<{run:string,before:Map<string,number>,total:number}|null>(null);
+ const askedParts=useRef<{run:string,before:Map<string,number>,total:number,known:boolean}|null>(null);
  // A limit a day or more away that a page opened after (#2520): the Turn's end said it, and its retry waits for a press.
  const [unfinished,setUnfinished]=useState<Unfinished|null>(()=>limited?{end:'ended',outcome:'failed',cause:'rateLimit',resetsAt:limited,armable:true}:null);
  const [retry,setRetryState]=useState<Retry|null>(null);
@@ -249,10 +249,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
         // and is read again, so it stays in the thread where it was asked.
         if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
-        if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0};
+        if(askedParts.current?.run!==card.run) askedParts.current={run:card.run,before:new Map(),total:0,known:true};
         const parts=askedParts.current;
+        // A question recovered from the Engine's playback may follow questions this read was never told: from it on, the
+        // Turn's count is not known, and no card is matched to the session's copies by its place.
+        if(card.kind==='question'&&card.recovered) parts.known=false;
         if(!parts.before.has(card.id)) { parts.before.set(card.id,parts.total); parts.total+=questionTexts(card).length; }
-        const partsBefore=parts.before.get(card.id);
+        const partsBefore=parts.known?parts.before.get(card.id):undefined;
         setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null,partsBefore});
        }
        else if('settled' in line) settle(line.settled);
@@ -438,13 +441,15 @@ export function repliedInRead(messages:readonly ConversationMessage[],row:number
 // asked before this card (the live read's `asking` lines, counted above), so the session's questions after the person's last message (a steer aside) hold the card's own
 // copies from there; one that holds fewer has not read this card yet, and its settled copies are earlier questions, which may
 // be in the same words. While the read is ahead, the thread draws its settled copies and not the live card, so the question
-// is one card, never two.
-export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null):boolean {
+// is one card, never two. `row`, the Engine's row of the followed Turn's message when known: a read whose last person message is
+// another, an earlier Turn's read not yet caught up, holds none of this card's copies.
+export function sessionAheadOfLive(messages:ConversationMessage[],asking:Asking|null,row:number|null=null):boolean {
  const texts=asking?questionTexts(asking.card):[];
  if(!asking||asking.settled||asking.partsBefore===undefined||!texts.length) return false;
  const before=asking.partsBefore;
  // A steer is the person's words inside the Turn, not the message that began it.
  const lastPerson=messages.findLastIndex(message=>message.author==='person'&&!message.steer);
+ if(row!==null&&messages[lastPerson]?.row!==row) return false;
  const asked=messages.slice(lastPerson+1).flatMap(message=>{ const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null; return card?.kind==='question'?[card]:[]; });
  const copies=asked.slice(before,before+texts.length);
  return copies.length===texts.length&&copies.every((card,at)=>card.question===texts[at]&&card.state!=='open');
