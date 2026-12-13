@@ -1,5 +1,6 @@
 'use client';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useVisitState } from './visit-state';
 import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { markOf } from '@/lib/app-mark.mjs';
@@ -12,7 +13,8 @@ import { SettingsIcon } from './settings-icons';
 // One closed row: its name and its value, and its body below once opened. `saved` is the short tick after a save.
 export function SettingRow({id,title,value,saved=false,children}:{id:string,title:string,value:ReactNode,saved?:boolean,children:ReactNode}) {
  const {t}=useI18n();
- const [open,setOpen]=useState(false);
+ // Open stays open across the remount a save's redraw makes (app/visit-state.ts).
+ const [open,setOpen]=useVisitState(`md-row:${id}`,false);
  return <div className="md-row" id={id}>
   <button type="button" className="panel-row md-row__head" id={`${id}-head`} aria-expanded={open} aria-controls={`${id}-body`} onClick={()=>setOpen(!open)}>
    <span className="panel-row__text"><span className="panel-row__t">{title}</span><span className="panel-row__d md-row__value" id={`${id}-value`}>{value}</span></span>

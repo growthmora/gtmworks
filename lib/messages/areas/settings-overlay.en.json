@@ -97,7 +97,7 @@
   "settingsFind.learning": "what agents learned, skills, notes, improvements, teach",
   "settingsFind.routines": "routines, schedule, every day, automatic, repeating",
   "settingsFind.apps": "apps, connect, integrations, sign in, gmail, calendar",
-  "settingsFind.models": "providers, subscription, model, thinking level, plan",
+  "settingsFind.models": "providers, subscription, model, thinking level, side jobs, plan",
   "settingsFind.voice": "voice, dictation, speech to text, transcription, microphone",
   "settingsFind.tools": "tools' keys, api keys, keys, web search, images, video, secret",
   "settingsFind.usage": "tokens, how much used, consumption, prompts",

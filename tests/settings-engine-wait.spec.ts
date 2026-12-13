@@ -116,7 +116,7 @@ const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['loc
  // An Agent's Advanced settings (#1211): the search box and the left-out line are the frame, the settings fill in.
  {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/settings?agent=${lead}&tab=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
  {name:'Company',address:'/c/rs-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},
- {name:'Models',address:'/c/rs-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('section[aria-labelledby="md-h-stt"]')},
+ {name:'Models',address:'/c/rs-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#md-voice-head')},
  {name:'Usage',address:'/c/rs-learning/settings?section=usage',stored:page=>page.locator('#use-p-7'),filled:page=>page.locator('.sov .panel-empty',{hasText:en('usageNone')}).or(page.locator('.use-kpis'))},
  {name:'Learning',address:'/c/rs-learning/settings?section=learning',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('section[aria-labelledby="ln-h-rules"]')},
  {name:'Routines',address:'/c/rs-learning/settings?section=routines',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#sov-h')},

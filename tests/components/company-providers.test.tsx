@@ -48,7 +48,6 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv
 const shown = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].filter(detail => !detail.hidden).map(detail => detail.id);
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
 const open = (id: string) => document.querySelector<HTMLButtonElement>(`#pv-row-${id}`)!.click();
-const back = '2026-12-13T19:40:00.000Z';
 const clock = (iso: string, language: 'en' | 'ar' = 'en') => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 
 // #2702, #2705: a key whose usage ran out says it hit its limit, in its row and its details, as a subscription's does.
@@ -219,6 +218,27 @@ test('an account connected from the dialog closes it and opens in its place once
   await expect.poll(shown).toEqual(['pv-d-key-openrouter']);
   await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
   expect(document.querySelector('#pv-row-key-openrouter')?.getAttribute('aria-expanded')).toBe('true');
+});
+
+// A save draws Settings again from the server, which mounts the list anew (app/settings-redraw.ts): the row open stays open,
+// and an account connected from the dialog still opens in its place.
+test('a redraw that mounts the list anew keeps the open row, and the account just connected from the dialog opens in its place', async () => {
+  let screen = await providers();
+  open('key-anthropic');
+  await expect.poll(shown).toEqual(['pv-d-key-anthropic']);
+  await screen.unmount();
+  screen = await render(tree());
+  await expect.poll(shown).toEqual(['pv-d-key-anthropic']);
+  await screen.unmount();
+  const none = keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }] });
+  screen = await render(tree({ signIns: signIns('notConnected', 'notConnected'), keys: none }));
+  await screen.getByRole('button', { name: en.providersAdd }).click();
+  await screen.getByRole('button', { name: /^OpenRouter/ }).click();
+  await screen.unmount();
+  screen = await render(tree({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: true }] }) }));
+  await expect.poll(shown).toEqual(['pv-d-key-openrouter']);
+  await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
+  await screen.unmount();
 });
 
 test('on a phone a row opens in place under itself, and nothing runs off the side, in Arabic too', async () => {

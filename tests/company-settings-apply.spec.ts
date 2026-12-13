@@ -11,10 +11,10 @@ import { frequentLoops, workerPasses } from './server-time';
 // #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. RS
 // Learning was updated from a release that stored each Agent's choice: the database still says the Critic chose Claude
 // Opus and "Asks first", while its profile runs on ChatGPT, as Lead's does. The update writes nothing to the Engine, and
-// every Agent's page shows the model its profile holds. An Administrator then applies Claude Sonnet as the default model,
-// after a confirmation that names each Agent written over: every Agent's profile holds it, each Agent's page shows it,
-// the Company's shared space is never written and no choice is stored. The Critic set alone to another model is counted
-// as differing and keeps it until the next apply writes over it. An Agent the main Agent makes starts with the main
+// every Agent's page shows the model its profile holds. An Administrator then picks Claude Sonnet as the default model,
+// applied at once with a Saved tick and Undo (#2705): every Agent's profile holds it, each Agent's page shows it, the
+// Company's shared space is never written and no choice is stored. The Critic set alone to another model is counted as
+// differing and keeps it until the next pick writes over it. An Agent the main Agent makes starts with the main
 // Agent's model (the worker's own path is company-profiles.test.mjs's). A Manager reads it and cannot apply it. Every
 // Agent learns by itself (#1483): no page offers a learning mode, and a new Agent is given no write approval even when
 // the main Agent's profile holds both on.
@@ -77,18 +77,16 @@ async function agentPage(page:Page,agent:string) {
  await expect(page.locator('#set-learning-val')).toHaveCount(0);
  return {model};
 }
-// The Administrator picks a value and presses the section's Apply; the confirmation names the Agents written over.
-async function apply(page:Page,{choice,button,over}:{choice:string,button:string,over:string[]}) {
+// The Administrator opens the closed row and picks a value: it is applied to every Agent at once (#2705).
+async function apply(page:Page,{row,choice}:{row:string,choice:string}) {
+ const head=page.locator(`#${row}-head`);
+ await expect(head).toBeVisible({timeout:30000});
+ await hydrated(head);
+ if(await head.getAttribute('aria-expanded')!=='true') await head.click();
  await expect(page.locator(`#${choice}`)).toBeVisible({timeout:30000});
- await hydrated(page.locator(`#${choice}`));
+ const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
  await page.locator(`#${choice}`).click();
  await expect(page.locator(`#${choice}`)).toHaveAttribute('aria-checked','true');
- await page.locator(`#${button}`).click();
- const dialog=page.locator('dialog.cf-dlg');
- await expect(dialog).toBeVisible();
- expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
- const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
- await dialog.getByRole('button',{name:'Apply to every agent'}).click();
  expect((await answered).status()).toBe(200);
 }
 
@@ -101,7 +99,8 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  // the file began, so each pass that ends from here ran over it whole: one of each is enough.
  await workerPasses(frequentLoops,1);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${gptName}.`,{timeout:30000});
+ await expect(page.locator('#md-default-value')).toHaveText(gptName,{timeout:30000});
+ await expect(page.locator('#md-default-held')).toHaveCount(0);
  for(const agent of [lead,critic]) {
   const shown=await agentPage(page,agent);
   await expect(shown.model.getByRole('radio',{name:/^gpt-5\.5/})).toHaveAttribute('aria-checked','true');
@@ -115,6 +114,8 @@ test('after the update every Agent\'s page shows the model its profile holds, an
   for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/settings?section=agents&agent=${critic}`]) {
    await page.goto(at);
    await expect(page.locator('.dp-sec').first()).toBeVisible({timeout:30000});
+   const closed=page.locator('.md-row__head[aria-expanded="false"]');
+   while(await closed.count()) await closed.first().click();
    await page.waitForLoadState('networkidle');
    const text=await page.locator('body').innerText();
    for(const said of ['Follows the default','Follow the company','ماشي على الافتراضي','زي الشركة']) expect(text,`${at} in ${language}`).not.toContain(said);
@@ -125,9 +126,11 @@ test('after the update every Agent\'s page shows the model its profile holds, an
 
 test('an Administrator applies a default model, and each Agent\'s page shows it; nothing is stored', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await apply(page,{choice:'mdl-def-anthropic-claude-sonnet-4-6',button:'md-default-apply',over:['Lead','Critic']});
+ await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
  await expect(page.getByText('Default model applied to every agent.')).toBeVisible();
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`);
+ await expect(page.locator('#md-default-saved')).toBeVisible();
+ await expect(page.locator('#md-default-value')).toHaveText(sonnetName);
+ await expect(page.getByRole('button',{name:'Undo'})).toBeVisible();
  await testInfo.attach('default-model-applied',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  for(const profile of [co,criticProfile]) expect(modelAt(profile),profile).toBe(sonnet);
  expect(modelAt(space),'the shared space holds no model for Agents to follow').toBe(gpt);
@@ -144,7 +147,7 @@ test('an Administrator applies a default model, and each Agent\'s page shows it;
  expect(logged.map(row=>`${row.agent}:${row.setting}`)).toEqual(['Lead:model','Critic:model']);
 });
 
-test('an Agent set alone to another model is counted as differing and keeps it until an apply is confirmed', async({page},testInfo)=>{
+test('an Agent set alone to another model is counted as differing and keeps it until the next pick', async({page},testInfo)=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?section=agents&agent=${critic}`);
  const models=page.locator('#set-model');
  await expect(models.getByRole('radio',{name:/^gpt-5\.5/})).toBeVisible({timeout:30000});
@@ -159,17 +162,12 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await page.goto('/c/rs-learning/settings?section=models');
  await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnetName} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
- // Cancel writes nothing; an apply confirmed writes over it.
- await hydrated(page.locator('#md-default-apply'));
- await page.locator('#md-default-apply').click();
- const dialog=page.locator('dialog.cf-dlg');
- await expect(dialog).toContainText('One agent runs on another model. Applying writes over it:');
- expect(await dialog.locator('.cf-row').allTextContents()).toEqual(['Critic']);
- await dialog.getByRole('button',{name:'Cancel'}).click();
- await expect(dialog).toHaveCount(0);
+ // Opening the row writes nothing; picking the model most of them run on writes over the one that differs.
+ await page.locator('#md-default-head').click();
  expect(modelAt(criticProfile)).toBe(gpt);
- await apply(page,{choice:'mdl-def-anthropic-claude-sonnet-4-6',button:'md-default-apply',over:['Critic']});
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`);
+ await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
+ await expect(page.locator('#md-default-held')).toHaveCount(0);
+ await expect(page.locator('#md-default-value')).toHaveText(sonnetName);
  expect(modelAt(criticProfile)).toBe(sonnet);
 });
 
@@ -198,9 +196,10 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
 test('a Manager reads the default model with no control, and cannot apply it', async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-default');
- await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${sonnetName}.`,{timeout:30000});
+ await expect(page.locator('#md-default-value')).toHaveText(sonnetName,{timeout:30000});
+ await page.locator('#md-default-head').click();
+ await expect(section.getByText('Only an Administrator changes a model.')).toBeVisible();
  await expect(section.getByRole('radio')).toHaveCount(0);
- await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  const from=fake.settings.managementRequests.length;
  const refused=await page.evaluate(async company=>Promise.all([{setting:'model',value:'openai-codex/gpt-5.5'}].map(async body=>
   (await fetch('/api/agent-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})})).status)),company);

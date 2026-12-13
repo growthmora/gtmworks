@@ -10,7 +10,6 @@
   "settingsModels": "Providers",
   "settingsModelsSub": "The subscription the agents run on, and the model and thinking level every new agent starts with.",
   "settingsModelsDefault": "Default model",
-  "settingsModelsEffort": "How much it thinks before replying (default)",
   "settingsModelsEach": "Each agent",
   "settingModel": "Main model",
   "settingSubagentModel": "Sub-agent model",

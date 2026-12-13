@@ -57,7 +57,7 @@ test.afterAll(async()=>{ await fake?.close(); await new Promise(done=>openCode?.
 
 // Each section, what gtmworks stores that it draws at once, and what fills in from the Engine.
 const sections:{name:string,address:string,stored:string,filled:string}[]=[
- {name:'Models',address:'/c/rs-learning/settings?section=models',stored:'#sov-h',filled:'section[aria-labelledby="md-h-stt"]'},
+ {name:'Models',address:'/c/rs-learning/settings?section=models',stored:'#sov-h',filled:'#md-voice-head'},
  {name:'Apps',address:'/c/rs-learning/settings?section=apps',stored:'#sov-h',filled:'#apps-q'},
  {name:'Company',address:'/c/rs-learning/settings?section=company',stored:'#co-name',filled:'#co-tools'},
  {name:'Learning',address:'/c/rs-learning/settings?section=learning',stored:'#sov-h',filled:'section[aria-labelledby="ln-h-rules"]'},

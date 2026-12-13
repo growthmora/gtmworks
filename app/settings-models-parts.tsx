@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { AgentsStatus } from './settings-providers-status';
@@ -12,6 +12,7 @@ import type { ProviderKeysData, ProviderModelsData } from './settings-providers'
 import { answeringAccounts, entriesOf, knownProviders, providerName } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
 import { useSavedEach } from './settings-saved';
+import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
 
 type Part='signIns'|'keysOut'|'models'|'keys'|'providers'|'speech';
@@ -65,7 +66,8 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const answering=choices&&listed?agentsAnswering({agents:agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]})),
   accounts:accountsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
  // The row the status part opens, and the dialog it opens on a provider whose account was removed.
- const [opened,setOpened]=useState<string|null>(null); const [adding,setAdding]=useState<string|null|false>(false);
+ // A save draws the section again from the server, which mounts it anew: the row and the dialog open stay open.
+ const [opened,setOpened]=useVisitState<string|null>(`pv-open:${company}`,null); const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
  const openAccount=(provider:string)=>{ const entry=entries.find(found=>found.provider===provider); if(entry) setOpened(entry.id); else if(owner) setAdding(provider); };
  const nameOf=(provider:string|null)=>providerName(t,provider,entries,keyRows,choices?.default.options?.find(option=>option.provider===provider)?.providerName);
  // Each picker's group: the account's name and its state, working accounts first.

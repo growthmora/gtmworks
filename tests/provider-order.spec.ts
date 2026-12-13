@@ -44,14 +44,15 @@ const pool=()=>({codex:fake.settings.defaultPool['openai-codex'].map(row=>[row.i
  singleton:fake.settings.defaultCredentials['openai-codex']});
 const engineBefore={codex:[['c0dex1',tokens[0]],['c0dex2',tokens[1]]],claude:[['c1aude',tokens[2]]],singleton:tokens[0]};
 const signInsAsked=()=>fake.settings.managementRequests.filter(request=>(request.path??'').startsWith('/api/providers/oauth')&&request.method!=='GET').length;
-const ordered=['OpenRouter API key · Key saved','ChatGPT Subscription · Switched off','ChatGPT 2 Subscription · Connected','Claude Subscription · Connected'];
+const ordered=['OpenRouter Working','ChatGPT Switched off','ChatGPT 2 Working','Claude Working'];
 
 test('the Owner moves the key first and switches a ChatGPT off; both stay after a reload, and switching it on needs no new sign-in', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT 2 Subscription · Connected','Claude Subscription · Connected',
-  'OpenRouter API key · Key saved','Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working',
+  'OpenRouter Working','Add an account']);
  const asked=signInsAsked();
- await expect(async()=>{ await page.locator('#pv-row-key-openrouter').click(); await expect(page.locator('#pv-d-key-openrouter')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // A row opens in place under itself (#2705); pressed before the page is ready, it is pressed again.
+ await expect(async()=>{ if(await page.locator('#pv-row-key-openrouter').getAttribute('aria-expanded')!=='true') await page.locator('#pv-row-key-openrouter').click(); await expect(page.locator('#pv-d-key-openrouter')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  await testInfo.attach('order-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  const keyDetail=page.locator('#pv-d-key-openrouter');
  await expect(keyDetail.locator('#pv-d-key-openrouter-place')).toHaveText('4 of 4');
@@ -69,7 +70,7 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Switched off');
 
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual([...ordered,'Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual([...ordered,'Add an account']);
  expect(kept()).toEqual([
   {company_id:company,provider:'openrouter',account:'key',place:0,enabled:true},{company_id:company,provider:'openai-codex',account:'c0dex1',place:1,enabled:false},
   {company_id:company,provider:'openai-codex',account:'c0dex2',place:2,enabled:true},{company_id:company,provider:'anthropic',account:'c1aude',place:3,enabled:true}]);
@@ -85,9 +86,9 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await testInfo.attach('order-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
  await first.getByRole('switch',{name:'Use ChatGPT'}).click();
- await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Connected');
+ await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Working');
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['OpenRouter API key · Key saved','ChatGPT Subscription · Connected','ChatGPT 2 Subscription · Connected','Claude Subscription · Connected','Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['OpenRouter Working','ChatGPT Working','ChatGPT 2 Working','Claude Working','Add an account']);
  expect(kept().find(row=>row.account==='c0dex1')).toEqual({company_id:company,provider:'openai-codex',account:'c0dex1',place:1,enabled:true});
  expect(pool()).toEqual(engineBefore);
  expect(signInsAsked()).toBe(asked);
@@ -121,7 +122,7 @@ test('another Company\'s list is its own: the Owner\'s order and switch change n
  await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
  await expect(page.locator('#md-providers')).toBeVisible({timeout:30000});
  // This lane's fake Engine serves every Company the same accounts: Aleem's are in the Engine's order, every one on.
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT 2 Subscription · Connected','Claude Subscription · Connected','Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working','Add an account']);
  expect(kept().every(row=>row.company_id===company)).toBe(true);
  // Nor does an Owner of one Company reorder another's by naming it: Omar is no Owner of a Company he is not in.
  const stranger=await page.request.post('/api/provider-order',{data:{company:'10000000-0000-0000-0000-0000000000ff',intent:'switch',provider:'anthropic',account:'key',enabled:false}});

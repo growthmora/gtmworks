@@ -61,7 +61,8 @@ const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,cha
 const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await watched(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
 
 const rounds=3;
-const section=(page:Page)=>page.locator('section[aria-labelledby="md-h-jobs"]');
+// Side jobs, the last of Models and settings' closed rows (#2705).
+const section=(page:Page)=>page.locator('#md-jobs-head');
 test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context})=>{
  test.setTimeout(10*60*1000);
  await page.setViewportSize({width:1440,height:900});

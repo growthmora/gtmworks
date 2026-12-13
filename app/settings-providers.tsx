@@ -15,6 +15,7 @@ import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionPr
 import { agentsAnswering, type AnsweringAgent } from '@/lib/agents-answering.mjs';
 import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, partial, tileOf, type Entry, type KeyRow } from './settings-accounts';
 import { useSettingsRedraw } from './settings-redraw';
+import { useVisitState } from './visit-state';
 
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
@@ -68,13 +69,14 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const gate={waiting:ordering!==null,saved:setOrdering,unread:read===null};
  // Which row is open, and whether the Add an account dialog is (false: closed; null: open on its grid; a provider: open
  // on that provider's step). The page holds both when the status part opens them too; a list drawn alone holds its own.
- const [ownOpen,setOwnOpen]=useState<string|null>(null); const [ownAdding,setOwnAdding]=useState<string|null|false>(false);
+ // Both outlive the remount a save's redraw makes (app/visit-state.ts), as does the list last seen.
+ const [ownOpen,setOwnOpen]=useVisitState<string|null>(`pv-open-own:${company}`,null); const [ownAdding,setOwnAdding]=useVisitState<string|null|false>(`pv-adding-own:${company}`,false);
  const opened=open!==undefined?open:ownOpen; const setOpened=onOpen??setOwnOpen;
  const adding=addingShown!==undefined?addingShown:ownAdding; const setAdding=onAdding??setOwnAdding;
  // An account the Owner just connected from the dialog opens in its place once the dialog closes, so the sign-in or key
  // that finished is seen where it now lives.
  const listed=entries.map(entry=>entry.id).join(' ');
- const [seen,setSeen]=useState(listed);
+ const [seen,setSeen]=useVisitState(`pv-seen:${company}`,listed);
  if(seen!==listed) {
   setSeen(listed);
   const added=entries.find(entry=>!seen.split(' ').includes(entry.id));
