@@ -38,8 +38,8 @@ const withMark=(href:string,mark:string|null)=>{
  if(mark) url.searchParams.set(redrawMark,mark); else url.searchParams.delete(redrawMark);
  return `${url.pathname}${url.search}${url.hash}`;
 };
-// Looked at each frame until the address passes `ready`, for `settle` at most.
-function whenAddress(ready:(at:string)=>boolean,then:(at:string)=>void,gaveUp=()=>{}) {
+// Looked at each frame until `ready` passes (the address, or the page drawn), for `settle` at most.
+function whenReady(ready:(at:string)=>boolean,then:(at:string)=>void,gaveUp=()=>{}) {
  const until=Date.now()+settle;
  const look=()=>{ const at=here(); if(ready(at)) then(at); else if(Date.now()<until) requestAnimationFrame(look); else gaveUp(); };
  look();
@@ -48,8 +48,9 @@ function whenAddress(ready:(at:string)=>boolean,then:(at:string)=>void,gaveUp=()
 // The focus put on `id` once it is drawn, if what holds it is only a container of it: the control that had it left with
 // the part drawn before.
 function focusOnceDrawn(id:string) {
- whenAddress(()=>document.getElementById(id)!==null,()=>{
-  const target=document.getElementById(id); const active=document.activeElement;
+ let target:HTMLElement|null=null;
+ whenReady(()=>(target=document.getElementById(id))!==null,()=>{
+  const active=document.activeElement;
   if(target&&(!active||(active!==target&&active.contains(target)))) target.focus({preventScroll:true});
  });
 }
@@ -66,7 +67,7 @@ function fresh(router:Router,href:string,{focus}:RedrawOptions={}) {
  behind={router,read:withMark(href,null),mark,from:withMark(here(),null)};
  router.replace(withMark(href,mark),{scroll:false});
  const done=()=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; } };
- whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); if(focus) focusOnceDrawn(focus); },done);
+ whenReady(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); if(focus) focusOnceDrawn(focus); },done);
  if(!following) requestAnimationFrame(followMoves);
 }
 // Each frame while the router's copies are behind: a move to an address not read since is read afresh there, inside
@@ -91,11 +92,11 @@ function redrawsOf(router:Router) {
   to:(href:string)=>{
    if(overFrame()) { fresh(router,href); return; }
    if(href===here()) { router.refresh(); return; }
-   router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
+   router.replace(href,{scroll:false}); whenReady(at=>at===href,()=>router.refresh());
   },
   // A part left as the person moves away: the page they reach is read again once the address is no longer this one, unless
   // every move is already read afresh.
-  left:()=>{ const from=here(); whenAddress(at=>at!==from,()=>{ if(!behind) inPlace(); }); },
+  left:()=>{ const from=here(); whenReady(at=>at!==from,()=>{ if(!behind) inPlace(); }); },
  };
 }
 
