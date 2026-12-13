@@ -65,6 +65,8 @@ const isDelay = value => {
  const callback = file.statements.length === 1 && ts.isVariableStatement(file.statements[0])
   ? file.statements[0].declarationList.declarations[0].initializer : undefined;
  if (file.parseDiagnostics?.length || !callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
+ // An `async` callback answers a promise whatever it returns.
+ if (callback.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.AsyncKeyword)) return false;
  const results = [];
  const visit = node => {
   if (ts.isReturnStatement(node)) results.push(...(node.expression ? answers(node.expression) : [node]));
@@ -78,5 +80,6 @@ test('the delay check passes a number of milliseconds and refuses a promise on a
   "(method,path)=>{ if(method==='GET') { held=true; return 5000; } return null; };"]) assert.ok(isDelay(delay), delay);
  for(const hold of ["(method)=>{ if(method==='GET') return gate; return 100; };", "(method)=>method==='GET'?gate:null;",
   "(method,path)=>{ if(match(method,path)) { held++; return wait; } return null; };",
-  "method=>method==='GET'?gate:method==='POST'?5000:null;", "method=>{"]) assert.ok(!isDelay(hold), hold);
+  "method=>method==='GET'?gate:method==='POST'?5000:null;", "method=>{", "async () => { await gate; return null; };",
+  "async () => 3000;", "async function() { return 3000; };"]) assert.ok(!isDelay(hold), hold);
 });
