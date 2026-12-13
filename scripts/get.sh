@@ -1035,7 +1035,7 @@ ROW
     # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
     # be checked, or the rest of the quiet hour, with any signals that disagree.
     if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
-      reason=$(sed -n 's/^The automatic update waits for a quiet hour: //p' .gtmworks-updater.log 2> /dev/null | tail -n 1)
+      reason=$(sed -n 's/^The automatic update waits for a quiet hour: //p; s/^The automatic update waits: //p' .gtmworks-updater.log 2> /dev/null | tail -n 1)
       [ -z "$reason" ] || say "Why it waits: $reason"
     fi
   fi
@@ -1178,10 +1178,13 @@ if isinstance(work, dict):
     summary = {"pid": work.get("pid"), "active_agents": work.get("active_agents"), "kinds": kinds}
 print(json.dumps({"home": str(home), "before": before, "work": summary, "after": after}))'
 bounded() { if command -v timeout > /dev/null 2>&1; then timeout 30 "$@"; else "$@"; fi; }
+# Only a container Docker names exited, created or dead is stopped; one Docker could not be asked about, or that is
+# restarting, may run again at any moment, so its answer, like a running one's that did not come, is nothing.
 engine_live() {
-  case "$(docker inspect -f '{{.State.Status}}' "$1" 2> /dev/null || true)" in
+  state=$(docker inspect -f '{{.State.Status}}' "$1" 2> /dev/null) || return 0
+  case "$state" in
     running*|paused*) printf '%s\n' "$engine_live_probe" | bounded docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - 2> /dev/null | tail -n 1 | tr -d '\t' || true;;
-    *) echo stopped;;
+    exited*|created*|dead*) echo stopped;;
   esac
 }
 # The Engines of the install that hold an automatic update (#2119, #3096), decided inside the web container, which
@@ -1191,28 +1194,28 @@ engine_live() {
 # update cannot cut work on an Engine that is down.
 engines_busy() {
   # Every Engine is asked at once, each in its own process, so a check that waits out its deadline does not hold the
-  # others; the answers wait in a folder of the updater's own, which holds no key: the keys stay in this process and
-  # reach the app through its pipe alone.
-  answers=$( umask 077; mktemp -d "${TMPDIR:-/tmp}/gtmworks-engines.XXXXXX" 2> /dev/null ) || return 0
-  count=0
-  for file in "$dir"/.engines/*/.env; do
-    [ -f "$file" ] || continue
-    count=$((count + 1))
-    name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
-    [ -n "$name" ] || continue
-    engine_live "$name" > "$answers/$count" &
-  done
-  wait
-  asked=$(count=0
+  # others; each answer waits under its Engine's own name in a folder of the updater's own, which holds no key: the
+  # keys stay in this process and reach the app through its pipe alone. An Engine with no answer there (its folder came
+  # after the first look) is asked no more and reads as not answering. Without that folder each Engine is asked in turn.
+  answers=$( umask 077; mktemp -d "${TMPDIR:-/tmp}/gtmworks-engines.XXXXXX" 2> /dev/null ) || answers=
+  if [ -n "$answers" ]; then
     for file in "$dir"/.engines/*/.env; do
       [ -f "$file" ] || continue
-      count=$((count + 1))
+      name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
+      case "$name" in ''|*/*|.*) continue;; esac
+      engine_live "$name" > "$answers/$name" &
+    done
+    wait
+  fi
+  asked=$(for file in "$dir"/.engines/*/.env; do
+      [ -f "$file" ] || continue
       name=$(sed -n 's/^ENGINE_NAME=//p' "$file")
       key=$(sed -n 's/^ENGINE_KEY=//p' "$file")
       [ -n "$name" ] && [ -n "$key" ] || continue
-      printf '%s\t%s\t\t%s\n' "$name" "$key" "$(cat "$answers/$count" 2> /dev/null || true)"
+      case "$name" in */*|.*) live=;; *) if [ -n "$answers" ]; then live=$(cat "$answers/$name" 2> /dev/null || true); else live=$(engine_live "$name"); fi;; esac
+      printf '%s\t%s\t\t%s\n' "$name" "$key" "$live"
     done)
-  rm -rf "$answers"
+  [ -z "$answers" ] || rm -rf "$answers"
   if ! printf '%s\n' "$asked" | compose exec -T web node scripts/engines-busy.mjs 2> /dev/null; then
     # The app that reads the answers did not answer: no Engine that runs is known to be idle.
     tab=$(printf '\t')

@@ -194,7 +194,7 @@ case "$*" in
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
- inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
+ inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; "\${ENGINE_RESTARTING:-none}") echo restarting;; "\${ENGINE_UNKNOWN:-none}") exit 1;; id-worker) echo running;; *) echo 'running healthy';; esac;;
  # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES is what scripts/engines-busy.mjs prints
  # (the Engines working, then its Unverified: and Note: lines, #3096), BUSY_FAIL an app that does not answer at all, and
  # ENGINES_ASKED a file that keeps what the updater handed it.
@@ -2243,6 +2243,24 @@ test('an Engine whose work cannot be known holds the automatic update and its fa
  ok(m.gtmworks(['updater'],{extra:{BUSY_FAIL:'1',LIVE_WORK:liveIdle}}));
  assert.deepEqual(m.updates(),['read ','read ']);
  assert.match(m.file('.gtmworks-updater.log'),/an Engine's work could not be checked \(Engine gtmworks-engine-first: the app did not answer to read its check\)/);
+ // Only a container Docker names stopped is stopped: one restarting, or one Docker could not be asked about, may run again,
+ // so it is handed on as not answering, never as stopped.
+ for(const extra of [{ENGINE_RESTARTING:'gtmworks-engine-first'},{ENGINE_UNKNOWN:'gtmworks-engine-first'}]) {
+  const asked=join(m.root,'asked-unknown');
+  rmSync(asked,{force:true});
+  m.idle();
+  m.clear(); m.clearUpdates();
+  ok(m.gtmworks(['updater'],{extra:{...extra,BUSY_ENGINES:unverified,ENGINES_ASKED:asked}}),JSON.stringify(extra));
+  assert.equal(readFileSync(asked,'utf8').split('\n')[0],`gtmworks-engine-first\t${'k'.repeat(64)}\t\t`,JSON.stringify(extra));
+  assert.doesNotMatch(m.docker(),/\/opt\/hermes\/\.venv\/bin\/python/,JSON.stringify(extra));
+ }
+ // A temp folder the updater cannot make does not skip the check: each Engine is asked in turn, its answer handed on.
+ const noTemp=join(m.root,'asked-no-temp');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{TMPDIR:join(m.root,'no-such-folder'),LIVE_WORK:liveIdle,BUSY_ENGINES:unverified,ENGINES_ASKED:noTemp}}));
+ assert.equal(readFileSync(noTemp,'utf8').split('\n')[0],`gtmworks-engine-first\t${'k'.repeat(64)}\t\t${liveIdle}`);
+ assert.deepEqual(m.updates(),['read ','read ']);
  // A stopped Engine is not asked inside, and holds nothing, whether or not the app answers.
  for(const extra of [{},{BUSY_FAIL:'1'}]) {
   const down=machine(t);
@@ -2270,6 +2288,8 @@ test('an Engine whose work cannot be known once the backup has begun holds the s
  const held=m.gtmworks(['updater'],{extra:{LIVE_WORK:liveIdle,BUSY_LATER:later,AT_BACKUP:`echo 'Unverified: Engine gtmworks-engine-first: its live check answered from another gateway, and its saved count alone is no proof it is idle' > '${later}'`}});
  ok(held);
  assert.deepEqual(m.installer().map(line=>line.split(' ')[1]),['backup']);
+ // gtmworks status says why, as the updater's last line says it.
+ assert.match(m.gtmworks(['status']).stdout,/^Why it waits: an Engine's work could not be checked after it was decided \(/m);
  assert.match(held.stdout,/^The automatic update waits: an Engine's work could not be checked after it was decided \(Engine gtmworks-engine-first: its live check answered from another gateway, and its saved count alone is no proof it is idle\)\. Nothing was switched/m);
  // Update now is a person's own moment: no Engine is asked, live or saved.
  const asked=machine(t);

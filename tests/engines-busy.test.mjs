@@ -81,6 +81,9 @@ test('a missing, malformed or mismatched live answer is not proof of idle, and t
   [live({pid:202,active_agents:0,kinds:{}},{home:'/opt/other'}),/its live check answered from another gateway/],
   [live({pid:202,active_agents:0,kinds:{}},{before:{...gateway,kind:'hermes-dashboard'}}),/its live check answered from another gateway/],
   [live({pid:202,active_agents:0,kinds:{}},{before:null}),/its live check did not answer/],
+  // An identity with no pid or start time names no gateway, even when both sides of the comparison lack it alike.
+  [live({active_agents:0,kinds:{}},{before:{kind:'hermes-gateway',hermes_home:'/opt/data'},after:{kind:'hermes-gateway',hermes_home:'/opt/data'}}),/its live check answered from another gateway/],
+  [live({pid:null,active_agents:0,kinds:{}},{before:{...gateway,pid:null},after:{...gateway,pid:null}}),/its live check answered from another gateway/],
  ];
  for(const [reply,why] of cases) {
   const out=await ask(`127.0.0.1\tkey\t${port}\t${reply}\n`);

@@ -39,7 +39,9 @@ function read(live) {
  const {home,before,work,after}=reply||{};
  if(!before||!after||!work) return {state:'unverified',why:'its live check did not answer'};
  // The same gateway, the one that serves this Engine's home, answered identify, then active-work, then identify again.
- const same=one=>one.kind==='hermes-gateway'&&one.pid===before.pid&&one.start_time===before.start_time&&one.hermes_home===home;
+ // An identity with no pid, start time or home names no gateway at all.
+ const same=one=>Number.isInteger(one.pid)&&one.pid>0&&Number.isFinite(one.start_time)&&one.kind==='hermes-gateway'
+  &&one.pid===before.pid&&one.start_time===before.start_time&&one.hermes_home===home;
  if(typeof home!=='string'||!same(before)||!same(after)||work.pid!==before.pid) return {state:'unverified',why:'its live check answered from another gateway'};
  const kinds=work.kinds;
  if(!counted(work.active_agents)||!kinds||typeof kinds!=='object'||Array.isArray(kinds)||!Object.values(kinds).every(counted))
