@@ -17,11 +17,14 @@ import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
 import { NumbersPlaceholder } from './numbers-client';
+import { AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
-// are read only from the Company's connected apps; "Waiting on you" (its rows; the board's Cards are the Engine's, #846) and "What the agents did this week" are
-// gtmworks's own records. The app figures are read through readNumbers (lib/numbers.mjs); connecting apps arrives with
+// are read only from the Company's connected apps. "Waiting on you" lists the reader's rows and the Cards of the Engine's
+// board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
+// the board and an Agent's own acts in the log (#3284): the board's are read in the browser (numbers-board.tsx), as the
+// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs); connecting apps arrives with
 // Settings: apps (#30), and until then no app is connected, so they show the empty state and no number.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
@@ -69,18 +72,14 @@ async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db
   <div className="dash-row">
    <section className="panel" aria-labelledby="h-chart"><div className="panel__h"><h2 id="h-chart">{t('numbersLeadsPerDay')}</h2></div>
     <div className="chart-empty">{noApp}</div></section>
-   <section className="panel panel--wait" aria-labelledby="h-wait"><div className="panel__h"><h2 id="h-wait">{t(writer?'numbersWaitingYou':'numbersWaitingTeam')}</h2><span className="muted num">{items.length}</span></div>
-    {items.length?<div className="panel-card">{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</div>
-    :<div className="wait-empty"><b>{t('numbersNothingWaiting')}</b><span>{t('numbersNothingWaitingNote')}</span></div>}
-   </section>
+   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
   </div>
   <div className="dash-row">
    <section className="panel" aria-labelledby="h-chan"><div className="panel__h"><h2 id="h-chan">{t('numbersByChannel')}</h2></div>
-    <div className="table-wrap"><table className="table"><thead><tr>{['numbersChannel','numbersSpend','numbersLeads','numbersCostPerLead','numbersSales','numbersRevenue','numbersRoas'].map(key=><th key={key} scope="col">{t(key)}</th>)}</tr></thead>
-     <tbody><tr><td colSpan={7} className="table-empty">{noApp}</td></tr></tbody></table></div></section>
-   <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
-    {feed.length?<ul className="feed">{feed.map(row=><li key={row.id}><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></li>)}</ul>:<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
-   </section>
+    {/* No app reports a channel yet (#30), so no table is drawn: its seven columns would be wider than a phone and cut the
+        empty state across them (#3284). The table arrives with the first app. */}
+    {noApp}</section>
+   <AgentsWeek company={company} slug={slug} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
   </div>
  </div>;
 }

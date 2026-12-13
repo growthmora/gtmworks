@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
+import { asAdmin } from './slow-reads';
 import { i18n, counted } from '../lib/i18n.mjs';
 import { logPageSize } from '../lib/activity-log.mjs';
 
@@ -79,5 +80,35 @@ test('older rows are reached page by page in a stable order, each row once',asyn
   await expect(entries).toHaveCount(logPageSize);
  } finally {
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
+ }
+});
+
+// "Who" names the doer for an Agent as for a person (#3284): Who set to an Agent counts only the rows it wrote, and
+// "About" the Agent counts those and what people did to it, as its details panel lists it. An Agent of its own, with
+// one row it wrote and two a person wrote about it, written and taken away by this test with triggers off (the log keeps
+// every row otherwise).
+test('Who set to an Agent counts only its own acts, and About it counts what was done to it too',async({page})=>{
+ const rs='10000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-0000000032a4', manager='20000000-0000-0000-0000-000000000002';
+ const source=328400;
+ asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${rs}','Doer','doer-3284');
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
+   ('${rs}','${agent}','agent','Doer','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source},now()-interval '3 hours'),
+   ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+1},now()-interval '2 hours'),
+   ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+2},now()-interval '1 hour');`);
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/log?who=a:${agent}`);
+  const tr=await t(page);
+  const entries=page.locator('.lgp-body .lg-row');
+  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',1)));
+  await expect(entries).toHaveCount(1);
+  await expect(entries.locator('.lg-name')).toHaveText(['Doer']);
+  await page.locator('#lg-who').selectOption(`t:${agent}`);
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=t%3A${agent}$`));
+  await expect(page.locator('#lg-who option:checked')).toHaveText(tr('logAboutAgent','Doer'));
+  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',3)));
+  await expect(entries).toHaveCount(3);
+ } finally {
+  asAdmin(`delete from public.company_log where source='hermes_agent_audit' and source_id between ${source} and ${source+2};
+   delete from public.hermes_agents where id='${agent}';`);
  }
 });

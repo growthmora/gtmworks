@@ -141,7 +141,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  // The log is a whole page read on the server, and the address commits when its answer arrives: under the browser
  // suite's four loaded lanes that took longer than five seconds while the page said it was opening. The address is
  // still required exactly, with its Agent filter.
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=a:${ads}$`),{timeout:20000});
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=t:${ads}$`),{timeout:20000});
  await expect(page.locator('.lgp-count')).toHaveText('Two entries');
 
  await page.goto(`/c/rs-learning/chat/${ads}`);

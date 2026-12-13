@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
+import { agentsWeek, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // The Numbers page (#35): every figure comes from a connected app and names its source and period.
@@ -78,4 +78,27 @@ test('no demo figure from the reference is in the build', () => {
   // A figure counts only as itself, not inside a longer number (24000 is not 2400).
   for (const value of figures) assert.ok(!new RegExp(`(?<![\\d.,])${value.replace(/[.]/g, '\\.')}(?![\\d,]|\\.\\d)`).test(source), `${file} carries the reference's demo figure ${value}`);
  }
+});
+
+// "What the agents did this week" reads the Engine's board (#3284): a Task an Agent finished in the last seven days, and
+// one it stopped on (a question it waits with, or the Engine's stop after repeated failures), newest first, each with its
+// Agent and when. A Task with no Agent, one finished before the week, and one still moving are none of it.
+test('the agents\' week is the board\'s Tasks an Agent finished or stopped on in the last seven days, newest first', () => {
+ const now = 1_800_000_000, day = 86400, ads = { id: 'a1', name: 'Ads' };
+ const card = fields => ({ id: 't_0', title: '', column: 'ready', symbol: null, agent: ads, comments: 0, createdAt: now - 9 * day, completedAt: null, warnings: null, ...fields });
+ const cards = [
+  card({ id: 't_done', title: 'Post copy', column: 'done', completedAt: now - 2 * day }),
+  card({ id: 't_old', title: 'Old post', column: 'done', completedAt: now - 8 * day }),
+  card({ id: 't_failed', title: 'Weekly report', column: 'blocked', symbol: { kind: 'failed' }, warnings: { count: 2, severity: 'error', kinds: ['gave_up'], latestAt: now - day } }),
+  card({ id: 't_asks', title: 'Which tone?', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 3 * day }),
+  card({ id: 't_stale', title: 'Long stuck', column: 'blocked', symbol: { kind: 'question' }, createdAt: now - 20 * day }),
+  card({ id: 't_loose', title: 'No agent', column: 'done', agent: null, completedAt: now - day }),
+  card({ id: 't_run', title: 'Running', column: 'running', symbol: { kind: 'working' }, createdAt: now - day }),
+ ];
+ assert.deepEqual(agentsWeek(cards, now * 1000).map(({ id, kind, at, agent }) => [id, kind, at, agent.name]), [
+  ['t_failed', 'failed', now - day, 'Ads'],
+  ['t_done', 'finished', now - 2 * day, 'Ads'],
+  ['t_asks', 'asks', now - 3 * day, 'Ads'],
+ ]);
+ assert.deepEqual(agentsWeek([], now * 1000), []);
 });

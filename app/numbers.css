@@ -37,11 +37,6 @@
 .gw .numbers-page .dash-empty { justify-items: center; gap: 6px; }
 .gw .numbers-page .dash-empty .btn { margin-top: var(--s2); }
 
-.gw .numbers-page .table { width: 100%; border-collapse: collapse; font-size: var(--gw-fs-sm); }
-.gw .numbers-page .table th { text-align: start; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); padding: 0 var(--s2) var(--s2); border-bottom: 0.5px solid var(--gw-border-2); white-space: nowrap; }
-.gw .numbers-page .table td { padding: var(--s3) var(--s2); border-bottom: 0; }
-.gw .numbers-page .table-wrap { overflow-x: auto; }
-
 .gw .numbers-page .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px; margin-inline: -4px; width: calc(100% + 8px); border-radius: var(--gw-r-sm); text-align: start; position: relative; text-decoration: none; color: inherit; }
 .gw .numbers-page .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: 4px; height: 0.5px; background: var(--gw-border-2); }
 @media (hover: hover) { .gw .numbers-page .panel-row:hover { background: var(--gw-bg-hover); } }

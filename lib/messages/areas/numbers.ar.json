@@ -16,9 +16,6 @@
   "numbersLeads": "الليدز",
   "numbersCostPerLead": "تكلفة الليد",
   "numbersRevenue": "الإيراد",
-  "numbersSales": "المبيعات",
-  "numbersRoas": "العائد",
-  "numbersChannel": "القناة",
   "numbersNoSource": "مفيش تطبيق متوصل بيقول الرقم ده",
   "numbersSource": "من {0} · {1}",
   "numbersLeadsPerDay": "الليدز كل يوم",
@@ -30,8 +27,11 @@
   "numbersNothingWaiting": "مفيش حاجة مستنياك",
   "numbersNothingWaitingNote": "كل الوكلاء ماشيين لوحدهم. هنبلغك أول ما حد يحتاجك.",
   "numbersAgentsDid": "الوكلاء عملوا إيه الأسبوع ده",
-  "numbersAgentsNone": "مفيش وكيل غيّر حاجة الأسبوع ده. أول ما يشتغلوا، شغلهم هيظهر هنا.",
+  "numbersAgentsNone": "مفيش وكيل خلّص أو وقف في مهمة الأسبوع ده. أول ما واحد يعمل كده، مهامهم هتظهر هنا.",
   "numbersNoApp": "لسه مفيش تطبيق متوصل",
   "numbersNoAppNote": "وصّل تطبيق إعلانات أو تحليلات، وأرقامه هتظهر هنا، كل رقم بمصدره وفترته.",
-  "numbersConnect": "اربط تطبيق"
+  "numbersConnect": "اربط تطبيق",
+  "numbersAgentFinished": "{0} خلّص",
+  "numbersAgentGaveUp": "{0} وقف بعد ما فشل كذا مرة في",
+  "numbersAgentBlocked": "{0} واقف في"
 }

@@ -423,7 +423,7 @@ test('a proposed change to an Agent\'s settings, its approval and its decline na
    ['اقترح تغيير main model في إعدادات Analyst', 'وافق على تغيير sub-agents في إعدادات Analyst', 'رفض تغيير the instructions في إعدادات Analyst', 'مستني موافقة الأدمن']]);
 });
 
-test('the filters: everyone, one person, one Agent, gtmworks itself, one Card', () => {
+test('the filters: everyone, one person, one Agent as the doer, everything about one Agent, gtmworks itself, one Card', () => {
  const rows = [
   { id: 1, actor_kind: 'person', actor_id: omar, card_id: 5, agent_id: null },
   { id: 2, actor_kind: 'agent', actor_id: writer, card_id: 5, agent_id: null },
@@ -434,7 +434,10 @@ test('the filters: everyone, one person, one Agent, gtmworks itself, one Card', 
  assert.deepEqual(ids(undefined), [1, 2, 3, 4]);
  assert.deepEqual(ids(`p:${omar}`), [1, 3]);
  assert.deepEqual(ids(`a:${writer}`), [2]);
- assert.deepEqual(ids(`a:${lead}`), [3], 'an Agent matches the rows about it');
+ // "Who" names the doer for an Agent as for a person (#3284); the rows about an Agent are a choice of their own (t:).
+ assert.deepEqual(ids(`a:${lead}`), [], 'an Agent is the doer, never the rows about it');
+ assert.deepEqual(ids(`t:${lead}`), [3], 'the rows about an Agent');
+ assert.deepEqual(ids(`t:${writer}`), [2], 'an Agent\'s own acts are about it too');
  assert.deepEqual(ids('s'), [4]);
  assert.deepEqual(ids(undefined, 5), [1, 2]);
  assert.deepEqual(ids(`p:${omar}`, 5), [1]);

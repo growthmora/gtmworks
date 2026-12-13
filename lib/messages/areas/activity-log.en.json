@@ -130,5 +130,7 @@
   "logDashboardPageKanban": "Kanban",
   "logOnWithKeys": "On, with the keys {0}",
   "logOffKeysRemoved": "Off, its keys {0} removed",
-  "logTheMainAgent": "the main Agent"
+  "logTheMainAgent": "the main Agent",
+  "logAboutAgents": "Everything about an agent",
+  "logAboutAgent": "About {0}"
 }

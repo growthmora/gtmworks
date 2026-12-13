@@ -108,7 +108,6 @@ test('the Owner reads each Agent\'s tokens and each model\'s own count from the 
 });
 
 test('the Manager opens Usage, the Contributor and the Viewer cannot, and the server reads usage for neither',async({browser})=>{
- const row=(viewer:Page,company:string,agent:string)=>viewer.getByRole('row').filter({hasText:company}).filter({has:viewer.getByRole('cell',{name:agent,exact:true})});
  // A Manager reads the Companies they manage: RS Learning, and Aleem they do not manage stays absent. An Agent the
  // Manager is not shown is not in its own row either (#15: the seed shows the Manager the main Agent only).
  const managerContext=await browser.newContext(); const manager=await managerContext.newPage();
@@ -116,8 +115,11 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
   await signIn(manager,'manager@example.com','/c/rs-learning/home');
   await manager.goto('/c/rs-learning/settings?section=usage');
   await expect(manager.getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
-  await expect(row(manager,'RS Learning','Lead').getByRole('cell')).toHaveText(['RS Learning','Lead','2,000','40','2']);
-  await expect(row(manager,'RS Learning','Writer')).toHaveCount(0);
+  // One Company's rows name no Company (#3284): the column would repeat it on every row.
+  const lead=manager.getByRole('row').filter({has:manager.getByRole('cell',{name:'Lead',exact:true})});
+  await expect(lead.getByRole('cell')).toHaveText(['Lead','2,000','40','2']);
+  await expect(manager.locator('.usage-table').first().getByRole('columnheader')).toHaveText(['Agent','Input tokens','Output tokens','Conversations']);
+  await expect(manager.getByRole('row').filter({has:manager.getByRole('cell',{name:'Writer',exact:true})})).toHaveCount(0);
   await expect(manager.getByRole('row').filter({hasText:'Aleem'})).toHaveCount(0);
   // The standalone address the account menu links to opens Settings › Usage for them too, on its last 30 days (#900).
   expect((await manager.goto('/c/rs-learning/usage'))!.status()).toBe(200);
@@ -133,6 +135,29 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
    await expect(viewer.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:heading,exact:true})).toBeVisible();
    await expect(viewer.getByRole('link',{name:'Usage',exact:true})).toHaveCount(0);
    expect((await viewer.goto('/c/rs-learning/usage'))!.status()).toBe(404);
+  } finally { await context.close(); }
+ }
+});
+
+// Class B (#3284): at 390 every figure of Per agent lies inside the viewport with no sideways scroll, one Company's rows
+// with no Company column, and several Companies' with each Company under its Agent's name.
+test('at 390 Per agent shows every figure beside its Agent with no sideways scroll',async({browser})=>{
+ for(const email of ['manager@example.com','omar@example.com']) {
+  const context=await browser.newContext({viewport:{width:390,height:844}}); const viewer=await context.newPage();
+  try {
+   await signIn(viewer,email,'/c/rs-learning/home');
+   await viewer.goto('/c/rs-learning/settings?section=usage');
+   const table=viewer.locator('.usage-table').first();
+   // On a narrow panel several Companies' rows name each Company under its Agent, which the cell's name then reads too.
+   await expect(table.locator('td.usage-agent').filter({hasText:/^Lead$/}).first()).toBeVisible();
+   await expect(table.getByRole('columnheader',{name:'Company',exact:true})).toHaveCount(0);
+   const wrap=table.locator('xpath=..');
+   expect(await wrap.evaluate(element=>element.scrollWidth-element.clientWidth),`${email}: Per agent does not scroll sideways`).toBeLessThanOrEqual(1);
+   for(const cell of await table.locator('tbody td:visible').all()) {
+    const box=(await cell.boundingBox())!;
+    expect(box.x,`${email}: ${await cell.innerText()} starts on screen`).toBeGreaterThanOrEqual(0);
+    expect(box.x+box.width,`${email}: ${await cell.innerText()} ends on screen`).toBeLessThanOrEqual(390);
+   }
   } finally { await context.close(); }
  }
 });

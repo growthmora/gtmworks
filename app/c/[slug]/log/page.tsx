@@ -5,7 +5,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
-import { logEmptyNote, parseBefore, parseWho } from '@/lib/activity-log.mjs';
+import { logEmptyNote, parseBefore, parseWho, whoValue } from '@/lib/activity-log.mjs';
 import { logPeople, readLogPage } from '@/lib/activity-log-read';
 import { LogDays, LogFilters } from './log-client';
 import { LogEntry } from './entries';
@@ -29,13 +29,15 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  const live=people.members.filter(member=>!member.removed_at);
  const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
  const agentOptions=people.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name}));
- const whoValue=who.kind==='system'?'s':who.kind==='all'?'all':`${who.kind==='person'?'p':'a'}:${who.id}`;
- const pageLink=(cursor:string|null)=>{ const next=new URLSearchParams(); if(whoValue!=='all') next.set('who',whoValue); if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
+ // Everything about each Agent, what anyone did to it too (#3284), as its details panel lists it and opens here.
+ const aboutOptions=people.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)}));
+ const filter=whoValue(who);
+ const pageLink=(cursor:string|null)=>{ const next=new URLSearchParams(); if(filter!=='all') next.set('who',filter); if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
  return <Page title={t('activityLog')}>
   <main className="log-page">
    <div className="lgp">
     <header className="page-head"><div className="od-field"><h1 className="page-title">{t('activityLog')}</h1><p className="page-sub"><bdi>{t('logSub',company.name)}</bdi></p></div></header>
-    <LogFilters slug={slug} who={whoValue} people={peopleOptions} agents={agentOptions} count={n}/>
+    <LogFilters slug={slug} who={filter} people={peopleOptions} agents={agentOptions} about={aboutOptions} count={n}/>
     <div className="lgp-body">
      {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language} slug={slug} role={role}/>}))}/>
       :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}

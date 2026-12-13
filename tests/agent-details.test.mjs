@@ -16,10 +16,10 @@ test('latest activity is the newest three rows of the last week, newest first', 
  assert.deepEqual(latestActivity(rows, '2026-06-13T00:00:00Z'), []);
 });
 
-test('the Agent\'s log is what it did and what was done to it, as the Activity log filters an Agent', () => {
+test('the Agent\'s log is what it did and what was done to it, as the Activity log\'s "About" an Agent filters it', () => {
  const agent = '65000000-0000-0000-0000-000000000004';
  assert.equal(agentLogFilter(agent), `and(actor_kind.eq.agent,actor_id.eq.${agent}),agent_id.eq.${agent}`);
- const who = { kind: 'agent', id: agent };
+ const who = { kind: 'about', id: agent };
  assert.equal(matchesFilters({ actor_kind: 'agent', actor_id: agent }, who, null), true);
  assert.equal(matchesFilters({ actor_kind: 'person', actor_id: 'omar', agent_id: agent }, who, null), true);
  assert.equal(matchesFilters({ actor_kind: 'person', actor_id: agent }, who, null), false);

@@ -1,0 +1,88 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
+import { signIn } from './sign-in';
+import { lockedSkills } from '../lib/shared-skills.mjs';
+import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
+
+// The Numbers page reads the Company's Engine board (#3284), over the fake Engine, as the sidebar's count and Waiting on
+// you read it: "Waiting for your approval" lists a blocked Card that waits on the reader and counts it as the sidebar's
+// pill does, "What the agents did this week" lists the Tasks an Agent finished or stopped on that week, each opening its
+// Card, and with none it says no Agent finished or stopped one. At 390 the By channel empty state and its button lie
+// inside their panel.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rs='10000000-0000-0000-0000-000000000001';
+const rsProfile=`co-${rs.replaceAll('-','')}`;
+const space=`cs-${rs.replaceAll('-','')}`;
+const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
+const numbers='/c/rs-learning/numbers';
+const day=24*60*60, now=Math.floor(Date.now()/1000);
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+const cards:Record<string,string>={};
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ query(`do $$ begin
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  end $$;`);
+ fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,rs,{key:null});
+ fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
+ fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+const put=(name:string,fields:Record<string,unknown>)=>{ cards[name]=fake.settings.kanban.task(fields).id; };
+const open=async(page:Page)=>{ await signIn(page,'omar@example.com',numbers); return page.getByRole('main'); };
+
+test('with no Task an Agent finished or stopped on, the agents\' week says so',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ const main=await open(page);
+ const week=main.locator('section[aria-labelledby="h-feed"]');
+ await expect(week.locator('.wait-empty')).toHaveText('No agent finished or stopped a task this week. Their tasks show here as soon as one does.');
+});
+
+test('a Task an Agent finished two days ago and one it stopped on are its week, and the stopped one waits on the reader, counted as the sidebar counts it',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ put('done',{title:'Write the reel script',status:'done',assignee:adsProfile,created_at:now-3*day,completed_at:now-2*day});
+ put('old',{title:'Last month\'s post',status:'done',assignee:adsProfile,created_at:now-12*day,completed_at:now-10*day});
+ put('stuck',{title:'Weekly report',status:'blocked',assignee:adsProfile,created_at:now-day});
+ const main=await open(page);
+ const week=main.locator('section[aria-labelledby="h-feed"]');
+ await expect(week.locator('.feed li')).toHaveCount(2);
+ await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads finished “Write the reel script”']);
+ await expect(week.locator(`a[data-card="${cards.done}"]`)).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${cards.done}`);
+
+ const waiting=main.locator('.panel--wait');
+ await expect(waiting.locator(`.panel-row[data-card="${cards.stuck}"]`)).toHaveAttribute('href',`/c/rs-learning/approvals?card=${cards.stuck}`);
+ const pill=page.locator('.sidebar .sb-count[href$="/approvals"] .sb-count__n');
+ await expect(pill).toHaveText(/^\d+$/);
+ await expect(waiting.locator('.panel__h .muted')).toHaveText(await pill.innerText());
+ await expect(waiting.locator('.panel__h .muted')).toHaveText(String(await waiting.locator('.panel-row').count()));
+
+ // The finished Task's link opens its Card on the board.
+ await week.locator(`a[data-card="${cards.done}"]`).click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}$`));
+ await expect(page.getByRole('dialog')).toContainText('Write the reel script');
+});
+
+test('at 390 the By channel empty state and its button lie inside their panel',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const main=await open(page);
+ const panel=main.locator('section[aria-labelledby="h-chan"]');
+ const box=(await panel.boundingBox())!;
+ for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'Connect an app'})]) {
+  await expect(part).toBeVisible();
+  const inner=(await part.boundingBox())!;
+  expect(inner.x).toBeGreaterThanOrEqual(box.x);
+  expect(inner.x+inner.width).toBeLessThanOrEqual(box.x+box.width+0.5);
+  expect(await part.evaluate(element=>element.scrollWidth<=element.clientWidth+1),'nothing in it is cut').toBe(true);
+ }
+});

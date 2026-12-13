@@ -130,5 +130,7 @@
   "logDashboardPageKanban": "الكانبان",
   "logOnWithKeys": "مفتوح، بالمفاتيح {0}",
   "logOffKeysRemoved": "مقفول، واتشالت مفاتيحه {0}",
-  "logTheMainAgent": "الوكيل الرئيسي"
+  "logTheMainAgent": "الوكيل الرئيسي",
+  "logAboutAgents": "كل حاجة عن وكيل",
+  "logAboutAgent": "عن {0}"
 }

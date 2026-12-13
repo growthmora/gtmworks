@@ -152,7 +152,7 @@ test('Revoke removes the row in both places, says the Agent will ask again, writ
  await expect((await details(page,ads,'Ads')).getByText('Standing permissions')).toHaveCount(0);
 
  // The Company log reads the reference's line.
- await page.goto(`/c/rs-learning/log?who=a:${ads}`);
+ await page.goto(`/c/rs-learning/log?who=t:${ads}`);
  const line=page.getByRole('listitem').filter({hasText:'revoked a permission of Ads “Meta Ads · create_campaign”'});
  await expect(line).toHaveCount(1);
  await expect(line).toHaveText(/from\s*Standing\s*to\s*Will ask again/);

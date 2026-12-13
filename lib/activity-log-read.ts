@@ -1,5 +1,5 @@
-import { describeEntry, logCursor, logPageSize, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
 import { agentLogFilter } from '@/lib/agent-details.mjs';
+import { describeEntry, logCursor, logPageSize, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 
@@ -63,8 +63,10 @@ export async function readLogPage(db: Db, company: string, who: Filter, before: 
  const matching = (head: boolean) => {
   let rows = db.from('company_log').select(logColumns, { count: 'exact', head }).eq('company_id', company);
   if (who.kind === 'system') rows = rows.eq('actor_kind', 'system');
-  if (who.kind === 'person') rows = rows.eq('actor_kind', 'person').eq('actor_id', who.id);
-  if (who.kind === 'agent') rows = rows.or(agentLogFilter(who.id));
+  // "Who" is the doer, for an Agent as for a person (#3284): the rows it wrote. Everything about an Agent, what people
+  // did to it too, is a choice of its own (`about`), the list its details panel shows (agentLogFilter).
+  if (who.kind === 'person' || who.kind === 'agent') rows = rows.eq('actor_kind', who.kind).eq('actor_id', who.id);
+  if (who.kind === 'about') rows = rows.or(agentLogFilter(who.id));
   return rows;
  };
  // A page after the first starts below the cursor: an earlier moment, or the same moment and a smaller id.
