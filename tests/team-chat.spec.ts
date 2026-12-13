@@ -450,17 +450,18 @@ test('a read of the earlier Run answered after a newer send keeps following the 
  // Every read of the chat and the second send's answer wait until the test lets them go.
  let readsGo:()=>void=()=>{}; const readsGate=new Promise<void>(resolve=>{ readsGo=resolve; });
  let sendGo:()=>void=()=>{}; const sendGate=new Promise<void>(resolve=>{ sendGo=resolve; });
+ // Reads are held only once the second send's POST is seen, so the read held is one made after the send began.
  const named:string[]=[];
+ let posted=false;
  const chat=(url:URL)=>url.pathname==='/api/team-chat';
  await page.route(chat,async route=>{
-  if(route.request().method()==='GET') { named.push(new URL(route.request().url()).searchParams.get('run')??''); await readsGate; }
-  else await sendGate;
+  if(route.request().method()!=='GET') { posted=true; await sendGate; }
+  else if(posted) { named.push(new URL(route.request().url()).searchParams.get('run')??''); await readsGate; }
   await route.continue();
  });
  await send(page,'Second of two');
  // A read made after the send still names the first Run, while the second's answer waits.
- const before=named.length;
- await expect.poll(()=>named.slice(before).includes(first.id),{timeout:20000}).toBe(true);
+ await expect.poll(()=>named.includes(first.id),{timeout:20000}).toBe(true);
  // The first Run fails; the second's answer then comes, naming its own Run; only then is the first Run's end read.
  fake.settings.ending='failed';
  fake.settings.release(first.id);
