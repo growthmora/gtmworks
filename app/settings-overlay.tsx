@@ -11,10 +11,9 @@ import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentT
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
-import YourVoice from './settings-your-voice';
-import { saveVoicePreferences } from './voice-preferences-actions';
+import { SettingsDrawnIn } from './settings-drawn-in';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
-import { AccountChoices, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
+import { AccountChoices, OwnVoice, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MemberChangeLog, type MemberAudit } from './member-change-log';
 import { SettingsIcon } from './settings-icons';
@@ -155,7 +154,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
   :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
-  :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<YourVoice preferences={ownVoice} save={saveVoicePreferences}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
+  :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
@@ -173,7 +172,8 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{page}</DrawnParts></OverlayChrome>;
+ // Drawn in the language and look just read, which at Settings' own address can be newer than the layout's (#3121).
+ return <SettingsDrawnIn language={language} theme={theme}><OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{page}</DrawnParts></OverlayChrome></SettingsDrawnIn>;
 }
 
 const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';

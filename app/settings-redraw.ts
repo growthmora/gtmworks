@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 
 // How a part draws again from the server after a change (#3063, #3035). Off Settings' address, and on it while a page of the
@@ -85,3 +85,11 @@ function redrawsOf(router:Router) {
 
 // The same redraws for as long as the router is the same, so an effect may depend on them.
 export function useSettingsRedraw() { const router=useRouter(); return useMemo(()=>redrawsOf(router),[router]); }
+
+type Save<A extends unknown[]>=(...args:A)=>Promise<string>;
+// A save that answers '' once kept, or what went wrong, whose kept change the page draws in place (#3121): the person's
+// language, look and voice, saved by server actions that revalidate nothing.
+export function useRedrawnSave<A extends unknown[]>(save:Save<A>):Save<A> {
+ const {inPlace}=useSettingsRedraw();
+ return useCallback(async(...args:A)=>{ const failure=await save(...args); if(!failure) inPlace(); return failure; },[save,inPlace]);
+}

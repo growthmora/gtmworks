@@ -25,6 +25,11 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
  const {t}=useI18n();
  const [current,setCurrent]=useState(preferences);
  const [pending,startTransition]=useTransition();
+ // The page can be drawn again with other preferences: a section reached again shows the router's older copy first and
+ // the fresh read of it after (app/settings-redraw.ts, #3121). Each new value is shown, unless a save is on its way.
+ const given=`${preferences.longestRecording}|${preferences.turnEnd}|${preferences.thinkingSound}`;
+ const [shownGiven,setShownGiven]=useState(given);
+ if(given!==shownGiven&&!pending) { setShownGiven(given); setCurrent(preferences); }
  const [error,setError]=useState('');
  const [playing,setPlaying]=useState(false);
  const stopSound=useRef<(()=>void)|null>(null);
