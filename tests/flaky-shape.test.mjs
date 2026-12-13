@@ -439,16 +439,16 @@ test('count dates an issue stamped longer ago by a retry the ledger holds inside
 // survivor holds its test and its retries, and the duplicate sits out: one problem is one vote.
 test('count leaves out an issue closed as a duplicate: the issue it duplicates holds its test', t => {
   const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
-  const flaky = [flakyIssue(1, 'several reads', 1), flakyIssue(2, 'several reads', 1, { state_reason: 'duplicate' }), flakyIssue(3, 'several reads', 1)];
-  const comments = { 1: recorded(1), 2: recorded(1), 3: recorded(1), 4: recorded(1) };
+  const flaky = [flakyIssue(41, 'several reads', 1), flakyIssue(42, 'several reads', 1, { state_reason: 'duplicate' }), flakyIssue(43, 'several reads', 1)];
+  const comments = { 41: recorded(1), 42: recorded(1), 43: recorded(1), 44: recorded(1) };
   const three = run(t, ['count'], { data: { flaky, comments } });
   assert.equal(three.result.status, 0, three.result.stderr);
   assert.equal(openedOf(three.made).length, 0, 'two problems are not three');
-  assert.ok(!three.made.some(call => call[1] === 'repos/o/r/issues/2/comments'), 'the duplicate is not read');
-  const four = run(t, ['count'], { data: { flaky: [...flaky, flakyIssue(4, 'several reads', 1)], comments } });
+  assert.ok(!three.made.some(call => call[1] === 'repos/o/r/issues/42/comments'), 'the duplicate is not read');
+  const four = run(t, ['count'], { data: { flaky: [...flaky, flakyIssue(44, 'several reads', 1)], comments } });
   const opened = openedOf(four.made);
   assert.equal(opened.length, 1, 'a fourth issue makes three problems');
-  assert.doesNotMatch(bodyOf(opened[0]), /^- #2 /m);
+  assert.doesNotMatch(bodyOf(opened[0]), /^- #42 /m);
 });
 
 test('count adds a fourth issue to the open design issue with one comment and opens none, whichever priority triage gave it', t => {
