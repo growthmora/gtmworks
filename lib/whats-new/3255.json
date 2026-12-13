@@ -1,0 +1,6 @@
+{
+ "issue": 3255,
+ "date": "2026-12-13",
+ "en": { "title": "An agent opens the files you send in its team chat", "body": "A document, picture or sheet you attach to an agent’s team chat is now also put in that agent’s own attachments folder, so it opens the file on its first reply instead of asking you to send it again. The folder shows in the agent’s Library." },
+ "ar": { "title": "الوكيل بيفتح الملفات اللي بتبعتها في شات الفريق", "body": "أي مستند أو صورة أو شيت بتبعته في شات الفريق بتاع وكيل بقى بيتحط كمان في فولدر المرفقات بتاعه، فبيفتح الملف من أول رد بدل ما يطلب منك تبعته تاني. الفولدر بيبان في مكتبة الوكيل." }
+}
