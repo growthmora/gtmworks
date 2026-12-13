@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { LanguageProvider, useI18n } from '@/lib/i18n-client';
 import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
@@ -44,12 +45,11 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // change of context React does not carry into a boundary still waiting to hydrate, so the part would hydrate in the new
 // language over the server's words in the old one and report the page as a mismatch (React #418).
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
-const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
 // they are, so a part whose code arrives after its props changed never starts from the older ones.
 export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
  const {language}=useI18n();
- const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
+ const hydrating=!useHydrated();
  const [held]=useState(()=>hydrating?{props,language}:null);
  const [live,setLive]=useState(false);
  const shown=live||!held?{props,language}:held;

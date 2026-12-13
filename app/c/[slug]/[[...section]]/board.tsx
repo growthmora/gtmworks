@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -84,7 +85,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
  // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
  const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
- const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
+ const hydrated=useHydrated(); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
  const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
