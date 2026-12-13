@@ -2,9 +2,9 @@
 # its own, with the fake Engine delaying its answers and its chat socket's frames from that seed and swapping the frames of
 # different reads, as a real Engine on a slow network can (tests/fake-hermes-disorder.mjs). A race in the page fails here
 # as a plain failure with a seed, before it reaches the merge queue as a flake. Each night runs new seeds (the day and a
-# number, scripts/disorder.mjs seeds); a run by hand can name its own. On main each failing test is a finding filed in the
-# `area:tests` one triage issue (scripts/finding.mjs, #2903), naming the spec, the seed and the command that
-# replays it. It blocks nothing: no ruleset requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
+# number, scripts/disorder.mjs seeds); a run by hand can name its own. On main each failing test is a finding filed
+# complete as a line of `area:tests`'s `ready-for-agent` findings ticket (scripts/finding.mjs, #2903, #3130), naming the
+# spec, the seed and the command that replays it. It blocks nothing: no ruleset requires it. A pull request that changes the mode or this run runs it too, so the change is proved before it merges.
 name: Disorderly Engine
 
 on:
@@ -134,8 +134,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Each failing test is a finding of `area:tests`, filed in its one triage issue (scripts/finding.mjs,
-  # #2903): a line there, or a comment when the test is listed already. Only main's runs file: a run by hand on another
+  # Each failing test is a finding of `area:tests`, filed on its findings ticket (scripts/finding.mjs, #2903, #3130): a
+  # line there, or a comment when the test is listed already. It reads the open pull requests, as one that closes the
+  # ticket makes it taken. Only main's runs file: a run by hand on another
   # branch, or a pull request's, is that branch's own diagnosis.
   findings:
     needs: [run]
@@ -145,6 +146,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -156,7 +158,7 @@ jobs:
           pattern: disorder-*
           path: ${{ runner.temp }}/disorder
       # A failure that could not be filed turns this job red, so it is seen on the run.
-      - name: file each failing test in the area's triage issue
+      - name: file each failing test on the area's findings ticket
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -5,7 +5,8 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 
 // Update now (#443, ADR 0058, #917): both run as the signed-in person: install_update answers the install owner with the
 // state the updater on the host writes, and nobody else; request_install_update records the install owner's request while
-// they leave the button on. The request carries nothing: the updater chooses the version, never this route.
+// they leave the button on, and answers the attempt it is (#3098). The request carries nothing: the updater chooses the
+// version, never this route.
 const reply=(body:object|null,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET() {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -19,5 +20,9 @@ export async function POST(request:NextRequest) {
  if(crossSiteWrite(request.headers)) return reply({error:'updateNotAllowed'},403);
  const {data,error}=await db.rpc('request_install_update');
  if(error) return error.code==='42501'?reply({error:['updateButtonOff','updateFailedRecently'].includes(error.message)?error.message:'updateNotAllowed'},403):reply({error:'updateRequestFailed'},503);
- return reply({state:data});
+ // The attempt the request is (#3098), for the progress window to follow it and nothing earlier; a database from before
+ // #3098 has none, and a failed read of it leaves the window following the state alone.
+ const {data:now}=await db.rpc('install_update');
+ const attempt=(now as {attempt?:unknown}|null)?.attempt;
+ return reply({state:data,...typeof attempt==='number'?{attempt}:{}});
 }

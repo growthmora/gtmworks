@@ -77,9 +77,9 @@ export default function UpdateReady({person,installOwner}:{person:string,install
      <Lines entries={update.entries}/>
      <p className="upd-run">{t('updateReadyRun')}</p>
      {/* The action row: the command and its copy button, and Update now while the install owner leaves it on (#443): it
-         asks the updater on the server, which closes this and leaves the sidebar's line saying Updating. */}
+         asks the updater on the server, which closes this and opens the progress window under the page (#3098). */}
      <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
-     <InstallUpdate offer onAsked={()=>setOpen(false)}/>
+     <InstallUpdate onAsked={()=>setOpen(false)}/>
      <p className="upd-hint">{t('signInTerminalWho')}</p>
     </div>
     <footer className="modal__foot upd-foot"><button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button></footer>

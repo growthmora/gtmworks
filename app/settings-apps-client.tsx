@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -225,20 +225,38 @@ function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,
 
 // Each picked Agent's outcome of an Add of the Owner's own server that did not end connected for every one of them (#2608),
 // with the App it added. `log` says its Activity log line was not written though the server is on (`missing`), or that
-// this Add wrote the line an earlier one could not (`written`, #3042).
-type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'};
+// this Add wrote the line an earlier one could not (`written`, #3042), or that the line was finished from these outcomes
+// (`finished`, #3111), or that it was not, the log holding a newer line for it (`present`).
+type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'|'finished'|'present'};
 type AddResults={of:string,list:Outcome[],added:string};
 const resultWord=(one:Outcome)=>one.state==='connected'?'ownResultConnected':one.state==='waiting'?'ownResultWaiting':one.state==='attention'?'ownResultAttention'
  :one.state==='had'?one.log==='written'?'ownResultLogWritten':'ownResultHad':one.state==='failed'?'ownResultFailed':'ownResultUnchecked';
-// The outcomes, each Agent's line and the Engine's reason under it; an Agent whose line is missing is told how to write it.
+// The outcomes, each Agent's line and the Engine's reason under it. An Agent whose Activity line is missing gets a button
+// that writes it (#3111): the App's page a preset's form became (Odoo) has no Add for an Agent that has the server on, so
+// the line is finished here, by a step that checks the server is still on for that Agent and sends no key again.
 // The panel is moved into view and focused when it shows a new Add's outcomes, on the form or on the App's page it became.
-function AddResultsPanel({results,nameOf,say,open}:{results:AddResults,nameOf:(id:string)=>string,say:Say,open?:(key:string)=>void}) {
+function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:AddResults,setResults:Dispatch<SetStateAction<AddResults|null>>,company:string,nameOf:(id:string)=>string,say:Say,open?:(key:string)=>void}) {
  const panel=useRef<HTMLElement>(null);
+ const [writing,setWriting]=useState<string|null>(null); const [refused,setRefused]=useState<Record<string,string>>({});
  useEffect(()=>{ panel.current?.scrollIntoView?.({block:'nearest'}); panel.current?.focus({preventScroll:true}); },[results]);
+ const write=async(agent:string)=>{
+  if(writing) return;
+  setWriting(agent); setRefused(was=>{ const next={...was}; delete next[agent]; return next; });
+  const asked=results;
+  const answer=await ask({company,agent,app:results.added,action:'record'});
+  setWriting(null);
+  if(!answer.ok) { setRefused(was=>({...was,[agent]:`error.${String(answer.body.error||'appsFailed')}`})); return; }
+  // `present`: the log holds a newer line for it, written meanwhile in another tab. The answer is of the outcomes it was
+  // asked from: outcomes a later step dismissed or a later Add replaced stay as they are now.
+  setResults(now=>now!==asked?now:{...asked,list:asked.list.map(one=>one.agent===agent?{...one,log:answer.body.log==='written'?'finished':'present'}:one)});
+ };
  return <section ref={panel} className="apps-sec" id="own-results" tabIndex={-1} role="status" aria-labelledby="own-results-h"><h4 className="apps-sec__h" id="own-results-h">{say('ownResults')}</h4>
   <ul className="panel-card own-results">{results.list.map(one=><li key={one.agent} id={`own-result-${one.agent}`} className={one.state==='failed'||one.log==='missing'?'is-off':one.state==='connected'||one.state==='had'?undefined:'is-wait'}>
    {named(say(resultWord(one)),nameOf(one.agent))}<Why said={one.reason}/>
-   {one.log==='missing'&&<><br/><span id={`own-result-log-${one.agent}`}>{named(say('ownResultLogMissing'),nameOf(one.agent))}</span></>}</li>)}</ul>
+   {one.log==='missing'&&results.added&&<><br/><span id={`own-result-log-${one.agent}`}>{named(say('ownResultLogMissing'),nameOf(one.agent))}</span>{' '}
+    <button type="button" className="btn btn--secondary btn--sm" id={`own-result-write-${one.agent}`} aria-describedby={`own-result-log-${one.agent}`} aria-disabled={writing!==null||undefined} aria-busy={writing===one.agent||undefined} onClick={()=>void write(one.agent)}>{say(writing===one.agent?'ownResultLogWriting':'ownResultLogWrite')}</button>
+    {refused[one.agent]&&<><br/><span className="set-err" role="alert" id={`own-result-write-err-${one.agent}`}>{named(say(refused[one.agent]),nameOf(one.agent))}</span></>}</>}
+   {(one.log==='finished'||one.log==='present')&&<><br/><span id={`own-result-log-${one.agent}`}>{say(one.log==='finished'?'ownResultLogFinished':'ownResultLogPresent')}</span></>}</li>)}</ul>
   {open&&results.added&&<div><button type="button" className="btn btn--secondary btn--sm" id="own-results-open" onClick={()=>open(results.added)}>{named(say('takenOpen'),results.added)}</button></div>}</section>;
 }
 
@@ -249,9 +267,9 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
  const [results,setResults]=useState<AddResults|null>(null);
  const held=results?.of===props.item.key?results:null;
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
- return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} dismiss={()=>setResults(null)}/>;
+ return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} setResults={setResults}/>;
 }
-function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,dismiss}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,dismiss?:()=>void}) {
+function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,setResults?:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
@@ -445,7 +463,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  });
  const busy=pending||waiting;
  // An Add's outcomes (AppDetail) tell what that Add did; a step taken on this page changes it, so they go (#3042).
- useEffect(()=>{ if(busy) dismiss?.(); },[busy,dismiss]);
+ useEffect(()=>{ if(busy) setResults?.(null); },[busy,setResults]);
  // Connect on an app that is off signs in for every picked Agent, in the list's order; none picked is said first.
  const connectPicked=()=>{
   const queue=own.filter(agent=>picks.includes(agent.id)).map(agent=>agent.id);
@@ -525,7 +543,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
      <span className="set-err" id="app-pick-err" hidden={!pickError}>{say('pickOne')}</span></section>}
    {waiting&&<p className="set-hint" role="status">{named(say('waiting'),item.name)}</p>}
    {error&&<p className="set-err" role="alert">{say(failureKey(error),item.name)}<Why said={failureReason(error)}/></p>}
-   {results&&<AddResultsPanel results={results} nameOf={nameOf} say={say}/>}
+   {results&&setResults&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say}/>}
    {/* A server the Owner added keeps Remove while it is off for every Agent: it is still in their profiles. */}
    {owner&&(on||custom)&&(asking?<div className="app-off" role="group" aria-labelledby="app-off-t"><p id="app-off-t">{named(say(custom?'removeAsk':having.length>1?'disconnectAskMany':'disconnectAsk'),item.name,names(having.map(agent=>agent.id)))}</p>
      <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" id="app-off-cancel" disabled={pending} onClick={()=>setAsking(false)}>{say('cancel')}</button>
@@ -558,7 +576,7 @@ function Guide({href,name,say}:{href:string,name:string,say:Say}) {
 // then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
 // gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
 // its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
-function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:(results:AddResults|null)=>void}) {
+function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
  const preset=item.preset;
@@ -750,7 +768,7 @@ function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setRe
    {following&&<p className="set-hint" role="status">{say('waiting',name.trim())}</p>}
    {error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey)}<Why said={failureReason(error)}/>
     {taken&&<>{' '}<button type="button" className="link-btn" id="own-taken-open" onClick={()=>openApp(taken)}>{named(say('takenOpen'),taken)}</button></>}</p>}
-   {results&&<AddResultsPanel results={results} nameOf={nameOf} say={say} open={openApp}/>}
+   {results&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say} open={openApp}/>}
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
     <div className="panel-card">{tools.length?<ul className="own-tools">{tools.map(tool=><li key={tool}><code>{tool}</code></li>)}</ul>
      :<p className="panel-empty">{tested?.state==='connected'?say('toolsNone'):say('toolsFailed')}<Why said={tested?.reason??''}/></p>}

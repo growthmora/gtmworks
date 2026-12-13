@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 // How a part draws again from the server after a change (#3063, #3035). Off Settings' address, and on it while a page of the
 // Company is under them, router.refresh() reads the page and every layout again (the sidebar's Company name and Agents).
 // Settings reached at their own address are drawn over the Company's frame (app/c/[slug]/[[...section]] at `settings`, which
-// carries `data-settings-frame`), and a move inside them is drawn over that frame by app/c/[slug]/@settings/(.)settings.
-// Next 16 cannot read that address afresh again: a refresh, or a replace to it once its kept copy is stale, asks the frame again at the Settings address, the
+// carries `data-settings-frame`), and a refresh there is read as any. A move inside them is drawn over that frame by
+// app/c/[slug]/@settings/(.)settings (which carries `data-settings-moved`), and from then on Next 16 cannot read the address
+// afresh again: a refresh, or a replace to it once its kept copy is stale, asks the frame again at the Settings address, the
 // answer is the Settings drawn over a page, the trees differ, and Next loads the whole page again, losing an open form and
 // cutting off a click made meanwhile. A replace to the same address with nothing stale reads nothing at all: the router keeps
 // what it read for 5 minutes (next.config.ts staleTimes) by the page's search parameters, so a change would not show.
@@ -24,8 +25,10 @@ export const redrawMark='redrawn';
 const here=()=>`${location.pathname}${location.search}${location.hash}`;
 const settingsAddress=/^\/c\/[^/]+\/settings$/;
 const atSettings=()=>settingsAddress.test(location.pathname);
-// Settings drawn over their own frame rather than over a page of the Company.
+// Settings moved inside over their own frame, rather than over a page of the Company or as first drawn at their address:
+// where router.refresh() would load the whole page again.
 const overFrame=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null;
+const refreshReloads=()=>overFrame()&&document.querySelector('[data-settings-moved]')!==null;
 const marked=(at:string)=>new URL(at,location.href).searchParams.has(redrawMark);
 let marksMade=0;
 const withMark=(href:string,mark:string|null)=>{
@@ -50,33 +53,47 @@ function fresh(router:Router,href:string) {
  const following=behind!==null;
  behind={router,read:withMark(href,null),mark,from:withMark(here(),null)};
  router.replace(withMark(href,mark),{scroll:false});
- const done=()=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; } };
- whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); },done);
+ // A read given up is no read: its address is read afresh when it is reached.
+ const done=(read:boolean)=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; if(!read) behind.read=''; } };
+ whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(true); },()=>done(false));
  if(!following) requestAnimationFrame(followMoves);
 }
 // Each frame while the router's copies are behind: a move to an address not read since is read afresh there, inside
 // Settings, and refreshed once out of them.
+// The layouts alone, behind with nothing read afresh: read once Settings are left (a fresh read at the address reads no
+// layout, and the sidebar is under Settings meanwhile).
+function layoutsOnceLeft(router:Router) {
+ if(behind) return;
+ behind={router,read:withMark(here(),null),mark:null,from:null};
+ requestAnimationFrame(followMoves);
+}
 function followMoves() {
  if(!behind) return;
  const at=here();
- if(!marked(at)&&at!==behind.read&&at!==behind.from) {
-  if(!overFrame()) { const {router}=behind; behind=null; router.refresh(); return; }
+ // A read given up whose address the router shows after all: the address is given back without its mark.
+ if(marked(at)&&new URL(at,location.href).searchParams.get(redrawMark)!==behind.mark) history.replaceState(null,'',withMark(at,null));
+ else if(!marked(at)&&at!==behind.read&&at!==behind.from) {
+  if(!refreshReloads()) { const {router}=behind; behind=null; router.refresh(); return; }
   fresh(behind.router,at);
  }
  requestAnimationFrame(followMoves);
 }
 
 function redrawsOf(router:Router) {
- const inPlace=()=>{ if(overFrame()) fresh(router,here()); else router.refresh(); };
+ const inPlace=()=>{ if(refreshReloads()) fresh(router,here()); else router.refresh(); };
  return {
   // The page draws the address it shows again, where it is, and every layout over it (the sidebar).
   inPlace,
-  // The page moves to `href` as a link does, and reads it afresh there.
+  // The page moves to `href` as a link does, and reads it afresh there. A move from Settings' own frame is drawn over it
+  // (moved inside), where a refresh after it would reload, so it is one fresh read, before any move as after.
   to:(href:string)=>{
    if(overFrame()) { fresh(router,href); return; }
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },
+  // The layouts over the page (the sidebar's Agents) read again: at once, or once Settings are left where a refresh
+  // would load the whole page again.
+  layouts:()=>{ if(refreshReloads()) layoutsOnceLeft(router); else router.refresh(); },
   // A part left as the person moves away: the page they reach is read again once the address is no longer this one, unless
   // every move is already read afresh.
   left:()=>{ const from=here(); whenAddress(at=>at!==from,()=>{ if(!behind) inPlace(); }); },
