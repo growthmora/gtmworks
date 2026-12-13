@@ -141,9 +141,10 @@ await main(async()=>{
   const before=(await messages(chat)).length;
   const stopped=await attachTeamChatFiles(connection,{session:chat,files:[{name:'late.docx',type:'application/octet-stream',body:docx('late')}]});
   docker('start',sandbox);
-  say(`4: with the sandbox stopped, attachTeamChatFiles answered ${JSON.stringify(stopped)}; the chat gained ${(await messages(chat)).length-before} rows`);
-  check('4-failed-copy',stopped.state!=='attached',
-   'a copy the sandbox cannot take fails the send, so gtmworks starts no Run with a file the Agent cannot open');
+  const gained=(await messages(chat)).length-before;
+  say(`4: with the sandbox stopped, attachTeamChatFiles answered ${JSON.stringify(stopped)}; the chat gained ${gained} rows`);
+  check('4-failed-copy',stopped.state!=='attached'&&gained===0,
+   'a copy the sandbox cannot take fails the staging and the chat gains no row; the sender starts a Run only on staging that attached (tests/team-chat-sends.test.mjs)');
  }
  forgetTurns();
  say(process.exitCode?'VERDICT: an answer differs from the record':'VERDICT: a Team chat file is opened by the Agent at the path its words give, on the first turn, from the pinned Engine and its ssh sandbox');
