@@ -17,6 +17,9 @@
 //               reached the page; a placeholder is not a start) and its end line, as the live read brought them
 // The fault, the script's argument, is the workload's deliberate check that a delayed or missing event fails the right
 // measure: `dropStart` removes every Turn's view lines before the page sees them, `delayEndMs` holds each end line that long,
+// and with it every way the finished reply can reach the page sooner: a read of the Conversation's messages that answers
+// while a Turn has begun, or its end line came, and that end is still held waits for it to be let through (#3222: the sidebar's poll
+// moving the Conversation's activity made the transcript read the session and draw the reply before the held end),
 // `delayReadMs` holds each read of the Conversation's messages that long before it is sent (the page's own first read,
 // made on the server with the page, is held by holdConversationPages below). `holdLive` (set on the probe
 // by the workload, ms) holds the next live read once before it is sent: the recovery check's one delayed read.
@@ -25,6 +28,13 @@ export function memberLoadProbe(fault) {
  const now=()=>performance.timeOrigin+performance.now();
  const state={firstReal:null,details:null,sendable:null,pressed:null,marks:{},lines:[],holdLive:0};
  const held=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ // delayEndMs: the Turns begun on this page whose end line is not yet let through, and the reads waiting for them. An end
+ // line naming no Turn (`none`, `closed`) ends every Turn, and a live read that closes or is cancelled ends those it began,
+ // so a Turn whose end never comes cannot hold the page's reads for good.
+ const running=new Set(); let waiting=[];
+ const ended=runs=>{ for(const run of runs) running.delete(run); if(!running.size) { for(const resolve of waiting) resolve(); waiting=[]; } };
+ const turnsEnded=()=>running.size?new Promise(resolve=>waiting.push(resolve)):Promise.resolve();
+ const messagesRead=url=>url.includes('/api/conversations?')&&url.includes('intent=read');
  Object.defineProperty(window,'__memberLoad',{value:state,configurable:true});
  const real='.turns li.msg[data-author]:not([data-live]):not(.is-sending)';
  const look=()=>{
@@ -51,16 +61,17 @@ export function memberLoadProbe(fault) {
  const fetched=window.fetch.bind(window);
  window.fetch=async(input,init)=>{
   const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
-  if(fault.delayReadMs&&url.includes('/api/conversations?')&&url.includes('intent=read')) await held(fault.delayReadMs);
+  if(fault.delayReadMs&&messagesRead(url)) await held(fault.delayReadMs);
   if(state.holdLive&&url.includes('/api/conversation-live')&&!url.includes('subagents=1')) { const ms=state.holdLive; state.holdLive=0; await held(ms); }
   const response=await fetched(input,init);
+  if(fault.delayEndMs&&messagesRead(url)) await turnsEnded();
   if(!url.includes('/api/conversation-live')||url.includes('subagents=1')||!response.body) return response;
   const reader=response.body.getReader(); const decoder=new TextDecoder(); const encoder=new TextEncoder();
   let buffer=''; const started=new Set();
   const stream=new ReadableStream({
    async pull(controller) {
     const {done,value}=await reader.read();
-    if(done) { if(buffer) controller.enqueue(encoder.encode(buffer)); controller.close(); return; }
+    if(done) { if(buffer) controller.enqueue(encoder.encode(buffer)); controller.close(); ended(started); return; }
     buffer+=decoder.decode(value,{stream:true});
     for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
      const text=buffer.slice(0,at+1); buffer=buffer.slice(at+1);
@@ -69,16 +80,18 @@ export function memberLoadProbe(fault) {
       if(fault.dropStart) continue;
       // The view the route sends a waiting send before its Turn begins has no `began` (lib/conversation-live.mjs):
       // a placeholder, not a start. The first view that says when the Turn began is its start.
-      if(typeof line.began==='number'&&!started.has(line.run)) { started.add(line.run); state.lines.push({at:now(),kind:'start',run:line.run}); }
+      if(typeof line.began==='number'&&!started.has(line.run)) { started.add(line.run); state.lines.push({at:now(),kind:'start',run:line.run}); if(fault.delayEndMs) running.add(line.run); }
      }
      else if(line&&typeof line.end==='string') {
-      state.lines.push({at:now(),kind:'end',run:typeof line.run==='string'?line.run:null,end:line.end});
-      if(fault.delayEndMs) await held(fault.delayEndMs);
+      const run=typeof line.run==='string'?line.run:null;
+      state.lines.push({at:now(),kind:'end',run,end:line.end});
+      // The end let through first, then the reads it held: a read cancelled meanwhile still lets them go.
+      if(fault.delayEndMs) { if(run!==null) running.add(run); await held(fault.delayEndMs); try { controller.enqueue(encoder.encode(text)); } finally { ended(run===null?[...running]:[run]); } continue; }
      }
      controller.enqueue(encoder.encode(text));
     }
    },
-   cancel(reason) { return reader.cancel(reason); },
+   cancel(reason) { ended(started); return reader.cancel(reason); },
   });
   return new Response(stream,{status:response.status,statusText:response.statusText,headers:response.headers});
  };
