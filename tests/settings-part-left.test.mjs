@@ -6,7 +6,9 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { engineRequest } from '../lib/engine/transport.mjs';
-import { forgetKept, keptKey, keptRead } from '../lib/settings-part-kept.mjs';
+import { prefetchReads } from '../lib/engine/read-batch.mjs';
+import { inReadScope } from '../lib/engine/read-scope.mjs';
+import { forgetKept, keptKey, keptRead, keptTest, measuredRead } from '../lib/settings-part-kept.mjs';
 
 // #3237 (from #3235, #1565): a Settings part's Engine read is the request's own. A browser that leaves the page (a reload,
 // a click away) ends the request, and its read's Engine calls end with it: the Engine sees the call closed, and nothing
@@ -91,11 +93,43 @@ test('a read the browser stays for is answered and kept, as before',async()=>{
 test('a call a read makes after the browser left is never sent, and the read is not good',async()=>{
  const engine=await heldEngine();
  try {
-  const { measuredRead }=await import('../lib/settings-part-kept.mjs');
   const left=new AbortController(); left.abort();
   let asked=false; engine.asked.then(()=>{ asked=true; });
   const read=await measuredRead(()=>engineRequest({address:engine.address,key:'k'},{path:'/v1/held'}).then(()=>'answered',error=>error.cause),{signal:left.signal});
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.deepEqual([read.value,read.good,asked],['failed',false,false]);
+ } finally { engine.stop(); }
+});
+
+test('a test other readers joined goes on when the request that started it left, and they are answered',async()=>{
+ const engine=await heldEngine();
+ try {
+  const left=new AbortController();
+  const run=()=>engineRequest({address:engine.address,key:'k'},{path:'/v1/held'}).then(answer=>answer.json());
+  const first=measuredRead(()=>keptTest(engine.address,'app-1',run,{keep:()=>true}),{signal:left.signal});
+  await engine.asked;
+  const joined=keptTest(engine.address,'app-1',run,{keep:()=>true});
+  left.abort();
+  const closed=await Promise.race([engine.closed.then(()=>true),new Promise(resolve=>setTimeout(resolve,200,false))]);
+  assert.equal(closed,false,'the shared test is not closed by the one that left');
+  engine.release();
+  assert.deepEqual(await joined,{ok:true});
+  assert.equal((await first).good,false,'the read that left is still not good');
+ } finally { engine.stop(); }
+});
+
+test('the plugin\'s batch of reads another read joined goes on when the request that asked it left',async()=>{
+ const engine=await heldEngine();
+ try {
+  const left=new AbortController();
+  const connection={address:engine.address,managementAddress:engine.address,key:'k'};
+  const first=measuredRead(()=>inReadScope(()=>prefetchReads(connection,['/api/config?profile=a'])),{signal:left.signal});
+  await engine.asked;
+  const joined=inReadScope(()=>prefetchReads(connection,['/api/config?profile=a']));
+  left.abort();
+  const closed=await Promise.race([engine.closed.then(()=>true),new Promise(resolve=>setTimeout(resolve,200,false))]);
+  assert.equal(closed,false,'the shared batch is not closed by the read that left');
+  engine.release();
+  await Promise.all([first,joined]);
  } finally { engine.stop(); }
 });
