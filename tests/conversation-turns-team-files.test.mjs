@@ -101,6 +101,21 @@ test('a copy of the same bytes under a numbered name is found too, and another f
  assert.equal(fake.settings.files.get(`${work}/attachments`).length,2,'no third copy');
 });
 
+test('a copy is looked for among the numbered names before one is made, and made under the Engine\'s name when none holds the bytes',async()=>{
+ fake.settings.files.set(work,[{name:'attachments',isFolder:true}]);
+ // An earlier staging's copy survives as plan-2.txt after plan.txt was deleted; 20 other files hold the names of report.txt.
+ fake.settings.files.set(`${work}/attachments`,[{name:'plan-2.txt',size:6},...Array.from({length:20},(_,n)=>({name:n?`report-${n+1}.txt`:'report.txt',size:5}))]);
+ fake.settings.fileBytes.set(`${work}/attachments/plan-2.txt`,{body:Buffer.from('theirs')});
+ for(let n=0;n<20;n++) fake.settings.fileBytes.set(`${work}/attachments/${n?`report-${n+1}.txt`:'report.txt'}`,{body:Buffer.from(`old${String(n).padStart(2,'0')}`)});
+ const plan=await attachTeamChatFiles(connection,{session:chat,files:[{name:'plan.txt',type:'text/plain',body:bytes('theirs')}]});
+ assert.deepEqual(plan.paths,[`/work/${PROFILE}/attachments/plan-2.txt`],'the surviving numbered copy, never a new plan.txt');
+ assert.equal(copied('plan.txt'),undefined);
+ // The Engine already holds report.txt to report-20.txt, so it keeps the 21st as report-21.txt.
+ for(let n=1;n<=20;n++) fake.settings.chat.staged.set(`/opt/data/profiles/${PROFILE}/attachments/${n>1?`report-${n}.txt`:'report.txt'}`,'old');
+ const report=await attachTeamChatFiles(connection,{session:chat,files:[{name:'report.txt',type:'text/plain',body:bytes('new!!')}]});
+ assert.deepEqual(report.paths,[`/work/${PROFILE}/attachments/report-21.txt`],'made under the name the Engine kept');
+});
+
 test('a staging whose second file failed, tried again, reuses the first file\'s copy',async()=>{
  const files=[{name:'one.txt',type:'text/plain',body:bytes('one')},{name:'two.txt',type:'text/plain',body:bytes('two')}];
  // The sandbox stops once the first copy is written, so the second file's copy fails.
@@ -108,8 +123,9 @@ test('a staging whose second file failed, tried again, reuses the first file\'s 
  assert.deepEqual(await attachTeamChatFiles(connection,{session:chat,files}),{state:'unreachable'});
  fake.settings.sandboxDown=false;
  const again=await attachTeamChatFiles(connection,{session:chat,files});
- assert.deepEqual(again.paths,[`/work/${PROFILE}/attachments/one.txt`,`/work/${PROFILE}/attachments/two.txt`]);
- assert.deepEqual(fake.settings.files.get(`${work}/attachments`).map(entry=>entry.name).sort(),['one.txt','two.txt'],'the first file\'s copy is reused');
+ // The second file's copy is made under the name the Engine kept on this try, which it numbered.
+ assert.deepEqual(again.paths,[`/work/${PROFILE}/attachments/one.txt`,`/work/${PROFILE}/attachments/two-2.txt`]);
+ assert.deepEqual(fake.settings.files.get(`${work}/attachments`).map(entry=>entry.name).sort(),['one.txt','two-2.txt'],'the first file\'s copy is reused');
 });
 
 test('a copy that fails stops the send: no turn starts with a file the Agent cannot open',async()=>{
