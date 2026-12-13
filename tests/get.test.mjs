@@ -80,6 +80,8 @@ case "$op" in
  images) rm -f .gtmworks-pulled-new; exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
+# A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
+case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
 rm -f .install-release
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
@@ -2511,6 +2513,18 @@ test('Update now writes its stages on the row while it runs, and a failure says 
  lost.clear(); lost.clearUpdates();
  assert.equal(lost.gtmworks(['updater'],{extra:{FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1',AT_BACKUP:'true',RESTORE_FAILS:'1'}}).status,1);
  assert.deepEqual(lost.outcomes(),['install unconfirmed ']);
+ // The new release's installer stopped before it switched anything, and putting the previous release's files back
+ // stopped the same way: the record still names v1.2.3, but nothing proves the update put it back, so the window is not
+ // told it was restored (#3098: never a rollback claimed without evidence).
+ const stuck=machine(t);
+ ok(stuck.line(['--version','v1.2.3']));
+ stuck.setRow('button=t auto=f state=requested used=');
+ stuck.clear(); stuck.clearUpdates();
+ const unfinished=stuck.gtmworks(['updater'],{extra:{PULL_FAIL_REFS:`${ref('v1.10.0')} ${ref('v1.2.3')}`}});
+ assert.equal(unfinished.status,1);
+ assert.match(readFileSync(join(stuck.dir,'.gtmworks-updater.log'),'utf8'),/Putting the previous release's files back did not finish/);
+ assert.equal(readFileSync(join(stuck.dir,'.install-release'),'utf8').trim(),ref('v1.2.3'));
+ assert.deepEqual(stuck.outcomes(),['install unconfirmed ']);
  // An automatic update writes no stage on the row: no window follows it.
  const auto=machine(t);
  ok(auto.line(['--version','v1.2.3']));

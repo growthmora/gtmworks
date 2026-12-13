@@ -14,7 +14,7 @@ promise: An automatic update checks again, before its backup and before its swit
 promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
 promise: An automatic update reads each Engine's own live work, asked inside the Engine through its gateway's control socket, not its saved count: a stale count no longer holds the quiet hour, an Engine whose work cannot be known holds it, a stopped Engine holds nothing, and the log and `gtmworks status` say which, with the time left (#3096).
 promise: Automatic updates that wait after their backup keep one archive for their target: a later wait for the same target removes the archive the earlier wait kept, and an archive taken by hand, named by a person or kept for another target stays (#3084).
-promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed (#3098).
+promise: Update now writes the stage it is in on the update row while it runs (download, backup, install), an automatic update and a person's own update write none there, and a failure records where it stopped, why (too little space, interrupted) and whether the previous version was kept, put back or cannot be confirmed, put back only when the update said the previous release serves again (#3098).
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)

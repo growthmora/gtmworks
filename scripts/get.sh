@@ -1505,15 +1505,19 @@ ROW
     return 1
   fi
   # How it ended, for the install owner (#3098), told only from what the update did: a failure before the release's
-  # installer ran switched nothing (kept); the previous release recorded again after it ran serves again, put back by
-  # the update itself (restored); no record means the updater puts the backup back, which restores it when it finishes,
-  # and anything else cannot be confirmed. A backup that found too little space says so.
+  # installer ran switched nothing (kept); after it ran, the previous release is restored only when the update said it
+  # serves again on its own files (its put-back finished: the record alone stays the same when both runs stopped before
+  # switching anything); no record means the updater puts the backup back, which restores it when it finishes, and
+  # anything else cannot be confirmed. A backup that found too little space says so.
   failed_stage=$(reported_stage)
   recovery=unconfirmed
   reason=
   ! grep -q '^Not enough free space in ' "$log" || reason=space
   if [ -n "$after" ] && [ "$after" = "$before" ]; then
-    case "$failed_stage" in ''|download|backup) recovery=kept;; *) recovery=restored;; esac
+    case "$failed_stage" in
+      ''|download|backup) recovery=kept;;
+      *) ! grep -q 'keeps serving, on its own files again\.$' "$log" || recovery=restored;;
+    esac
   fi
   if [ -z "$after" ]; then
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)

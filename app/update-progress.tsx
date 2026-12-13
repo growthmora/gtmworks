@@ -32,6 +32,8 @@ const store={
 const attemptKey=(state:InstallUpdateState)=>typeof state.attempt==='number'?`attempt:${state.attempt}`:`at:${state.changedAt}`;
 const stageWords={download:'updateStageDownload',backup:'updateStageBackup',install:'updateStageInstall',start:'updateStageStart',check:'updateStageCheck'} as const;
 const reasonWords={space:'updateReasonSpace',interrupted:'updateReasonInterrupted',download:'updateReasonDownload',backup:'updateReasonBackup',install:'updateReasonInstall',start:'updateReasonStart',check:'updateReasonCheck',unknown:'updateReasonUnknown'} as const;
+// The word of a stage the host named, or null for a name this page does not know.
+const stageWord=(name:unknown)=>typeof name==='string'&&name in stageWords?stageWords[name as keyof typeof stageWords]:null;
 const recoveryWords={kept:['updateRecoveryKept','updateRecoveryKeptUnknown'],restored:['updateRecoveryRestored','updateRecoveryRestoredUnknown'],unconfirmed:['updateRecoveryUnconfirmed','updateRecoveryUnconfirmedUnknown']} as const;
 const stepWords={done:'updateStepDone',now:'updateStepNow',next:'updateStepNext'} as const;
 
@@ -93,35 +95,35 @@ export default function UpdateProgress({initial}:{initial?:InstallUpdateState|nu
   moved.current=null;
  },[small]);
  if(!update||!visible) return null;
- const fold=()=>{ moved.current='min'; const key=attemptKey(update); store.set(viewKey,key); setMinimized(key); };
- const unfold=()=>{ moved.current='open'; store.set(viewKey,''); setMinimized(''); };
+ const minimizeWindow=()=>{ moved.current='min'; const key=attemptKey(update); store.set(viewKey,key); setMinimized(key); };
+ const restoreWindow=()=>{ moved.current='open'; store.set(viewKey,''); setMinimized(''); };
  const acknowledge=()=>{ store.set(seenKey,update.changedAt); setSeen(update.changedAt); window.dispatchEvent(new Event(seenEvent)); };
  const bar=measured(update);
  const steps=stageSteps(update);
- const stage=update.state==='updating'&&update.stage&&update.stage.name in stageWords?update.stage.name as keyof typeof stageWords:null;
+ const stage=update.state==='updating'?stageWord(update.stage?.name):null;
  const measure=bar?t(bar.unit==='engines'?'updateMeasuredEngines':'updateMeasuredChecks',bar.done,bar.total):null;
  const version=outcome?.version?versionName(outcome.version):null;
  const title=update.state==='requested'?t('updateWaitingTitle'):following?t('updatingTitle')
   :outcome?.kind==='updated'?t('updateDoneTitle'):outcome?.kind==='current'?t('updateCurrentTitle'):t('updateFailedTitle');
- const now=update.state==='requested'?t('updateStripWaiting'):stage?t('updateStripStage',t(stageWords[stage])):following?t('updatingTitle'):title;
+ const stripText=update.state==='requested'?t('updateStripWaiting'):stage?t('updateStripStage',t(stage)):following?t('updatingTitle'):title;
  // The bar: a share of a count the host made, or, with no known total, one that moves with no percentage.
  const progress=following&&<div className={`update-bar${bar?'':' is-unknown'}`} role="progressbar" aria-label={t('updateProgressLabel')}
-  aria-valuemin={bar?0:undefined} aria-valuemax={bar?.total} aria-valuenow={bar?.done} aria-valuetext={measure??(stage?t(stageWords[stage]):title)}>
+  aria-valuemin={bar?0:undefined} aria-valuemax={bar?.total} aria-valuenow={bar?.done} aria-valuetext={measure??(stage?t(stage):title)}>
   <span className="update-bar__fill" style={bar?{inlineSize:`${bar.percent}%`}:undefined}/>
  </div>;
  if(small) return <div className="update-dock"><div className="update-strip" role="region" aria-label={t('updateProgressLabel')}>
-  <span className="update-strip__text" role="status">{now}{lost&&following?` · ${t('updateStripReconnecting')}`:''}</span>
+  <span className="update-strip__text" role="status">{stripText}{lost&&following?` · ${t('updateStripReconnecting')}`:''}</span>
   {progress}
-  <button ref={restore} type="button" className="btn btn--secondary btn--sm" onClick={unfold}>{t('updateRestore')}</button>
+  <button ref={restore} type="button" className="btn btn--secondary btn--sm" onClick={restoreWindow}>{t('updateRestore')}</button>
  </div></div>;
- return <div className="update-dock"><section className="update-window" role="region" aria-labelledby="update-window-title" onKeyDown={(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.stopPropagation(); fold(); } }}>
+ return <div className="update-dock"><section className="update-window" role="region" aria-labelledby="update-window-title" onKeyDown={(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.stopPropagation(); minimizeWindow(); } }}>
   <header className="update-window__head">
    <h2 id="update-window-title" className="update-window__title">{title}</h2>
-   <button ref={minimize} type="button" className="circle-btn" aria-label={t('updateMinimize')} title={t('updateMinimize')} onClick={fold}><ShellIcon name="chevronDown"/></button>
+   <button ref={minimize} type="button" className="circle-btn" aria-label={t('updateMinimize')} title={t('updateMinimize')} onClick={minimizeWindow}><ShellIcon name="chevronDown"/></button>
   </header>
   <div className="update-window__body">
    {update.state==='requested'&&<p className="update-window__line" role="status">{t('updateWaitingLine')}</p>}
-   {update.state==='updating'&&<p className="update-window__line update-window__now" role="status">{stage?t(stageWords[stage]):t('updatingTitle')}{measure&&<span className="update-window__measure"> · {measure}</span>}</p>}
+   {update.state==='updating'&&<p className="update-window__line update-window__now" role="status">{stage?t(stage):t('updatingTitle')}{measure&&<span className="update-window__measure"> · {measure}</span>}</p>}
    {progress}
    {update.state==='updating'&&!stage&&<p className="update-window__note">{t('updateNoStages')}</p>}
    {stage&&!bar&&<p className="update-window__note">{t('updateUnmeasured')}</p>}
@@ -134,9 +136,9 @@ export default function UpdateProgress({initial}:{initial?:InstallUpdateState|nu
     {outcome?.kind==='current'&&<p className="update-window__line">{t('updateIsNewest')}</p>}
    </div>}
    {shownResult&&outcome?.kind==='failed'&&<div className="update-window__result" role="alert">
-    {outcome.stage&&outcome.stage in stageWords&&<p className="update-window__line">{t('updateStoppedAt',t(stageWords[outcome.stage as keyof typeof stageWords]))}</p>}
+    {stageWord(outcome.stage)&&<p className="update-window__line">{t('updateStoppedAt',t(stageWord(outcome.stage)!))}</p>}
     <p className="update-window__line">{t(reasonWords[outcome.reason as keyof typeof reasonWords]??'updateReasonUnknown')}</p>
-    <p className="update-window__line">{version?t(recoveryWords[outcome.recovery as keyof typeof recoveryWords][0],version):t(recoveryWords[outcome.recovery as keyof typeof recoveryWords][1])}</p>
+    <p className="update-window__line">{(([known,unknown])=>version?t(known,version):t(unknown))(recoveryWords[outcome.recovery as keyof typeof recoveryWords])}</p>
     <p className="update-window__note">{t(outcome.next==='retry'?'updateNextRetry':'updateNextRepair')}</p>
    </div>}
   </div>
