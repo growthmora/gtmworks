@@ -39,6 +39,7 @@ import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
 import { approvalQueue } from '@/lib/approval-queue';
 import { addonCatalogue } from '@/lib/addons.mjs';
+import { SidebarAddon } from './sidebar-addons';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
@@ -104,9 +105,10 @@ export default async function Shell({company,companies,personId,personName,role,
     <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
-   {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
+   {/* Each Add-on's entry, while it is on: as read here, or as the Add-ons page reads it back after a change (#3141). */}
+   {addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)}><div className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
-   </div>)}</div>
+   </div></SidebarAddon>)}</div>
    <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>
    {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the Agents and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
