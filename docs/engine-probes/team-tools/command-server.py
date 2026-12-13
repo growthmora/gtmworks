@@ -1,7 +1,7 @@
 """The team-tools probes' stand-in for a command server (#1129): a minimal MCP server over stdio with one tool, ``echo``,
 that says whether the key its entry names reached it. gtmworks keeps a command server's key in the profile's own ``.env``
 and the entry's env holds only the ``${...}`` reference, which the Engine fills from that profile when it starts the
-server (ADR 0038, lib/sandbox-command.mjs). An install runs the command in the Work sandbox over ssh; this one runs in
+server (ADR 0061, lib/sandbox-command.mjs). An install runs the command in the Work sandbox over ssh; this one runs in
 the Engine, which is the same reference filled the same way, without the ssh hop. Not part of the product."""
 import json
 import os

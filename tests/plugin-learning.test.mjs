@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-// #1483 (ADR 0046): every Agent learns by itself, inside the Engine too. The main Agent's settings tool refuses either
+// #1483 (ADR 0062): every Agent learns by itself, inside the Engine too. The main Agent's settings tool refuses either
 // write approval as a setting the Engine holds for every Agent, and knows no learning mode; and the profile its make tool
 // starts is given no write approval, even when the main Agent's own profile holds both on. The plugin's Python is
 // imported with stand-ins for the Engine's modules, so no Engine is needed.

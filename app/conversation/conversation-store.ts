@@ -2,7 +2,7 @@ import { readOrder } from '@/lib/read-order';
 import { newFiling, type Filing } from '@/lib/turn-filing';
 import { holdsNewer, joinNewest, joinOlder, oneQuestionEach, type Page } from '@/app/conversation/store-rows';
 
-// The Conversation store (ADR 0055): every read of a Conversation (the newest page, an older page, the catch-up read, the
+// The Conversation store (ADR 0063): every read of a Conversation (the newest page, an older page, the catch-up read, the
 // title) takes its number from here when it is asked for and hands its answer back with it. The store gives the page one
 // view, and an answer from an older read never replaces rows a newer read drew. No hook or component merges a
 // Conversation's rows itself: the rules of how a page joins the rows are in store-rows.ts, which only this file calls.

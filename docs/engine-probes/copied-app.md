@@ -20,7 +20,7 @@ stack). The stand-in vendor (`team-tools/vendor.mjs`) serves one App for each ki
 - `header`: a header key, added as gtmworks adds one (`prepareServer`, `auth: header`), so the entry names
   `${MCP_APP_HEADER_API_KEY}` and the key is in the profile's `.env`.
 - `command`: a command server whose entry's env names `${PROBE_CMD_KEY}` and whose key is in the profile's `.env`, as
-  gtmworks keeps one (ADR 0038). It runs in the Engine (`team-tools/command-server.py`), not in the Work sandbox over ssh:
+  gtmworks keeps one (ADR 0061). It runs in the Engine (`team-tools/command-server.py`), not in the Work sandbox over ssh:
   the reference is filled the same way, without the ssh hop.
 
 The two browser sign-ins are made as gtmworks makes one (`startAppSignIn`, the person on the vendor's page,

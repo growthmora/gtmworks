@@ -5,6 +5,8 @@ date: 2026-11-20
 
 # Update now goes through an updater on the host; the web app never controls Docker
 
+Numbering: written as ADR 0020, a number two other records held ([full power first](0020-full-power-first-limits-only-after-a-real-problem.md), [the work sandbox image](0059-the-work-sandbox-image.md)); renumbered 0058 by #3043. A mention of "ADR 0020" about Update now, the updater or automatic updates, outside this repository, means this record.
+
 Hermes's decision of 2026-11-20 (#443), reversible. Built with #443. It keeps [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md)'s rule that no container of the install reaches Docker.
 
 ## Context

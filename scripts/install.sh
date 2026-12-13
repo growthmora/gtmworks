@@ -5,7 +5,7 @@ set -eu
 main() {
 # A release's install script names its image by digest (scripts/release-assets.mjs) and sits beside its compose file;
 # in a source checkout this stays empty and the image is built from the checkout. The work sandbox image every Company's
-# sandbox runs (#392, ADR 0020) is named the same way: a release's pinned one, or one this checkout builds.
+# sandbox runs (#392, ADR 0059) is named the same way: a release's pinned one, or one this checkout builds.
 release_image=
 sandbox_image=
 if [ -n "$release_image" ]; then cd "$(dirname "$0")"; else cd "$(dirname "$0")/.."; fi
@@ -170,7 +170,7 @@ remove_old_mailbox() {
   old_mailbox=$(docker ps -aq --filter 'label=com.docker.compose.project=gtmworks-install' --filter 'label=com.docker.compose.service=mail')
   [ -z "$old_mailbox" ] || docker rm -f $old_mailbox > /dev/null
 }
-# The image every Company's work sandbox runs (#392, ADR 0020): a release names it by tag and digest and the install
+# The image every Company's work sandbox runs (#392, ADR 0059): a release names it by tag and digest and the install
 # pulls it; a source checkout builds it from its one build file. Its reference is written under .install-lock while the
 # run is in flight and only moved to .work-sandbox-image when the run succeeds (#393), so a run that failed records no
 # image it did not finish with. Every sandbox of an install reads that one file.
@@ -2642,7 +2642,7 @@ if [ "$operation" = install ]; then
   refuse_agents_on_company_profile || exit 1
   refuse_moved_main_agent || exit 1
 fi
-# The image every Company's work sandbox runs (#392, ADR 0020): pulled from the release's pin or built from this
+# The image every Company's work sandbox runs (#392, ADR 0059): pulled from the release's pin or built from this
 # checkout, and recorded before anything can make a Company's sandbox. It comes before the migrations (#397), so an
 # update whose image cannot be pulled stops with the schema as it was and the release it runs still serving.
 # The sandbox image this update replaces (#2110) is read before the pull, for the clean-up at the end.

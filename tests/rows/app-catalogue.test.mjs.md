@@ -3,7 +3,9 @@ promise: The apps Agents may use are one registry of reviewed apps, each listing
 promise, and the config written for each turns it on with only those tools and its way back to gtmworks; an app is off, connected, needs attention when the server answered and refused, and is unchecked when the Engine gave no answer.
 promise: (#30, #1025)
 promise: The Connect apps list's groups hold only the connected apps under Connected, every other app that is on under Waiting for you, and the rest apart; the tally counts the apps still being checked (#2513).
+promise, an app still being checked is listed under Connected, never under Waiting for you, which holds only the apps that wait (#3042).
 runtime: 0.1 s
 also guarded by: hermes-apps.test.mjs (the config the driver writes)
 decision: new
 decision, extended (#2513)
+decision, extended (#3042)

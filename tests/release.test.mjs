@@ -105,7 +105,7 @@ test('the release files are written together from the source files alone', t => 
  assert.equal(readFileSync(join(directory,'install.sh'),'utf8'),releaseInstaller(sourceInstaller,app,sandbox));
 });
 
-// The work sandbox image is fetched with the release, the way the app image is (#392, ADR 0020): a release names it by
+// The work sandbox image is fetched with the release, the way the app image is (#392, ADR 0059): a release names it by
 // tag and a digest, so a tag pushed again cannot change what every Company's sandbox runs. A source checkout builds it.
 test('a release pins the work sandbox image every Company runs, by tag and digest', t => {
  const script=releaseInstaller(sourceInstaller,app,sandbox);
@@ -552,7 +552,7 @@ test('a vX.Y.Z tag only requests a release; the publishing workflow runs from ma
  assert.match(readFileSync('Dockerfile','utf8'),/ARG GTMWORKS_VERSION=\n.*GTMWORKS_VERSION=\$GTMWORKS_VERSION/);
  assert.equal(build.with.platforms,'linux/amd64,linux/arm64');
  assert.equal(build.with.push,true);
- // The work sandbox image of the same release is built and pushed beside it (#392, ADR 0020), from its one build file.
+ // The work sandbox image of the same release is built and pushed beside it (#392, ADR 0059), from its one build file.
  // It is built first, so the app image can record its digest.
  const builds=workflow.jobs.image.steps.filter(step=>step.uses?.startsWith('docker/build-push-action@'));
  assert.equal(builds.length,2);

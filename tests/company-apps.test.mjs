@@ -14,7 +14,7 @@ import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
-import { forgetKept } from '../lib/settings-part-kept.mjs';
+import { forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -47,6 +47,8 @@ const helperRow={agent:helper,name:'Helper',connection:'f0000000-0000-0000-0000-
 // functions, and the sign-ins row-level security shows an Owner. The service role only reads the Connection's key.
 function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow]}) {
  const asked=[]; const logged=[]; const calls=[];
+ // #3042: `logFails` Activity log writes fail before one is written again.
+ const control={logFails:0};
  const db={rpc:async(name,args)=>{
    asked.push(name); calls.push([name,args]);
    if(name==='can_manage_company') return {data:canManage,error:null};
@@ -68,7 +70,15 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    // As the database writes it: an empty key list is no keys (nullif, #2908).
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
+   if((name==='record_app_connected'||name==='record_app_connected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
+   // As the database decides it (#3042): the line is written only when the latest app line for that Agent and App is none
+   // or a turn-off.
+   if(name==='record_app_connected_missing') {
+    const latest=logged.filter(row=>(row[0]==='app_connected'||row[0]==='app_disconnected')&&row[1]===args.app_key&&row[2]===args.agent).at(-1);
+    if(latest?.[0]==='app_connected') return {data:false,error:null};
+    logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:true,error:null};
+   }
    return {data:null,error:{message:'unexpected'}};
   },
   from:table=>{
@@ -81,7 +91,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
  // The install's Hermes is the fake (#342): the code reaches it as it reaches the bundled one.
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
  const service={};
- return {db,service,asked,logged,calls};
+ return {db,service,asked,logged,calls,control};
 }
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 function driverAt(fake) {
@@ -829,6 +839,45 @@ test('a no-sign-in server is on at once, and an OAuth server comes back through 
   const state=new URL(String(started.body.url)).searchParams.get('state');
   assert.deepEqual(await withDriver(DRIVER,{},()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state}})),{slug:'rs-consultations',outcome:'connected'});
   assert.deepEqual(omar.logged,[['app_connected','no-sign-in',lead],['app_connected','my-oauth',lead]]);
+ } finally { await fake.close(); }
+});
+
+// #3042: the server is on before its Activity line is written. A line that could not be written is said apart from an Add
+// that did not happen, and the next Add of that server for that Agent writes it, once; an ordinary repeated Add writes none.
+test('an Add whose Activity line failed answers added with its line missing, and the next Add writes that line once', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const add=()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'});
+  omar.control.logFails=1;
+  assert.deepEqual(await add(),{status:200,body:{key:'my-crm',state:'connected',log:'missing'}},'added, its line not written');
+  assert.equal(serversOf(fake,companyProfile(company))['my-crm']?.enabled,true,'the server is on');
+  assert.deepEqual(omar.logged,[]);
+  // The retry's own write fails too: still on, still missing.
+  omar.control.logFails=1;
+  assert.deepEqual(await add(),{status:200,body:{key:'my-crm',state:'had',log:'missing'}});
+  assert.deepEqual(omar.logged,[]);
+  assert.deepEqual(await add(),{status:200,body:{key:'my-crm',state:'had',log:'written'}},'the retry writes the missing line');
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+  assert.deepEqual(await add(),{status:200,body:{key:'my-crm',state:'had'}},'an ordinary repeated Add');
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]],'writes no second line');
+ } finally { await fake.close(); }
+});
+
+// #3042: a list whose every Engine call answered can still hold an Agent whose own read failed (a settings body that is no
+// JSON, #3071): that Agent has no state in it, so the list is no read to keep over a whole one.
+test('a Company Apps list in which one Agent\'s own read failed is not a good read', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) makeProfile(fake,name);
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const whole=await measuredRead(()=>readCompanyApps(omar.db,{company,test:false}));
+  assert.equal(whole.good,true,'every profile read');
+  fake.settings.configGarbleAt.set(agentProfile(writer),1);
+  const partial=await measuredRead(()=>readCompanyApps(omar.db,{company,test:false}));
+  assert.deepEqual(partial.value?.find(app=>app.key==='klaviyo')?.agents.map(agent=>[agent.name,agent.state]),[['Lead','off'],['Writer',null]],'Writer\'s read failed');
+  assert.equal(partial.good,false,'a partial list is not good');
  } finally { await fake.close(); }
 });
 

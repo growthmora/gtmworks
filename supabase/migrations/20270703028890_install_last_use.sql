@@ -1,4 +1,4 @@
--- #2889: an automatic update waits for a quiet hour (ADR 0020). The app records when a signed-in person last acted in it
+-- #2889: an automatic update waits for a quiet hour (ADR 0058). The app records when a signed-in person last acted in it
 -- (a message, a click that writes, a page opened; an open tab that only polls is not use) on the update row the updater
 -- already reads as postgres, so nothing else of the install is read for it. Only the time is kept, never who or what.
 alter table public.install_updates add column used_at timestamptz;
