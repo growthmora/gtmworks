@@ -7,7 +7,7 @@ import { signIn } from '../sign-in';
 import { hydrated } from '../hydrated';
 import { settled } from '../settled';
 import { originOf } from '../lane.mjs';
-import { memberLoadProbe } from './in-page.mjs';
+import { holdConversationPages, memberLoadProbe } from './in-page.mjs';
 import { loadEngine, loadMessage, profileOf } from './engines.mjs';
 import { watchResources, cores } from './resources.mjs';
 import { stopReason } from './guard.mjs';
@@ -94,13 +94,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const context=await browser.newContext({viewport:{width:1440,height:900}});
    contexts.push(context);
    await context.addInitScript(memberLoadProbe,{dropStart:fault.dropStart===true,delayEndMs:fault.delayEndMs??0,delayReadMs:fault.delayReadMs??0});
-   // A private Conversation's first messages come with its page, read on the server (#3028), so a held read holds the
-   // Conversation's page that long too: its first byte is held with it, and the page's later reads in the probe.
-   const held=fault.delayReadMs;
-   if(held) await context.route(url=>/^\/c\/[^/]+\/conversations\/[^/]+$/.test(url.pathname),async route=>{
-    if(route.request().resourceType()==='document') await new Promise(resolve=>setTimeout(resolve,held));
-    await route.fallback();
-   });
+   if(fault.delayReadMs) await holdConversationPages(context,fault.delayReadMs);
    const page=await context.newPage();
    const agent=agents[at%agents.length];
    try { await signIn(page,member.email,`/c/${slug}/chat/${agent.id}`);
