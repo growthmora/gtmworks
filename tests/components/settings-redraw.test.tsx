@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { useEffect } from 'react';
 import { render } from 'vitest-browser-react';
 import { redrawMark, useSettingsRedraw } from '@/app/settings-redraw';
@@ -13,7 +13,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: 
 // change the sidebar shows is read by a refresh once the address has left Settings.
 const testPage = `${location.pathname}${location.search}`;
 let frame: HTMLElement | null = null;
-afterEach(() => { frame?.remove(); frame = null; history.replaceState(null, '', testPage); replace.mockReset(); refresh.mockReset(); });
+// The page's frames and its clock are faked, so a wait for the address is moved on, never slept through.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'Date'] }); });
+// Off Settings, the redraw of one case ends before the next begins.
+afterEach(() => { frame?.remove(); frame = null; history.replaceState(null, '', testPage); vi.advanceTimersByTime(20000); vi.useRealTimers(); replace.mockReset(); refresh.mockReset(); });
+// The frames the page draws next, in which it looks at its address.
+const frames = () => { vi.advanceTimersByTime(50); };
 const here = () => `${location.pathname}${location.search}${location.hash}`;
 const at = (address: string, overFrame: boolean) => {
  history.replaceState(null, '', address);
@@ -31,23 +36,23 @@ test('off Settings\' address a change is drawn again with router.refresh(), as b
  at('/c/rs-learning/agents/a1', false);
  await mount();
  redraw.inPlace();
- redraw.inPlace({ layout: true });
- expect(refresh).toHaveBeenCalledTimes(2);
+ expect(refresh).toHaveBeenCalledTimes(1);
  expect(replace).not.toHaveBeenCalled();
 });
 
 test('Settings over a page draw again with router.refresh(), which reads the sidebar too, and a move reads its address there', async () => {
  at('/c/rs-learning/settings?section=company', false);
  await mount();
- redraw.inPlace({ layout: true });
+ redraw.inPlace();
  expect(refresh).toHaveBeenCalledTimes(1);
  expect(replace).not.toHaveBeenCalled();
- redraw.to('/c/rs-learning/settings?section=agents', { layout: true });
+ redraw.to('/c/rs-learning/settings?section=agents');
  expect(asked()).toEqual(['/c/rs-learning/settings?section=agents']);
  // The refresh waits for the address: one sent with the move is dropped by Next.
  expect(refresh).toHaveBeenCalledTimes(1);
  shown('/c/rs-learning/settings?section=agents');
- await expect.poll(() => refresh.mock.calls.length).toBe(2);
+ frames();
+ expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 test('Settings over their own frame never call router.refresh(): the page is read afresh at a one-off address, then the address is clean again', async () => {
@@ -62,38 +67,59 @@ test('Settings over their own frame never call router.refresh(): the page is rea
  expect(replace.mock.calls[0]![1]).toEqual({ scroll: false });
  // Once the router shows it, the mark is taken off, and the person's address is the one they can share.
  shown(first!);
- await expect.poll(() => here()).toBe('/c/rs-learning/settings?section=members');
+ frames();
+ expect(here()).toBe('/c/rs-learning/settings?section=members');
  // Each redraw is a new mark, so none is read from what the router keeps.
  redraw.inPlace();
  const second = asked()[1]!;
  expect(markOf(second)).not.toBe(mark);
+ shown(second);
+ frames();
  // A move is one such replace, to the address moved to.
  redraw.to('/c/rs-learning/settings?section=agents');
  const moved = new URL(asked()[2]!, location.href);
  expect([moved.pathname, moved.searchParams.get('section'), !!moved.searchParams.get(redrawMark)]).toEqual(['/c/rs-learning/settings', 'agents', true]);
+ shown(asked()[2]!);
+ frames();
+ expect(asked()).toHaveLength(3);
  expect(refresh).not.toHaveBeenCalled();
 });
 
-test('over their own frame, a change the sidebar shows is read once the address leaves Settings, once however many asked', async () => {
+test('over their own frame, once a change is read afresh each later move inside Settings is too, and leaving them refreshes the page and the sidebar once', async () => {
  at('/c/rs-learning/settings?section=company', true);
  await mount();
- redraw.inPlace({ layout: true });
- redraw.inPlace({ layout: true });
+ redraw.inPlace();
+ redraw.inPlace();
+ // The router's own replaces, before and after it drew them, are no move of the person's.
+ frames();
+ shown(asked()[1]!);
+ frames();
+ expect(asked()).toHaveLength(2);
+ // A section the router kept from before the change is read afresh as the person reaches it.
  shown('/c/rs-learning/settings?section=account');
- await new Promise(done => setTimeout(done, 600));
+ frames();
+ expect(asked()).toHaveLength(3);
+ expect(asked()[2]).toBe(`/c/rs-learning/settings?section=account&${redrawMark}=${markOf(asked()[2]!)}`);
+ shown(asked()[2]!);
+ frames();
+ vi.advanceTimersByTime(1000);
+ expect(asked()).toHaveLength(3);
  expect(refresh, 'never while Settings are drawn over their frame').not.toHaveBeenCalled();
- shown('/c/rs-learning/chat');
- await expect.poll(() => refresh.mock.calls.length).toBe(1);
- await new Promise(done => setTimeout(done, 600));
+ frame?.remove(); shown('/c/rs-learning/chat');
+ frames();
  expect(refresh).toHaveBeenCalledTimes(1);
+ vi.advanceTimersByTime(1000);
+ expect(refresh).toHaveBeenCalledTimes(1);
+ expect(asked()).toHaveLength(3);
 });
 
 test('a part left as the person moves away reads the page reached, never the one left', async () => {
  at('/c/rs-learning/settings?section=apps&app=notion', false);
  await mount();
  redraw.left();
- await new Promise(done => setTimeout(done, 100));
+ vi.advanceTimersByTime(1000);
  expect(refresh).not.toHaveBeenCalled();
  shown('/c/rs-learning/settings?section=apps');
- await expect.poll(() => refresh.mock.calls.length).toBe(1);
+ frames();
+ expect(refresh).toHaveBeenCalledTimes(1);
 });

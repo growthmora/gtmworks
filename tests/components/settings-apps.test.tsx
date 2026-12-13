@@ -24,9 +24,14 @@ beforeEach(() => {
  frame = document.body.appendChild(Object.assign(document.createElement('div'), { hidden: true }));
  frame.setAttribute('data-settings-frame', '');
 });
-afterEach(() => { frame?.remove(); history.replaceState(null, '', testPage); });
-afterEach(() => { replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals(); });
-afterEach(() => { expect(refresh, 'Apps never call router.refresh() at Settings\' own address (#3063)').not.toHaveBeenCalled(); });
+// The page leaves Settings after each case: once a redraw has been read afresh that is where the router's kept copies are
+// refreshed (app/settings-redraw.ts), so the case waits for that frame before the next begins.
+afterEach(async () => {
+ expect(refresh, 'Apps never call router.refresh() at Settings\' own address (#3063)').not.toHaveBeenCalled();
+ frame?.remove(); history.replaceState(null, '', testPage);
+ await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+ replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals();
+});
 const here = () => `${location.pathname}${location.search}${location.hash}`;
 // Each address a replace asked for, without its one-off mark, which every replace carries.
 const asked = () => replace.mock.calls.map(([href]) => { const url = new URL(href, location.href); expect(url.searchParams.get(redrawMark), `${href} is read afresh`).toBeTruthy(); url.searchParams.delete(redrawMark); return `${url.pathname}${url.search}${url.hash}`; });

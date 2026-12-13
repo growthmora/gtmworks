@@ -74,6 +74,32 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
  }
 });
 
+test('a section seen before a change at Settings\' address is read afresh when reached again, with no reload',async({page})=>{
+ const original=nameOf(), renamed=`Aleem ${Date.now()}`;
+ try {
+  await signIn(page,'omar@example.com','/c/aleem/home');
+  // Company is seen, and kept by the router, before the change is made in Members.
+  const overlay=await movedAtAddress(page,'members','company');
+  await expect(overlay.locator('.sov__co')).toHaveText(original);
+  await overlay.locator('#sov-nav-members').click();
+  await expect(overlay.locator('#sov-nav-members')).toHaveAttribute('aria-current','page');
+  const label=`Seen ${Date.now()}`;
+  await overlay.getByRole('button',{name:'Make an invite link'}).click();
+  await page.locator('#lnk-label').fill(label);
+  await overlay.getByRole('button',{name:'Make the link'}).click();
+  await expect(overlay.getByRole('row',{name:new RegExp(`^${label} `)})).toBeVisible();
+  // Meanwhile the Company is renamed elsewhere: the copy the router kept of Company is from before.
+  query(`update public.companies set name='${renamed}' where id='${company}'`);
+  await drawnWithoutReload(page,async()=>{
+   await overlay.locator('#sov-nav-company').click();
+   await expect(page).toHaveURL(addressOf('company'));
+   await expect(overlay.locator('.sov__co'),'the section reached is read again').toHaveText(renamed);
+  });
+ } finally {
+  query(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
+ }
+});
+
 test('an Agent removed at Settings\' address leaves the Agents list it moves to, with no reload',async({page})=>{
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
  const adsProfile=`ag-${ads.replaceAll('-','')}`;

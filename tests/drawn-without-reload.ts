@@ -22,5 +22,5 @@ export async function drawnWithoutReload(page:Page,act:()=>Promise<void>) {
   },'every read the page asked for is drawn').toBe(true);
  } finally { page.off('request',watch); }
  expect(reloads,'the page is never loaded again').toEqual([]);
- await expect.poll(()=>new URL(page.url()).searchParams.has('redrawn'),'the address is clean again').toBe(false);
+ await expect.poll(()=>new URL(page.url()).searchParams.has('redrawn'),'the address is clean again, with no redrawMark (app/settings-redraw.ts)').toBe(false);
 }

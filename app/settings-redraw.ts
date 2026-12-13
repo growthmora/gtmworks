@@ -12,8 +12,11 @@ import { useRouter } from 'next/navigation';
 // what it read for 5 minutes (next.config.ts staleTimes) by the page's search parameters, so a change would not show.
 // There, the page is read afresh at its address with a one-off `redrawn` parameter, which no page reads and the router has
 // never kept, and once the address shows it the parameter is taken off again (history.replaceState, which Next 16 follows
-// without a request), so the address stays the one the person can share. A layout is not read by a replace: a change the
-// sidebar shows is read with router.refresh() once the address has left Settings, where nothing is drawn over the frame.
+// without a request), so the address stays the one the person can share.
+// A fresh read refreshes only that address: every other copy the router keeps (another section, the layouts) is from before
+// the change, and the router would show it as it was. So once one is made, each later move inside Settings is read afresh
+// at the address reached, and once the address leaves Settings, where nothing is drawn over the frame, router.refresh()
+// reads the page and the sidebar (a Company's new name) and drops every copy kept from before.
 // Next drops a replace that a newer one overtakes, so a move and its fresh read are never sent together, and a person who
 // moves on meanwhile is never pulled back: a read waiting for the address is given up after `settle`.
 const settle=10000;
@@ -23,47 +26,60 @@ const settingsAddress=/^\/c\/[^/]+\/settings$/;
 const atSettings=()=>settingsAddress.test(location.pathname);
 // Settings drawn over their own frame rather than over a page of the Company.
 const overFrame=()=>atSettings()&&document.querySelector('[data-settings-frame]')!==null;
-let drawn=0;
+const marked=(at:string)=>new URL(at,location.href).searchParams.has(redrawMark);
+let marksMade=0;
 const withMark=(href:string,mark:string|null)=>{
  const url=new URL(href,location.href);
  if(mark) url.searchParams.set(redrawMark,mark); else url.searchParams.delete(redrawMark);
  return `${url.pathname}${url.search}${url.hash}`;
 };
 // Looked at each frame until the address passes `ready`, for `settle` at most.
-function once(ready:(at:string)=>boolean,then:(at:string)=>void) {
+function whenAddress(ready:(at:string)=>boolean,then:(at:string)=>void,gaveUp=()=>{}) {
  const until=Date.now()+settle;
- const look=()=>{ const at=here(); if(ready(at)) then(at); else if(Date.now()<until) requestAnimationFrame(look); };
+ const look=()=>{ const at=here(); if(ready(at)) then(at); else if(Date.now()<until) requestAnimationFrame(look); else gaveUp(); };
  look();
 }
-// One wait for the address to leave Settings, however many changes asked for it.
-let layoutBehind:ReturnType<typeof setInterval>|null=null;
 
 type Router=ReturnType<typeof useRouter>;
-type Redraw={layout?:boolean};
+// The copies the router keeps, behind since a fresh read over the frame (one per page): the address last read afresh, and
+// until its mark shows, that read's mark and the address it was asked at, which is the router's, not a move of the person's.
+let behind:{router:Router,read:string,mark:string|null,from:string|null}|null=null;
+// Over the frame: the page at `href` is read afresh under a one-off address, then the address is given back without it.
+function fresh(router:Router,href:string) {
+ const mark=`${Date.now().toString(36)}${(marksMade++).toString(36)}`;
+ const following=behind!==null;
+ behind={router,read:withMark(href,null),mark,from:withMark(here(),null)};
+ router.replace(withMark(href,mark),{scroll:false});
+ const done=()=>{ if(behind?.mark===mark) { behind.mark=null; behind.from=null; } };
+ whenAddress(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); done(); },done);
+ if(!following) requestAnimationFrame(followMoves);
+}
+// Each frame while the router's copies are behind: a move to an address not read since is read afresh there, inside
+// Settings, and refreshed once out of them.
+function followMoves() {
+ if(!behind) return;
+ const at=here();
+ if(!marked(at)&&at!==behind.read&&at!==behind.from) {
+  if(!overFrame()) { const {router}=behind; behind=null; router.refresh(); return; }
+  fresh(behind.router,at);
+ }
+ requestAnimationFrame(followMoves);
+}
+
 function redrawsOf(router:Router) {
- const readLayoutOnceLeft=()=>{
-  if(layoutBehind) return;
-  layoutBehind=setInterval(()=>{ if(atSettings()) return; clearInterval(layoutBehind!); layoutBehind=null; router.refresh(); },250);
- };
- // Over the frame: the page at `href` is read afresh under a one-off address, then the address is given back without it.
- const fresh=(href:string,{layout}:Redraw)=>{
-  const mark=`${Date.now().toString(36)}${(drawn++).toString(36)}`;
-  router.replace(withMark(href,mark),{scroll:false});
-  once(at=>new URL(at,location.href).searchParams.get(redrawMark)===mark,at=>{ history.replaceState(null,'',withMark(at,null)); });
-  if(layout) readLayoutOnceLeft();
- };
- const inPlace=(redraw:Redraw={})=>{ if(overFrame()) fresh(here(),redraw); else router.refresh(); };
+ const inPlace=()=>{ if(overFrame()) fresh(router,here()); else router.refresh(); };
  return {
-  // The page draws the address it shows again, where it is; `layout` when the sidebar or another layout shows the change.
+  // The page draws the address it shows again, where it is, and every layout over it (the sidebar).
   inPlace,
   // The page moves to `href` as a link does, and reads it afresh there.
-  to:(href:string,redraw:Redraw={})=>{
-   if(overFrame()) { fresh(href,redraw); return; }
+  to:(href:string)=>{
+   if(overFrame()) { fresh(router,href); return; }
    if(href===here()) { router.refresh(); return; }
-   router.replace(href,{scroll:false}); once(at=>at===href,()=>router.refresh());
+   router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },
-  // A part left as the person moves away: the page they reach is read again once the address is no longer this one.
-  left:()=>{ const from=here(); once(at=>at!==from,()=>inPlace()); },
+  // A part left as the person moves away: the page they reach is read again once the address is no longer this one, unless
+  // every move is already read afresh.
+  left:()=>{ const from=here(); whenAddress(at=>at!==from,()=>{ if(!behind) inPlace(); }); },
  };
 }
 

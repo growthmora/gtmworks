@@ -36,7 +36,7 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
   const timer=setInterval(()=>void readAddons(company).then(answer=>{
    if(!live||!answer.rows) return;
    take(answer.rows);
-   if(!busy(answer.rows)) redraw.inPlace({layout:true});
+   if(!busy(answer.rows)) redraw.inPlace();
   }).catch(()=>{}),poll);
   return ()=>{ live=false; clearInterval(timer); };
  },[working,company,redraw]);
@@ -45,7 +45,7 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
    {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
-    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace({layout:true}); }}/>)}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }}/>)}
   </ul>
  </section>;
 }

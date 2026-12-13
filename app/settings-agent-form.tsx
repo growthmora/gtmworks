@@ -165,7 +165,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
     if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
      commitDraft({name:kept.name},{name:changed.name},stamp);
      setFailed('settingsNameSavedRestFailed');
-     redraw.inPlace({layout:true});
+     redraw.inPlace();
      return;
     }
     setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
@@ -199,7 +199,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title. At Settings'
    // address the sidebar reads it once Settings are left (app/settings-redraw.ts, #3035).
-   if('name' in changes) redraw.inPlace({layout:true});
+   if('name' in changes) redraw.inPlace();
   } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>

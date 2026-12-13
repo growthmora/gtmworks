@@ -45,7 +45,7 @@ export function DeleteAgent({company,slug,agent}:{company:string,slug:string,age
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(overlayHref(slug,'agents'),{layout:true}); })}>{t('settingsDeleteGo')}</button></div>
+    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(overlayHref(slug,'agents')); })}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;
 }
@@ -62,7 +62,7 @@ export function CompanyName({company,name}:{company:string,name:string}) {
    const body=await response.json() as {name?:string,error?:string};
    if(!response.ok) { setError(body.error||'companyNameInvalid'); return; }
    const renamed=body.name||value;
-   setValue(renamed); setError(''); toast(t('settingsCompanyRenamed',renamed)); redraw.inPlace({layout:true});
+   setValue(renamed); setError(''); toast(t('settingsCompanyRenamed',renamed)); redraw.inPlace();
   } catch { setError('companyNameInvalid'); }
  });
  const trimmed=value.trim();
