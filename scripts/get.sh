@@ -775,7 +775,12 @@ automatic_images() {
   [ -n "$engine_image" ] || return 1
   helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
   gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
-  for one in $helpers $gateway_image $engine_image; do docker pull "$one" || return 1; done
+  # Each is pinned by digest, so one Docker already holds is exactly the image the release names: a warm host's update
+  # does not wait on the registry for it, nor fail while the registry does not answer (#3195).
+  for one in $helpers $gateway_image $engine_image; do
+    case "$one" in *@sha256:*) if docker image inspect --format present "$one" > /dev/null 2>&1; then continue; fi;; esac
+    docker pull "$one" || return 1
+  done
 }
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {

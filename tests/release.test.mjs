@@ -183,6 +183,8 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
+ # A fresh machine holds no image, so the installer pulls each it is pinned to (#3195).
+ 'image inspect --format present '*) exit 1;;
  pull*) echo "Digest: \${2#*@}";;
  *' sh -ec '*/app/install/*)
   # Runs the installer's own extraction script, with the image's /app/install and the mounted /install mapped here.
@@ -240,7 +242,9 @@ test('a release install pulls the image by digest, takes its install files from 
  const index=pattern=>commands.findIndex(line=>pattern.test(line));
  // The one look before it is read-only: whether a previous release's Engine container runs here (#378).
  assert.equal(commands[0],'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes');
- assert.equal(commands[1],`pull ${app}`);
+ // Docker is asked whether it already holds the image the release pins, and lacking it pulls it (#3195).
+ assert.equal(commands[1],`image inspect --format present ${app}`);
+ assert.equal(commands[2],`pull ${app}`);
  assert.match(result.stdout,/Digest: sha256:a{64}/);
  // The work sandbox image of the release is pulled the same way and recorded as the one every Company's sandbox runs.
  const sandboxPull=index(new RegExp(`^pull ${sandbox.replace(/[.]/g,'\\.')}$`));

@@ -144,6 +144,8 @@ case "$*" in
  'buildx imagetools inspect '*) [ -z "\${PROBE_FAILS:-}" ] || exit 1; printf 'Name:      %s\\nMediaType: application/vnd.oci.image.index.v1+json\\nDigest:    sha256:%s\\n' "$4" "\${PROBE_HEX:-$MAIN_HEX}"; exit 0;;
  # The images Docker holds (HELD, one ID a line) and the ID a pull of a moving tag brought (PULLED_ID).
  'image ls --all --quiet --no-trunc') [ -z "\${LIST_FAILS:-}" ] || exit 1; [ -z "\${HELD:-}" ] || printf '%s\\n' $HELD; exit 0;;
+ # Whether Docker already holds an image pinned by digest (HELD_IMAGES, references a space apart): none by default (#3195).
+ 'image inspect --format present '*) case " \${HELD_IMAGES:-} " in *" $5 "*) exit 0;; esac; exit 1;;
  'image inspect --format {{.Id}} '*) printf '%s\\n' "\${PULLED_ID:-sha256:$MAIN_HEX}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
@@ -2450,6 +2452,19 @@ test('an automatic update downloads its work sandbox and Engine images before it
  assert.ok(firstAsked<lastAsked,'asked twice after the release was downloaded');
  for(const image of [sandboxRef('v1.10.0'),engineRef,alpineRef]) assert.ok(pulled(image)<firstAsked,`${image} is downloaded before the first asking`);
  assert.deepEqual(steps.slice(lastAsked+1).filter(step=>/^(pull|build|compose (pull|build))\b/.test(step)),[],'no download or build after the last asking');
+ // #3195: each is pinned by digest, so one Docker already holds is not asked of the registry again, and a warm host's
+ // update neither waits on it nor fails while it does not answer. An image Docker lacks is still downloaded.
+ const warm=machine(t);
+ ok(warm.line(['--version','v1.2.3']));
+ warm.freeze();
+ warm.setRow('button=t auto=t state=idle used=7200'); warm.idle();
+ writeFileSync(join(warm.dir,'.gtmworks-auto-due'),`${warm.now()-300}\n`);
+ warm.clear(); warm.clearUpdates();
+ ok(warm.gtmworks(['updater'],{extra:{HELD_IMAGES:`${engineRef} ${alpineRef}`}}));
+ assert.deepEqual(warm.installer().map(line=>line.split(' ')[1]),['backup','update']);
+ const warmSteps=warm.docker().split('\n').filter(Boolean);
+ for(const image of [engineRef,alpineRef]) assert.ok(!warmSteps.includes(`pull ${image}`),`${image}, already held, is not downloaded again`);
+ assert.ok(warmSteps.includes(`pull ${sandboxRef('v1.10.0')}`),'the work sandbox image it lacks is still downloaded');
  // A person's own update is unchanged: its installer downloads them.
  const own=machine(t);
  ok(own.line(['--version','v1.2.3']));

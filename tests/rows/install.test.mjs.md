@@ -16,6 +16,7 @@ promise: A backup's pause record goes only once every container it names runs ag
 promise: The every-Engine area reads a Conversation through the public address during a backup slowed in its copy and compression, with no gateway error page and a wait shorter than the slowed copy, and its restore brings back one moment of the database and work-folder writes made through it (#3079).
 promise: A backup that has to stop the install for a restarting writer starts again every Engine and sandbox Docker was restarting, after the held copy, naming each and waiting for no health it lacked (#3084).
 promise: An update the updater runs reports each Engine it started of all of them and its three readiness checks, each once done, on the update row only when asked and never for a restore or a person's own update (#3098).
+promise: A release update pulls neither its release image nor its work sandbox image when Docker already holds it by the digest the release pins, and still extracts the release's files and starts; one Docker lacks is pulled before its files are extracted (#3195).
 runtime: 8.6 s
 also guarded by: install job
 decision: keep (decision 0015)
@@ -24,3 +25,4 @@ decision, extended (#3079)
 decision, extended (#3084)
 decision, extended (#3098)
 decision, extended (#3186)
+decision, extended (#3195)
