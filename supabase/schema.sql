@@ -88,11 +88,14 @@ CREATE FUNCTION public.add_company_member(c uuid, person uuid, member_role text,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare joined boolean; chosen uuid; agent public.hermes_agents;
+declare joined boolean; chosen uuid; agent public.hermes_agents; banned timestamptz;
 begin
  if c is null or not public.is_company_owner(c) then raise exception 'memberAddNotAllowed' using errcode='42501'; end if;
  if member_role is null or member_role not in ('manager','contributor','viewer') then raise exception 'memberRoleNotAllowed' using errcode='22023'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
+ -- The person's lock (#3127), before their memberships are read: a Delete account of theirs waits, or this reads its ban.
+ select u.banned_until into banned from auth.users u where u.id=person for share;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  if exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null) then
   raise exception 'alreadyMember' using errcode='23505';
  end if;
@@ -3140,12 +3143,13 @@ CREATE FUNCTION public.claim_invitations() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare inv public.member_invitations; mail text; joined boolean;
+declare inv public.member_invitations; mail text; joined boolean; banned timestamptz;
 begin
- if exists(select 1 from auth.users where id=auth.uid() and banned_until>now()) then
+ -- The person's lock (#3127), read under it: a Delete account of theirs waits for these seats, or this reads its ban.
+ select u.banned_until, u.email into banned, mail from auth.users u where u.id=auth.uid() for share;
+ if banned>now() then
   raise exception 'account closed' using errcode='42501';
  end if;
- select email into mail from auth.users where id=auth.uid();
  if mail is null then return; end if;
  insert into public.people(id,name) values(auth.uid(),split_part(mail,'@',1)) on conflict(id) do nothing;
  for inv in select * from public.member_invitations where lower(email)=lower(mail) and claimed_at is null and ended_at is null for update loop
@@ -3178,7 +3182,7 @@ CREATE FUNCTION public.claim_invite_link(link_hash text, person uuid, person_nam
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare link public.company_links; joined boolean; slug text; began timestamptz;
+declare link public.company_links; joined boolean; slug text; began timestamptz; banned timestamptz;
 begin
  if link_hash is null or link_hash !~ '^[a-f0-9]{64}$' then raise exception 'inviteLinkInvalid' using errcode='55000'; end if;
  select l.* into link from public.company_links l where l.secret_hash=link_hash and l.kind in ('invite','guest') for update;
@@ -3186,8 +3190,10 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
- if exists(select 1 from auth.users u where u.id=person and u.banned_until>now()) then
-  raise exception 'accountClosed' using errcode='42501'; end if;
+ -- The person's lock (#3127), read under it: a Delete account of theirs waits for this seat or Guest standing, or this
+ -- reads its ban.
+ select u.banned_until into banned from auth.users u where u.id=person for share;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  if not exists(select 1 from public.people p where p.id=person) then
   if person_name is null then
    select split_part(u.email,'@',1) into person_name from auth.users u where u.id=person;
@@ -4480,12 +4486,15 @@ CREATE FUNCTION public.create_company_with_owner(engine uuid, company_name text,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare company uuid:=gen_random_uuid(); made text;
+declare company uuid:=gen_random_uuid(); made text; banned timestamptz;
 begin
  if person is null or engine is null then raise exception 'invalidOwner' using errcode='22023'; end if;
  if company_name is null or length(trim(company_name)) not between 1 and 120 then raise exception 'invalidCompany' using errcode='22023'; end if;
  perform 1 from public.company_engines e where e.id=engine and not exists(select 1 from public.companies c where c.engine_id=e.id) for update;
  if not found then raise exception 'companyEngineUnknown' using errcode='55000'; end if;
+ -- The person's lock (#3127), held to the commit: a Delete account of theirs waits for this Company, or this reads its ban.
+ select u.banned_until into banned from auth.users u where u.id=person for share;
+ if banned>now() then raise exception 'accountClosed' using errcode='42501'; end if;
  if not exists(select 1 from public.people p where p.id=person) then
   if person_name is null or length(trim(person_name)) not between 1 and 120 or language is null or language not in ('en','ar') then
    raise exception 'invalidOwner' using errcode='22023';
@@ -4671,6 +4680,9 @@ CREATE FUNCTION public.delete_my_account() RETURNS void
 declare me uuid := auth.uid();
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ -- The person's lock (#3127): a membership given to them by a write that has not committed yet is committed, and seen
+ -- by the removal below, before this goes on; one given after this commits is refused for the closed account.
+ perform 1 from auth.users where id = me for no key update;
  update public.members set removed_at = now() where person_id = me and removed_at is null;
  -- Their Guest standing ends too (#2086): erased, they are nobody's to notify or email; the rows stay, naming the Companies.
  update public.company_guests set removed_at = now() where person_id = me and removed_at is null;
@@ -11846,11 +11858,16 @@ CREATE FUNCTION public.set_install_owner(person uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare banned timestamptz;
 begin
+ -- The person's lock (#3127), read under it: a closed (deleted) account is no Administrator, even one a race left
+ -- holding an active Owner membership, and a Delete account of theirs waits for the handover, then finds them the
+ -- install owner and is refused.
+ select u.banned_until into banned from auth.users u where u.id=person for share;
  -- An Administrator is an active Administrator of a Company on this install; a closed (deleted) account is no longer one,
- -- since deleting it removed every membership.
+ -- since deleting it removed every membership. Those memberships stay locked too (#2992).
  perform 1 from public.members m where m.person_id=person and m.role='owner' and m.removed_at is null for share;
- if person is null or not found then
+ if person is null or not found or banned>now() then
   raise exception 'installOwnerNotAdministrator' using errcode='42501';
  end if;
  insert into public.install_owner(person_id) values(person) on conflict (singleton) do update set person_id=excluded.person_id;
