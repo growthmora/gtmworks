@@ -195,6 +195,9 @@ test('a test\'s ledger entries date its issue too, so a retry whose comment fail
   const entries = [{ title: 'Flaky browser test: a', at: 1 }, { title: 'Flaky browser test: b', at: 2 }, { title: 'Flaky browser test: c', at: 3 }, { title: 'Flaky browser test: z', at: 4 }];
   assert.deepEqual(ledgerOf(issues[0], entries, issues).map(entry => entry.at), [1, 2]);
   assert.deepEqual(ledgerOf(issues[1], entries, issues).map(entry => entry.at), [3]);
+  // An open issue that lists a test wins it over a closed issue of its title, as the recorder decides (`recordingIssue`).
+  const open = { number: 5, title: 'Flaky browser test: x', body: '## Also records\n\n- Flaky browser test: c', state: 'open' };
+  assert.deepEqual(ledgerOf(issues[1], entries, [...issues, open]), [], 'c\'s retries are the open issue\'s, not the closed one\'s');
   // The design issue's cutoff: an issue whose last comment is before it, and whose ledger entry is after it, still counts.
   const design = { number: 50, state: 'closed', state_reason: 'completed', closed_at: ago(3), body: designIssue('several reads', [{ number: 9, title: 'x', body: '' }]).body };
   const flaky = [1, 2, 3].map(number => ({ ...flakyIssue(number, 'several reads', 1), failedAt: lastFailedAt({ body: '', comments: [comment(ago(5), 'Passed only on its retry at abc')], entries: number === 3 ? [{ at: now - 2 * DAY }] : [] }) }));
@@ -305,6 +308,8 @@ const run = (t, command, { env = {}, data = {}, event } = {}) => {
   return { result, made };
 };
 const bodyOf = call => call.find(arg => arg.startsWith('body='))?.slice(5);
+/** The design issues a command opened. */
+const openedOf = made => made.filter(call => call.some(arg => arg.startsWith('title=')));
 
 test('check-pr fails a pull request that closes a flaky issue with its shape unknown, and passes once it is set', t => {
   const single = { 10: { ...flakyIssue(10, 'unknown'), state: 'open' }, 11: { ...flakyIssue(11, 'several reads'), state: 'open' } };
@@ -361,7 +366,7 @@ test('count opens one p0 design issue naming the three issues of a shape, and no
   assert.deepEqual(opened[0].filter(arg => arg.startsWith('labels[]=')), ['labels[]=priority:p0']);
   for (const number of [1, 2, 3]) assert.match(bodyOf(opened[0]), new RegExp(`^- #${number} `, 'm'));
   const two = run(t, ['count'], { data: { flaky: flaky.slice(1) } });
-  assert.equal(two.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0);
+  assert.equal(openedOf(two.made).length, 0);
 });
 
 test('count reads each stamped issue\'s recorder comments, and an issue whose test last failed before its shape\'s design issue closed opens none', t => {
@@ -371,9 +376,9 @@ test('count reads each stamped issue\'s recorder comments, and an issue whose te
   const old = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(5), 2: recorded(4), 3: recorded(6) } } });
   assert.equal(old.result.status, 0, old.result.stderr);
   assert.deepEqual(old.made.filter(call => call[1]?.endsWith('/comments') && call.includes('--paginate')).map(call => call[1]), [1, 2, 3].map(number => `repos/o/r/issues/${number}/comments`));
-  assert.equal(old.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'their tests last failed before the design issue closed');
+  assert.equal(openedOf(old.made).length, 0, 'their tests last failed before the design issue closed');
   const fresh = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(2), 2: recorded(1.5), 3: recorded(1) } } });
-  const opened = fresh.made.filter(call => call.some(arg => arg.startsWith('title=')));
+  const opened = openedOf(fresh.made);
   assert.equal(opened.length, 1, 'three that failed after it open the next');
   assert.match(bodyOf(opened[0]), /^- #1 .*\(last failed \d{4}-\d\d-\d\d, fix closed \d{4}-\d\d-\d\d\)$/m);
 });
@@ -386,9 +391,9 @@ test('count goes on when one issue\'s comments cannot be read: that issue sits o
   const { result, made } = run(t, ['count'], { data: { flaky, comments: { 1: recorded(2), 2: 'fail', 3: recorded(1) } } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /::warning::could not read the comments of #2, so it sits out this count/);
-  assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'two read issues are not three');
+  assert.equal(openedOf(made).length, 0, 'two read issues are not three');
   const four = run(t, ['count'], { data: { flaky: [...flaky, flakyIssue(4, 'several reads', 0)], comments: { 1: recorded(2), 2: 'fail', 3: recorded(1), 4: recorded(1) } } });
-  const opened = four.made.filter(call => call.some(arg => arg.startsWith('title=')));
+  const opened = openedOf(four.made);
   assert.equal(opened.length, 1, 'the count goes on for the others');
   assert.doesNotMatch(bodyOf(opened[0]), /^- #2 /m);
 });
@@ -399,13 +404,13 @@ test('count reads the flaky test ledger, and a retry the ledger holds after the 
   const design = { number: 50, state: 'closed', state_reason: 'completed', closed_at: ago(3), labels: ['priority:p0'], body: designIssue('several reads', [{ number: 9, title: 'x', body: '' }]).body };
   const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
   const comments = { 1: recorded(5), 2: recorded(4), 3: recorded(6) };
-  assert.equal(run(t, ['count'], { data: { flaky, designs: [design], comments } }).made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'by their comments, all three failed before it closed');
+  assert.equal(openedOf(run(t, ['count'], { data: { flaky, designs: [design], comments } }).made).length, 0, 'by their comments, all three failed before it closed');
   const entries = ledgerEntries(flaky.map(issue => ({ name: issue.title.replace(/^Flaky browser test: /, ''), where: 'a.spec.ts:1', shards: [{ shard: '1', failure: 'boom' }] })), { sha: 'abc', runUrl: 'https://run/1', at: now - 2 * DAY });
   assert.equal(entries[0].title, issueTitle('a.spec.ts › test 1'));
   const ledger = { 7: ledgerComments(entries).map(body => ({ body, created_at: ago(2), login: 'github-actions[bot]' })) };
   const { result, made } = run(t, ['count'], { data: { flaky, designs: [design], comments: { ...comments, ...ledger }, ledgers: [{ number: 7, comments: 1, updated_at: ago(2) }] } });
   assert.equal(result.status, 0, result.stderr);
-  const opened = made.filter(call => call.some(arg => arg.startsWith('title=')));
+  const opened = openedOf(made);
   assert.equal(opened.length, 1, 'the ledger holds a retry of each after it closed');
   for (const number of [1, 2, 3]) assert.match(bodyOf(opened[0]), new RegExp(`^- #${number} .*last failed`, 'm'));
 });
@@ -417,7 +422,7 @@ test('count adds a fourth issue to the open design issue with one comment and op
   for (const where of ['designs', 'designsP1']) {
     const { result, made } = run(t, ['count'], { data: { flaky, [where]: [design] } });
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'no other issue is opened');
+    assert.equal(openedOf(made).length, 0, 'no other issue is opened');
     const patches = made.filter(call => call.includes('PATCH'));
     assert.deepEqual(patches.map(call => call[3]), ['repos/o/r/issues/50']);
     assert.match(bodyOf(patches[0]), /^- #4 /m);
