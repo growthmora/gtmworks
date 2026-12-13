@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { dueIssue } from '../scripts/flaky-record.mjs';
 import {
-  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, shapeMessages, shapeOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
+  OTHER, SHAPES, SHAPE_NAMES, WINDOW_DAYS, bareOther, causeOf, designIssue, designPlan, lastFailedAt, shapeMessages, shapeOf, stampOf, unknownShapes, withDesignIssues, withShape, withStamp,
 } from '../scripts/flaky-shape.mjs';
 
 // #2757: each flaky issue names its shape, `check` fails a closing pull request that leaves it unknown, and a shape set on 3
@@ -168,6 +168,46 @@ test("each shape is counted on its own: two shapes at 3 each open two issues, an
   assert.deepEqual(plan.map(item => [item.shape, item.action, item.issues]), [['test wait', 'open', [4, 5, 6]], ['CI', 'open', [1, 2, 3]]]);
 });
 
+// #2927: the count reads when a test last failed, not when its issue closed. When a test last failed is its newest recording:
+// a recorder comment, or a recording line the recorder wrote in the body or a comment; a person's look-alike is none.
+test('an issue\'s test last failed at its newest recording, from the recorder\'s comments and the recordings it listed', () => {
+  const comment = (created_at, body, login = 'github-actions[bot]') => ({ created_at, body, login });
+  assert.equal(lastFailedAt({ body: 'no recording', comments: [] }), undefined);
+  assert.equal(lastFailedAt({ body: '', comments: [comment('2026-12-11T18:56:56Z', 'Passed only on its retry at 4b3323c ([run](u)):'), comment('2026-12-12T08:55:34Z', 'This test passed only on its retry 4 times within 7 days\n\n- 2026-12-11 11:03 UTC, `457f683b8bad` ([run](u)): `a`')] }), Date.parse('2026-12-11T18:56:56Z'), 'a readying comment is no recording; the recordings it lists are');
+  assert.equal(lastFailedAt({ body: '## The recordings that made it due\n\n- 2026-12-12 02:14 UTC, `d3c8d119b6c0` ([run](u)): `a`\n  - shard 1: `boom`', comments: [] }), Date.parse('2026-12-12T02:14:00Z'));
+  assert.equal(lastFailedAt({ body: '', comments: [comment('2026-12-12T20:00:00Z', 'Passed only on its retry at abc', 'someone'), comment('2026-12-01T00:00:00Z', 'Passed only on its retry at abc')] }), Date.parse('2026-12-01T00:00:00Z'), 'a person\'s comment is no recording');
+});
+
+// The closes of 2026-12-12 that opened #3055 ("render or timer") and #3068 ("test wait"): pull requests that proved an
+// earlier fix held (#2982, #3060, #3073, #3086, #3093, #2780) closed issues whose tests last failed before the design issue
+// of their shape, #2858 and #2848, closed at 06:56 that morning. Each issue's stamp and last recording as read on 2026-12-13.
+test('the closes of 2026-12-12 that only proved earlier fixes held open no design issue: an issue counts by when its test last failed', () => {
+  const at = (number, shape, stamp, failed) => ({ number, title: `Flaky browser test: t${number}`, body: withStamp(withShape('`a.spec.ts:1` failed and then passed on CI\'s one retry.', shape), stamp), state: 'closed', labels: ['flaky'], ...(failed ? { failedAt: Date.parse(failed) } : {}) });
+  const flaky = [
+    ...[[2315, '11:35:59', '2026-12-11T19:22:58Z'], [2422, '13:35:19', '2026-12-11T18:03:59Z'], [2813, '07:28:49'], [2295, '15:10:43', '2026-12-09T15:00:54Z'], [2106, '16:13:28', '2026-12-09T04:22:39Z'], [2676, '20:37:55', '2026-12-11T18:56:57Z'], [2684, '20:37:56', '2026-12-11T18:02:26Z'], [2693, '22:14:02', '2026-12-11T18:56:56Z'], [2694, '22:14:02', '2026-12-11T22:17:51Z'], [2708, '22:14:03', '2026-12-12T02:14:10Z'], [2721, '22:14:03', '2026-12-11T17:13:07Z']]
+      .map(([number, time, failed]) => at(number, 'render or timer', `2026-12-12T${time}Z`, failed)),
+    ...[[1911, '13:35:18', '2026-12-12T09:08:10Z'], [1942, '16:13:27', '2026-12-08T07:41:04Z'], [2101, '11:35:58', '2026-12-11T18:31:06Z'], [2439, '16:13:28', '2026-12-11T18:28:02Z'], [1740, '18:29:24', '2026-12-06T18:29:43Z'], [2097, '20:37:54', '2026-12-09T04:22:37Z'], [2652, '20:37:55', '2026-12-11T21:54:40Z']]
+      .map(([number, time, failed]) => at(number, 'test wait', `2026-12-12T${time}Z`, failed)),
+    // #3082's: no design issue of "several reads" had closed, so these three, whose tests last failed on 9, 10 and 12
+    // December, are the shape met three times in 14 days; triage kept #3082 open as real work (the Plan board's reads).
+    ...[[2124, '11:35:59', '2026-12-09T14:05:30Z'], [2412, '11:36:00', '2026-12-10T14:25:15Z'], [2474, '18:29:25', '2026-12-12T12:08:36Z']]
+      .map(([number, time, failed]) => at(number, 'several reads', `2026-12-12T${time}Z`, failed)),
+  ];
+  const designs = [
+    { number: 2858, state: 'closed', closed_at: '2026-12-12T06:56:39Z', body: designIssue('render or timer', [{ number: 2437, title: 'a', body: '' }, { number: 2467, title: 'b', body: '' }, { number: 2484, title: 'c', body: '' }]).body },
+    { number: 2848, state: 'closed', closed_at: '2026-12-12T06:56:34Z', body: designIssue('test wait', [{ number: 2374, title: 'a', body: '' }, { number: 2438, title: 'b', body: '' }, { number: 2466, title: 'c', body: '' }, { number: 2491, title: 'd', body: '' }]).body },
+  ];
+  const evening = Date.parse('2026-12-12T22:15:00Z');
+  assert.deepEqual(designPlan({ flaky, designs, now: evening }).map(plan => [plan.shape, plan.action, plan.issues]), [['several reads', 'open', [2124, 2412, 2474]]],
+    'of render or timer and test wait only #2813 (no recording, so its stamp) and #1911 failed after their shape\'s design issue closed: one each, so neither opens');
+  // Counted by their closes, as before, the same issues opened all three.
+  const byClose = designPlan({ flaky: flaky.map(issue => ({ ...issue, failedAt: undefined })), designs, now: evening });
+  assert.deepEqual(byClose.map(plan => [plan.shape, plan.action, plan.issues.length]), [['several reads', 'open', 3], ['render or timer', 'open', 11], ['test wait', 'open', 7]]);
+  // Three tests that failed again after it closed are the shape back in new places: they open the next design issue.
+  const again = ['2026-12-12T10:00:00Z', '2026-12-12T12:00:00Z', '2026-12-12T14:00:00Z'].map((failed, index) => at(3200 + index, 'test wait', '2026-12-12T21:00:00Z', failed));
+  assert.deepEqual(designPlan({ flaky: [...flaky, ...again], designs, now: evening }).map(plan => [plan.shape, plan.issues]), [['several reads', [2124, 2412, 2474]], ['test wait', [1911, 3200, 3201, 3202]]]);
+});
+
 test('a stamp is written once and replaced by a later close', () => {
   const body = withStamp('text', '2026-12-01T10:00:00Z');
   assert.equal(stampOf(body), Date.parse('2026-12-01T10:00:00Z'));
@@ -202,6 +242,10 @@ if (args.includes('-X')) {
   const found = data.single[number];
   if (!found) { console.error('HTTP 404: Not Found'); process.exit(1); }
   console.log(JSON.stringify(found));
+} else if (args[0] === 'api' && /\\/issues\\/\\d+\\/comments$/.test(args[1]) && args.includes('--paginate')) {
+  const comments = data.comments[Number(args[1].split('/').at(-2))] ?? [];
+  if (comments === 'fail') { console.error('HTTP 502: Bad Gateway'); process.exit(1); }
+  for (const comment of comments) console.log(JSON.stringify(comment));
 } else if (args.includes('repos/o/r/issues')) {
   console.log('https://github.com/o/r/issues/999');
 } else console.log('1');
@@ -213,7 +257,7 @@ const run = (t, command, { env = {}, data = {}, event } = {}) => {
   mkdirSync(join(folder, 'bin'));
   const calls = join(folder, 'calls.jsonl');
   writeFileSync(calls, '');
-  writeFileSync(join(folder, 'data.json'), JSON.stringify({ open: [], flaky: [], designs: [], designsP1: [], single: {}, ...data }));
+  writeFileSync(join(folder, 'data.json'), JSON.stringify({ open: [], flaky: [], designs: [], designsP1: [], single: {}, comments: {}, ...data }));
   writeFileSync(join(folder, 'bin', 'gh'), ghScript);
   chmodSync(join(folder, 'bin', 'gh'), 0o755);
   if (event) writeFileSync(join(folder, 'event.json'), JSON.stringify(event));
@@ -282,6 +326,31 @@ test('count opens one p0 design issue naming the three issues of a shape, and no
   for (const number of [1, 2, 3]) assert.match(bodyOf(opened[0]), new RegExp(`^- #${number} `, 'm'));
   const two = run(t, ['count'], { data: { flaky: flaky.slice(1) } });
   assert.equal(two.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0);
+});
+
+test('count reads each stamped issue\'s recorder comments, and an issue whose test last failed before its shape\'s design issue closed opens none', t => {
+  const flaky = [flakyIssue(1, 'several reads', 1), flakyIssue(2, 'several reads', 1), flakyIssue(3, 'several reads', 0)];
+  const design = { number: 50, state: 'closed', closed_at: ago(3), labels: ['priority:p0'], body: designIssue('several reads', [{ number: 9, title: 'x', body: '' }]).body };
+  const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
+  const old = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(5), 2: recorded(4), 3: recorded(6) } } });
+  assert.equal(old.result.status, 0, old.result.stderr);
+  assert.deepEqual(old.made.filter(call => call[1]?.endsWith('/comments') && call.includes('--paginate')).map(call => call[1]), [1, 2, 3].map(number => `repos/o/r/issues/${number}/comments`));
+  assert.equal(old.made.filter(call => call.some(arg => arg.startsWith('title='))).length, 0, 'their tests last failed before the design issue closed');
+  const fresh = run(t, ['count'], { data: { flaky, designs: [design], comments: { 1: recorded(2), 2: recorded(1.5), 3: recorded(1) } } });
+  const opened = fresh.made.filter(call => call.some(arg => arg.startsWith('title=')));
+  assert.equal(opened.length, 1, 'three that failed after it open the next');
+  assert.match(bodyOf(opened[0]), /^- #1 .*\(last failed \d{4}-\d\d-\d\d, fix closed \d{4}-\d\d-\d\d\)$/m);
+});
+
+// CodeRabbit's review of #3105 (#2927): a comment read that fails leaves that issue counted by its stamp, as before the
+// last recording was read, and the count goes on for every shape.
+test('count goes on when one issue\'s comments cannot be read: that issue counts by its stamp, with a warning', t => {
+  const flaky = [flakyIssue(1, 'several reads', 1), flakyIssue(2, 'several reads', 1), flakyIssue(3, 'several reads', 0)];
+  const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
+  const { result, made } = run(t, ['count'], { data: { flaky, comments: { 1: recorded(2), 2: 'fail', 3: recorded(1) } } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /::warning::could not read the comments of #2/);
+  assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 1, 'the design issue still opens, #2 counted by its stamp');
 });
 
 test('count adds a fourth issue to the open design issue with one comment and opens none, whichever priority triage gave it', t => {

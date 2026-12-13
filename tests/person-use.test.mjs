@@ -14,7 +14,7 @@ test('a click that writes and a message sent are a person\'s action', () => {
 
 test('opening a page is a person\'s action, typed, reloaded or followed from outside the app', () => {
  assert.equal(personAction(request('GET',{'sec-fetch-mode':'navigate','sec-fetch-dest':'document'})),true);
- // A page followed inside the app reaches the middleware as a page's fetch, its Next headers taken off: the page says
+ // A page followed inside the app reaches the proxy as a page's fetch, its Next headers taken off: the page says
  // it moved with a POST of its own (lib/install-use.tsx), which is use.
  assert.equal(personAction(request('GET',{'sec-fetch-mode':'cors','sec-fetch-dest':'empty'})),false);
  assert.equal(personAction(request('POST',{'sec-fetch-mode':'cors'})),true);

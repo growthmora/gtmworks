@@ -11,7 +11,7 @@
     "cloud:verify": "node scripts/cloud-verify.mjs",
     "build": "bash scripts/build.sh",
     "start": "node scripts/web-server.mjs",
-    "lint": "eslint components app lib scripts tests middleware.ts",
+    "lint": "eslint components app lib scripts tests proxy.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/offline.mjs --test 'tests/**/*.test.mjs'",
     "test:db": "bash tests/db.sh",

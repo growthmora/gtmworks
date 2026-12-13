@@ -14,7 +14,7 @@ test('a page opened, a link followed and a request that writes mark the install 
  await expect(page.locator('#sov-nav')).toBeVisible();
  await expect.poll(used,{message:'signing in and opening a page is use'}).toBe(true);
 
- // The tab stays open and reads on a timer, as the Update ready check and the sidebar do. The middleware marks a use
+ // The tab stays open and reads on a timer, as the Update ready check and the sidebar do. The proxy marks a use
  // before it answers, so once every read is answered, a mark would already be there.
  forget();
  await page.evaluate(()=>Promise.all(['/api/install-update','/api/projects?company=10000000-0000-0000-0000-000000000001','/api/install-update'].map(path=>fetch(path,{cache:'no-store'}).then(response=>response.status))));

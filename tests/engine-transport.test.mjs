@@ -182,7 +182,7 @@ test('no module outside the transport makes a request to an Engine', ()=>{
  const files=[];
  const walk=dir=>{ for(const name of readdirSync(dir)) { const path=join(dir,name); if(statSync(path).isDirectory()) { if(name!=='node_modules') walk(path); } else if(/\.(mjs|ts|tsx)$/.test(name)&&!name.endsWith('.d.mts')) files.push(path); } };
  for(const dir of ['app','lib','worker','components']) walk(dir);
- files.push('middleware.ts','instrumentation.ts');
+ files.push('proxy.ts','instrumentation.ts');
  const offenders=[];
  for(const path of files) {
   if(path===join('lib','engine','transport.mjs')) continue;
