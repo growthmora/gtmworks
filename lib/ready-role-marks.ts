@@ -86,7 +86,9 @@ export async function readyRoleMarks(db:Database,{company,lead}:{company:string,
 
 // The ask's Conversation as its session ends (#3193): failed when its newest message is the Engine's failed-turn boundary
 // closing the role's own ask, the person's last message, and this process has no Turn of it open (a retry waiting for the
-// limit's reset is one); null otherwise, or when the session cannot be read.
+// limit's reset is one); null otherwise, or when the session cannot be read. Any failed-turn boundary counts, whether it
+// names an error (lib/stopped-turn.ts isFailedRow) or not: a turn the Engine's restart lost, or one stopped before any
+// step, is closed with the same boundary and made no Agent either.
 async function failedAsk(on:{sessions:{messages:(session:string)=>Promise<{state:string,messages:SessionMessage[]|null,prefix:SessionMessage[]}>}},role:RoleId,{id,hermes_session_id}:{id:string,hermes_session_id:string}):Promise<RoleMark|null> {
  if(openTurn(id)) return null;
  const read=await on.sessions.messages(hermes_session_id);

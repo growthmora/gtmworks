@@ -58,5 +58,7 @@
   "failedResets": "The limit resets at {0}.",
   "failedResetsOn": "The limit resets on {0} at {1}.",
   "again": "Ask again",
-  "againLabel": "Ask {0} again to make “{1}”"
+  "againLabel": "Ask {0} again to make “{1}”",
+  "againFailEngine": "The agent engine could not be reached, so {0} was not asked again to make “{1}”. Press Ask again once it is back.",
+  "againFailBusy": "The agent engine is already working on as many replies as it takes, so {0} was not asked again to make “{1}”. Press Ask again in a moment."
 }

@@ -487,14 +487,41 @@ test('an ask the Engine ended without finishing says so and asks again once, in 
  await expect.poll(() => card('Ad critic').getByRole('status').element().textContent).toBe('Lead didn’t finish making it, so no agent was added.');
  await meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' }).click();
  // On its way, the card says so and takes no second press.
- await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).toHaveTextContent('Asking…');
- await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).toBeDisabled();
+ await expect.element(meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' })).toHaveTextContent('Asking…');
+ await expect.element(meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' })).toBeDisabled();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
  expect(sent.mock.calls[0][0]).toMatchObject({ company: 'c-1', conversation, intent: 'regenerate', row: 7 });
  expect(sent.mock.calls[0][0]).not.toHaveProperty('role');
  answer(Response.json({ conversation, run: 'turn-1', engine: true }));
  await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/rs-learning/conversations/${conversation}`);
  expect(sent.mock.calls.length).toBe(1);
+});
+
+// #3193 review: a refused Ask again sent nothing, so the failure still stands and Ask again is offered again; a lost one
+// may have run, so the card opens the chat and its press runs the same row with the same key; an answer that the session
+// no longer ends on that row lets the press go and opens the chat.
+test('Ask again refused keeps the failure, lost asks again with the same key, and a moved session opens the chat', async () => {
+ const conversation = '44444444-4444-4444-8444-444444444444';
+ const marks: RoleMarks = { meta: { state: 'failed', conversation, row: 7, at: Date.now() - 60_000 } };
+ const screen = await gallery({ marks });
+ const meta = screen.getByRole('article', { name: 'Meta ads manager' });
+ const again = meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' });
+ await again.click();
+ await expect.poll(() => sent.mock.calls.length).toBe(1);
+ answer(Response.json({ error: 'conversationRerunBusy' }, { status: 503 }));
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('The agent engine is already working on as many replies as it takes, so Lead was not asked again to make “Meta ads manager”. Press Ask again in a moment.');
+ await expect.poll(() => meta.getByRole('status').element().textContent).toBe('Lead didn’t finish making it, so no agent was added.');
+ await again.click();
+ await expect.poll(() => sent.mock.calls.length).toBe(2);
+ lose();
+ await expect.element(meta.getByRole('button', { name: 'Open the chat that asked for Meta ads manager' })).toBeVisible();
+ await expect.element(meta.getByRole('status')).not.toBeInTheDocument();
+ await meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' }).click();
+ await expect.poll(() => sent.mock.calls.length).toBe(3);
+ expect(sent.mock.calls[2][0]).toMatchObject({ conversation, intent: 'regenerate', row: 7, sendKey: sent.mock.calls[1][0].sendKey });
+ answer(Response.json({ state: 'nothing' }));
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/rs-learning/conversations/${conversation}`);
+ expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1') ?? '{}')).not.toHaveProperty('meta');
 });
 
 test('an ask that did not finish reads so in Arabic, and opens its chat', async () => {
