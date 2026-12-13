@@ -7,6 +7,7 @@ const text = (value: unknown) => typeof value === 'string' || typeof value === '
 // Sends what went wrong in this browser to the server's log: the message, the stack and where, never what was typed.
 // The same message is sent once, and at most ten per page load.
 export function reportClientError(source: string, error: unknown, extra: { stage?: string; digest?: string } = {}) {
+  if (nextHttpFallback(error)) return;
   try {
     const known = error as { message?: unknown; stack?: unknown; status?: unknown; code?: unknown } | null;
     const message = (typeof error === 'string' ? error : text(known?.message)) || 'Unknown error';
@@ -16,13 +17,26 @@ export function reportClientError(source: string, error: unknown, extra: { stage
   } catch { /* Reporting must never become a second error. */ }
 }
 
+/** Next's notFound(), forbidden() and unauthorized(), as their digest names them (`NEXT_HTTP_ERROR_FALLBACK;404`). */
+export function nextHttpFallback(error: unknown) {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === 'string' && digest.startsWith('NEXT_HTTP_ERROR_FALLBACK;');
+}
+
 // The listeners are attached when this module first runs in the browser, not in an effect: effects wait for hydration,
 // which comes after the page load event, so an error thrown in the first moments of a page would be lost. What was
 // thrown before even this module ran was kept by the page's inline script (lib/early-errors.ts).
 const attachedKey = '__gtmworksClientErrorListeners';
 if (typeof window !== 'undefined' && !(window as unknown as Record<string, unknown>)[attachedKey]) {
   (window as unknown as Record<string, unknown>)[attachedKey] = true;
-  window.addEventListener('error', (event: ErrorEvent) => reportClientError('page', event.error ?? event.message));
+  window.addEventListener('error', (event: ErrorEvent) => {
+    // Next's own HTTP fallback is handled, not a fault: its page (Page not found) is drawn. A refresh onto a page that
+    // calls notFound() (a Conversation deleted while open, #3028) can throw it in a render React recovers from, and
+    // Next's onRecoverableError hands every such error to reportError, its router's own included, so it reaches the window
+    // as uncaught. It is marked handled here, so the browser does not log it as uncaught and nothing is sent.
+    if (nextHttpFallback(event.error)) { event.preventDefault(); return; }
+    reportClientError('page', event.error ?? event.message);
+  });
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => reportClientError('promise', event.reason));
   // What was thrown before this module ran, kept by the page's inline script (lib/early-errors.ts), is sent now.
   const early = (window as unknown as Record<string, EarlyErrors | undefined>)[earlyErrorsKey];
