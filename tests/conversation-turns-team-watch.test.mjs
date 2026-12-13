@@ -559,15 +559,16 @@ test('a page reading the chat when the Agent moves is told the old Turn\'s end, 
 
 test('a Stop that read the Agent\'s place before the Agent moved never opens the watch on the old place again',async()=>{
  fake.settings.liveHold=true;
- // Each place carries when it was read (`read`): the Stop's was read before the move the live route followed, and asks after it.
- const reader=watchTeamChat({...connection,read:1},{agent,company});
+ // Each place carries when it was read (`readAt`): the Stop's read overlapped the read of the move the live route followed,
+ // and asks after it.
+ const reader=watchTeamChat({...connection,readAt:{from:1,to:2}},{agent,company});
  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
  const old=await start('Message from Mona: a held one on the old profile.\nREPLY held');
  await until(()=>reading().some(event=>event.kind==='turn'),'the old chat\'s Turn to be followed');
  const now=await movedChat();
- followTeamChat({...connection,profile:MOVED,read:3},agent);
+ followTeamChat({...connection,profile:MOVED,readAt:{from:5,to:9}},agent);
  await until(()=>fake.settings.chat.watch.watchers(now)===1,'the watch to follow the move');
- assert.deepEqual(await stopTeamChatTurn(agent,{...connection,read:2}),{state:'none'},'the Stop asks the chat the Agent has now, which runs no Turn');
+ assert.deepEqual(await stopTeamChatTurn(agent,{...connection,readAt:{from:7,to:8}}),{state:'none'},'the Stop asks the chat the Agent has now, which runs no Turn');
  assert.deepEqual(fake.settings.teamCalls,[],'the old chat\'s Turn is not stopped');
  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the old chat to stay let go');
  assert.equal(fake.settings.chat.watch.watchers(now),1,'the watch is still on the place the Agent has now');
