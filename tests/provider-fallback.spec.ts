@@ -209,6 +209,9 @@ test('an Administrator applies Claude Sonnet to every Agent after a confirmation
 });
 
 test('with Claude Sonnet applied, the same request completes on it once, for Lead and for an Agent made later', async({page},testInfo)=>{
+ // The Agents as the apply above leaves them, so this test also runs alone (`flaky-repeat`, #2722): when no apply ran,
+ // Lead's and the Critic's profiles are given Claude Sonnet here; after it, they hold what it wrote.
+ if(!chainAt(co)) for(const profile of [co,criticProfile]) fake.settings.profiles.get(profile)!.config.fallback_providers=[sonnet];
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const session=await send(page,lead,'Write the teaser');
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Write the teaser'})).toHaveCount(1,{timeout:30000});
