@@ -3,7 +3,8 @@
 # `needsState` in scripts/issue-state.mjs, tested by tests/issue-state.test.mjs. One read of the issue and at most one
 # write: the bots share one hourly limit. A failed read or write turns the run red, so the stateless issue is seen. An
 # issue opened with GITHUB_TOKEN starts no workflow, so a workflow that opens issues gives them their state itself
-# (scripts/finding.mjs opens each with `needs-triage`).
+# (scripts/finding.mjs opens each with `needs-triage`). A findings ticket, which carries the mark scripts/finding.mjs writes,
+# is left stateless: its filer gives it `ready-for-agent` once its first brief is posted (#3136, #3170).
 # `issues` events run this file from the default branch, so a change here takes effect on merge.
 name: Issue state
 

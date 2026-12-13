@@ -327,8 +327,16 @@ function count(env) {
   const every = listIssues(env.REPO, { labels: 'flaky', state: 'all' });
   const entries = readLedger(env.REPO, { now, days: WINDOW_DAYS });
   const flaky = every.flatMap(issue => {
+    // An issue closed as a duplicate gives its test to the issue it duplicates (`recordingIssue`), so the ledger's retries
+    // date that one: the duplicate sits out, and one problem is one vote (CodeRabbit's review of #3165, #3179). It stays in
+    // `every`, which `ledgerOf` maps the entries against.
+    if (issue.state === 'closed' && issue.state_reason === 'duplicate') return [];
     const stamp = stampOf(issue.body);
-    if (!SHAPE_NAMES.includes(shapeOf(issue.body)) || stamp === undefined || now - stamp > WINDOW_DAYS * DAY) return [issue];
+    if (!SHAPE_NAMES.includes(shapeOf(issue.body)) || stamp === undefined) return [issue];
+    // An issue stamped before the window is still read when the ledger holds a retry of its test inside it: a reopened
+    // issue whose fix did not hold is dated by its newest failure, not its old stamp (#3113, #3179).
+    const mine = ledgerOf(issue, entries, every);
+    if (now - stamp > WINDOW_DAYS * DAY && mine.length === 0) return [issue];
     // An issue whose comments cannot be read sits out this count: neither its body nor its stamp may date it on evidence the
     // count never read (CodeRabbit's review of #3105). The count goes on for every other issue.
     let comments;
@@ -337,7 +345,7 @@ function count(env) {
       console.log(`::warning::could not read the comments of #${issue.number}, so it sits out this count: ${error.message.split('\n')[0]}`);
       return [];
     }
-    const failedAt = lastFailedAt({ body: issue.body, comments, entries: ledgerOf(issue, entries, every) });
+    const failedAt = lastFailedAt({ body: issue.body, comments, entries: mine });
     return [failedAt === undefined ? issue : { ...issue, failedAt }];
   });
   // A design issue keeps its marker, not its label: triage moves a priority, so each priority is read.

@@ -6,10 +6,11 @@ import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { reflow } from '@/lib/motion';
 import { invalidateAgentAbouts } from './agent-abouts';
+import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
-import { changedValues, commitDraft, draftStamp, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftValue, useBarFlash, useDraftDirty, useDraftState, useDraftValue } from './settings-draft';
+import { changedValues, commitDraft, draftStamp, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
 // sovAgentHTML's save bar). The fields hold a draft until Save, and the bar appears at the bottom of the page as soon as
@@ -127,9 +128,14 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  const dirty=useDraftDirty(agent);
  const flash=useBarFlash();
  const [saving,setSaving]=useState(false);
- // Why the last save failed, as a message key: a refused name says why, anything else is the bar's own line.
- const [failed,setFailed]=useState<string|null>(null);
+ // Why the last save failed, as a message key: a refused name says why, anything else is the bar's own line. It is the
+ // draft's, so the bar mounted anew when the page is read again still says it (#3139).
+ const failed=useDraftFailure(agent);
+ const setFailed=(key:string|null)=>setDraftFailure(agent,key);
  const redraw=useSettingsRedraw();
+ // A saved name is drawn at once: the page is read again, and the sidebar, which Settings at their own address do not read
+ // again (app/settings-redraw.ts, #3035), is given it now (#3139).
+ const renamed=(to:string)=>{ agentRenamed(agent,to); redraw.inPlace(); };
  const bar=useRef<HTMLDivElement>(null);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
@@ -165,7 +171,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
     if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
      commitDraft({name:kept.name},{name:changed.name},stamp);
      setFailed('settingsNameSavedRestFailed');
-     redraw.inPlace();
+     renamed(kept.name);
      return;
     }
     setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
@@ -197,9 +203,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    toast(t(answer.openKept===true?'settingsSavedOpenKept':'settingsSaved',typeof kept.name==='string'?kept.name:name));
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in changes) invalidateAgentAbouts();
-   // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title. At Settings'
-   // address the sidebar reads it once Settings are left (app/settings-redraw.ts, #3035).
-   if('name' in changes) redraw.inPlace();
+   // A new name is drawn on the page's heading and the sidebar at once, and on every other screen once it is read.
+   if('name' in changes&&typeof kept.name==='string') renamed(kept.name);
   } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>

@@ -2432,6 +2432,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
     if(settings.reservedLoggedFail) return send(response,500,{detail:'Permission denied'});
     const logged=Array.isArray(body?.renamed)?body.renamed:[];
+    // The plugin's model takes 1 to 64 renames a call (dashboard/plugin_api.py Logged).
+    if(!logged.length||logged.length>64) return send(response,422,{detail:'renamed must hold 1 to 64 renames'});
+    settings.reservedLoggedCalls=(settings.reservedLoggedCalls??0)+1;
     const kept=settings.reservedJournal.get(target)||[];
     const left=kept.filter(row=>!logged.some(done=>done?.from===row.from&&done?.to===row.to));
     settings.reservedJournal.set(target,left);

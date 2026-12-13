@@ -154,6 +154,28 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  expect(lastEditor('products')).toBe(manager);
 });
 
+// #3142: after a move inside Settings at their own address, a save is read afresh under a one-off address
+// (app/settings-redraw.ts), not with router.refresh() as with no move; the part stays mounted, and Edit takes the focus
+// back as it does there.
+test('after a move inside Settings at their own address, a save puts the focus back on Edit',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await page.goto('/c/rs-learning/settings?section=knowledge');
+ const overlay=page.getByRole('dialog',{name:'Settings'});
+ // A press made before the page has its script does nothing, so it is made again until the move is drawn.
+ await expect(async()=>{ await overlay.locator('#know-tab-decisions').click(); await expect(page).toHaveURL(/part=decisions$/,{timeout:2000}); }).toPass({timeout:30000});
+ await expect(page.locator('[data-settings-moved]')).toHaveCount(1);
+ const part=overlay.locator('.know-page');
+ const field=part.getByLabel('Edit “Decisions”');
+ await openEditor(part);
+ await field.fill('Ads run in Arabic first.');
+ await page.keyboard.press('Control+s');
+ await expect(page.locator('.toast')).toHaveText('“Decisions” is saved. Every agent reads the new version from its next job.');
+ await expect(part.locator('.know-body > p')).toHaveText(['Ads run in Arabic first.']);
+ await expect(part.getByRole('button',{name:'Edit',exact:true})).toBeFocused();
+ await expect(page).toHaveURL(/\/settings\?section=knowledge&part=decisions$/);
+ expect(skill()).toContain('\nAds run in Arabic first.\n');
+});
+
 // #2062: Company knowledge is a main sidebar entry after Activity log, for every Role that may open its Settings
 // section; pressing it opens that section, the entry is marked current there and on no other section, and a Viewer is
 // shown no entry.

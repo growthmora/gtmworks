@@ -14,6 +14,9 @@ let state: DraftState | null = null;
 // value, or Cancel puts the saved values back, so a late answer to an older draft is ignored rather than drawn.
 let generation = 0;
 let flashes = 0;
+// Why the draft's last save failed, as a message key, kept with the draft rather than by the bar that shows it: a save at
+// Settings' own address reads the page again under a one-off address, which mounts the bar anew (#3139).
+let failure: { agent: string, key: string } | null = null;
 const listeners = new Set<() => void>();
 let saveButton: HTMLElement | null = null;
 let firstField: HTMLElement | null = null;
@@ -32,6 +35,7 @@ export function seedDraft(agent: string, values: Values) {
  if (!state || state.agent !== agent) {
   state = { agent, saved: { ...values }, draft: { ...values } };
   generation += 1;
+  failure = null;
   emit();
   return;
  }
@@ -72,6 +76,7 @@ export function restoreDraft() {
  if (!state) return;
  state = { ...state, draft: { ...state.saved } };
  generation += 1;
+ failure = null;
  emit();
  firstField?.focus();
 }
@@ -102,6 +107,14 @@ export function commitDraft(saved: Values, sent: Values = {}, stamp: {agent:stri
  emit();
 }
 
+/** Says why the Agent's last save failed (a message key), or clears it with null. */
+export function setDraftFailure(agent: string, key: string | null) {
+ const next = key ? { agent, key } : null;
+ if (failure?.agent === next?.agent && failure?.key === next?.key) return;
+ failure = next;
+ emit();
+}
+
 /** @param {HTMLElement|null} element */
 export function registerSave(element: HTMLElement | null) { saveButton = element; }
 /** @param {HTMLElement|null} element */
@@ -122,6 +135,7 @@ export function holdLeave(nudge: string) {
 export function useDraftDirty(agent: string) { return useSyncExternalStore(subscribe, () => state?.agent === agent && differs(), () => false); }
 // The whole draft for this Agent, the saved values beside it: the bar sends every key that differs in one request.
 export function useDraftState(agent: string) { return useSyncExternalStore(subscribe, () => state?.agent === agent ? state : null, () => null); }
+export function useDraftFailure(agent: string) { return useSyncExternalStore(subscribe, () => failure?.agent === agent ? failure.key : null, () => null); }
 export function useBarFlash() { return useSyncExternalStore(subscribe, () => flashes, () => 0); }
 /** @param {string} agent @param {string} field @param {string} fallback */
 export function useDraftValue(agent: string, field: string, fallback: string) {
