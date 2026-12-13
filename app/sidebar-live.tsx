@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useSettingsRedraw } from '@/app/settings-redraw';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -64,8 +64,8 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  const basis=useMemo(()=>({agents:states}),[states]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
- const router=useRouter(); const routed=useRef(router);
- useLayoutEffect(()=>{ routed.current=router; },[router]);
+ const redraws=useSettingsRedraw(); const routed=useRef(redraws);
+ useLayoutEffect(()=>{ routed.current=redraws; },[redraws]);
  const drawn=agentsKey(agents);
  const redrawn=useRef<{listed:string,answers:number}|null>(null);
  // A page drawn with other Agents asks again, even for the ones asked for before: that draw may not show them. Only a
@@ -82,7 +82,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
    // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
    if(listed===drawn) { redrawn.current=null; return; }
    if(listed===redrawn.current?.listed&&++redrawn.current.answers<redrawEvery) return;
-   redrawn.current={listed,answers:0}; routed.current.refresh();
+   redrawn.current={listed,answers:0}; routed.current.layouts();
   };
   const poll=async()=>{
    const mine=++asked;

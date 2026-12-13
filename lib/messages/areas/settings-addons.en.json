@@ -28,5 +28,6 @@
   "addonNotInstalled": "The server has not installed it yet.",
   "addonStillOn": "Remove it from this company before deleting its data.",
   "addonDataNotConfirmed": "Type the company’s name exactly as it is to confirm.",
-  "addonActionFailed": "That did not work. Try again."
+  "addonActionFailed": "That did not work. Try again.",
+  "addonDoneUnread": "Done. The list could not be read again yet, so it may still show the add-on as it was."
 }
