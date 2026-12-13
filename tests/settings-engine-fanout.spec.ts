@@ -78,9 +78,12 @@ const sections:{name:string,address:string,stored:string,filled:string}[]=[
 // of Providers, whose Agents no reader has read before.
 test('on Settings › Providers with only the apps list kept, its read of the Engine is asked after the keys and the sign-ins are read',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
  const appsRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/company-apps'&&!at.searchParams.has('kept')&&!at.searchParams.has('test')&&!at.searchParams.has('agent')&&!at.searchParams.has('history'); };
- await page.waitForResponse(response=>appsRead(response.url())&&response.ok(),{timeout:60000});
+ // Waited for from before the sign-in: the home page can read the list before the sign-in helper returns (#3216's reads
+ // share the Engine's answers and land sooner), and a wait begun after that answer would wait for one that never comes.
+ const homeApps=page.waitForResponse(response=>appsRead(response.url())&&response.ok(),{timeout:60000});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await homeApps;
  fake.settings.managedDelay=()=>150;
  const events:string[]=[];
  const partRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/settings-parts'&&!at.searchParams.has('kept')?at.searchParams.get('part'):null; };
