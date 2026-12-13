@@ -51,6 +51,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5'];
  fake.settings.revealLimit=true;
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ // Both sign-ins on the root, as the install keeps them: the sign-ins ask the root's three routes and no profile's (#3227).
+ fake.settings.defaultCredentials['openai-codex']='test-only-codex-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',${row.main},'${row.profile}')`).join(',')};

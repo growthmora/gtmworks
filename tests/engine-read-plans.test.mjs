@@ -16,8 +16,8 @@ import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 // #2478: a Settings part of a Company of 20 Agents is one call to the Engine, whatever the number of Agents. Each part is
 // read twice over the Hermes wire fake: call by call as before (the ground truth), and inside a read scope, where the part
 // asks gtmworks's plugin for every Engine read route it needs at once. The answers are equal; the second read makes one
-// call (two where a sign-in is held only on some profiles, and the part cannot know it before the root answers), and no
-// other call to the Engine; and the first made one per profile and route.
+// call (two where the root lacks a sign-in a profile may hold alone, and the part cannot know it before the root answers,
+// #3227), and no other call to the Engine; and the first made one per profile and route.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=id=>id.replaceAll('-','');
 const space=`cs-${hex(company)}`;
@@ -32,7 +32,9 @@ const seed=fake=>{
  const efforts=['high','medium','low'];
  for(const [at,name] of [space,main,...people.map(row=>row.profile)].entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{agent:{reasoning_effort:efforts[at%efforts.length]}},credentials:{},
   env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
+ // Both sign-ins on the root, as the install keeps them (#384): no profile's own sign-in is asked (#3227).
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ fake.settings.defaultCredentials['openai-codex']='root-codex-token';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
 };
 // The person's own session, as the database answers an Owner who sees every Agent.
@@ -79,13 +81,16 @@ for(const [name,read] of Object.entries(parts)) {
    const before=fake.settings.managed.length;
    const alone=await read(db);
    const aloneCalls=engineCalls(fake).length-before;
-   assert.ok(aloneCalls>=AGENTS,`read call by call it takes a call for each of the Agents (${aloneCalls})`);
+   // The sign-ins, and the Providers' reads made of them, read no profile's own while the root holds both (#3227): their
+   // fan-out is the tests below.
+   const fansOut=!['signIns','providers'].includes(name);
+   if(fansOut) assert.ok(aloneCalls>=AGENTS,`read call by call it takes a call for each of the Agents (${aloneCalls})`);
    fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
    const together=await inReadScope(()=>read(db));
    assert.deepEqual(together,alone,'the same answer');
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
    assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
-   assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
+   if(fansOut) assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
   } finally { await fake.close(); }
  });
 }
@@ -107,15 +112,16 @@ test(`the Providers part of a Company of ${AGENTS} Agents asks for the model lis
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
   assert.deepEqual(lists(),[[`/api/model/options?profile=${space}`,`/api/env/reveal?profile=${space}&key=OPENCODE_GO_API_KEY`,`/api/env/reveal?profile=${space}&key=OPENCODE_GO_BASE_URL`]],
    'one call, with the shared space\'s model list and its key and address alone');
-  // A ChatGPT sign-in an older version left on the Agents' own profiles is read on them.
+  // A ChatGPT sign-in an older version left on the Agents' own profiles, which the root does not hold, is read on them.
+  delete fake.settings.defaultCredentials['openai-codex'];
   for(const row of people) fake.settings.profiles.get(row.profile).credentials['openai-codex']='agent-codex-token';
   const some=await parts.providers(db);
   assert.ok(some[`sub-openai-codex`],'the subscription is a Provider');
   clear();
   assert.deepEqual(await inReadScope(()=>parts.providers(db)),some,'the same answer');
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batches');
-  assert.equal(fake.settings.batches.length,2,'a second call once the sign-ins say which Agents\' lists are read');
-  assert.deepEqual(lists()[1].filter(path=>path.startsWith('/api/model/options')),people.map(row=>`/api/model/options?profile=${row.profile}`),'the Agents the sign-in is held on');
+  assert.equal(fake.settings.batches.length,3,'a call for the profiles\' own sign-ins once the root lacks one, and one once the sign-ins say which Agents\' lists are read');
+  assert.deepEqual(lists()[2].filter(path=>path.startsWith('/api/model/options')),people.map(row=>`/api/model/options?profile=${row.profile}`),'the Agents the sign-in is held on');
  } finally { await fake.close(); }
 });
 
@@ -156,6 +162,35 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   await inReadScope(()=>parts.apps(db));
   assert.equal(fake.settings.batches.length,1);
   assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/mcp/catalog')),[`/api/mcp/catalog?profile=${main}`],'one catalogue, the Company\'s own profile\'s');
+ } finally { await fake.close(); }
+});
+
+// #3227 (measured in #3216): the sign-ins asked every profile's own status beside the root's, 24 routes for a Company of 20
+// Agents, and the plugin answers a batch's routes two at a time. The root's three are asked first, and the profiles' own
+// only when the root lacks a provider a profile may hold alone, as a second call; both read what the calls one by one do.
+test(`the sign-ins of a Company of ${AGENTS} Agents held on the root ask the root's three routes in one call, and a sign-in held only on some Agents a second call naming the profiles`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  const clear=()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0; };
+  const read=()=>readCompanySignIns(db,{company});
+  const onRoot=await read();
+  assert.deepEqual(Object.values(onRoot.signIns).map(one=>one.state),['connected','connected']);
+  clear();
+  assert.deepEqual(await inReadScope(read),onRoot,'the same answer');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
+  assert.deepEqual(fake.settings.batches,[['/api/providers/oauth','/api/credentials/pool','/api/credentials/pool?profile=default']],'the root\'s three routes, in one call');
+  // ChatGPT left by an older version on two Agents' own profiles, which the root does not hold.
+  delete fake.settings.defaultCredentials['openai-codex'];
+  for(const row of people.slice(0,2)) fake.settings.profiles.get(row.profile).credentials['openai-codex']='agent-codex-token';
+  const some=await read();
+  assert.equal(some.signIns['openai-codex'].state,'someAgentsOnly');
+  clear();
+  assert.deepEqual(await inReadScope(read),some,'the same answer');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batches');
+  assert.equal(fake.settings.batches.length,2,'a second call once the root lacks a provider');
+  assert.deepEqual(fake.settings.batches[1],[main,...people.map(row=>row.profile)].map(profile=>`/api/providers/oauth?profile=${profile}`),'the profiles\' own sign-ins alone');
  } finally { await fake.close(); }
 });
 
@@ -248,11 +283,11 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
   assert.deepEqual(count,{
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
    '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
-   '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
-  },'one description, the shared space\'s list, and each profile\'s config, saved settings, image backend and sign-in');
+   '/api/providers/oauth':1,'/api/credentials/pool':2,'/api/env':1,
+  },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the root\'s sign-ins alone (#3227)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+2+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));
