@@ -56,6 +56,8 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?teamChatMarks(db,id).catch(()=>null):null,
   // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise.
   id?db.rpc('addons_on',{c:id}).then(({data})=>Array.isArray(data)?data as string[]:[]):[] as string[],
+  // When these reads were taken: what the Add-ons page told the sidebar since an earlier draw gives way to them (app/sidebar-addons, #3141).
+  Date.now(),
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
@@ -80,7 +82,7 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[[agents,states],chats,workMode,looks,team,addonsOn],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const [[[agents,states],chats,workMode,looks,team,addonsOn,drawnAt],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
@@ -105,8 +107,9 @@ export default async function Shell({company,companies,personId,personName,role,
     <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
-   {/* Each Add-on's entry, while it is on: as read here, or as the Add-ons page reads it back after a change (#3141). */}
-   {addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)}><div className="sb-row">
+   {/* Each Add-on's entry, while it is on: as read here, or as the Add-ons page reads it back after a change (#3141). Every
+       entry of the catalogue is drawn, an Add-on that is off too, so it can show at once where this sidebar is not drawn again. */}
+   {addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)} drawn={drawnAt}><div className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div></SidebarAddon>)}</div>
    <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>
