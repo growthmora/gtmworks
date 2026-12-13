@@ -10,10 +10,10 @@ promise: A Stop (#2082, ADR 0041 item 5) is the watch's `interrupt` on the plugi
 promise: A Stop that reaches the Engine after the Turn ended, answered idle, is told over and names no Member; a Stop waiting for the Engine's answer keeps the watch past the last reader and lets it go when answered (#2725).
 promise: A Stop with no watch attached is told unreachable, never none, and one reaches a Turn that replaced the followed one and was followed from the attach without its start (#2745).
 promise: A Stop asked while the watch is still attaching waits for the attach and is told the chat is idle, and one whose attach fails is told unreachable, never left waiting (#2838).
-promise: An Agent moved to another profile while its chat is open has its watch opened again where it is now, its readers carried over and let go with the last of them; a Stop after the move reaches the chat the Agent has now, never the old one (#2844).
-promise: A move hands its readers over: a page waiting on the old chat is told the old Turn's end and then the new chat's next Turn; a Stop that read the Agent's place before the move never moves the watch back; a Stop on its way when the Agent moves is told as the Engine answered it, the old connection held only for that answer (#2957).
+promise: A read that confirms the watch's place is recorded, so a Stop that read the place the Agent left between a move and a move back never moves the watch there nor stops that chat's Turn; a Stop names the Bot Chat session the Engine answered from (#3122).
 runtime: 3 s
 also guarded by: plugin-team-watch.test.mjs (the Engine's route itself)
+also guarded by, conversation-turns-team-moves.test.mjs (the watch when its Agent moves, #2844, #2957)
 also guarded by, team-chat.spec.ts (the same watch on a Member's page)
 decision: new (#2081)
 decision, extended (#2082)
@@ -23,3 +23,4 @@ decision, extended (#2745)
 decision, extended (#2838)
 decision, extended (#2844)
 decision, extended (#2957)
+decision, extended (#3122)

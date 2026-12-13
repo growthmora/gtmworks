@@ -905,6 +905,16 @@ esac
  assert.match(restarting.result.stdout,/Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop/);
  assert.doesNotMatch(restarting.ran,/^pause /m,'nothing paused');
  assert.match(restarting.ran,/BACKUP_PASS=live[\s\S]*\ncompose [^\n]* stop\n[\s\S]*BACKUP_PASS=held[\s\S]*\ncompose [^\n]* start\n/);
+ // #3084: an Engine in its restart backoff when the backup begins is stopped with the others, so the backup starts it
+ // again after the held copy, names it, and does not wait for a health it did not have.
+ const engineRestarting=backup('engine-restarting',{prepare:directory=>{ mkdirSync(join(directory,'.engines/first'),{recursive:true}); writeFileSync(join(directory,'.engines/first/.env'),'ENGINE_KEY=k\nENGINE_VOLUME=gtmworks-install_hermes\n'); writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n'); },
+  fake:` *'name=^gtmworks-engine-first$ --filter status=restarting') echo engine-restarting-id;;
+ *'{{.State.Running}}'*engine-restarting-id) [ -f "$COMMANDS.started" ] && echo true || echo false;;
+ 'start engine-restarting-id') touch "$COMMANDS.started";;`});
+ assert.match(engineRestarting.ran,/^stop gtmworks-engine-first gtmworks-sandbox-first$/m,'every Engine and sandbox stopped');
+ assert.match(engineRestarting.ran,/BACKUP_PASS=held[\s\S]*\nstart engine-restarting-id\n/,'started again after the held copy');
+ assert.match(engineRestarting.result.stdout,/^The container engine-restarting-id was restarting before the backup stopped it, so the backup starts it again and does not wait for its health\.$/m);
+ assert.match(engineRestarting.result.stderr,/The backup could not compress the archive/,'the backup went on to its compression');
  // An Engine that kept failing its health check before the backup is held like the others, named, and not waited for.
  const unhealthy=backup('unhealthy',{fake:` *'{{.State.Running}} {{.State.Paused}}'*storage-id) echo 'true false unhealthy';;
  *'{{if .State.Health}}'*storage-id) echo unhealthy;;`});
@@ -2188,6 +2198,46 @@ ${install.slice(start,end)}--input-type=module`;
  const failed=run('503');
  assert.notEqual(failed.status,0);
  assert.match(failed.stderr,/http:\/\/gtmworks-engine-second-company:8642\/health returned 503/);
+});
+
+// #3098: Update now's progress window reads the stage an update is in from the update row. The release's installer
+// reports the Engines it started of all of them, and its three readiness checks, each only once it is done; only an
+// update the updater runs reports, and only on the row when the updater asks for it.
+test('an update the updater runs reports each Engine it started of all of them, and each readiness check once it is done', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-progress-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const install=readFileSync('scripts/install.sh','utf8');
+ const fn=name=>{ const start=install.indexOf(`\n${name}() {\n`)+1; return install.slice(start,install.indexOf('\n}\n',start)+3); };
+ const script=`compose() { cat > /dev/null; printf '%s\\n' "$*" | sed -n 's/.* -v stage=\\([a-z]*\\) -v done=\\([0-9]*\\) -v total=\\([0-9]*\\) -v unit=\\([a-z]*\\)$/\\1 \\2 of \\3 \\4/p' >> reported; }
+engine_names() { printf 'first\\nsecond-company\\nthird\\n'; }
+first_engine_up() { :; }
+engine_start() { [ "$1" != "\${FAILS:-}" ]; }
+engine_project() { printf 'gtmworks-engine-%s' "$1"; }
+engine_network_of() { echo "net-$1"; }
+join_engine_network() { :; }
+${fn('report_stage')}${fn('engines_up')}operation=\${OPERATION:-update}
+engines_up || true`;
+ const run=env=>{ rmSync(join(directory,'reported'),{force:true}); rmSync(join(directory,'.gtmworks-update-progress'),{force:true});
+  const result=spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8',env:{...process.env,...env}});
+  assert.equal(result.status,0,result.stderr);
+  return {reported:existsSync(join(directory,'reported'))?readFileSync(join(directory,'reported'),'utf8').split('\n').filter(Boolean):[],
+   file:existsSync(join(directory,'.gtmworks-update-progress'))?readFileSync(join(directory,'.gtmworks-update-progress'),'utf8'):null}; };
+ const row=run({GTMWORKS_UPDATE_PROGRESS:'row'});
+ assert.deepEqual(row.reported,['start 0 of 3 engines','start 1 of 3 engines','start 2 of 3 engines','start 3 of 3 engines']);
+ assert.equal(row.file,'start 3 3 engines\n');
+ // An Engine that does not start is not counted: the count stays at what did.
+ assert.deepEqual(run({GTMWORKS_UPDATE_PROGRESS:'row',FAILS:'second-company'}).reported,['start 0 of 3 engines','start 1 of 3 engines','start 2 of 3 engines']);
+ // An automatic update keeps its stages in the file alone; a person's own update, and a restore, report nothing.
+ const file=run({GTMWORKS_UPDATE_PROGRESS:'file'});
+ assert.deepEqual(file.reported,[]);
+ assert.equal(file.file,'start 3 3 engines\n');
+ assert.deepEqual(run({GTMWORKS_UPDATE_PROGRESS:''}),{reported:[],file:null});
+ assert.deepEqual(run({GTMWORKS_UPDATE_PROGRESS:'row',OPERATION:'restore'}),{reported:[],file:null});
+ // The three checks are reported each after its own work: every address answering, the worker's first pass, the cutover.
+ const at=text=>{ const index=install.indexOf(text); assert.ok(index>0,text); return index; };
+ const order=['report_stage check 0 3 checks\n','engine_healths=\n','" --input-type=module\nreport_stage check 1 3 checks\n',
+  "echo 'worker: first pass finished'\nreport_stage check 2 3 checks\n","apply_migrations cutover || { echo 'This release serves",'report_stage check 3 3 checks\n'].map(at);
+ assert.deepEqual(order,[...order].sort((a,b)=>a-b),'each check reported after its work, in order');
 });
 
 // #3079: running is not working. The install waits for the worker's first pass without an error since the running

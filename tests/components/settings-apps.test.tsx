@@ -16,13 +16,15 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?
 vi.mock('@/app/toast', () => ({ toast }));
 // #3063, #3035: Settings at their own address, over the Company's frame (app/c/[slug]/[[...section]] at `settings`), draw again by a replace
 // to the address they show with a one-off `redrawn` parameter, never with router.refresh(), which reloads the whole page
-// there; a move to another address is one such replace. The test page stands at that address, over that frame.
+// there; a move to another address is one such replace. The test page stands at that address, over that frame, moved inside.
 const testPage = `${location.pathname}${location.search}`;
 let frame: HTMLElement | null = null;
 beforeEach(() => {
  history.replaceState(null, '', '/c/rs-learning/settings?section=apps');
  frame = document.body.appendChild(Object.assign(document.createElement('div'), { hidden: true }));
  frame.setAttribute('data-settings-frame', '');
+ // A move inside them was drawn over that frame, where a refresh would reload the page.
+ frame.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
 });
 // The page leaves Settings after each case: once a redraw has been read afresh that is where the router's kept copies are
 // refreshed (app/settings-redraw.ts), so the case waits for that frame before the next begins.

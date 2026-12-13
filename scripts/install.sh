@@ -952,12 +952,30 @@ first_engine_up() {
   engine_start first || return 1
   join_engine_network gtmworks-engine-first || return 1
 }
+# Update now's progress (#3098): the stage the update the updater runs is in, with what it has done of a known total,
+# as scripts/get.sh reports its own stages (report_stage there): `file` writes .gtmworks-update-progress, which the
+# updater reads when the update fails, and `row` also writes it on the update row the install owner's browser reads,
+# only while that update runs. Only an update the updater runs asks for it (GTMWORKS_UPDATE_PROGRESS), and a write that
+# fails changes nothing of the run.
+report_stage() {
+  [ "${operation:-}" = update ] || return 0
+  case "${GTMWORKS_UPDATE_PROGRESS:-}" in file|row) ;; *) return 0;; esac
+  printf '%s %s %s %s\n' "$1" "$2" "$3" "$4" > .gtmworks-update-progress 2> /dev/null || true
+  [ "$GTMWORKS_UPDATE_PROGRESS" = row ] || return 0
+  printf '%s\n' "update public.install_updates set stage=:'stage', stage_done=:'done'::int, stage_total=:'total'::int, stage_unit=:'unit', stage_at=now() where state='updating';" \
+    | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "stage=$1" -v "done=$2" -v "total=$3" -v "unit=$4" > /dev/null 2>&1 || true
+}
 # Every Engine the install has, the first one included: an update starts each from its own folder after the release's
 # template replaced the one on disk, so a release that pins another Engine image recreates every Company's Engine with
 # its data volume, its key and its network, and no Company is left on an old Engine (#386). One Engine that does not start
 # does not hide the others (#378, C8): every Engine is tried, the app and the worker join the network of each that
 # started, and the run fails if any did not.
 engines_up() {
+  # Update now's progress (#3098): the Engines started of all of them, the first one included.
+  engines_total=1
+  for name in $(engine_names); do [ "$name" = first ] || engines_total=$((engines_total+1)); done
+  engines_done=0
+  report_stage start 0 "$engines_total" engines
   # A previous release's worker can still write the per-profile plugin copy this update removes before an Engine starts
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
   # starts it again in the exit handler.
@@ -968,6 +986,8 @@ engines_up() {
   failed=0
   if first_engine_up; then
     started_engines="$started_engines first"
+    engines_done=$((engines_done+1))
+    report_stage start "$engines_done" "$engines_total" engines
   else
     echo "The Engine $(engine_project first) did not start." >&2
     failed=1
@@ -977,6 +997,8 @@ engines_up() {
     if engine_start "$name"; then
       started_engines="$started_engines $name"
       join_engine_network "$(engine_network_of "$name")" || failed=1
+      engines_done=$((engines_done+1))
+      report_stage start "$engines_done" "$engines_total" engines
     else
       echo "The Engine $(engine_project "$name") did not start." >&2
       failed=1
@@ -1933,6 +1955,13 @@ backup_archive() {
         docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=running
       done; } > .install-lock/backup-stopped \
       || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
+    # Those Docker was restarting stop too (engine_stop stops every Engine and sandbox, and a stopped container is not
+    # restarted by its policy), so they are listed apart and started again with the rest (#3084).
+    { compose ps -q --status restarting && for name in $(engine_names); do
+        docker ps -q --filter "name=^$(engine_project "$name")$" --filter status=restarting
+        docker ps -q --filter "name=^$(sandbox_container "$name")$" --filter status=restarting
+      done; } > .install-lock/backup-restarting \
+      || { echo 'Could not list what Docker is restarting, so nothing was archived.' >&2; return 1; }
     backup_stopped=yes
     engine_stop
     engines_stopped || return 1
@@ -2198,7 +2227,8 @@ addon_migrations_applied() {
 }
 # What the backup before a drop stopped, started again as it was: `compose start` and `docker start` recreate nothing, so
 # the release that serves keeps its own containers. `compose start` starts the install's services in their order (the
-# database first); each container that ran before must be running again, and healthy where it has a health check. It
+# database first); each container that ran before must be running again, and healthy where it has a health check, and
+# each one Docker was restarting is started again, named, and not waited for (#3084). It
 # runs once: a run whose containers did not all come back says so and is not waited on again by the exit handler.
 started_again() {
   backup_stopped=no
@@ -2208,6 +2238,15 @@ started_again() {
     [ -n "$container" ] || continue
     [ "$(docker inspect -f '{{.State.Running}}' "$container" 2> /dev/null)" = true ] || docker start "$container" > /dev/null || status_again=1
   done < .install-lock/backup-stopped
+  # What Docker was restarting when the backup stopped it starts again too, and is not waited for: it was not healthy
+  # before (#3084), as backup_ready waits for no health a writer lacked.
+  if [ -f .install-lock/backup-restarting ]; then
+    while read -r container; do
+      [ -n "$container" ] || continue
+      echo "The container $container was restarting before the backup stopped it, so the backup starts it again and does not wait for its health."
+      [ "$(docker inspect -f '{{.State.Running}}' "$container" 2> /dev/null)" = true ] || docker start "$container" > /dev/null || status_again=1
+    done < .install-lock/backup-restarting
+  fi
   while read -r container; do
     [ -n "$container" ] || continue
     seconds=${GTMWORKS_ENGINE_WAIT:-300}
@@ -2735,10 +2774,14 @@ ENGINE_ADDRESS="$engine_address" ENGINE_KEY="$(engine_key)" compose exec -T -e E
 # Every Company's Engine answers too, not only the first (#3079): the install is not reported ready, and an update does not
 # record the release it runs, while the app answers and a Company's Engine is still starting. Each address has its own
 # minute, so many Companies do not share the app's.
+# Update now's progress (#3098): three checks, each one real work done: every address answers, the worker made its first
+# pass, and the cutover applied.
+report_stage check 0 3 checks
 engine_healths=
 for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine_project "$name"):8642/health'"; done
 [ -n "$engine_healths" ] || engine_healths=",'$engine_address/health'"
 compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url,{signal:AbortSignal.timeout(5000)})).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
+report_stage check 1 3 checks
 # The worker too (#3079): running is not working, so the install waits up to 90 seconds, since this worker started, for
 # the line it logs after its Agent replies loop's first pass without an error (worker/index.mjs, #2807), which the
 # image's boot proof waits for as well (scripts/ci-image.sh). Its errors meanwhile are tries: an Engine that just started
@@ -2756,6 +2799,7 @@ until worker_ready; do
   sleep 1
 done
 echo 'worker: first pass finished'
+report_stage check 2 3 checks
 # The cutover (ADR 0023): the migrations the release this one replaced could not run against apply now that this release's
 # app answers its health check and its worker runs in place of the previous one (the `up --wait` above fails unless it
 # does). What the cutover removes only the previous release calls; this release's worker records through the first
@@ -2763,6 +2807,7 @@ echo 'worker: first pass finished'
 # serving on the database it was built for; one that fails now leaves this release serving, and the install command
 # applies them again.
 apply_migrations cutover || { echo 'This release serves, but its cutover migrations did not apply: run the install command again.' >&2; exit 1; }
+report_stage check 3 3 checks
 # The gtmworks command (#437): a folder the one line made keeps get.sh as gtmworks.sh, and the release now running leaves
 # the one its image carries. A command from before #437 never replaced itself, but its update runs this, so the update
 # brings the new command too. The new file is moved over the old one, never written into it: the old one may be the
