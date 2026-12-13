@@ -12,6 +12,7 @@ promise, and names another owner when `lib/repository.json` does
 promise: Going back to a release without an Add-on's service removes its container and writes nothing on its row, at `restore --version` once that release's files are in place and on an updater run after a person put them back by hand; never from a compose file read half-written or from a folder that does not own the install (#1672)
 promise: An automatic update checks again, before its backup and before its switch, that nobody came back and no Agent began working since it was decided; otherwise nothing is switched, the backup it took is kept and the update stays due, while Update now and an owner's own update never wait (#3079).
 promise: `gtmworks install-owner --email <email>` hands its email to the installer, and --email belongs to it alone (#2685)
+promise: An automatic update reads each Engine's own live work, asked inside the Engine through its gateway's control socket, not its saved count: a stale count no longer holds the quiet hour, an Engine whose work cannot be known holds it, a stopped Engine holds nothing, and the log and `gtmworks status` say which, with the time left (#3096).
 runtime: 15.1 s
 also guarded by: install job
 decision: keep (decision 0015)
@@ -19,3 +20,4 @@ decision, extended (#2889)
 decision, extended (#1672)
 decision, extended (#3079)
 decision, extended (#2685)
+decision, extended (#3096)

@@ -195,3 +195,33 @@ test('an answer to a prompt the old chat asked, after the Agent moved, is told g
  await until(ended,'the Turn to end');
  back.leave(); reader.leave();
 });
+
+// #2957: an answer on its way to the Engine when the Agent moves is told as the Engine took it, and who answered is kept; the
+// old connection is held only for that answer.
+test('an answer on its way when the Agent moves is told answered from the old chat\'s reply, with who answered kept',async()=>{
+ fake.settings.approvals=()=>[{description:'recursive delete',command:'rm -rf /work/old'}];
+ let pass; fake.settings.teamCallGate=new Promise(resolve=>{ pass=resolve; });
+ try {
+  const reader=watchTeamChat(connection,{agent,company});
+  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+  await start('Message from Mona: clean up.');
+  await until(()=>asks().length===1,'the request to be asked');
+  const [ask]=asks();
+  let keptName=null;
+  const answering=answerTeamChatPrompt(agent,{prompt:ask.id,choice:'once',by:async()=>(keptName='Nour')});
+  await until(()=>fake.settings.teamCalls.length===1,'the answer to reach the Engine');
+  fake.settings.profiles.set('moved',{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+  const made=await fetch(`${fake.address}/p/moved/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
+  const now=(await made.json()).session.id;
+  fake.settings.botChats.set('moved',{id:now,title:'Bot Chat'});
+  followTeamChat({...connection,profile:'moved'},agent);
+  await until(()=>fake.settings.chat.watch.watchers(now)===1,'the watch to follow the move');
+  pass();
+  assert.deepEqual(await answering,{state:'answered',name:'Nour'},'the Engine took it: told answered, never unreachable');
+  assert.equal(keptName,'Nour','who answered is kept');
+  assert.deepEqual(fake.settings.teamCalls.map(call=>[call.profile,call.method,call.params.choice]),[[PROFILE,'approve','once']]);
+  await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the old connection to be let go once the answer came');
+  assert.equal(fake.settings.chat.watch.watchers(now),1);
+  reader.leave();
+ } finally { fake.settings.teamCallGate=null; }
+});

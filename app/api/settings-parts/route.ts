@@ -7,8 +7,9 @@ import { visibleSections } from '@/lib/settings-overlay.mjs';
 import { companyEngine, inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
+import { settledRead } from '@/lib/settings-part-good.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
-import { readCompanySignIns } from '@/lib/company-sign-in.mjs';
+import { readCompanyKeysOut, readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readProviderModels } from '@/lib/provider-models.mjs';
@@ -56,6 +57,9 @@ type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:stri
 // that is more than the section's, whether it needs an Agent (or a Skill), and its read.
 const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
  signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company,keysOut:true})},
+ // The keys the shared space's pool found out of usage (#2965) alone, read again by itself while a sign-in read could not
+ // read the pool, so a pool that does not answer holds back no subscription row (#2997).
+ keysOut:{section:'models',read:({db,company})=>readCompanyKeysOut(db,{company})},
  models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
  keys:{section:'models',read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{section:'models',read:({db,company})=>readProviderModels(db,{company})},
@@ -121,8 +125,11 @@ export async function GET(request:NextRequest) {
   const readAt=Date.now();
   // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
   const read=await measuredRead(()=>inReadScope(()=>part.read({db,company,role,person:user.id,agent,skill,days})));
-  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:read.good,company,person:user.id,section:part.section});
+  // Kept only when good in its part's own shape, as the browser judges it (lib/settings-part-good.mjs, #2997): a read whose
+  // sign-ins are unknown never replaces the last good one, and a stopped Engine's answer is definite though its call failed.
+  const settled=settledRead(name!,read.value,read.good);
+  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:settled.good,company,person:user.id,section:part.section});
   written('engine',read.profiles);
-  return reply({data:read.value,readAt,...(read.good?{}:{partial:true})});
+  return reply({data:read.value,readAt,...(settled.partial?{partial:true}:{})});
  } catch { return reply({error:'settingFailed'},502); }
 }

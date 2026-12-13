@@ -123,7 +123,7 @@ test('the model is not a config setting: a write there is refused, and the reade
  } finally { await fake.close(); }
 });
 
-test('a Company reads each Agent\'s model as its profile holds it, with the Engine\'s choices for each profile', async () => {
+test('a Company reads each Agent\'s model as its profile holds it, and each Agent\'s page the Engine\'s choices for its profile', async () => {
  const fake=await engineServing(company);
  try {
   seed(fake); schema(fake);
@@ -137,10 +137,12 @@ test('a Company reads each Agent\'s model as its profile holds it, with the Engi
    {name:'Writer',model:'openrouter/openai/gpt-5.5',choosable:true,choice:false},
    {name:'Critic',model:'anthropic/claude-opus-4-6',choosable:true,choice:false},
   ]);
-  assert.ok(read.models.agents.filter(agent=>agent.choosable).every(agent=>agent.options.length>0),'each Agent that can choose gets the choices its own profile lists');
-  // The main Agent's `co-` profile is its own (#425): its Owner gets the choices that profile lists.
-  assert.ok(read.models.agents.find(agent=>agent.name==='Lead').options.length>0);
+  // #2997: the Company's screen reads no Agent's own choices; each Agent's picker reads them on its own (`agentModel`).
+  assert.ok(read.models.agents.every(agent=>!('options' in agent)),'no Agent\'s own model list is read for the Company\'s screen');
   assert.ok(calls.some(call=>call.name==='company_agent_models'&&call.args.c===company));
+  // The main Agent's `co-` profile is its own (#425): its Owner gets the choices that profile lists on its own read.
+  const main=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(db,{company,agent:lead,owner:true}));
+  assert.ok(main.models.agents[0].options.length>0);
   // One Agent's page asks the Engine for that Agent's choices only, never the shared space's (#661).
   const before=requestsTo(fake,'/api/model/options').length;
   const one=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(db,{company,agent:writer,owner:true}));
@@ -148,8 +150,8 @@ test('a Company reads each Agent\'s model as its profile holds it, with the Engi
   assert.ok(one.models.agents[0].options.length>0);
   assert.equal(requestsTo(fake,'/api/model/options').length-before,1,'one Engine read of the model list, the Agent\'s own');
   // A member who is not the Owner gets the values and no choices to make.
-  const member=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(database({owner:false}).db,{company,owner:false}));
-  assert.deepEqual(member.models.agents.map(agent=>agent.options),[[],[],[]]);
+  const member=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(database({owner:false}).db,{company,agent:writer,owner:false}));
+  assert.deepEqual(member.models.agents.map(agent=>agent.options),[[]]);
   // Every Agent has sub-agents (#1055), so its sub-agent settings are read for each; the Engine's defaults show where the
   // profile states none.
   fake.settings.profiles.get(own(writer)).config={delegation:{max_concurrent_children:4,reasoning_effort:'high'}};
@@ -159,6 +161,31 @@ test('a Company reads each Agent\'s model as its profile holds it, with the Engi
    [['delegation.model',''],['delegation.provider',''],['delegation.max_concurrent_children',4],['delegation.reasoning_effort','high'],['delegation.max_spawn_depth',1]]);
   const leadSettings=withSubagents.models.agents.find(agent=>agent.name==='Lead').settings;
   assert.deepEqual(leadSettings.map(setting=>[setting.key,setting.default]),[['delegation.model',''],['delegation.provider',''],['delegation.max_concurrent_children',10],['delegation.reasoning_effort',''],['delegation.max_spawn_depth',1]]);
+ } finally { await fake.close(); }
+});
+
+// #3020, #2997: an Owner's choices that could not be read (here the Company's shared space is not recorded, so which
+// Providers serve a model is unknown) hide no fact a profile holds: each Agent's model, thinking level, sub-agent settings
+// and Fallback are drawn as read, and only the pickers whose choices are unread say so (null).
+test('an Owner whose model choices are unread still reads each Agent\'s model, thinking level, sub-agent settings and Fallback', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake); schema(fake);
+  fake.settings.profiles.get(own(writer)).config={agent:{reasoning_effort:'high'},delegation:{max_concurrent_children:4},fallback_model:{provider:'openrouter',model:'openai/gpt-5.5'}};
+  const {db}=database({refuse:{company_key_profiles:'42501'}});
+  const read=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(db,{company,owner:true}));
+  assert.ok(read.models,'the part is read');
+  assert.equal(read.models.default.options,null,'the Default\'s choices are unread, not none');
+  const row=read.models.agents.find(agent=>agent.name==='Writer');
+  assert.equal(row.model,'openrouter/openai/gpt-5.5');
+  assert.equal(row.effort,'high');
+  assert.equal(row.settings.find(setting=>setting.key==='delegation.max_concurrent_children').value,4,'the sub-agent limit');
+  assert.ok(row.fallback,'the Fallback is read');
+  // One Agent's page: its model, level and Fallback as read, and its own picker's choices unread.
+  const one=await withDriver(DRIVER,driver(fake),()=>readCompanyModels(db,{company,agent:writer,owner:true}));
+  assert.equal(one.models.agents[0].options,null);
+  assert.equal(one.models.agents[0].effort,'high');
+  assert.equal(one.models.agents[0].model,'openrouter/openai/gpt-5.5');
  } finally { await fake.close(); }
 });
 
