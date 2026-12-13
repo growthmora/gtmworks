@@ -210,7 +210,7 @@ const out=JSON.parse(ran.stdout);
 
 test('an idle chat is attached, its state told first, and only this chat\'s events carried, a quiet stretch as a beat',()=>{
  assert.deepEqual(out.idle.asked,[['session.resume',{session_id:'local-chat-of-alpha',omit_messages:true}]],'one attach, no history read, no events read for an idle chat');
- assert.deepEqual(out.idle.first,{running:false,execution_generation:3,last_sequence:9,prompts:[],replayed:false},'the state, and none of the history');
+ assert.deepEqual(out.idle.first,{running:false,execution_generation:3,last_sequence:9,prompts:[],replayed:false,session:'local-chat-of-alpha'},'the state and the chat\'s session (#3122), and none of the history');
  assert.equal(out.idle.types[0],'watch.attached');
  assert.deepEqual(out.idle.types.filter(type=>type!=='watch.beat'),['watch.attached','message.start','tool.start'],'another session\'s frame and the gateway\'s own are not carried');
  assert.ok(out.idle.types.includes('watch.beat'),'a quiet stretch is a beat');
