@@ -1004,7 +1004,7 @@ test('the clock waits for the microphone, and a stop before it opens says nothin
  await expect.element(screen.getByText('Opening the microphone…')).toBeVisible();
  // Stopped before the browser answered: no words, and the person is told so.
  await shortcut(document.body); await flush();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Nothing was heard. Start again once the microphone is open.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Nothing was heard. Try again.');
  await act(async () => { allow({ getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream); await Promise.resolve(); await Promise.resolve(); });
  expect(track.stop).toHaveBeenCalled();
  expect(FakeRecorder.made).toHaveLength(0);

@@ -88,5 +88,5 @@
   "chatLinkOpen": "Open the conversation",
   "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message.",
   "chatDictationOpening": "Opening the microphone…",
-  "chatDictationNothingHeard": "Nothing was heard. Start again once the microphone is open."
+  "chatDictationNothingHeard": "Nothing was heard. Try again."
 }
