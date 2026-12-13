@@ -57,8 +57,11 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
    and start again as they were, as every backup did before.
 6. **An automatic update asks again before it holds or switches anything.** The updater names the moment it decided in
    `GTMWORKS_AUTOMATIC_UPDATE`. Right before the backup and right before the switch, `gtmworks update` asks every
-   Engine's `GET /health/detailed` and the app's record of a person's use (`install_updates.used_at`); an Agent
-   working, or a use at or after that moment, holds the update: nothing is switched, the backup taken is kept, the
+   Engine's own live work, as the quiet hour reads it (ADR 0058, #3096), and the app's record of a person's use
+   (`install_updates.used_at`); an Agent working, an Engine whose work cannot be known, or a use at or after that
+   moment, holds the update (an update the 24-hour fallback decided, named in `GTMWORKS_AUTOMATIC_FALLBACK`, is held
+   by what holds the fallback in ADR 0058 through to its switch: live work, or an Engine not checked live whose saved
+   count says an Agent works; an Engine that answers neither way never holds it, so none can hold updates for good): nothing is switched, the backup taken is kept, the
    update stays due with the time it has waited and is not counted as failed (exit 76). Update now and a person's own
    `gtmworks update` name no moment and never wait (ADR 0058).
 7. **Ready means every Engine answers and the worker works.** An install or an update probes every Company's Engine's

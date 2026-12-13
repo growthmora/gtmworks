@@ -23,8 +23,10 @@ export function PreviewDialog({title,thumb,sub,foot,focus,onClosed,children}:{ti
   // Escape belongs to this dialog first: it must not reach a React listener of what is behind it (a dialog that holds
   // the composer), which would close that too. A listener on the document itself, as the details panel's (DetailsShell),
   // is not stopped by this and stands aside for an Escape inside an open dialog on its own (#1607).
+  // Its cancel and close are its own too: React hands them on to a dialog that holds this one (a Card's window, #2984),
+  // whose own handlers would close it as well.
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
-  onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={onClosed}
+  onCancel={event=>{ event.stopPropagation(); if(event.cancelable) { event.preventDefault(); close(); } }} onClose={event=>{ event.stopPropagation(); onClosed(); }}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="pv__inner">
    <header className="modal__head">

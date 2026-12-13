@@ -1,0 +1,6 @@
+{
+ "issue": 3096,
+ "date": "2026-12-13",
+ "en": { "title": "Automatic updates no longer wait on an Agent that already finished", "body": "Before an automatic update, gtmworks now asks each company’s engine what it is running at that moment, instead of trusting a saved count that could stay at one after the last agent finished. An idle install gets its quiet hour and updates by itself, and `gtmworks status` says why an update is still waiting." },
+ "ar": { "title": "التحديث التلقائي مبقاش يستنى وكيل خلص شغله", "body": "قبل التحديث التلقائي، gtmworks بقى بيسأل المحرك بتاع كل شركة هو شغال على إيه دلوقتي، بدل ما يصدق عدد متسجل ممكن يفضل واحد بعد ما آخر وكيل خلص. السيستم اللي مفيهوش شغل بياخد ساعته الهادية ويتحدث لوحده، و`gtmworks status` بيقول التحديث لسه مستني ليه." }
+}

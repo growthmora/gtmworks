@@ -230,6 +230,38 @@ test('the header says what the board is for and links to the Engine\'s Kanban do
  expect(docsBox&&switcherBox&&Math.abs(docsBox.y+docsBox.height/2-(switcherBox.y+switcherBox.height/2))<8).toBe(true);
 });
 
+// #2984 (wish #3075): with the Plan board Add-on on, the header says that work for a Member goes there, with a link to it,
+// in English and in Arabic; with no Plan board it says nothing more.
+test('with the Plan board on, the header says work for a Member goes there and links to it; with none it says nothing more',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ const planAbout=page.locator('.board-plan');
+ // The seed has the Add-on on for the Company (its company_addons row on an install that has it); off, the line goes.
+ const turned=(on:boolean)=>query(`update public.company_addons set turned_on=${on} where company_id='${rs}' and addon='plan-board'`);
+ try {
+  turned(false);
+  await open(page);
+  await expect(page.locator('.board-about')).toBeVisible();
+  await expect(planAbout).toHaveCount(0);
+  turned(true);
+  await page.reload();
+  await expect(planAbout).toHaveText('Work for a Member goes on the Plan board.');
+  await expect(planAbout.getByRole('link',{name:'Plan board'})).toHaveAttribute('href','/c/rs-learning/plan');
+  query(`update public.people set language='ar' where id=${omar}`);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  await expect(planAbout).toHaveText('الشغل اللي على عضو بيتحط على بورد الخطة.');
+  await expect(planAbout.getByRole('link',{name:'بورد الخطة'})).toHaveAttribute('href','/c/rs-learning/plan');
+  turned(false);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  await expect(page.locator('.board-about')).toBeVisible();
+  await expect(planAbout).toHaveCount(0);
+ } finally {
+  query(`update public.people set language='en' where id=${omar}`);
+  turned(true);
+ }
+});
+
 test('the Business line and Agent filters read from the Company\'s Skills and the Agents the reader sees',async({page,browser})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);

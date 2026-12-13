@@ -1,11 +1,11 @@
 'use client';
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from '@/app/toast';
 import { useSaidWhen } from '@/app/agent-made';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
+import { useSettingsRedraw } from './settings-redraw';
 
 // An Agent's "Standing permissions" (#166; design-reference: permsHTML): what it may do without asking again, one row
 // per entry its own Engine profile keeps. The first line names the app and the tool, or the entry as the Engine wrote
@@ -17,7 +17,7 @@ import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 // button in the details (`returnTo`), else to the next row's Revoke, the one before it, or the Agent's settings tab.
 // `heading` is h5 inside an Agent page's Tools and skills group in Settings (#615), h3 in the details panel.
 export function StandingPermissions({company,agent,permissions,canRevoke,returnTo,heading:Heading='h3'}:{company:string,agent:string,permissions:StandingPermission[],canRevoke:boolean,returnTo?:string,heading?:'h3'|'h5'}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [gone,setGone]=useState<string[]>([]); const [pending,setPending]=useState<string|null>(null); const [failed,setFailed]=useState<string|null>(null);
  // A row hidden on revoke stays hidden only until the server's list is drawn again: an entry allowed again comes back.
  const [drawn,setDrawn]=useState(permissions);
@@ -36,7 +36,7 @@ export function StandingPermissions({company,agent,permissions,canRevoke,returnT
   setGone(list=>[...list,permission.entry]);
   next?.focus();
   toast(t('agentPermissionRevoked'));
-  router.refresh();
+  redraw.inPlace();
  };
  return <section ref={own} className="dp-sec sp" aria-labelledby={`sp-h-${agent}`}><Heading className="dp-label" id={`sp-h-${agent}`}><span>{t('agentStandingPermissions')}</span></Heading>
   <ul className="panel-card">{shown.map(permission=><li key={permission.entry} className="panel-row sp-row">

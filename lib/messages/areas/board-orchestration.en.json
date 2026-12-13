@@ -34,5 +34,7 @@
   "orchestrationSaved": "Saved.",
   "orchestrationNotLogged": "Saved, but the Activity log could not keep it.",
   "orchestrationSaveFailed": "Couldn’t save. Try again.",
-  "orchestrationDescribeFailed": "Couldn’t generate a description: {0}"
+  "orchestrationDescribeFailed": "Couldn’t generate a description: {0}",
+  "orchestrationUnconfirmed": "Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.",
+  "orchestrationReadAgain": "Read again"
 }

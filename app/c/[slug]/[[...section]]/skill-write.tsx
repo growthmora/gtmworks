@@ -1,5 +1,6 @@
 'use client';
-import { useActionState, useState, useSyncExternalStore } from 'react';
+import { useActionState, useState } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { writeSkill } from './skill-actions';
 import type { SkillAnswer } from './skill-answer';
 
@@ -18,7 +19,7 @@ export default function SkillWrite({company,slug,agents,file,words}:{company:str
  const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done=await writeSkill(form); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
  // Read-only until hydrated, and while a save is on its way: text typed into the server-drawn form before this chunk
  // arrives would be lost, and so would text typed during a save that then succeeds and starts the box again.
- const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false);
+ const hydrated=useHydrated();
  const why=answer?.state==='rejected'?<li dir="auto">{answer.reason}</li>:answer?.state==='problem'&&Object.hasOwn(words,answer.problem)?<li>{s(answer.problem)}</li>:null;
  const notice=answer===null?null:answer.state==='written'?<p className="agent-notice" role="status">{s(answer.openKept?'skillSavedOpenKept':'skillSaved',answer.name,answer.agent)}</p>
   :<section className="panel agent-notice" role="alert">{why?<><p>{s('skillNotInstalled')}</p><ul>{why}</ul>{answer.state==='rejected'&&<p>{s('skillEngineRefused')}</p>}</>:<p>{s('skillCouldNotBeChanged')}</p>}</section>;

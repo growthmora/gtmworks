@@ -143,8 +143,8 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  await box(page,cards.email).check();
  const calls=kanban.bulks.length;
  await bar(page).getByRole('button',{name:'Complete',exact:true}).click();
- await bar(page).getByRole('button',{name:'Complete the tasks'}).click();
- await expect(bar(page).getByText('Write the completion summary first.')).toBeVisible();
+ // The note is optional (#2984); one written is kept as each Task's result.
+ await expect(bar(page).getByRole('textbox',{name:'Completion summary'})).toHaveAccessibleDescription('This is kept as each task’s result.');
  expect(kanban.bulks.length).toBe(calls);
  await bar(page).getByRole('textbox',{name:'Completion summary'}).fill('Shipped to the list.');
  await bar(page).getByRole('button',{name:'Complete the tasks'}).click();

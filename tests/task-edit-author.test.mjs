@@ -53,6 +53,12 @@ test('a person\'s edit of a Task\'s title or description reads with their name i
   assert.equal(kanban.tasks[0].body,'- [x] Draft\n');
   // Through gtmworks's plugin, never the Engine's own PATCH, which records no one.
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method==='PATCH'),[]);
+  // A Task on a named board (#2162) is edited on that board, as the plugin opens it (#2984).
+  kanban.makeBoard({slug:'launch',name:'Launch'}); const named=kanban.on('launch');
+  const there=named.task({title:'Launch plan',body:'',status:'todo',assignee:profileOf(ads)}).id;
+  assert.deepEqual(await changeCompanyCard(db,{company,person:karim,card:there,change:{title:'Launch plan v2',was:'Launch plan'},board:'launch'}),{state:'changed'});
+  assert.equal(named.tasks[0].title,'Launch plan v2');
+  assert.deepEqual(named.events.filter(event=>event.kind==='edited').map(event=>event.payload),[{fields:['title'],by:'Karim Adel'}]);
   // Read by anyone, the edits name Karim and the field each changed.
   const read=await readCompanyCard(reader({name:'Someone else'}),{company,card:id});
   assert.deepEqual(edited(read),[
@@ -83,6 +89,9 @@ test('an Agent\'s edit reads with the Agent\'s name; an edit with no one the Eng
    {kind:'edited',agent:{id:ads,name:'Ads'},by:null,what:'description'},
    {kind:'edited',agent:{id:ads,name:'Ads'},by:null,what:'both'},
    {kind:'edited',agent:null,by:null,what:null}]);
+  // A Business line change (lines.py: `tenant`, no author) made during the Run is a person's, never the Agent's (#2984).
+  kanban.event(id,'edited',{fields:['tenant']});
+  assert.deepEqual(edited(await readCompanyCard(reader(),{company,card:id})).at(-1),{kind:'edited',agent:null,by:null,what:null});
   // With no Run open when it was made, an edit_task names no one either.
   const idle=kanban.task({title:'Weekly report',status:'todo',assignee:profileOf(ads)}).id;
   kanban.run(idle,{profile:profileOf(ads),status:'done',outcome:'completed',ended_at:1});

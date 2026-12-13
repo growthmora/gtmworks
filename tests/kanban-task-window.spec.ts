@@ -161,6 +161,39 @@ test('the Engine\'s acts are Hermes\'s for the Task\'s status, and each one move
  expect(task(id).status).toBe('archived');
 });
 
+// #2984 (wish #3045): Mona posts a draft by hand, then completes its Task with the post's link. The note is the Engine's
+// own completion summary; the Activity names her and shows it. With no note, Complete still completes.
+test('a draft completed with the link of the post a person published reads that link in its Activity, and a note is optional', async ({page})=>{
+ const id=kanban().task({title:'Thursday Facebook post',status:'blocked',assignee:adsProfile,body:'Draft: Excel for accountants starts Sunday.'}).id;
+ const other=kanban().task({title:'Instagram story',status:'ready'}).id;
+ const out=JSON.parse(query(`select name from public.people where id=(select id from auth.users where email='omar@example.com')`)); const name=(out.rows??out)[0].name as string;
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ const sheet=windowOf(page);
+ const action=(name:string|RegExp)=>sheet.getByRole('group',{name:'Task actions'}).getByRole('button',{name});
+ await action('Complete').click();
+ const note=sheet.getByRole('textbox',{name:'Completion summary'});
+ await expect(note).toHaveAttribute('placeholder','Optional: what it finished with, or where it went (a post’s link)');
+ await note.fill('Posted: https://www.facebook.com/safwa/posts/1');
+ await sheet.getByRole('button',{name:'Complete the task'}).click();
+ await expect(sheet.locator('.cw-status')).toContainText('Done');
+ expect(task(id).status).toBe('done');
+ expect(kanban().runs.filter(run=>run.task_id===id).at(-1)?.summary).toBe(`Moved to Done by ${name}\n\nPosted: https://www.facebook.com/safwa/posts/1`);
+ await sheet.getByRole('tab',{name:/^Activity/}).click();
+ const done=sheet.getByRole('tabpanel').locator('.lg-row[data-event="completed"]');
+ await expect(done.locator('.lg-meta')).toContainText(name);
+ await expect(done.locator('.lg-note')).toHaveText('Posted: https://www.facebook.com/safwa/posts/1');
+ // No note: the person's own line is the Engine's evidence, and the Activity names them with nothing more.
+ await page.goto(`${board}?card=${other}`);
+ await action('Complete').click();
+ await sheet.getByRole('button',{name:'Complete the task'}).click();
+ await expect(sheet.locator('.cw-status')).toContainText('Done');
+ expect(task(other).status).toBe('done');
+ await sheet.getByRole('tab',{name:/^Activity/}).click();
+ const bare=sheet.getByRole('tabpanel').locator('.lg-row[data-event="completed"]');
+ await expect(bare.locator('.lg-meta')).toContainText(name);
+ await expect(bare.locator('.lg-note')).toHaveCount(0);
+});
+
 test('a child is made to wait for the Task and taken off again from the window', async ({page})=>{
  const id=kanban().task({title:'Launch the course',status:'ready'}).id;
  const child=kanban().task({title:'Write the launch email',status:'todo'}).id;

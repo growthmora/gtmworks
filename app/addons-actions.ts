@@ -1,5 +1,4 @@
 'use server';
-import { revalidatePath } from 'next/cache';
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
@@ -17,10 +16,10 @@ async function rowsOf(db:Awaited<ReturnType<typeof supabase>>,company:string):Pr
  const {data,error}=await db.rpc('company_addons',{c:company});
  return error||!Array.isArray(data)?undefined:data as AddonRow[];
 }
-// After a change the Company's navigation and its Plan board page follow it.
+// After a change the Company's navigation and its Plan board page follow it: the page draws them again
+// (app/settings-redraw.ts). A revalidation here would reload the whole page at Settings' own address (#3035).
 async function answered(db:Awaited<ReturnType<typeof supabase>>,company:string,error:{message?:string}|null):Promise<Answer> {
  if(error) return {outcome:refusals.has(error.message??'')?error.message:'addonActionFailed'};
- revalidatePath('/c/[slug]','layout');
  const rows=await rowsOf(db,company);
  return rows?{rows}:{outcome:'addonActionFailed'};
 }

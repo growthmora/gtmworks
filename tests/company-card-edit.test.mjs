@@ -111,6 +111,8 @@ test('a drop asks the Engine for its own column: leaving Review reopens, Blocked
   assert.deepEqual(await change(db,id,{column:'done'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'done');
   assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo');
+  // The same line under their name, without which the Activity names the Agent (#2984): an Agent may copy the summary.
+  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[['Omar Abdo','Moved to Done by Omar Abdo']]);
   // A done Task goes back to Ready, which the Engine takes.
   assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'ready');

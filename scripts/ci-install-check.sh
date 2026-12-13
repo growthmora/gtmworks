@@ -804,22 +804,24 @@ compose exec -T -e LINK_SECRET="$password_secret" web node --input-type=module -
 cat password-link-proof
 [[ $(db -c "select count(*) from public.company_links where secret_hash='$password_hash' and used_at is not null") == 1 ]] || fail 'the password link is used once'
 # `gtmworks install-owner --email` (#2685, vault gtmworks decision 0179): the server hands the install's ownership to
-# another Administrator and refuses a Member who is none, saying who owns the install either way. The first owner is
-# handed it back, so the rest of the proof runs as before.
+# another Administrator (Linked Company's, whom the first-Owner link made, never the first owner) and refuses a Member who
+# is none, saying who owns the install either way. The first owner is handed it back, so the rest of the proof runs as
+# before.
 first_owner=$(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id")
-[[ -n $first_owner ]] || fail 'the install has an owner before its handover'
+[[ -n $first_owner && $first_owner != linked-owner@example.test ]] || fail 'the install has an owner before its handover, not the Administrator it is handed to'
 if sh scripts/install.sh install-owner --email proxy-joined@example.com > install-owner-not-admin.log 2>&1; then
   cat install-owner-not-admin.log
   fail 'install-owner must refuse a Member who is not an Administrator'
 fi
 grep -Fxq "proxy-joined@example.com is not an Administrator of a Company on this install. Nothing was changed. The install owner is $first_owner." install-owner-not-admin.log \
   || { cat install-owner-not-admin.log; fail 'the install-owner refusal names the Member and the owner it keeps'; }
-handed=$(sh scripts/install.sh install-owner --email proxy-owner@example.com) || fail 'install-owner hands the install to an Administrator'
-[[ $handed == "The install owner is proxy-owner@example.com. Update now, Backup and each Company's Engine dashboard are theirs." ]] \
+handed=$(sh scripts/install.sh install-owner --email linked-owner@example.test) || fail 'install-owner hands the install to an Administrator'
+[[ $handed == "The install owner is linked-owner@example.test. Update now, Backup and each Company's Engine dashboard are theirs." ]] \
   || fail "install-owner says who owns the install now: $handed"
-[[ $(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id") == proxy-owner@example.com ]] \
+[[ $(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id") == linked-owner@example.test ]] \
   || fail 'the install is owned by the Administrator it was handed to'
 sh scripts/install.sh install-owner --email "$first_owner" > /dev/null || fail 'install-owner hands the install back to its first owner'
+[[ $(db -c "select u.email from public.install_owner o join auth.users u on u.id=o.person_id") == "$first_owner" ]] || fail 'the first owner owns the install again'
 }
 
 # The Engine holds none of gtmworks's own keys and passwords (#2): its environment and every file its user can
@@ -3074,7 +3076,8 @@ owner() {
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
 engine_key=$(sed -n 's/^ENGINE_KEY=//p' .engines/first/.env)
 # An Engine held busy (#2119): the root profile points at a fake model inside the web container, one streamed Run waits
-# on the model's answer, and the pinned Engine's own /health/detailed reports gateway_busy. It prints "busy" once the
+# on the model's answer, and the pinned Engine's own /health/detailed reports gateway_busy, as its live active-work
+# answer, which the updater reads (#3096), reports the Run. It prints "busy" once the
 # Engine reports the work, then "idle" after the answer lands and the Run is done.
 busy_log="$RUNNER_TEMP/engine-busy.log"
 busy_helper=
@@ -3096,6 +3099,41 @@ end_busy_engine() {
   busy_helper=
   grep -qx idle "$busy_log" || { cat "$busy_log"; fail 'the Engine reports no working Agent again'; }
 }
+# A stale saved count on a live, idle Engine (#3096): the Engine's own gateway_state.json keeps saying one Agent works,
+# as an installed Engine's did after its last Agent finished, while its gateway runs nothing. A loop inside the Engine,
+# as its own user, puts the 1 back whenever the gateway writes its own count, until its marker goes; the pinned Engine
+# itself, its code and its settings are untouched. /health/detailed then reports the 1, as it did there.
+stale_marker=/opt/data/cache/scratch/gtmworks-stale-count
+saved_count() {
+  engine_node "$engine_key" - <<'JS'
+const health=await fetch(`${process.env.HERMES_ADDRESS}/health/detailed`,{headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`}}).then(answer=>answer.json());
+console.log(`${health.gateway_busy} ${health.active_agents}`);
+JS
+}
+start_stale_count() {
+  docker exec -u hermes gtmworks-engine-first touch "$stale_marker" || fail 'mark the stale count'
+  docker exec -d -u hermes gtmworks-engine-first /opt/hermes/.venv/bin/python -c '
+import json, os, sys, time
+path, marker = "/opt/data/gateway_state.json", sys.argv[1]
+while os.path.exists(marker):
+    try:
+        with open(path) as saved:
+            state = json.load(saved)
+        if state.get("active_agents") != 1:
+            state["active_agents"] = 1
+            with open(path + ".stale", "w") as stale:
+                json.dump(state, stale)
+            os.replace(path + ".stale", path)
+    except (OSError, ValueError):
+        pass
+    time.sleep(0.1)' "$stale_marker" || fail 'keep a stale count in the Engine'
+  for attempt in $(seq 1 30); do
+    [[ $(saved_count) == 'true 1' ]] && return 0
+    sleep 1
+  done
+  fail "the Engine's saved count says an Agent works"
+}
+stop_stale_count() { docker exec -u hermes gtmworks-engine-first rm -f "$stale_marker" || true; }
 forget_busy_engine() {
   [ -z "$busy_helper" ] || wait "$busy_helper" 2> /dev/null || true
   busy_helper=
@@ -3274,12 +3312,25 @@ grep -F 'The automatic update waits for a quiet hour: an Agent is working (Engin
 [[ $(grep -c '^The automatic update waits' .gtmworks-updater.log) == 1 ]] || fail 'the log keeps one line saying why it waits'
 # The Agent is done: the quiet hour counts from the last time one was seen working.
 end_busy_engine
+# ...though the Engine's saved count stays at 1 (#3096). The previous failure: read alone, as the updater before #3096
+# read it, that count is an Agent working on every run, so the quiet hour never began.
+start_stale_count
+legacy_busy=$(printf 'gtmworks-engine-first\t%s\n' "$engine_key" | compose exec -T web node scripts/engines-busy.mjs) || fail 'read the saved count alone'
+[[ $legacy_busy == 'Engine gtmworks-engine-first: 1 Agent working' ]] || fail "the saved count alone reads as an Agent working (it read: $legacy_busy)"
+# The Engine's own live answer, the same gateway asked again on each run, lets the hour count on, and the log names the
+# disagreement and the time left.
 GTMWORKS_UPDATE_QUIET_WAIT=600 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater just after the Agent'; }
 [[ $(cat .install-release) == "$next" ]] || fail 'an automatic update waits for an hour after an Agent worked'
-grep -F 'The automatic update waits for a quiet hour: the Engines have been idle for' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour'
+grep -E 'The automatic update waits for a quiet hour: the Engines have been idle for [0-9]+ minutes?, [0-9]+ minutes? to go\.' .gtmworks-updater.log || fail 'the log says the Engines have not been idle for the hour, and how long is left'
+grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live check, though its saved count says 1 Agent working' .gtmworks-updater.log \
+  || { cat .gtmworks-updater.log; fail 'the log names the stale saved count'; }
+gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
-# The quiet hour (shortened) has passed: the update runs on that run.
+[[ $(saved_count) == 'true 1' ]] || fail 'the saved count still says an Agent works'
+# The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
+# the saved count still at 1.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+stop_stale_count
 [[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
 [[ $(state) == 'updated v0.0.3' ]] || fail 'the automatic update is recorded'
@@ -3321,7 +3372,7 @@ fallback_updater || { cat .gtmworks-updater.log; fail 'the fallback update'; }
 grep -F "The automatic update runs at $fallback_hour:00: it waited" .gtmworks-updater.log || { cat .gtmworks-updater.log; fail 'the fallback runs once the Agent is idle'; }
 [[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the fallback update ran'
 [[ ! -e .gtmworks-auto-due ]] || fail 'the fallback update is no longer due'
-# An Engine that does not answer is not busy (#2119): an update cannot cut work on an Engine that is already down.
+# A stopped Engine is not busy (#2119, #3096): an update cannot cut work on an Engine that is already down.
 db -c "update public.install_updates set used_at=null, auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'no use recorded'
 # The Agent the fallback waited for worked a moment ago; this check is about an Engine that does not answer, so the
 # updater's record says the Engines were last seen working two hours ago.

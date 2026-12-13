@@ -670,3 +670,28 @@ test('the Library lists 65 entries newest first: a file by its time, a folder by
  assert.equal(entries[0].name,'excel-00.csv','the list read is not reordered in place');
  assert.equal(libraryOrder([]).length,0);
 });
+
+// #2984: the whole work folder is read only for a file a worker handed in outside every Agent's own folder. Whatever the
+// caller asks, a first folder the Engine names as a profile (an Agent's, the main Agent's, `default`) or a shared space's
+// is refused here, before any byte is asked for, so no Agent reads another's own files this way.
+test('a read of the whole work folder refuses every profile\'s and every space\'s own folder, and reads the rest', async () => {
+ const {fake,at}=await engine();
+ try {
+  const space=`cs-${company.replaceAll('-','')}`;
+  fake.settings.files.set('/opt/data/work',[{name:'t_f1c88fed',isFolder:true},{name:otherProfile,isFolder:true},{name:'default',isFolder:true},{name:space,isFolder:true}]);
+  fake.settings.files.set('/opt/data/work/t_f1c88fed',[{name:'headlines.txt',size:5,mtime}]);
+  fake.settings.fileBytes.set('/opt/data/work/t_f1c88fed/headlines.txt',{body:'three',type:'text/plain'});
+  for(const folder of [otherProfile,'default',space]) {
+   fake.settings.files.set(`/opt/data/work/${folder}`,[{name:'secret.txt',size:6,mtime}]);
+   fake.settings.fileBytes.set(`/opt/data/work/${folder}/secret.txt`,{body:'secret',type:'text/plain'});
+   assert.deepEqual(await downloadAgentFile(at,{folder,name:'secret.txt',whole:true}),{state:'missing'},folder);
+  }
+  assert.deepEqual(downloaded(fake),[]);
+  const read=await downloadAgentFile(at,{folder:'t_f1c88fed',name:'headlines.txt',whole:true});
+  assert.equal(read.state,'found');
+  assert.equal(new TextDecoder().decode(read.body),'three');
+  // A whole read is the work root's alone, and never a space's.
+  assert.deepEqual(await downloadAgentFile(at,{folder:'t_f1c88fed',name:'headlines.txt',whole:true,root:'images'}),{state:'invalid'});
+  assert.deepEqual(await downloadAgentFile(at,{folder:'t_f1c88fed',name:'headlines.txt',whole:true,space}),{state:'invalid'});
+ } finally { await fake.close(); }
+});

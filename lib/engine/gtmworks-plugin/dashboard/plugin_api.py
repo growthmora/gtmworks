@@ -7,7 +7,9 @@ it (#1156, lines.py), a Card's title or description edited by a person with an e
 (#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
 Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
-update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
+update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer, and how far its Skill locks got as
+the Engine's own lock record keeps them (#2983, skill_locks.py), which its own Skill routes do not say, and its own
+Skills renamed off a name gtmworks reserves for a shared Skill (#2983, reserved.py); and, for one profile, a file
 uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
 sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only; and, for any Agent's
 profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); an
@@ -48,6 +50,8 @@ acts = _beside("acts")
 lines = _beside("lines")
 edits = _beside("edits")
 hub = _beside("hub")
+skill_locks = _beside("skill_locks")
+reserved = _beside("reserved")
 library = _beside("library")
 plan = _beside("plan")
 prompts = _beside("prompts")
@@ -223,6 +227,37 @@ def hub_skills(target: str = Query(min_length=1, max_length=64), check: bool = T
         return {"skills": hub.listed(target, check)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+# How far a profile's Skill locks got, as the Engine's own lock record keeps them (#2983, skill_locks.py): for each Skill
+# whose record has the key, whether it is locked. A Skill left out was never locked there. The Engine's own routes say
+# only locked or not, so an unlock a person made and a lock that never landed read the same.
+@router.get("/skill-locks")
+def skill_lock_records(target: str = Query(min_length=1, max_length=64)):
+    try:
+        return {"locks": skill_locks.recorded(target)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except skill_locks.Unreadable as error:
+        raise HTTPException(status_code=500, detail=f"The profile's lock record cannot be read: {error}")
+
+
+class Reserved(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+    names: list[str] = Field(min_length=1, max_length=len(reserved.RESERVED))
+
+
+# Each of a profile's own Skills that holds a name gtmworks reserves for a shared Skill, renamed to <name>-own (#2983,
+# reserved.py): its text kept, its lock taken off, so the shared Skill loads for that profile. The Engine's own Skill
+# routes neither rename nor delete a Skill, and its Skills list shows the shared one over a profile's own.
+@router.post("/reserved-skills")
+def reserved_skills(body: Reserved):
+    try:
+        return {"ok": True, **reserved.rename(body.target, body.names)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    except RuntimeError as error:
+        raise HTTPException(status_code=500, detail=str(error))
 
 
 class HubUpdate(BaseModel):

@@ -9,8 +9,9 @@ import { load } from 'js-yaml';
 // included, is ticked in its body. One step of the required `check` fails a pull request whose body holds an unticked
 // box (`- [ ]`); it reads the pull request's body only, with no model.
 const script = resolve('scripts/pr-body-ticked.mjs');
-const run = body => {
+const run = (body, repository) => {
   const env = { PATH: process.env.PATH };
+  if (repository) env.GITHUB_REPOSITORY = repository;
   if (body !== undefined) env.PR_BODY = body;
   return spawnSync(process.execPath, [script], { encoding: 'utf8', env });
 };
@@ -59,6 +60,33 @@ test('a box in a blockquote or an HTML comment is a box, and no comment hides on
   assert.equal(run('<!-- open\n- [x] done\n-->\n').status, 0);
   assert.equal(run('> - [ ] quoted task\n').status, 1);
   assert.equal(run('> > - [x] done\n').status, 0);
+});
+
+// #3130 (Omar's decision 0194): a line of a findings ticket the building session judges wrong is answered on the ticket,
+// and the body leaves it unticked with that answer's link.
+test('an unticked line passes only with the link to a comment on an issue the body closes', () => {
+  const answer = 'https://github.com/o/r/issues/3012#issuecomment-345';
+  const ok = `Closes #3012\n\n- [x] A fixed line: tests/a.test.mjs:3\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`;
+  assert.equal(run(ok, 'o/r').status, 0);
+  assert.equal(run(ok).status, 0, 'outside a workflow, the repository is not checked');
+  for (const closing of ['Fixes #3012', 'resolves: #3012', 'Closes o/r#3012', 'Closes https://github.com/o/r/issues/3012']) {
+    assert.equal(run(ok.replace('Closes #3012', closing), 'o/r').status, 0, closing);
+  }
+  const refused = [
+    ['no link', 'Closes #3012\n- [ ] A line judged wrong, with no link\n'],
+    ['the issue, not a comment on it', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/o/r/issues/3012\n'],
+    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['a body that only mentions the issue', `See #3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['a charter line, which is no findings line', `Closes #3012\n- [ ] **Home.** Each line names its own Home: ${answer}\n`],
+    ['an ordinary acceptance line', `Closes #3012\n- [ ] A unit test of each case: ${answer}\n`],
+    ['a comment in another repository', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
+    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+  ];
+  for (const [why, body] of refused) {
+    const result = run(body, 'o/r');
+    assert.equal(result.status, 1, why);
+    assert.match(result.stderr, /- \[ \] /, why);
+  }
 });
 
 test('an empty or missing body passes: a push or a merge-queue group has no body to read', () => {

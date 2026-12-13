@@ -128,14 +128,12 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await expect(menuOf(page)).toBeVisible();
  expect(task(cards.email).status).toBe('ready');
  await page.keyboard.press('Escape');
- // Complete asks for its summary first, which the Engine keeps as the Task's result, as in the window.
+ // Complete asks for an optional note, which the Engine keeps as the Task's result, as in the window (#2984).
  await rightClick(page,cards.email);
  await menuOf(page).getByRole('menuitem',{name:'Complete',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Complete'});
  await expect(dialog).toBeVisible();
- await dialog.getByRole('button',{name:'Complete the task'}).click();
- await expect(dialog.getByText('Write the completion summary first.')).toBeVisible();
- expect(task(cards.email).status).toBe('ready');
+ await expect(dialog.getByRole('textbox',{name:'Completion summary'})).toHaveAccessibleDescription('Kept as the task’s result and shown in its Activity.');
  await dialog.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 1,200 people.');
  await dialog.getByRole('button',{name:'Complete the task'}).click();
  await expect(inColumn(page,'done',cards.email)).toBeVisible();

@@ -1,5 +1,5 @@
-import { markOf } from './app-mark.mjs';
-import { roleApps, roleTemplates, type RoleId } from './role-templates.mjs';
+import { appByKey } from './app-catalogue.mjs';
+import { roleTemplates, type RoleId } from './role-templates.mjs';
 import type { Language } from './i18n.mjs';
 import { plainLook, type AgentLook } from './agent-look';
 import en from './messages/ready-made.en.json';
@@ -19,7 +19,8 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
  const text=catalogues[language];
  return (Object.keys(roleTemplates) as RoleId[]).map(id=>{
   const {category,name}=roleTemplates[id];
-  const apps=roleTemplates[id].apps.map(key=>({key,name:roleApps[key].name,mark:markOf(roleApps[key].name)}));
+  // Each App as Connect apps names and draws it; a key Connect apps does not hold draws no tile (#2983).
+  const apps=roleTemplates[id].apps.flatMap(key=>{ const entry=appByKey(key); return entry&&entry.key!=='own'?[{key,name:entry.name,mark:entry.mark}]:[]; });
   const role=text[`role.${id}`];
   const words=Object.values(catalogues).flatMap(other=>[`role.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>other[key]));
   return {id,category,name,role,line:text[`line.${id}`],handoff:(alone&&text[`handAlone.${id}`])||text[`hand.${id}`]||null,apps,
@@ -35,6 +36,17 @@ export function readyRoleAsk(language:Language,id:RoleId,company:string):string 
  const text=catalogues[language], role=text[`role.${id}`], english=en[`role.${id}`];
  const ask=role===english?fill(text.ask,role):`${fill(text.ask,role)} (${english})`;
  return `${ask}\n\n${text.askInstructions}\n\n${roleTemplates[id].instructions.replaceAll('{company}',()=>company)}`;
+}
+
+// The role a Conversation's first message asked Lead for (#2983), from the opening words the Engine previews it by: the
+// ask's words up to the role's name and the mark that closes it, in either language, so a preview the Engine cut after
+// the name still tells the role. A message that opens so is an ask whoever typed it. Null when it asks for none.
+export function askedRole(preview:string):RoleId|null {
+ for(const id of Object.keys(roleTemplates) as RoleId[]) for(const text of Object.values(catalogues)) {
+  const [before,after='']=text.ask.split('{0}');
+  if(preview.startsWith(`${before}${text[`role.${id}`]}${after.slice(0,1)}`)) return id;
+ }
+ return null;
 }
 
 // Each role's face in the gallery (public.ready_role_looks, #697): its role's temperament and the colour its Company uses
