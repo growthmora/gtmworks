@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import { render } from 'vitest-browser-react';
-import { redrawMark, useKeptThroughRedraw, useSettingsRedraw } from '@/app/settings-redraw';
+import { redrawMark, useSettingsRedraw } from '@/app/settings-redraw';
 
 const replace = vi.fn<(href: string, options?: object) => void>(), refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: vi.fn(), prefetch: vi.fn() }) }));
@@ -186,31 +186,4 @@ test('a part left as the person moves away reads the page reached, never the one
  shown('/c/rs-learning/settings?section=apps');
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
-});
-
-// #3143: a fresh read over the frame draws Settings under a new address, and Next draws the page anew under it, so a part's
-// own state starts again. What a part keeps through it (the Provider the Owner has open) is taken back by the part the read
-// draws, and never by one drawn later, when no read is in flight.
-let choose: (value: string | null) => void = () => {};
-function Chosen() { const [chosen, setChosen] = useKeptThroughRedraw<string | null>('providers:c1', null); useEffect(() => { choose = setChosen; }, [setChosen]); return <p id="chosen">{chosen ?? 'none'}</p>; }
-const chosenShown = () => document.getElementById('chosen')?.textContent;
-const drawn = async (children: ReactNode) => render(<>{children}<Part got={it => { redraw = it; }}/></>);
-
-test('a part drawn anew by a fresh read over the frame keeps what it held; one drawn when no read is in flight starts again', async () => {
- at('/c/rs-learning/settings?section=models', true);
- const first = await drawn(<Chosen/>);
- expect(chosenShown()).toBe('none');
- choose('key-openrouter');
- await expect.poll(chosenShown).toBe('key-openrouter');
- redraw.inPlace();
- // The router draws the page anew under the marked address: the part is drawn again from nothing.
- await first.unmount();
- await drawn(<Chosen/>);
- expect(chosenShown()).toBe('key-openrouter');
- shown(asked()[0]!);
- frames();
- // Once that read is drawn, a part drawn again (Settings opened later) starts as it would.
- document.body.replaceChildren();
- await drawn(<Chosen/>);
- expect(chosenShown()).toBe('none');
 });

@@ -12,7 +12,7 @@ import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/l
 import { keyAccount, nameKey, nameLimit } from '@/lib/provider-names.mjs';
 import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
 import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
-import { useKeptThroughRedraw, useSettingsRedraw } from './settings-redraw';
+import { useSettingsRedraw } from './settings-redraw';
 
 // The Company's Providers (#617, spec #611; GLOSSARY: Provider): one list of the ways its Engine reaches models, a
 // subscription the Company signed in to or an API key it holds, each with its brand's own mark, and the selected one's
@@ -81,9 +81,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  const unkeyed=(keys?.keys??[]).filter(row=>!row.set);
  const ids=[...entries.map(entry=>entry.id),...(owner?['add']:[])];
  // The person's choice: none until a row is chosen. A desktop shows the first row's details meanwhile; a phone shows the
- // list. A chosen row a change took away (a disconnect) leaves the choice empty again. A change drawn again in place keeps
- // the choice (#3143): at Settings' own address that redraw draws the whole page anew.
- const [chosen,setChosen]=useKeptThroughRedraw<string|null>(`providers:${company}`,null);
+ // list. A chosen row a change took away (a disconnect) leaves the choice empty again.
+ const [chosen,setChosen]=useState<string|null>(null);
  const selected=chosen&&ids.includes(chosen)?chosen:null;
  const shown=selected??ids[0]??null;
  const list=useRef<HTMLUListElement>(null);

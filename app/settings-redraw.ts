@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 
 // How a part draws again from the server after a change (#3063, #3035). Off Settings' address, and on it while a page of the
@@ -98,18 +98,6 @@ function redrawsOf(router:Router) {
   // every move is already read afresh.
   left:()=>{ const from=here(); whenAddress(at=>at!==from,()=>{ if(!behind) inPlace(); }); },
  };
-}
-
-// A part's own state kept through a fresh read over the frame (#3143). That read draws Settings under a new address, and
-// Next keys a page by its search parameters, so it draws the whole page anew: every part's state starts again, and a
-// Provider the Owner had open would be closed under their hand. A value held here is the one the part last drew, and a part
-// drawn while that read is in flight takes it back; one drawn at any other time (Settings opened later) starts as it would.
-const keptThrough=new Map<string,unknown>();
-const reading=()=>behind?.mark!=null;
-export function useKeptThroughRedraw<T>(key:string,initial:T):[T,(value:T)=>void] {
- const [value,setValue]=useState<T>(()=>reading()&&keptThrough.has(key)?keptThrough.get(key) as T:initial);
- useEffect(()=>{ keptThrough.set(key,value); },[key,value]);
- return [value,setValue];
 }
 
 // The same redraws for as long as the router is the same, so an effect may depend on them.
