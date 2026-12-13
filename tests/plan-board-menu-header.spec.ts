@@ -369,7 +369,7 @@ for(const language of ['en','ar'] as const) {
    // Made, the new board opens as a new page. The board left has an Ideas list too, so the new one is known by its name:
    // a press made before the new page shows lands on the one about to go, and its menu goes with it (#3091).
    await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
-   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas');
+   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
    expect(query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toBe(people.manager);
    await seen.locator('#tb-create').click();
    await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
