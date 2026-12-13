@@ -1,6 +1,5 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { saveTheme } from './theme-actions';
@@ -15,6 +14,7 @@ import { InviteLinkSection } from './invite-link-section';
 import { AddMemberSection } from './add-member-section';
 import { TeamTable, PendingLinks, type ChangeMember, type TeamAgent, type TeamCandidate, type TeamEndedInvitation, type TeamLink, type TeamMember } from './team-table';
 import { toast } from './toast';
+import { useSettingsRedraw } from './settings-redraw';
 
 // "Your account": the look and the interface language, each saved as soon as it is chosen (account-choices-view.tsx).
 export function AccountChoices({theme}:{theme:string}) {
@@ -33,7 +33,7 @@ async function manage(company:string,agent:string) {
 // The danger zone's delete (reference: settingsHTML danger): the name typed again confirms it. It removes the Agent
 // from this company only; the main Agent cannot be removed here.
 export function DeleteAgent({company,slug,agent}:{company:string,slug:string,agent:Agent}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [open,setOpen]=useState(false); const [typed,setTyped]=useState('');
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
  return <>
@@ -45,7 +45,7 @@ export function DeleteAgent({company,slug,agent}:{company:string,slug:string,age
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) { router.replace(overlayHref(slug,'agents')); router.refresh(); } })}>{t('settingsDeleteGo')}</button></div>
+    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={pending||typed.trim()!==agent.name.trim()} onClick={()=>startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(overlayHref(slug,'agents'),{layout:true}); })}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;
 }
@@ -54,7 +54,7 @@ export function DeleteAgent({company,slug,agent}:{company:string,slug:string,age
 // The company name (reference: settings Company, name field) for the Owner. The server checks the Owner again
 // (/api/company-name, rename_company), so the field is only a convenience.
 export function CompanyName({company,name}:{company:string,name:string}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [value,setValue]=useState(name); const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
  const save=()=>startTransition(async()=>{
   try {
@@ -62,7 +62,7 @@ export function CompanyName({company,name}:{company:string,name:string}) {
    const body=await response.json() as {name?:string,error?:string};
    if(!response.ok) { setError(body.error||'companyNameInvalid'); return; }
    const renamed=body.name||value;
-   setValue(renamed); setError(''); toast(t('settingsCompanyRenamed',renamed)); router.refresh();
+   setValue(renamed); setError(''); toast(t('settingsCompanyRenamed',renamed)); redraw.inPlace({layout:true});
   } catch { setError('companyNameInvalid'); }
  });
  const trimmed=value.trim();
@@ -76,10 +76,10 @@ export function CompanyName({company,name}:{company:string,name:string}) {
 // "Make an invite link" (#950) for a Company worked alone, its make bound to the Administrator's server action. The page
 // reads the section again after a successful make, so the new link joins the pending list above it at once (#951).
 export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]}) {
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const make=async(label:string,role:string,chosen:string[])=>{
   const answer=await makeInviteLink(company,label,role,chosen);
-  if(answer.link) router.refresh();
+  if(answer.link) redraw.inPlace();
   return answer;
  };
  return <InviteLinkSection agents={agents.filter(agent=>!agent.is_default)} make={make}/>;
@@ -88,10 +88,10 @@ export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]})
 // The pending Invite links of a Company worked alone (#951), cancelled through the Administrator's action; the page reads
 // the section again after a cancel, so the row leaves at once.
 export function PendingInviteLinks({company,links}:{company:string,links:TeamLink[]}) {
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const cancelLink=async(link:string)=>{
   const failure=await cancelInviteLink(company,link);
-  if(!failure) router.refresh();
+  if(!failure) redraw.inPlace();
   return failure;
  };
  return <PendingLinks links={links} cancelLink={cancelLink}/>;
@@ -109,20 +109,20 @@ export function AddMember({company,candidates,agents}:{company:string,candidates
 // Person from another Company the Administrator administers is added through its action (#952). A Member's Role is
 // changed, or the Member removed, through changeMember (#1351), and the page reads the table and its change log again.
 export function SettingsTeamTable({company,members,ended,links,agents,allowed,userId,owner,candidates}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,candidates:TeamCandidate[]}) {
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const makeLink=async(label:string,role:string,chosen:string[])=>{
   const answer=await makeInviteLink(company,label,role,chosen);
-  if(answer.link) router.refresh();
+  if(answer.link) redraw.inPlace();
   return answer;
  };
  const cancelLink=async(link:string)=>{
   const failure=await cancelInviteLink(company,link);
-  if(!failure) router.refresh();
+  if(!failure) redraw.inPlace();
   return failure;
  };
  const change:ChangeMember=async(person,asked)=>{
   const failure=await changeMember(company,person,asked);
-  if(!failure) router.refresh();
+  if(!failure) redraw.inPlace();
   return failure;
  };
  return <TeamTable company={company} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} hint={false}

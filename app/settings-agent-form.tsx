@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { toast } from './toast';
+import { useSettingsRedraw } from './settings-redraw';
 import { reflow } from '@/lib/motion';
 import { invalidateAgentAbouts } from './agent-abouts';
 import { SettingsIcon } from './settings-icons';
@@ -129,7 +129,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  const [saving,setSaving]=useState(false);
  // Why the last save failed, as a message key: a refused name says why, anything else is the bar's own line.
  const [failed,setFailed]=useState<string|null>(null);
- const router=useRouter();
+ const redraw=useSettingsRedraw();
  const bar=useRef<HTMLDivElement>(null);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
@@ -165,7 +165,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
     if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
      commitDraft({name:kept.name},{name:changed.name},stamp);
      setFailed('settingsNameSavedRestFailed');
-     router.refresh();
+     redraw.inPlace({layout:true});
      return;
     }
     setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
@@ -197,8 +197,9 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    toast(t(answer.openKept===true?'settingsSavedOpenKept':'settingsSaved',typeof kept.name==='string'?kept.name:name));
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in changes) invalidateAgentAbouts();
-   // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title.
-   if('name' in changes) router.refresh();
+   // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title. At Settings'
+   // address the sidebar reads it once Settings are left (app/settings-redraw.ts, #3035).
+   if('name' in changes) redraw.inPlace({layout:true});
   } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
