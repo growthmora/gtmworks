@@ -7,7 +7,7 @@ import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, L
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
-import type { Thought } from '@/lib/conversations';
+import { isAsked, type ConversationMessage, type Thought } from '@/lib/conversations';
 import { useRouter } from 'next/navigation';
 import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import type { Refreshed } from '@/app/conversation/engine-page';
@@ -93,6 +93,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // The Turns whose message the session has taken: their drawn copy is retired for good, so a read again that plays the
  // line back, or a cut that later drops the row, never draws it again (#1589).
  const retiredSends=useRef(new Set<string>());
+ // The person's row each Turn carries, as its `sent` line named it: kept after its send is retired, so the open Turn is
+ // known on the session's read by its row (`repliedInRead`).
+ const [turnRows,setTurnRows]=useState<ReadonlyMap<string,number>>(()=>new Map());
  const [steers,setSteersState]=useState<readonly ShownSteer[]>([]);
  const steersRef=useRef<readonly ShownSteer[]>([]);
  // The steers this page sent (#1847), and those let go that it neither sent nor drew yet: Stop can let a steer go before
@@ -228,6 +231,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // once, under the id it was drawn by first.
        else if('sent' in line) {
         const {turn,text,files,row,via}=line.sent;
+        if(typeof row==='number') setTurnRows(now=>now.get(turn)===row?now:new Map([...now,[turn,row]]));
         if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
          return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,at:held?.at??new Date().toISOString(),...(via?{via}:{})}];
@@ -392,7 +396,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,wait,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
+ return {view,details,reply,thought,thinking,wait,working,openRow:view?turnRows.get(view.run)??null:null,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }
 // The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none
 // for null, undefined while the poll does not list this Conversation): a change is told to the live read (`heldLimit`), so
@@ -404,4 +408,15 @@ export function useLimitElsewhere(limit:number|null|undefined,heldLimit:(at:numb
   if(limit===undefined||limit===before) return;
   heldLimit(limit,before??null);
  },[limit,heldLimit]);
+}
+
+// The open Turn's reply the session's read already holds (#3028): the Engine stores a reply as its Turn ends, and its
+// events can reach the page after a read of the session drew it. The reply on the person's row (`row`, the open Turn's) is
+// then the Turn's end on the page too, and its live turn is not drawn beside it. Only a whole reply counts: a question the
+// Turn waits on, a part before a steer and a Turn stopped or cut short are told by the live read itself.
+export function repliedInRead(messages:readonly ConversationMessage[],row:number|null):boolean {
+ if(row===null) return false;
+ const at=messages.findIndex(message=>message.author==='person'&&message.row===row);
+ const turn=messages[at]?.turn;
+ return turn!==undefined&&messages.slice(at+1).some(message=>message.author==='agent'&&message.turn===turn&&!isAsked(message)&&!message.steered&&!message.stopped&&!message.cut);
 }

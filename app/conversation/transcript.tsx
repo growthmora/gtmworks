@@ -26,7 +26,7 @@ import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
-import { useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
+import { repliedInRead, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
@@ -453,12 +453,12 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   return ()=>watch.disconnect();
  },[placeholder]);
  const welcome=!shown.messages.length&&agent?.main;
- // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
+ // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
+ // it does the open Turn's reply its live read has not told yet (#3028).
  const last=shown.messages.findLast(message=>!isAsked(message));
- const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim();
- // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before
- // a slow page's live read opens): the session's read already ends on the Agent's reply, after every message sent here,
- // so that reply is drawn alone. A live read opens with its Run's view whenever one works, and draws it from then.
+ const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,run.openRow);
+ // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before a slow
+ // page's live read opens): the session's read already ends on the Agent's reply, after every message sent here, so it is drawn alone.
  const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&last?.author==='agent';
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
