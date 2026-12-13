@@ -312,7 +312,10 @@ function count(env) {
   const flaky = listIssues(env.REPO, { labels: 'flaky', state: 'all', since }).map(issue => {
     const stamp = stampOf(issue.body);
     if (!SHAPE_NAMES.includes(shapeOf(issue.body)) || stamp === undefined || now - stamp > WINDOW_DAYS * DAY) return issue;
-    const comments = ghLines(['api', `repos/${env.REPO}/issues/${issue.number}/comments`, '--paginate', '--jq', COMMENT_JQ]);
+    // A read that fails leaves the issue counted by its stamp, as before, and the count goes on for every shape.
+    let comments = [];
+    try { comments = ghLines(['api', `repos/${env.REPO}/issues/${issue.number}/comments`, '--paginate', '--jq', COMMENT_JQ]); }
+    catch (error) { console.log(`::warning::could not read the comments of #${issue.number}, so it counts by its stamp: ${error.message.split('\n')[0]}`); }
     const failedAt = lastFailedAt({ body: issue.body, comments });
     return failedAt === undefined ? issue : { ...issue, failedAt };
   });

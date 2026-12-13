@@ -243,7 +243,9 @@ if (args.includes('-X')) {
   if (!found) { console.error('HTTP 404: Not Found'); process.exit(1); }
   console.log(JSON.stringify(found));
 } else if (args[0] === 'api' && /\\/issues\\/\\d+\\/comments$/.test(args[1]) && args.includes('--paginate')) {
-  for (const comment of data.comments[Number(args[1].split('/').at(-2))] ?? []) console.log(JSON.stringify(comment));
+  const comments = data.comments[Number(args[1].split('/').at(-2))] ?? [];
+  if (comments === 'fail') { console.error('HTTP 502: Bad Gateway'); process.exit(1); }
+  for (const comment of comments) console.log(JSON.stringify(comment));
 } else if (args.includes('repos/o/r/issues')) {
   console.log('https://github.com/o/r/issues/999');
 } else console.log('1');
@@ -338,6 +340,17 @@ test('count reads each stamped issue\'s recorder comments, and an issue whose te
   const opened = fresh.made.filter(call => call.some(arg => arg.startsWith('title=')));
   assert.equal(opened.length, 1, 'three that failed after it open the next');
   assert.match(bodyOf(opened[0]), /^- #1 .*\(last failed \d{4}-\d\d-\d\d, fix closed \d{4}-\d\d-\d\d\)$/m);
+});
+
+// CodeRabbit's review of #3105 (#2927): a comment read that fails leaves that issue counted by its stamp, as before the
+// last recording was read, and the count goes on for every shape.
+test('count goes on when one issue\'s comments cannot be read: that issue counts by its stamp, with a warning', t => {
+  const flaky = [flakyIssue(1, 'several reads', 1), flakyIssue(2, 'several reads', 1), flakyIssue(3, 'several reads', 0)];
+  const recorded = days => [{ body: 'Passed only on its retry at abc ([run](u)):', created_at: ago(days), login: 'github-actions[bot]' }];
+  const { result, made } = run(t, ['count'], { data: { flaky, comments: { 1: recorded(2), 2: 'fail', 3: recorded(1) } } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /::warning::could not read the comments of #2/);
+  assert.equal(made.filter(call => call.some(arg => arg.startsWith('title='))).length, 1, 'the design issue still opens, #2 counted by its stamp');
 });
 
 test('count adds a fourth issue to the open design issue with one comment and opens none, whichever priority triage gave it', t => {
