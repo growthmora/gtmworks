@@ -1142,7 +1142,7 @@ test('an Add whose Activity line was not written says added with its line missin
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Add it again for Lead to write it.');
   expect(redrawn(), 'the Apps are read again').toBe(1);
-  expect(replace.mock.calls.map(([href]) => href), 'the App\'s page does not open over the outcome').toEqual([here()]);
+  expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
   expect(toast).not.toHaveBeenCalled();
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: had it already; its line in the Activity log is written now');
