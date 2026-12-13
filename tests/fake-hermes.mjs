@@ -2326,7 +2326,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.turnStopHold) await settings.turnStopHold;
     // The stopped Turn's closing row: the last before the next person's message after `after`; none without one.
     let closing;
-    if(after!==null) for(const row of rows.filter(row=>row.id>after)) { if(row.role==='user') break; closing=row; }
+    // Rows after `after` by their place: the Engine's ids rise with it, and a row the fake's Run path writes carries none.
+    const from=after===null?-1:rows.findIndex(row=>row.id===after);
+    if(from>=0) for(const row of rows.slice(from+1)) { if(row.role==='user') break; closing=row; }
     const bare=closing?.role==='assistant'&&closing.display_kind==='failed_turn'&&!closing.display_metadata;
     if(bare) closing.display_metadata={interrupted:true};
     return send(response,200,{ok:true,marked:bare});
