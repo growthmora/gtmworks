@@ -33,7 +33,6 @@ const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'Y
 async function withPlugin(fake) {
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
- fake.settings.bundledPlugin=true;
 }
 /** The database the adoption asks: it records each call and answers the profiles' ids, as adopt_engine_agents does. */
 function adopting() {

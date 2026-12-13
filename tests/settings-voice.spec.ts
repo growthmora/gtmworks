@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #863 on the app: RS Learning transcribes with OpenAI (its voice key in every profile). The Owner opens Settings → Voice
@@ -17,6 +18,8 @@ const lead=randomUUID(); const writer=randomUUID();
 const own=`ag-${writer.replaceAll('-','')}`;
 const profiles=[space,co,own];
 const key='sk-voice-playwright-test-only-0123456789';
+// Every profile transcribes with OpenAI, its voice key in each.
+const voiceProfile=()=>({config:{stt:{provider:'openai'}},env:{VOICE_TOOLS_OPENAI_KEY:key}});
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -24,7 +27,9 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- for(const name of profiles) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{stt:{provider:'openai'}},credentials:{},env:{VOICE_TOOLS_OPENAI_KEY:key}});
+ // The Company's shared space, where its keys and speech options are written (company_key_profiles names it).
+ await giveSharedSpace(fake,company,voiceProfile());
+ for(const name of [co,own]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},...voiceProfile()});
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
@@ -32,8 +37,6 @@ test.beforeAll(async({},testInfo)=>{
    ('${writer}','${company}','${randomUUID()}','Writer',false,'${own}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
-  -- The Company's shared space, where its keys and speech options are written (company_key_profiles names it).
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });

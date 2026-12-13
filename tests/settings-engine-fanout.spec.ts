@@ -35,7 +35,6 @@ test.beforeAll(async({},testInfo)=>{
  const address=openCode.address();
  openCodeBase=`http://127.0.0.1:${typeof address==='object'&&address?address.port:0}/zen/go/v1`;
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  const lead=randomUUID();
  const rows=[{id:lead,name:'Lead',profile:co,main:true},...Array.from({length:AGENTS-1},(_,at)=>{ const id=randomUUID(); return {id,name:`Agent ${at+1}`,profile:`ag-${id.replaceAll('-','')}`,main:false}; })];
  for(const row of rows) fake.settings.profiles.set(row.profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},

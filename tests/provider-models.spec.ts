@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
@@ -14,7 +15,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const omar='20000000-0000-0000-0000-000000000001'; const manager='20000000-0000-0000-0000-000000000002';
 const lead=randomUUID();
 const models=['claude-opus-4-6','claude-sonnet-4-6'];
@@ -26,7 +27,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=models;
@@ -37,7 +38,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   -- The Company's shared space, where its keys are written (company_key_profiles names it).
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${lead}');
   -- The previous release's switches: Sonnet off on both Providers. Kept with their rows, never read (#939).
   insert into public.company_provider_models(company_id,entry,model,enabled) values

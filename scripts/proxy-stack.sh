@@ -58,13 +58,18 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 curl -fsS --noproxy '*' --cacert "$work/root.crt" --connect-to "$host:443:127.0.0.1:$port" "https://$host/api/health" || not_started
-node scripts/proxy-tunnel.mjs "$host" "$tunnel_port" "$port" &
+# Ready only on the tunnel's own ready line, never on whatever answers at its port: another process holding the port
+# answered that check while the tunnel had exited on EADDRINUSE, and the browser's traffic went to it (#2939).
+node scripts/proxy-tunnel.mjs "$host" "$tunnel_port" "$port" > "$work/tunnel.out" &
 tunnel=$!
-for attempt in $(seq 1 30); do
-  (exec 3<>"/dev/tcp/127.0.0.1/$tunnel_port") 2>/dev/null && break
-  sleep 1
+tunnel_ready() { grep -qxF "proxy tunnel: $host:443 -> 127.0.0.1:$port, on 127.0.0.1:$tunnel_port" "$work/tunnel.out"; }
+for attempt in $(seq 1 300); do
+  tunnel_ready && break
+  kill -0 "$tunnel" 2>/dev/null || break
+  sleep 0.1
 done
-(exec 3<>"/dev/tcp/127.0.0.1/$tunnel_port") 2>/dev/null || not_started
+cat "$work/tunnel.out"
+tunnel_ready && kill -0 "$tunnel" 2>/dev/null || not_started
 echo
 echo "PROXY STACK READY"
 # Keep the server log in the test output: a rejected request leaves its reason here.

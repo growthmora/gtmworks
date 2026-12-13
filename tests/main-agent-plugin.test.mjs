@@ -33,7 +33,6 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
  try {
   await provided(fake,main);
   await provided(fake,own);
-  fake.settings.bundledPlugin=true;
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
   // Another Agent is offered the plugin's toolset with the four Plan card tools alone (#1384, #1385), none of the main Agent's.
@@ -45,6 +44,18 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
   const on=(await companyEngine(company)).on(main);
   assert.equal((await on.plugin.markOwner({session:'conversation-1',person:'owner-1',seconds:60})).state,'marked');
   assert.deepEqual((await on.plugin.ownerSessions()).sessions.map(one=>[one.session,one.person]),[['conversation-1','owner-1']]);
+ } finally { await fake.close(); }
+});
+
+// The fake Engine starts as every install does, with the plugin loaded (#2939): a test that reaches a write through the
+// plugin needs no line of its own to turn it on, and one that forgot it failed when a write moved onto the plugin (#3053).
+test('the fake Engine starts with gtmworks\'s plugin loaded, as every install has it', async () => {
+ const fake=await engineServing(company);
+ try {
+  await provided(fake,main);
+  assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset with no line turning it on');
+  const on=(await companyEngine(company)).on(main);
+  assert.equal((await on.plugin.markOwner({session:'conversation-2',person:'owner-1',seconds:60})).state,'marked','its route answers');
  } finally { await fake.close(); }
 });
 
@@ -93,7 +104,6 @@ test('the install checks read a profile\'s plugin state in one place: no copy, n
  const fake=await engineServing(company);
  try {
   await provided(fake,main);
-  fake.settings.bundledPlugin=true;
   const state=await readProfilePluginState({...install(fake),profile:main});
   assert.equal(state.state,'found');
   assert.deepEqual([state.copy,state.enabled,state.disabled,state.section,state.soul],['absent',false,false,false,'']);
@@ -114,7 +124,6 @@ test('gtmworks names a mark\'s life of its own, zero included, and leaves the pl
  const fake=await engineServing(company);
  try {
   await provided(fake,main);
-  fake.settings.bundledPlugin=true;
   const on=(await companyEngine(company)).on(main);
   for(const [seconds,sent] of [[0,0],[60,60],[undefined,undefined]]) {
    await on.plugin.markOwner({session:`life-${seconds}`,person:'owner-1',seconds});

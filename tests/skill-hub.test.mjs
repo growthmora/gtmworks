@@ -26,7 +26,6 @@ const profileOn=(fake,name,config={skills:{external_dirs:[folder]}})=>fake.setti
 const ID='official/communication/one-three-one-rule';
 const text=line=>`---\nname: one-three-one-rule\ndescription: Decision briefs.\n---\n\n${line}\n`;
 function hub(fake) {
- fake.settings.bundledPlugin=true;
  for(const name of [lead_,agentProfile(writer)]) profileOn(fake,name);
  profileOn(fake,space,{});
  fake.settings.skills.set(space,new Map([['company-knowledge','---\nname: company-knowledge\ndescription: Ours.\n---\n']]));

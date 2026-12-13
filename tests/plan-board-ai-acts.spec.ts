@@ -28,7 +28,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  // The Company's main Agent, made as first run makes it when the seed has none yet.
  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
   select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'

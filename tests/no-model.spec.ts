@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { noProviderError as noProvider, noProviderCopy, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 
@@ -27,7 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Company's space and Lead's profile, with no key and no sign-in.
- for(const name of [space,co]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
+ await giveSharedSpace(fake,company,{env:{}});
+ fake.settings.profiles.set(co,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
  failWith(noProvider);
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
@@ -35,7 +37,6 @@ test.beforeAll(async({},testInfo)=>{
    ('e4220000-0000-0000-0000-000000000001','${company}','e4220000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
  end $$;`);
 });

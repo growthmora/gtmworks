@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #619, on the app: a Company holds two ChatGPT subscriptions, a Claude one and an API key. The Owner moves the key to
@@ -10,7 +11,7 @@ import { signIn } from './sign-in';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const key='sk-or-playwright-order-never-drawn-0123456789';
 const tokens=['codex-token-playwright-order-first-0123','codex-token-playwright-order-second-0123','sk-ant-oat01-playwright-order-claude-0123'];
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -20,7 +21,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile={soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:key}};
- fake.settings.profiles.set(space,{...profile,env:{...profile.env}});
+ await giveSharedSpace(fake,company,{...profile,env:{...profile.env}});
  fake.settings.profiles.set(co,{...profile,env:{...profile.env}});
  fake.settings.defaultCredentials['openai-codex']=tokens[0];
  fake.settings.defaultPool['openai-codex']=[
@@ -31,7 +32,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9190000-0000-0000-0000-000000000001','${company}','e9190000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
  end $$;`);
 });

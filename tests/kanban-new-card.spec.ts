@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { laneEngineRecords } from './spec-engine-records';
 import { lane, workdirOf } from './lane.mjs';
 import { signIn } from './sign-in';
@@ -46,7 +47,7 @@ test.beforeAll(async({},testInfo)=>{
    insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rs}' and removed_at is null and role not in ('owner','viewer');
   end $$;`);
  fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,rs,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });

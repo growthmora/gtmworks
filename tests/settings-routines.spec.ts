@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
@@ -195,9 +196,7 @@ test('a Routine asked for in the main Agent\'s chat is made in its own profile a
 // cannot use is refused by the route.
 test('the Owner edits a Routine\'s text, gives it its own model and Skills and puts them back, each kept by the Engine and logged',async({page})=>{
  // The Company's shared space, where the Engine lists the models its Providers give (lib/provider-models.mjs).
- const space=`cs-${company.replaceAll('-','')}`;
- fake.settings.profiles.set(space,{soul:'',provider:'anthropic',model:'claude-sonnet',key:fake.settings.key,config:{},credentials:{}});
- query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ await giveSharedSpace(fake,company,{provider:'anthropic',model:'claude-sonnet'});
  fake.settings.defaultCredentials.anthropic='claude-token-playwright-routines-1258';
  fake.settings.subscriptionModels.anthropic=['claude-sonnet','claude-haiku'];
  Object.assign(fake.settings.profiles.get(own(ads))!,{provider:'anthropic',model:'claude-sonnet'});

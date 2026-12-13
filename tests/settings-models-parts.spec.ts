@@ -2,6 +2,8 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
+import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
@@ -15,7 +17,7 @@ import { i18n } from '../lib/i18n.mjs';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const lead=randomUUID();
 const models=['claude-opus-4-6','claude-sonnet-4-6'];
@@ -30,15 +32,17 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // An Engine without gtmworks's plugin, the one this file was written for: each part is its own read of the Engine, so
+ // one held read holds one part. With the plugin the reads go in one call (#2478), which the hold does not reach (#2939).
+ fake.settings.bundledPlugin=false;
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.providerModels.anthropic=models;
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; query(`update public.people set language='en' where id='${omar}'`); });
@@ -53,8 +57,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
-  let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let heldReads=0;
-  fake.settings.managedDelay=(method,path)=>{ if(!signInRead(method,path)) return null; heldReads++; return gate; };
+  const engine=holdManaged(fake,signInRead);
   try {
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
@@ -63,19 +66,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await expect(section(page,'md-h-stt')).toBeVisible({timeout:6000});
   const reading=page.locator('.sov .panel-empty',{hasText:t('settingsPartReading')});
   await expect(reading).toHaveCount(2);
-  await expect.poll(()=>heldReads,'the sign-in read is asked for and held').toBeGreaterThan(0);
+  await expect.poll(()=>engine.held(),'the sign-in read is asked for and held').toBeGreaterThan(0);
   expect(Date.now()-opened,'the section did not wait for the held read').toBeLessThan(9000);
   await reading.first().scrollIntoViewIfNeeded();
   // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
   // The held read lands and each part takes its line's place. A loaded machine that let the first read pass its own
   // deadline before the release sees it asked again (settings-part-read.tsx), and that read lands.
-  release();
+  engine.release();
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
   await expect(section(page,'md-h-default')).toBeVisible({timeout:20000});
   await expect(page.locator('.sov .panel-empty',{hasText:t('settingsModelsUnread')})).toHaveCount(0);
-  } finally { release(); }
+  } finally { engine.release(); }
  });
 }
 

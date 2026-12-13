@@ -771,8 +771,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // `/api/status` says whether the gateway works a turn now (`gatewayBusy`), `/api/gateway/restart` counts in `restarts`
   // and loads the plugin of every profile that holds its plugin.yaml and names it in `plugins.enabled` (`pluginsLoaded`).
   // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
-  // found on a profile where the plugin is not loaded, as the dashboard does.
-  bundledPlugin:false,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
+  // found on a profile where the plugin is not loaded, as the dashboard does. The fake starts with it on, as every install
+  // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
+  bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[]}>>} */(new Map()),
   // #1384: the grant of each session a Run of an Agent mentioned on a Plan card works in, by profile, as the plugin's

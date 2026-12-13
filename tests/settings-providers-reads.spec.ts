@@ -2,6 +2,7 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 
@@ -54,7 +55,7 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
 
 test('a ChatGPT account connected while the shared space\'s key pool fails shows at once, and only the keys\' quota is read again',async({page})=>{
  // The shared space is recorded now, so the Company's key is listed.
- query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ await giveSharedSpace(null,company);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('[id^="pv-row-sub-openai-codex"]')).toHaveCount(0);
@@ -75,7 +76,7 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
 
 test('a stopped Engine\'s answer replaces the Providers list read before, and says the Engine is not running',async({page})=>{
  // The shared space is recorded now, so the Company's key is listed.
- query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ await giveSharedSpace(null,company);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('#sub-no-engine')).toHaveCount(0);
@@ -105,7 +106,7 @@ test('a stopped Engine\'s answer replaces the Providers list read before, and sa
 });
 
 test('a sign-in read whose sign-ins the Engine did not answer is never kept: the web process still answers the last good one',async({page})=>{
- query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing`);
+ await giveSharedSpace(null,company);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  const part=`/api/settings-parts?company=${company}&part=signIns`;

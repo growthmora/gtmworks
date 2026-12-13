@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #180: an Agent's Skills live on the Agent's page in Settings, read from that Agent's own profile in the Engine and
@@ -29,12 +30,10 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
- fake.settings.bundledPlugin=true;
  // Lead keeps the Company's own profile; the Writer has one of its own and no Skill yet.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  fake.settings.profiles.set(writerProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,company,{key:null});
  const own=new Map(Object.entries(skills).map(([name,description])=>[name,skillMd(name,description)]));
  fake.settings.skills.set(profile,own);
  fake.settings.skills.set(space,new Map([['company-knowledge',skillMd('company-knowledge','What the whole team shares.')]]));

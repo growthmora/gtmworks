@@ -2,6 +2,7 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
@@ -28,7 +29,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake=await laneHermes();
  for(const name of [profile,own(ads)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Company's shared space, which holds the Company knowledge the link sits beside (#344).
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,company,{key:null});
  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({voice:'We talk like a colleague.'})]]));
  fake.settings.memory.set(profile,{memory:notes,profile:[]});
  fake.settings.memory.set(own(ads),{memory:[adsNote],profile:[]});

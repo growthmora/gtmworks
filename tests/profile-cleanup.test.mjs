@@ -91,7 +91,6 @@ test('a section from before #929 keeps the team\'s rules as ordinary instruction
 test('the main Agent\'s own copy of the plugin and its line in the profile\'s settings are removed, and another Agent holds neither', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,{...profile(),config:{terminal:{cwd:`/work/${main}`},plugins:{enabled:['gtmworks']}}});
   fake.settings.profiles.set(agent,{...profile(),config:{terminal:{cwd:`/work/${agent}`}}});
   pluginFiles(fake,main);
@@ -109,7 +108,6 @@ test('the main Agent\'s own copy of the plugin and its line in the profile\'s se
 test('an empty plugins object is nothing to remove, and a Company whose Engine record is not written yet stays pending', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,{...profile(),config:{plugins:{}}});
   const before=writes(fake,'PUT','/api/config');
   assert.deepEqual(await cleanUpProfiles(database([],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});
@@ -134,7 +132,6 @@ test('a profile the Engine no longer holds is left for the next start, written n
 test('an Agent\'s profile that shows no Engine name gets the name its row keeps, once', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(main,profile());
   fake.settings.profiles.set(agent,{...profile(),display_name:null});
   assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,renamed:0,missing:0,pending:0});

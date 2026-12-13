@@ -28,7 +28,6 @@ const skillMd=(name,line='Do the thing.')=>`---\nname: ${name}\ndescription: Dec
 const profileOn=(fake,name,config={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config,credentials:{}});
 
 function engine(fake) {
- fake.settings.bundledPlugin=true;
  profileOn(fake,main); profileOn(fake,agent,{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}); profileOn(fake,space);
  fake.settings.profiles.get(agent).soul='Old instructions.';
  fake.settings.skills.set(agent,new Map([['recap',skillMd('recap')],['post-drafts',skillMd('post-drafts')]]));

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { serverLogOf } from './lane.mjs';
@@ -28,7 +29,6 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
@@ -37,18 +37,16 @@ test.beforeAll(async({},testInfo)=>{
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
  end $$;`);
 });
-test.afterEach(()=>{ fake.settings.managedDelay=null; });
+// The hold a test made is let go when it ends, failed or not, so the next test's reads are never held.
+let holding:ReturnType<typeof holdManaged>|undefined;
+test.afterEach(()=>{ holding?.release(); });
 test.afterAll(async()=>{ await fake?.close(); });
 
 // Every read and write the Engine's management listener gets waits for `release()`; `held()` counts the ones that came. An
 // app's own test (POST .../test) is never held: the web process keeps its queue of tests shut for 40 s after one it sent
 // got no answer in 10 s (lib/engine/apps.mjs, `appTestTimes.probe`), and that queue outlives this file, so a test held here
 // would starve the first test of the next file that runs in the same lane.
-function holdEngine() {
- let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let held=0;
- fake.settings.managedDelay=(method,path)=>{ if(method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(path)) return null; held++; return gate; };
- return {release:()=>{ release(); fake.settings.managedDelay=null; },held:()=>held};
-}
+const holdEngine=()=>holding=holdManaged(fake,(method,path)=>!(method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(path)));
 // The web process's answer to the browser's first ask for the list (`&kept=1`): asked for before the page is opened.
 const keptAnswer=(page:import('@playwright/test').Page)=>page.waitForResponse(response=>response.url().includes('/api/company-apps')&&response.url().includes('kept=1')).then(response=>response.json() as Promise<{kept:boolean}>);
 const linesSince=async(from:number)=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_part_read"')&&entry.includes('"part":"apps"')&&entry.includes(company))

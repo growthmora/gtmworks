@@ -26,7 +26,6 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  // The Task window's fake Engine, whose plugin routes answer Specify (as tests/kanban-task-recovery.spec.ts has it).
  fake=await laneTaskWindowHermes();
- fake.settings.bundledPlugin=true;
  // The Task a Manager deletes for good goes through gtmworks's delete route (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
  query(`do $$ begin

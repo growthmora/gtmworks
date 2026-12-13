@@ -39,7 +39,9 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
  await page.keyboard.press('Escape');
  await expect(window).toHaveCount(0);
  await expect(row.getByRole('button',{name:'Change Reach’s look'})).toBeFocused();
- // Kept: a new page reads it back.
+ // Kept: a new page reads it back. The face changes at once and the save follows it (lib/agent-look-saves), so the page is
+ // read again only once the database keeps the pick: a reload while the save is on its way cancels it (#3038).
+ await expect.poll(()=>laneRows(`select picked_colour from public.agent_looks where agent_id='${reach}'`)[0]?.picked_colour??null,{timeout:10000}).toBe(colour.toLowerCase());
  await page.reload();
  await expect(sidebarFace(page)).toHaveAttribute('data-colour',colour.toLowerCase());
  // The Activity log names the part and the values.

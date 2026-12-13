@@ -14,8 +14,10 @@ promise, a model the Company's Providers do not offer that Agent and a Skill the
 promise: Run now on a run longer than any request (#1356) answered done as soon as the Engine lists the new run, while the run goes on to its end; a second press while it runs busy; an answer lost after the run started answered done; an Engine that neither answers nor lists a new run answered unreachable, with nothing run, and a run history that cannot be read is no baseline: the press is not sent.
 promise: A Routine's run is found only under the job its address names, read by the Agent's own profile alone, with its prompt, its steps as a reply draws them and the text it ended with; a session that is no run, one of another Agent's job, a reader not shown the Agent and an Agent still on the shared profile are all refused, a history the Engine cannot answer is unreachable and never "no such run", a run still going has no final text yet, a failed run with no text is failed, and a run whose session does not hold the prompt says it is unavailable (#1825).
 promise: A Routine whose stored title now matches public.secret_like still pauses, resumes, renames and deletes, each database call told the title is stored and a rename's new name (or a create's title) told it is new; the fake Engine records those RPC arguments, and the Activity row keeping the title out is proved in supabase/tests/agent_routines.sql (#2020).
+promise; the toolsets a profile is offered are the managed list and gtmworks's plugin's own, which every install loads (#2939).
 runtime: 2 s
 also guarded by: settings-routines.spec.ts
 also guarded by, supabase/tests/agent_routines.sql
 decision: new (#31)
 decision, extended (#2020)
+decision, extended (#2939)
