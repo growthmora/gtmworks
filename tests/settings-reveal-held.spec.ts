@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #2818: React's server puts a finished part of more than 500 bytes in a hidden segment after the page's first bytes
@@ -14,7 +15,7 @@ import { signIn } from './sign-in';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
@@ -23,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,{...profile(),description:'Leads the work.'});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');

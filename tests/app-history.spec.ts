@@ -22,7 +22,6 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- fake.settings.bundledPlugin=true;
  // Klaviyo and Airtable are signed in and work; Notion was given and waits for its sign-in.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},
   config:{mcp_servers:{klaviyo:installed('klaviyo'),airtable:installed('airtable'),notion:installed('notion')}}});

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 import { lockedSkills } from '../lib/shared-skills.mjs';
@@ -29,7 +30,6 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await mkdir('test-results/screenshots',{recursive:true});
  fake=await laneTaskWindowHermes();
- fake.settings.bundledPlugin=true;
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
@@ -39,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
    insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${viewer}','${seo}');
   end $$;`);
  for(const profile of [rsProfile,adsProfile,seoProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,rs,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });

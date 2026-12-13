@@ -3,6 +3,7 @@ import type { WebSocketRoute } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { engineName } from './ui-words.mjs';
 
@@ -17,7 +18,6 @@ const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`;
-const space=`cs-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
@@ -27,12 +27,11 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,company);
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);

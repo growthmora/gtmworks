@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServingWithTaskWindow } from './engine-records.mjs';
+import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -40,9 +40,6 @@ function reader({role='owner'}={}) {
  return db;
 }
 const change=(db,card,what)=>changeCompanyCard(db,{company,person:omar,card,change:what});
-// The Engine with gtmworks's plugin, as every install runs it: a title or description is written through it (#2977).
-/** @param {string} id */
-const engineServing=async id=>{ const fake=await engineServingWithTaskWindow(id); fake.settings.bundledPlugin=true; return fake; };
 
 test('a new title or description changes the Card on the Engine and nothing else of it', async () => {
  const fake=await engineServing(company);
@@ -203,7 +200,6 @@ test('a Card with no Agent the board would not show the reader is not theirs to 
 const space=`cs-${company.replaceAll('-','')}`;
 const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 const withLines=async fake=>{
- fake.settings.bundledPlugin=true;
  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
  fake.settings.skills.get(space).set('business-lines',businessLinesSkill(lines));
 };

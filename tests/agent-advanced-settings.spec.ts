@@ -1,6 +1,8 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
+import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { i18n } from '../lib/i18n.mjs';
@@ -14,9 +16,6 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
-// The Company's shared space, which the worker records for every Company (shared_skills): it holds the Company's keys, so
-// without it the Providers' access is unread and an Owner's Models screen is too (#2965, #3020).
-const space=`cs-${hex}`;
 const lead='e9110000-0000-0000-0000-000000000001';
 const writer='e9110000-0000-0000-0000-000000000002';
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
@@ -44,7 +43,9 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:structuredClone(config),credentials:{}});
- fake.settings.profiles.set(space,profile());
+ // The Company's shared space, as the worker records it for every Company: it holds the Company's keys, so without it the
+ // Providers' access is unread and an Owner's Models screen is too (#2965, #3020).
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.profiles.set(writerProfile,profile());
  fake.settings.configSchema=schema;
@@ -55,7 +56,6 @@ test.beforeAll(async({},testInfo)=>{
    ('${writer}','${company}','e9110000-0000-0000-0000-000000000012','Writer',false,'${writerProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');
  end $$;`);
 });
@@ -72,16 +72,16 @@ test('an Administrator reads every setting the Engine publishes, the frame first
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
  // Every read of the Engine is held until the frame is on the page (ADR 0030).
- let release=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; }); let held=0;
- fake.settings.managedDelay=method=>{ if(method!=='GET') return null; held++; return gate; };
+ const engine=holdManaged(fake,method=>method==='GET');
+ try {
  await page.goto(advanced);
  await expect(page.locator('#sov-tab-advanced')).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#adv-q')).toBeVisible();
  await expect(page.locator('#adv-left-out')).toHaveText(en('advancedLeftOut'));
  await expect(page.locator('.sov').getByText(en('settingsPartReading'),{exact:true})).toBeVisible();
- await expect.poll(()=>held,'the Engine read is asked for and held').toBeGreaterThan(0);
+ await expect.poll(()=>engine.held(),'the Engine read is asked for and held').toBeGreaterThan(0);
  await expect(rows(page)).toHaveCount(0);
- release();
+ } finally { engine.release(); }
  // The named categories in the Engine's order, then the rest alphabetically, as its own dashboard draws them.
  await expect(page.locator('.adv-cat h5')).toHaveText(['general','agent','memory','bot_desktop','zeta'],{timeout:30000});
  await expect(row(page,'agent.service_tier').locator('.adv-desc')).toHaveText('Fast mode: fast = always, auto = first N seconds of each turn');

@@ -44,8 +44,8 @@ function database({refuse,lost}={}) {
  };
  return {rpc,logged};
 }
-// The space, and gtmworks's plugin loaded as an install holds it, whose route refreshes the open Conversations (#1923).
-const spaceOn=fake=>{ fake.settings.bundledPlugin=true; fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}}); };
+// The Company's shared space; gtmworks's plugin, loaded as on every install, refreshes the open Conversations (#1923).
+const spaceOn=fake=>{ fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}}); };
 
 test('saving a part writes the shared Skill company-knowledge with that text, and the screen reads it back', async () => {
  const fake=await engineServing(company);

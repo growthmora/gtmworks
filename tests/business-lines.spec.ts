@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill, lineSkillName, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
@@ -32,10 +33,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // gtmworks's plugin arrives with the install for every profile; a removed line's own Skill is deleted through it.
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+ await giveSharedSpace(fake,rsLearning,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  for(const {name} of lockedSkills) fake.settings.skillLocks.add(`${space}:${name}`);
  const page=await browser.newPage();

@@ -132,7 +132,7 @@ const configOf=profile=>`/api/config?profile=${profile}`;
 test('the driver keeps the answers for the read it is in, and a read after a write, or outside a read, is the Engine\'s own',async()=>{
  const fake=await engineServing(company);
  try {
-  seed(fake); fake.settings.bundledPlugin=true;
+  seed(fake);
   const connection=connectionOf(fake);
   const paths=[configOf(main),configOf(agent),`${configOf(agent)}&include_defaults=false`,'/api/profiles'];
   assert.equal(await prefetchReads(connection,paths),false,'outside a read, nothing is asked or kept');
@@ -163,7 +163,7 @@ test('the driver keeps the answers for the read it is in, and a read after a wri
 test('a key revealed in the call is kept for the read, a variable the profile lacks is the Engine\'s own 404, and an Engine that fails one reveal leaves it to the read',async()=>{
  const fake=await engineServing(company);
  try {
-  seed(fake); fake.settings.bundledPlugin=true;
+  seed(fake);
   Object.assign(fake.settings.profiles.get(agent).env??={},{OPENCODE_GO_API_KEY:'sk-go-test-0123456789'});
   const connection=connectionOf(fake);
   const [key,base]=servedEnvs();
@@ -201,7 +201,7 @@ test('a key revealed in the call is kept for the read, a variable the profile la
 test('every profile\'s key and address is revealed in the one call on an Engine whose reveal route admits five per 30 seconds',async()=>{
  const fake=await engineServing(company);
  try {
-  seed(fake); fake.settings.bundledPlugin=true; fake.settings.revealLimit=true;
+  seed(fake); fake.settings.revealLimit=true;
   const profiles=Array.from({length:19},(_,at)=>`ag-${String(at).padStart(32,'e')}`);
   for(const [at,name] of profiles.entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{OPENCODE_GO_API_KEY:`sk-go-test-${at}-0123456789`}});
   const [key,base]=servedEnvs();
@@ -225,6 +225,8 @@ test('a profile whose route fails has its own status, and an Engine without the 
  const fake=await engineServing(company);
  try {
   seed(fake);
+  // An Engine without gtmworks's plugin first, as an install before it had one.
+  fake.settings.bundledPlugin=false;
   const connection=connectionOf(fake);
   const paths=[configOf(main),configOf(agent)];
   await inReadScope(async()=>{
@@ -256,7 +258,7 @@ test('a profile whose route fails has its own status, and an Engine without the 
 test('an answer asked before a write is not used by a read after it, in this read or another, and showing a key is no write',async()=>{
  const fake=await engineServing(company);
  try {
-  seed(fake); fake.settings.bundledPlugin=true;
+  seed(fake);
   const connection=connectionOf(fake);
   const write=()=>manage(connectionOf(fake,agent),'/api/gateway/restart',{method:'POST'});
   // Another request's write, after this read kept its answers: the next read of a kept route is the Engine's own.

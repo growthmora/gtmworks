@@ -21,7 +21,6 @@ const form=/^Line changed: (\S+(?: \S+)*) -> ([a-z0-9-]+), by (.+)$/;
 test('a person changes a Card\'s line to a slug and to Whole Company, and each change leaves exactly one counted comment', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   const engine=await companyEngine(company);
   const made=await engine.board.make({title:'January offer',body:'',assignee:null,key:'card-line-1'});
   assert.equal(made.state,'made');
@@ -49,7 +48,6 @@ test('a person changes a Card\'s line to a slug and to Whole Company, and each c
 test('the route refuses a call with no key or a wrong key, an unknown Card with a clear answer, an archived Card and a line that is no slug', async () => {
  const fake=await engineServing(company);
  try {
-  fake.settings.bundledPlugin=true;
   const engine=await companyEngine(company);
   const card=(await engine.board.make({title:'Workshop poster',body:'',assignee:null,key:'card-line-2'})).card.id;
   const path=`${fake.managementAddress}/api/plugins/gtmworks/card-lines?profile=default`;

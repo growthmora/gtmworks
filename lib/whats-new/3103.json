@@ -1,0 +1,6 @@
+{
+ "issue": 3103,
+ "date": "2026-12-13",
+ "en": { "title": "Nudge dispatcher starts work on the board you are looking at", "body": "On the Kanban board, Nudge dispatcher now starts the waiting tasks of the board you chose, and never the default board’s in its place. A board that no longer exists starts nothing and says it could not." },
+ "ar": { "title": "«نبّه الموزّع» بيشغّل الشغل على البورد اللي إنت فاتحه", "body": "في الكانبان بورد، «نبّه الموزّع» بقى بيشغّل المهام المستنية في البورد اللي إنت اخترته، ومش بيشغّل مهام البورد الافتراضي بداله. ولو البورد مبقاش موجود مش بيشغّل حاجة وبيقول إنه معرفش." }
+}

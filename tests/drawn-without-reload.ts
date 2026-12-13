@@ -8,7 +8,7 @@ export async function drawnWithoutReload(page:Page,act:()=>Promise<void>) {
  const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
  const watch=(request:Request)=>{
   if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
-  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>answer?.finished()));
+  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>{ if(!answer?.ok()) throw new Error(`a redraw had no answer: ${request.url()}`); return answer.finished(); }));
  };
  page.on('request',watch);
  try {

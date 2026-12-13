@@ -17,8 +17,6 @@ const refsOf=entry=>Object.entries(entry?.env??{});
 const back=key=>`http://127.0.0.1:3000/api/apps/callback/${key}`;
 async function companyEngine() {
  const fake=await fakeHermes();
- // gtmworks's plugin arrives with every install (#1056): a server saved again asks it to restart the live one (#1108).
- fake.settings.bundledPlugin=true;
  const name=companyProfile(company);
  const install={address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'};
  await provideProfile(install,{name,soul:'',config:profileConfig(name)});

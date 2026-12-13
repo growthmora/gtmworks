@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed'
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -28,7 +29,7 @@ import { workerPasses } from './server-time';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const omar='20000000-0000-0000-0000-000000000001'; const manager='20000000-0000-0000-0000-000000000002';
 const lead=randomUUID(); const critic=randomUUID();
 // The Writer is made later by the main Agent's tool (#885): its id and profile are known once it is made.
@@ -44,7 +45,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  // The Critic's own profile holds the fixed tools every Agent gets; the Writer's is made later, by the worker.
  fake.settings.profiles.set(criticProfile,{...profile(),config:profileConfig(criticProfile)});
@@ -71,7 +72,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });

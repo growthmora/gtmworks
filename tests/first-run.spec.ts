@@ -303,7 +303,7 @@ test('"Open the workspace" with two named rows makes two Invite links with their
  const [first,second]=await dialog.locator('.fr-row input[type=text]').evaluateAll(fields=>fields.map(field=>(field as HTMLInputElement).value));
  expect(first).toMatch(/\/join#code=[a-f0-9]{64}$/);
  expect(second).toMatch(/\/join#code=[a-f0-9]{64}$/);
- expect(dialog.getByLabel(`Invite link for ${labelOne}`)).toBeVisible();
+ await expect(dialog.getByLabel(`Invite link for ${labelOne}`)).toBeVisible();
  const secrets=[first,second].map(link=>link.split('#code=')[1]);
  expect(localQuery(`select count(*)::int n from public.company_links where used_at is null and cancelled_at is null`,baseURL)[0]).toEqual({n:2});
  for(const secret of secrets) expect(localQuery(`select count(*)::int n from public.company_links l where l::text like '%${secret}%'`,baseURL)[0]).toEqual({n:0});

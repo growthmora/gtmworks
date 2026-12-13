@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #181: a learned Skill's page inside Settings › Learning. The pinned Engine has no management route over its Skill
@@ -19,7 +20,6 @@ const lead=randomUUID();
 const writer=randomUUID();
 const profile=`co-${company.replaceAll('-','')}`;
 const writerProfile=`ag-${writer.replaceAll('-','')}`;
-const space=`cs-${company.replaceAll('-','')}`;
 const skill='weekly-recap';
 const content=`---\nname: ${skill}\ndescription: Writes the Friday recap.\n---\n\nSend the Friday recap to the team.\nDo not use emojis.\n`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
@@ -29,7 +29,8 @@ test.beforeAll(async({browser},testInfo)=>{
  fake=await laneHermes();
  fake.settings.configDefaults=fixture.defaults;
  fake.settings.configSchema={fields:fixture.schema,category_order:[]};
- for(const name of [profile,writerProfile,space]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:name===space?null:fake.settings.key,config:{},credentials:{}});
+ for(const name of [profile,writerProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,company,{key:null});
  fake.settings.skills.set(profile,new Map([[skill,content]]));
  fake.settings.learnedSkills.set(profile,new Set([skill]));
  const page=await browser.newPage();

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { gate } from './hold-managed';
 import { signIn } from './sign-in';
 import { png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
@@ -32,6 +33,10 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
+// A read a test held on its way to the page is let go when the test ends, failed or not.
+const holding:ReturnType<typeof gate>[]=[];
+const letGoAtEnd=(one:ReturnType<typeof gate>)=>{ holding.push(one); return one; };
+test.afterEach(()=>{ for(const one of holding.splice(0)) one.release(); });
 
 const fresh=()=>{
  const conversation=randomUUID();
@@ -236,12 +241,12 @@ test('a read asked before Regenerate that lands after it draws none of the rows 
  await threeTurns(page,conversation);
  const cut=await said(page).nth(2).getAttribute('data-prompt');
  // A tab that comes back asks the session: the Engine answers before the Regenerate, and the answer is held until after it.
- let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ const landing=letGoAtEnd(gate());
  let held:'waiting'|'asked'|'read'='waiting';
  await page.route(reads,async route=>{
   if(held!=='waiting') return route.continue();
   held='asked'; const response=await route.fetch(); held='read';
-  await gate; await route.fulfill({response});
+  await landing.wait; await route.fulfill({response});
  });
  await comeBack(page,()=>held!=='waiting');
  await expect.poll(()=>held,{timeout:20000}).toBe('read');
@@ -254,7 +259,7 @@ test('a read asked before Regenerate that lands after it draws none of the rows 
  expect(cut).not.toBeNull();
  await expect(said(page).nth(2)).not.toHaveAttribute('data-prompt',cut!,{timeout:20000});
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
- open(); await late; await drawn(page);
+ landing.release(); await late; await drawn(page);
  // The row Regenerate cut is still gone: the page draws the Engine's new row, never the held read's old one.
  await expect(said(page).nth(2)).not.toHaveAttribute('data-prompt',cut!);
  await expect(replies(page)).toHaveCount(3);
@@ -266,12 +271,12 @@ test('a read asked before an Edit that lands after it draws none of the rows it 
  test.setTimeout(150000);
  const conversation=fresh();
  await threeTurns(page,conversation);
- let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ const landing=letGoAtEnd(gate());
  let held:'waiting'|'asked'|'read'='waiting';
  await page.route(reads,async route=>{
   if(held!=='waiting') return route.continue();
   held='asked'; const response=await route.fetch(); held='read';
-  await gate; await route.fulfill({response});
+  await landing.wait; await route.fulfill({response});
  });
  await comeBack(page,()=>held!=='waiting');
  await expect.poll(()=>held,{timeout:20000}).toBe('read');
@@ -287,7 +292,7 @@ test('a read asked before an Edit that lands after it draws none of the rows it 
  expect(edited).not.toBeNull();
  await expect(said(page).nth(1)).not.toHaveAttribute('data-prompt',edited!,{timeout:20000});
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
- open(); await late; await drawn(page);
+ landing.release(); await late; await drawn(page);
  // The reply the Edit cut is gone, though the held read still holds it.
  await expect(page.getByText('Third answer.')).toHaveCount(0);
  await expect(replies(page)).toHaveCount(2);
@@ -333,10 +338,10 @@ test('a refused Regenerate still reads the session once and starts no new genera
  await threeTurns(page,conversation);
  // Every read of the session the page asks before the refusal is answered before it and held on its way to the page; the
  // refusal's own read fails.
- let release:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; });
+ const landing=letGoAtEnd(gate());
  let held=0; let heldRead=0; let failed=false; let refusing=false;
  await page.route(reads,async route=>{
-  if(!refusing) { held+=1; const response=await route.fetch(); heldRead+=1; await gate; return route.fulfill({response}); }
+  if(!refusing) { held+=1; const response=await route.fetch(); heldRead+=1; await landing.wait; return route.fulfill({response}); }
   // Only the refusal's own read fails: a read the page asks again after one fails is no second read of the refusal, and
   // one it asked before the refusal has landed by here (#2316).
   if(!failed) { failed=true; return route.abort(); }
@@ -357,7 +362,7 @@ test('a refused Regenerate still reads the session once and starts no new genera
  expect(asked,'a refused rerun reads the session once').toBe(1);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
- release(); await late; await drawn(page);
+ landing.release(); await late; await drawn(page);
  await expect(page.locator('[data-outcome=refresh]')).toHaveCount(0,{timeout:20000});
  await expect(replies(page)).toHaveCount(3);
  await page.unroute(reads);

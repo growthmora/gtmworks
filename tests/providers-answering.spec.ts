@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
+import { giveSharedSpace } from './shared-space';
 
 // #2705, on the app: Settings › Providers says first whether the Agents can answer, then the connected accounts, then the
 // models and settings as closed rows, and fits a phone. RS Learning holds one ChatGPT subscription and a Claude one on its
@@ -18,7 +19,7 @@ import { hydrated } from './hydrated';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const co=`co-${hex}`; const space=`cs-${hex}`;
+const co=`co-${hex}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const lead=randomUUID(); const critic=randomUUID();
 const criticProfile=`ag-${critic.replaceAll('-','')}`;
@@ -31,7 +32,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.profiles.set(space,profile());
+ await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
  fake.settings.profiles.set(criticProfile,profile());
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-answering-0123';
@@ -47,7 +48,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });

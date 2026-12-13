@@ -22,7 +22,6 @@ const install=fake=>({address:fake.address,managementAddress:fake.managementAddr
 async function withPlugin(fake) {
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(agentProfile,{soul:'You write the blog.',provider:'anthropic',model:'claude-sonnet-4-6',
   key:'test-only-key',config:{agent:{reasoning_effort:'low'},memory:{write_approval:false},skills:{write_approval:false}},
   credentials:{},display_name:'SEO',description:'Writes the blog.',description_auto:true,bot_title:null});

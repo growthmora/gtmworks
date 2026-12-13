@@ -13,7 +13,7 @@ import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
-import { boardQuery, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
+import { boardChoice, boardQuery, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
 import BoardSwitcher from '@/app/board-switcher';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
@@ -121,17 +121,23 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
  const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
- // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch); the board reads again with the answer.
+ // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch), on the board chosen at the press
+ // (#3103): the board is read when the button is pressed, never when the answer comes, and the answer reads that board
+ // again only, so an answer after a switch neither moves the choice nor draws the old board. One press at a time on each board.
  const [attentionHidden,setAttentionHidden]=useState(false);
  // Refresh reads what is shown again: the board, or the archived list.
  const refresh=()=>{ if(showArchived) setVersion(now=>now+1); else rereadBoard(company); };
- const nudging=useRef(false);
+ const nudging=useRef(new Set<string>());
  const nudge=async()=>{
-  if(nudging.current) return; nudging.current=true;
+  const pressed=boardChoice(company);
+  if(nudging.current.has(pressed)) return; nudging.current.add(pressed);
   try {
-   const response=await fetch('/api/board/dispatch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
-   if(response?.ok) { rereadBoard(company); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t('boardNudgeFailed'),{icon:'x'});
-  } finally { nudging.current=false; }
+   const response=await fetch(`/api/board/dispatch?board=${encodeURIComponent(pressed)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
+   // A board the Engine no longer has (deleted or archived elsewhere) started nothing, and says so in its own words; any
+   // other refusal (a person no longer a Member is the guard's 404 too) keeps the general words.
+   if(response?.ok) { rereadBoard(company,pressed); toast(t('boardNudged'),{icon:'bolt'}); }
+   else { const answer=await response?.json().catch(()=>null) as {error?:unknown}|null; toast(t(answer?.error==='boardGone'?'boardNudgeMissing':'boardNudgeFailed'),{icon:'x'}); }
+  } finally { nudging.current.delete(pressed); }
  };
  const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
  // A Task opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening

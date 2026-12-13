@@ -265,7 +265,6 @@ test('the Owner deletes a generated image after saying yes, and the Activity log
 // yes, each through gtmworks's plugin (never the Engine's own file routes) and each one Activity log row with who and the
 // path; a file over the limit is refused with the limit named before it is sent, and a Viewer is refused by the routes.
 test('the Owner uploads to the work folder, makes a folder and deletes a file, and the Activity log names each',async({page})=>{
- fake.settings.bundledPlugin=true;
  const writes=fake.settings.libraryWrites.length;
  const {panel}=await openFiles(page,'omar@example.com');
  const library=panel.locator('.dp-library');

@@ -49,7 +49,6 @@ function sessions(fake,{refuse=null,taken=['lead','helper'],renameFails=false,re
 const profileOn=(fake,name,meta={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:null,description:'',description_auto:true,bot_title:null,...meta});
 const serving=async()=>{
  const fake=await engineServing(company);
- fake.settings.bundledPlugin=true;
  profileOn(fake,companyProfile(company));
  profileOn(fake,writerProfile,{display_name:'FAQ Tuesday'});
  return fake;

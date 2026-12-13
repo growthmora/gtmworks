@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
+import { giveSharedSpace } from './shared-space';
 
 // A person never reads the Engine's name (#286), in either language: not in the interface, and not in the seed's
 // agents shown in the sidebar. Aleem gets a connected profile and a shared space (#122) below; RS Learning is walked as
@@ -26,7 +27,7 @@ test('page titles, the sidebar, Agent pages and the settings overlay never name 
  for(const [sample,isPath] of [['~/.hermes/config.yaml',true],['/opt/data/profiles/co-1',true],['C:\\Users\\omar',true],['1/2',false],['0.23.0',false],['http://localhost',false]] as const) expect(filePath.test(sample),sample).toBe(isPath);
  // A main agent on a profile, so the agent rows are on screen too.
  query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Lead',true,'co-${company.replaceAll('-','')}')`);
- query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/cs-${company.replaceAll('-','')}/skills')`);
+ await giveSharedSpace(null,company);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${owner}','${agent}','Lead')`);
  try {
   query(`update public.people set language='en' where id='${owner}'`);

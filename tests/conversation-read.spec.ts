@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { moveClockOn } from './clock';
 
@@ -341,9 +342,7 @@ test('with the profile list held, two overlapping reads draw the newest messages
  const {conversation,session}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
  // The Engine's profile list never answers while this runs, as a busy Engine's: the Agent's details beside the chat wait
  // on it, the messages do not.
- let releaseList=()=>{};
- const listHeld=new Promise<void>(resolve=>{ releaseList=resolve; });
- fake.settings.managedDelay=(method,path)=>isProfileList(method,path)?listHeld:null;
+ const profileList=holdManaged(fake,isProfileList);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // The page's open asks its first page twice at once. The first read is answered by the Engine at once, before a newer
@@ -387,7 +386,7 @@ test('with the profile list held, two overlapping reads draw the newest messages
   // The page keeps reading on its own after the last step: its reads still in the route at the test's end are let go
   // rather than failed into the next test.
   await page.unrouteAll({behavior:'ignoreErrors'});
-  fake.settings.managedDelay=null; fake.settings.messagesFail=()=>false; releaseList();
+  fake.settings.messagesFail=()=>false; profileList.release();
  }
 });
 

@@ -36,8 +36,6 @@ function load(file,imports) {
 
 async function engine() {
  const fake=await engineServing(company);
- // gtmworks's plugin is loaded, as the install mounts it (#1056).
- fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.files.set(work,[{name:'brief.md',size:4,mtime}]);
  fake.settings.fileBytes.set(`${work}/brief.md`,{body:'kept'});

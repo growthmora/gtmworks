@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // #618, on the app: a Company holds two ChatGPT subscriptions, a Claude one and an API key, each a Provider of its own.
@@ -10,7 +11,7 @@ import { signIn } from './sign-in';
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
-const space=`cs-${hex}`; const co=`co-${hex}`;
+const co=`co-${hex}`;
 const key='sk-or-playwright-never-drawn-0123456789abcdef';
 const tokens=['codex-token-playwright-first-0123456789','codex-token-playwright-second-0123456789','sk-ant-oat01-playwright-claude-0123456789'];
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -20,7 +21,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  const profile={soul:'',provider:'openrouter',model:'openai/gpt-5.5',key:fake.settings.key,config:{},credentials:{},env:{OPENROUTER_API_KEY:key}};
- fake.settings.profiles.set(space,{...profile,env:{...profile.env}});
+ await giveSharedSpace(fake,company,{...profile,env:{...profile.env}});
  fake.settings.profiles.set(co,{...profile,env:{...profile.env}});
  // Two ChatGPT accounts as the patched Engine keeps them (scripts/engine-codex-accounts.sh): the first is the singleton's
  // row, the second its own; and a `gtmworks sign-in claude`.
@@ -33,7 +34,6 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9180000-0000-0000-0000-000000000001','${company}','e9180000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
-  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
  end $$;`);
 });

@@ -28,7 +28,6 @@ const AGENTS=20;
 const people=Array.from({length:AGENTS-1},(_,at)=>({agent:agentId(at+1),name:`Agent ${at+1}`,profile:profileOf(at+1)}));
 
 const seed=fake=>{
- fake.settings.bundledPlugin=true;
  // Profiles differ in what they hold, so an answer given to the wrong profile is not equal to the one asked alone.
  const efforts=['high','medium','low'];
  for(const [at,name] of [space,main,...people.map(row=>row.profile)].entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{agent:{reasoning_effort:efforts[at%efforts.length]}},credentials:{},

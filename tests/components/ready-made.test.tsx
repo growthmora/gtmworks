@@ -524,6 +524,26 @@ test('Ask again refused keeps the failure, lost asks again with the same key, an
  expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1') ?? '{}')).not.toHaveProperty('meta');
 });
 
+// #3203: a first Add it answered after the Engine already ended its Turn (a rate limit at once) is stored with the time the
+// answer reached this browser, after the failure's: the failure still stands in that Conversation, since only an Ask again
+// pressed on it (`failedAt`, Engine time) counts over it. A press in another Conversation newer than the mark still counts.
+test('a first press answered after its Turn failed still shows the failure; one in another Conversation still opens it', async () => {
+ const conversation = '55555555-5555-4555-8555-555555555555';
+ const failedAt = Date.now() - 60_000;
+ const press = { sendKey: '22222222-2222-4222-8222-222222222222', state: 'asked', at: failedAt + 5_000 };
+ localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ meta: { ...press, conversation }, hook: { ...press, conversation: 'conv-later' } }));
+ const screen = await gallery({ marks: { meta: { state: 'failed', conversation, row: 7, at: failedAt }, hook: { state: 'failed', conversation: 'conv-h', row: 3, at: failedAt } } });
+ const card = (name: string) => screen.getByRole('article', { name });
+ const meta = card('Meta ads manager');
+ await expect.poll(() => meta.getByRole('status').element().textContent).toBe('Lead didn’t finish making it, so no agent was added.');
+ await expect.element(meta.getByText('Asked')).not.toBeInTheDocument();
+ await expect.element(meta.getByRole('button', { name: 'Ask Lead again to make “Meta ads manager”' })).toBeVisible();
+ const hook = card('Ad critic');
+ await expect.element(hook.getByRole('status')).not.toBeInTheDocument();
+ await hook.getByRole('button', { name: 'Open the chat that asked for Ad critic' }).click();
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-later');
+});
+
 test('an ask that did not finish reads so in Arabic, and opens its chat', async () => {
  const screen = await gallery({ language: 'ar', marks: { writer: { state: 'failed', conversation: 'conv-w', row: null, at: Date.now() } } });
  const card = screen.getByRole('article', { name: 'كاتب محتوى SEO' });
