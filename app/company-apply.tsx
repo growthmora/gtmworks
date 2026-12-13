@@ -21,8 +21,9 @@ type Outcome={agent?:unknown,name?:unknown,outcome?:unknown};
 export type ApplyAgent={id:string,name:string};
 // How long the "Saved" tick stays beside the row.
 const savedFor=2500;
-export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
- valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null}) {
+export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readAt,applied,initial=null,writable=()=>true}:{agents:ApplyAgent[],entries:{key:string,server:T|null}[],
+ valueOf:(held:T)=>string|null,heldFor:(value:string|null)=>T,request:(value:string|null)=>Promise<Awaited<ReturnType<typeof send>>>,readAt:number,applied:string,initial?:string|null,
+ writable?:(value:string|null)=>boolean}) {
  const {t}=useI18n();
  const held=useSavedEach<T|null>(entries,readAt);
  // undefined: the Agent's profile could not be read now.
@@ -63,9 +64,10 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   return true;
  };
  // A choice saves at once; the value every read Agent already holds changes nothing.
- // What an Undo can bring back exactly: the one value every Agent held, all of them read. Agents that held different values
- // are not offered an Undo that would write the most held one over the others.
- const restorable=differ===0&&!unread.length?common:undefined;
+ // What an Undo can bring back exactly: the one value every Agent held, all of them read, and one this setting's route takes
+ // (`writable`: a default model or an image backend is never set back to none, a Fallback model takes one model or none).
+ // Agents that held different values are not offered an Undo that would write the most held one over the others.
+ const restorable=differ===0&&!unread.length&&common!==undefined&&writable(common)?common:undefined;
  const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{undo:restorable}); };
  return {value,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }

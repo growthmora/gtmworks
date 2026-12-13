@@ -51,7 +51,8 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const [query,setQuery]=useState('');
  const wanted=query.trim().toLocaleLowerCase();
  const all=[...choices,...(extra?[extra]:[])];
- const shown=wanted?all.filter(choice=>`${choice.model} ${choice.providerName}`.toLocaleLowerCase().includes(wanted)):all;
+ // A model is found by its name, its provider's and the account name its group shows (a key the Owner renamed included).
+ const shown=wanted?all.filter(choice=>`${choice.model} ${choice.providerName} ${groupOf(choice.provider,choice.providerName).name}`.toLocaleLowerCase().includes(wanted)):all;
  const providers=[...new Set(shown.map(choice=>choice.provider))];
  const groups=(order?order(providers):providers).map(provider=>({provider,rows:shown.filter(choice=>choice.provider===provider)}));
  // The rows in the order drawn, for the arrow keys: None first, then each group's.

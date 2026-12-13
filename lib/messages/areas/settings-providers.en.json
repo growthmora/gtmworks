@@ -140,5 +140,6 @@
   "settingsStatusAgentStoppedUntil": "Stopped until {0}",
   "settingsStatusAnd": ", ",
   "settingsStatusNoModel": "They don’t have a model to answer with yet.",
-  "settingsStatusAgentNoModel": "No model yet"
+  "settingsStatusAgentNoModel": "No model yet",
+  "providersRemoveUnknown": "We couldn’t check which agents would stop answering."
 }

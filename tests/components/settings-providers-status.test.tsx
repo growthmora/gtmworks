@@ -20,7 +20,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const back = '2026-12-13T19:40:00.000Z';
-const clock = (iso: string, language: 'en' | 'ar' = 'en') => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+// A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
+// day than the fixtures', crosses it).
+const clock = (iso: string, language: 'en' | 'ar' = 'en') => {
+  const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+};
 const agent = (id: string, name: string, model: string, fallback: string | null = null): AgentModels =>
   ({ id, name, own: true, choosable: true, model, effort: null, settings: [], fallback: { model: fallback } });
 const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }, { provider: 'openai-codex', providerName: 'ChatGPT', model: 'gpt-5' }];
@@ -112,6 +117,25 @@ test('stopped Agents that have a Fallback model on an account that is out too ar
   await expect.poll(() => sent).toEqual([{ company: 'c-held', value: 'openai-codex/gpt-5' }]);
   await expect.poll(() => document.querySelector('.toast')).not.toBeNull();
   expect(document.querySelector('.toast__act')).toBeNull();
+});
+
+test('a Continue that reached some Agents only names the others, and Continue tries them again', async () => {
+  const sent: { value: string | null }[] = [];
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { value: string | null };
+    sent.push(body);
+    const outcomes = sent.length === 1 ? [{ agent: 'a1', name: 'Lead', outcome: 'written' }, { agent: 'a2', name: 'Ads', outcome: 'unreachable' }]
+      : [{ agent: 'a1', name: 'Lead', outcome: 'unchanged' }, { agent: 'a2', name: 'Ads', outcome: 'written' }];
+    return Promise.resolve(new Response(JSON.stringify({ model: body.value, savedAt: Date.now(), agents: outcomes })));
+  });
+  const screen = await draw({ company: 'c-missed', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Ads', 'anthropic/claude-opus-4-6'), agent('a3', 'Coder', 'openai-codex/gpt-5')],
+    accounts: [claude(true), chatgpt], limits: { anthropic: back } });
+  const go = () => screen.getByRole('button', { name: en.settingsStatusContinue.replace('{0}', 'gpt-5') }).click();
+  await go();
+  await expect.poll(() => document.querySelector('#md-status-missed')?.textContent).toBe(en.settingsApplyNotWritten.replace('{0}', 'Ads'));
+  await go();
+  await expect.poll(() => sent.length).toBe(2);
+  await expect.poll(() => document.querySelector('#md-status-missed')).toBeNull();
 });
 
 test('stopped by an account switched off or removed says which, and a member gets no Continue', async () => {

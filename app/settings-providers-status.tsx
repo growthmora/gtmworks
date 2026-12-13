@@ -60,6 +60,8 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
     {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button>}
    </div>
    {fallback.error&&<p className="set-err" role="alert">{t(fallbackErrorKey(fallback.error))}</p>}
+   {/* Continue, Let them wait or Undo that reached some Agents only: the others are named, and Continue tries them again. */}
+   {fallback.missed.length+fallback.missing.length>0&&<p className="set-err" role="alert" id="md-status-missed">{t('settingsApplyNotWritten',[...fallback.missed,...fallback.missing].join(', '))}</p>}
    {answering.agents.length>0&&<ul className="pvs-agents" aria-label={t('settingsStatusAgents')}>{answering.agents.map(row=><li className="pvs-agent" key={row.id} id={`md-status-${row.id}`} data-state={row.state}>
     <span className="pvs-face"><AgentFace agent={row.id} name={row.name} size={32}/><span className={`pvs-dot pvs-dot--${row.state}`} aria-hidden="true"/></span>
     <span className="pvs-agent__t"><span className="pvs-agent__name"><bdi>{row.name}</bdi></span>

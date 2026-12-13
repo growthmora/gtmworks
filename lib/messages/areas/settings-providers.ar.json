@@ -140,5 +140,6 @@
   "settingsStatusAgentStoppedUntil": "واقف لحد {0}",
   "settingsStatusAnd": "، ",
   "settingsStatusNoModel": "لسه ما عندهمش موديل يردّوا بيه.",
-  "settingsStatusAgentNoModel": "لسه من غير موديل"
+  "settingsStatusAgentNoModel": "لسه من غير موديل",
+  "providersRemoveUnknown": "ماقدرناش نتأكد مين من الوكلاء هيبطّل يرد."
 }

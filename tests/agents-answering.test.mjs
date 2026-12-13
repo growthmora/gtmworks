@@ -68,11 +68,25 @@ test('Agents that continue on their Fallback model answer "for now", on a workin
  assert.equal(read.provider,'anthropic');
  assert.equal(read.until,back);
  assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.model]),[['a1','fallback','openai-codex/gpt-5'],['a2','fallback','openai-codex/gpt-5'],['a3','answering','opencode-go/qwen3-coder']]);
- // A Fallback on an account that is out too does not keep the Agent answering; a chain's first entry is its fallback.
- const both=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},codex],known,limits:{},options});
+ // The Engine walks a chain past an entry whose provider is out: the first entry that works is where the Agent answers.
+ const chain=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},codex],known,limits:{},options});
+ assert.equal(chain.state,'fallback');
+ assert.deepEqual(chain.agents.map(row=>[row.state,row.model]),[['fallback','openai-codex/gpt-5']]);
+ // A Fallback on an account that is out too does not keep the Agent answering, nor does a chain every entry of which is out.
+ const both=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},{...codex,out:true}],known,limits:{},options});
  assert.equal(both.state,'stopped');
  // It has a Fallback model, so it is not said to have none to continue on.
  assert.equal(both.noFallback,false);
+ // An entry not known, with none that works, is "not sure".
+ const unsure=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},{...codex,out:null}],known,limits:{},options});
+ assert.equal(unsure.state,'unknown');
+ // Agents on different Fallback models: the line counts those on the model most of them answer on, each row names its own.
+ const apart=agentsAnswering({agents:[{...lead,fallback:{model:'openai-codex/gpt-5'}},{...ads,fallback:{model:'opencode-go/qwen3-coder'}},{...lead,id:'a4',name:'Writer',fallback:{model:'openai-codex/gpt-5'}}],
+  accounts:[{...claude,out:true},go,codex],known,limits:{},options});
+ assert.equal(apart.state,'fallback');
+ assert.equal(apart.fallback,'openai-codex/gpt-5');
+ assert.equal(apart.count,2);
+ assert.deepEqual(apart.agents.map(row=>[row.id,row.model]),[['a1','openai-codex/gpt-5'],['a2','opencode-go/qwen3-coder'],['a4','openai-codex/gpt-5']]);
 });
 
 test('an account whose state could not be read is "not sure", never answering or stopped', () => {

@@ -721,21 +721,30 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   // The Agent whose write was not kept is named; the others hold it.
   await expect.element(title.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', opusName));
+  // The select says the Agents differ, so the model shown before can be chosen again: it is sent again for every Agent.
+  const titleSelect = () => document.querySelector<HTMLSelectElement>('#md-job-title_generation-model')!;
+  expect(titleSelect().selectedOptions[0]?.textContent).toBe(en.settingsSideJobsMixed);
+  await title.getByRole('combobox').selectOptions(opus);
+  await expect.poll(() => engine.sent.length).toBe(2);
+  expect(engine.sent[1]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'title_generation', value: opus } });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
+  await expect.poll(() => jobLine('title_generation')).toBeUndefined();
+  expect(titleSelect().value).toBe(opus);
   // Leaving one to the Engine sends no model, and the job's own Saved tick shows.
   const vision = screen.getByRole('group', { name: en.settingsSideJob_vision });
   await vision.getByRole('combobox').selectOptions(opus);
-  await expect.poll(() => engine.sent.length).toBe(2);
+  await expect.poll(() => engine.sent.length).toBe(3);
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'unchanged' }] });
   await vision.getByRole('combobox').selectOptions('');
-  await expect.poll(() => engine.sent.length).toBe(3);
-  expect(engine.sent[2]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
+  await expect.poll(() => engine.sent.length).toBe(4);
+  expect(engine.sent[3]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
   engine.answer(200, { value: null, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
   await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', en.settingsSideJob_vision)).first()).toBeVisible();
   await expect.element(vision.getByText(en.settingsSavedTick)).toBeVisible();
   expect(jobLine('vision')).toBeUndefined();
   // A side job the Engine no longer has says so.
   await screen.getByRole('group', { name: 'Made Up Job' }).getByRole('combobox').selectOptions(opus);
-  await expect.poll(() => engine.sent.length).toBe(4);
+  await expect.poll(() => engine.sent.length).toBe(5);
   engine.answer(400, { error: 'settingUnknown' });
   await expect.element(screen.getByRole('group', { name: 'Made Up Job' }).getByRole('alert')).toHaveTextContent(en.settingsSideJobsGone);
   expect(refresh).not.toHaveBeenCalled();

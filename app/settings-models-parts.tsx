@@ -65,8 +65,11 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
  const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!(poolUnread&&keysOut===null);
  const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]}));
+ // A models read that failed since, its kept read still drawn, says nothing of now: an Agent's model, its Fallback or a
+ // provider's reset time may have changed, so whether they answer is not known either.
+ const modelsKnown=!!choices&&models.state!=='failed';
  const answering=choices&&listed?agentsAnswering({agents:held,
-  accounts:accountsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
+  accounts:accountsKnown&&modelsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
  // The row the status part opens, and the dialog it opens on a provider whose account was removed.
  // A save draws the section again from the server, which mounts it anew: the row and the dialog open stay open.
  const [opened,setOpened]=useVisitState<string|null>(`pv-open:${company}`,null); const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
@@ -80,7 +83,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
   return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
-  subscriptions={subscriptions} agents={held} limits={limits} answeredAt={signIns.readAt}
+  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} answeredAt={signIns.readAt}
   open={opened} onOpen={setOpened} adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
   <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}

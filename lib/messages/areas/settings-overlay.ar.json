@@ -124,5 +124,6 @@
   "settingsSideJob_monitor": "تقييم أهمية البريد الجديد",
   "settingsSideJob_background_review": "التعلّم بعد المحادثة",
   "settingsSideJob_moa_reference": "سؤال موديلات تانية عن ردها",
-  "settingsSideJob_moa_aggregator": "تجميع ردود الموديلات"
+  "settingsSideJob_moa_aggregator": "تجميع ردود الموديلات",
+  "settingsSideJobsMixed": "مختلف عند بعض الوكلاء: اختار واحد للكل"
 }

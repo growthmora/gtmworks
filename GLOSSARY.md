@@ -83,7 +83,7 @@ One way a Company's Engine reaches models: a subscription the Company signed in 
 _Avoid_: account (outside that screen's words), subscription, key, connection
 
 **Fallback model / الموديل البديل**:
-The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, as soon as it is picked, with an Undo that puts back the one every Agent held before (#2705), and an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
+The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, as soon as it is picked (#2705), and an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
 _Avoid_: backup model, failover
 
 **Side job / الشغلانة الجانبية**:
@@ -91,7 +91,7 @@ A small job the Engine runs beside an Agent's work, on a model of its own: a Con
 _Avoid_: auxiliary task, background model
 
 **Default model / الموديل الافتراضي**:
-The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, as soon as it is picked, with an Undo that puts back the one every Agent held before (#2705). It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's.
+The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, as soon as it is picked (#2705). It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's.
 _Avoid_: company model, inherited model, follows the company
 
 **Learning mode / طريقة التعلّم**:

@@ -33,10 +33,10 @@ const keys = (extra: Partial<ProviderKeysData> = {}): ProviderKeysData => ({
   waiting: null, leftover: null, unknown: null, ...extra,
 });
 type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null,
-  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], limits?: Record<string, string> | null };
-const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], limits = {} }: Props = {}, language: 'en' | 'ar' = 'en') =>
+  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null };
+const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {} }: Props = {}, language: 'en' | 'ar' = 'en') =>
   <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="sov"><div className="sov-page sov-page--models"><LanguageProvider language={language}>
-    <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} agents={agents} limits={limits}
+    <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} agents={agents} agentsKnown={agentsKnown} limits={limits}
       subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
   </LanguageProvider></div></div></div>;
@@ -48,7 +48,12 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv
 const shown = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].filter(detail => !detail.hidden).map(detail => detail.id);
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
 const open = (id: string) => document.querySelector<HTMLButtonElement>(`#pv-row-${id}`)!.click();
-const clock = (iso: string, language: 'en' | 'ar' = 'en') => new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+// A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
+// day than the fixtures', crosses it).
+const clock = (iso: string, language: 'en' | 'ar' = 'en') => {
+  const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+};
 
 // #2702, #2705: a key whose usage ran out says it hit its limit, in its row and its details, as a subscription's does.
 test('a key the Engine\'s pool found out of usage hit its limit, in its row and its details, in both languages', async () => {
@@ -425,14 +430,19 @@ const accounts: SubscriptionAccount[] = [
 test('two ChatGPT accounts and a Claude one are rows of their own beside a key, each with its own name and Remove', async () => {
   const sent: object[] = [];
   vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return Promise.resolve(new Response('{"status":"disconnected"}')); });
-  const screen = await providers({ signIns: signIns('connected', 'connected'), accounts, names: { 'openai-codex:86c091': 'ChatGPT · Said', 'anthropic:key': 'Anthropic · Team' } });
+  const screen = await providers({ signIns: signIns('connected', 'connected'), accounts, names: { 'openai-codex:86c091': 'ChatGPT · Said', 'anthropic:key': 'Anthropic · Team' },
+    agents: [{ id: 'a1', name: 'Lead', model: 'openai-codex/gpt-5', fallback: { model: null } }] });
   expect(rows()).toEqual([`ChatGPT · Said ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Claude ${en.providersWorking}`, `Anthropic · Team ${en.providersWorking}`, en.providersAdd]);
+  // An Agent on ChatGPT is on the account the Engine reaches it through first, never on both.
+  open('sub-openai-codex-86c091');
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
   expect(document.querySelector('.pv-count')?.textContent).toBe('4');
   const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
   expect(new Set(ids).size).toBe(ids.length);
   await screen.getByRole('button', { name: /^ChatGPT 2/ }).click();
   expect(shown()).toEqual(['pv-d-sub-openai-codex-61b59d']);
-  // No Agent runs on it, so none stops: the question says so.
+  expect(document.querySelector('#pv-d-sub-openai-codex-61b59d-agents')?.textContent).toBe(en.providersRunningNone);
+  // No Agent stops without it (Lead answers on the first account), so the question says so.
   await screen.getByRole('button', { name: 'Remove ChatGPT 2' }).click();
   const ask = screen.getByRole('dialog', { name: 'Remove ChatGPT 2?' });
   await expect.element(ask.getByText(en.providersRemoveNoneStop)).toBeVisible();
@@ -489,6 +499,16 @@ test('two ChatGPT accounts list their kind\'s models, each in its own row with i
   const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(modelRows('pv-d-sub-openai-codex-61b59d')).toEqual(['gpt-5.4']);
+});
+
+test('Remove says when it cannot tell which Agents would stop: the Agents or their models are not read now', async () => {
+  await providers({ agents: [], agentsKnown: false });
+  open('key-anthropic');
+  await page.getByRole('button', { name: 'Remove Anthropic' }).click();
+  const ask = page.getByRole('dialog', { name: 'Remove Anthropic?' });
+  await expect.element(ask.getByText(en.providersRemoveUnknown)).toBeVisible();
+  expect(document.body.textContent).not.toContain(en.providersRemoveNoneStop);
+  await ask.getByRole('button', { name: en.cancel }).click();
 });
 
 test('a connected subscription the Engine did not list account by account has no Remove', async () => {

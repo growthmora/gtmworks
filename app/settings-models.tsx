@@ -149,7 +149,7 @@ const groupsBy=(groupOf:GroupOf)=>(providers:string[])=>[...providers].sort((one
 // (app/company-apply.tsx). An Agent changed on its own page keeps its model until the next choice here.
 export function DefaultModel({company,owner,agents,options:listed,readAt,groupOf=plainGroup}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number,groupOf?:GroupOf}) {
  const {t}=useI18n();
- const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),
+ const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),writable:value=>value!==null,
   entries:agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/agent-settings',{company,setting:'model',value})});
  const options=listed??[];
@@ -179,7 +179,7 @@ export const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${a
 export const fallbackErrorKey=(code:string)=>code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError';
 export function useFallbackApply(company:string,agents:AgentModels[],readAt:number) {
  const {t}=useI18n();
- return useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),
+ return useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),writable:value=>value===null||!value.includes(', '),
   entries:agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/fallback-model',{company,value})});
 }
@@ -212,7 +212,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
  const {t,language}=useI18n(); const rtl=language==='ar';
  const rows=options??[];
  const initial=rows.find(option=>option.chatgpt)?.name??rows[0]?.name??null;
- const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,
+ const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,writable:value=>value!==null,
   entries:agents.map(agent=>({key:imageKey(company,agent.id),server:agent.image??null})),valueOf:held=>held.name,heldFor:name=>({name}),
   request:value=>send('/api/image-provider',{company,value})});
  const optionsOf=(value:string|null)=>rows.find(option=>option.name===value)??null;
@@ -227,7 +227,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
  };
- return <SettingRow id="md-images" title={t('settingsImages')} value={options===null?t('settingsImagesUnreadNow'):!rows.length?t('settingsImagesNone'):label(apply.common===undefined?apply.value:apply.common)} saved={apply.saved}>
+ return <SettingRow id="md-images" title={t('settingsImages')} value={options===null?t('settingsImagesUnreadNow'):typeof apply.common==='string'?label(apply.common):!rows.length?t('settingsImagesNone'):label(apply.common===undefined?apply.value:apply.common)} saved={apply.saved}>
   <p className="set-hint">{t('settingsImagesHint')}</p>
   {heldUnavailable&&<p className="set-hint">{t('settingsImagesUnavailableNow',heldUnavailable)}</p>}
   {options===null?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
@@ -252,12 +252,15 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
 // says how many have a model of their own; each job's select has its own "Saved" tick.
 type HeldSideJob={model:string|null};
 const sideJobKey=(company:string,agent:string,job:string)=>`side-job:${company}:${agent}:${job}`;
+const mixedValue='(mixed)';
 export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],jobs:SideJob[]|null,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
  const listed=jobs??[];
  const held=useSavedEach<HeldSideJob|null>(listed.flatMap(job=>agents.map(agent=>({key:sideJobKey(company,agent.id,job.job),server:agent.sideJobs?{model:agent.sideJobs[job.job]??null}:null}))),readAt);
  const own=listed.filter((_,at)=>held.slice(at*agents.length,(at+1)*agents.length).some(one=>one?.model)).length;
- const value=jobs===null?t('settingsSideJobsUnreadAll'):!listed.length?t('settingsSideJobsNone'):own?t('settingsSideJobsOwn',String(own),String(listed.length)):t('settingsSideJobsAllOwn');
+ // "On each agent's own model" only of profiles read: one not read leaves the Engine's choice for it unknown.
+ const value=jobs===null?t('settingsSideJobsUnreadAll'):!listed.length?t('settingsSideJobsNone'):own?t('settingsSideJobsOwn',String(own),String(listed.length))
+  :held.some(one=>one===null)?t('settingsSideJobsUnreadAll'):t('settingsSideJobsAllOwn');
  return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={value}>
   <p className="set-hint">{t('settingsSideJobsHint')}</p>
   {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
@@ -280,13 +283,17 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const engine=t('settingsSideJobsEngine');
  // In a sentence the Engine's choice reads as a value; the picker's row says it chooses.
  const choice=t('settingsSideJobsEngineChoice');
+ // A select fires no change when its shown value is chosen again: while the Agents hold different models, or one was left
+ // unwritten, it shows "choose one", so any model, the one most hold included, applies to every Agent or retries.
+ const mixed=!apply.applying&&(apply.differ>0||apply.missed.length>0||apply.missing.length>0);
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="md-job__head"><span className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></span>
    {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>
   {!owner?<p className="panel-row__d" id={`${id}-value`}>{modelName(apply.value)??choice}</p>
    :choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
-    <select className="set-input" id={`${id}-model`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
-     onChange={event=>apply.pick(event.target.value||null)}>
+    <select className="set-input" id={`${id}-model`} value={mixed?mixedValue:apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
+     onChange={event=>{ if(event.target.value!==mixedValue) apply.pick(event.target.value||null); }}>
+     {mixed&&<option value={mixedValue} disabled>{t('settingsSideJobsMixed')}</option>}
      <option value="">{engine}</option>
      {rows.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option===extra?option.model:`${option.model} · ${option.providerName}`}</option>)}
     </select></label>}

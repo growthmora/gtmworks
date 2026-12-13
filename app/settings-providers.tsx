@@ -49,9 +49,9 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
  return {text:t('providersWorking'),dot:''};
 }
 
-export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],limits=null,answeredAt=0,open,onOpen,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
+export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,answeredAt=0,open,onOpen,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
  subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
- agents?:AnsweringAgent[],limits?:Record<string,string>|null,answeredAt?:number,open?:string|null,onOpen?:(id:string|null)=>void,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
+ agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,answeredAt?:number,open?:string|null,onOpen?:(id:string|null)=>void,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
@@ -85,12 +85,18 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  // A row opened from the status part is brought into view.
  useEffect(()=>{ if(opened) document.getElementById(`pv-row-${opened}`)?.scrollIntoView?.({block:'nearest'}); },[opened]);
  const known=knownProviders(keys?.keys??null);
- // The Agents that stop answering if this account goes: those answering now that would not once it is gone.
+ // The Agents that stop answering if this account goes: those answering now that would not once it is gone. Null when that
+ // cannot be known: the Agents or their models are not read now, or an Agent's state is not sure either way.
  const stopsWithout=(entry:Entry)=>{
+  if(!agentsKnown) return null;
   const now=agentsAnswering({agents,accounts:answeringAccounts(entries),known,limits,options:null});
   const after=agentsAnswering({agents,accounts:answeringAccounts(entries.filter(found=>found.id!==entry.id)),known,limits,options:null});
+  if(after.agents.some(row=>row.state==='unsure')) return null;
   return after.agents.filter(row=>row.state==='stopped'&&now.agents.find(found=>found.id===row.id)?.state!=='stopped').map(row=>({id:row.id,name:row.name}));
  };
+ // The account the Engine reaches a provider through first: the first in order that is switched on and not out, or, with
+ // none, the first (its Agents wait on it).
+ const servingOf=(entry:Entry)=>{ const of=entries.filter(found=>found.provider===entry.provider); return (of.find(found=>found.on&&found.out!==true)??of[0])?.id===entry.id; };
  const notes=owner?[...(keys?.waiting??[]).map(item=>['settingsModelsKeyWaiting',item.name||t('settingsModelsAnAgent')]),
   ...(keys?.leftover??[]).map(item=>['settingsModelsKeyLeftover',item.name||t('settingsModelsAnAgent')])]:[];
  if(subs.noEngine) return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span></h4>
@@ -106,7 +112,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
       <span className="panel-row__icon pv-chev"><SettingsIcon name="down"/></span>
      </button>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`} hidden={!shown}>
-      <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={agents} limits={limits}
+      <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits}
        keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)} closed={()=>setOpened(null)}
        models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
      </div>
@@ -127,10 +133,11 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 
 // One account's row, opened: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
 function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,keyed,stops,closed,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
- agents:AnsweringAgent[],limits:Record<string,string>|null,keyed:boolean,stops:()=>{id:string,name:string}[],closed:()=>void,models:ProviderModelsData[string]|null}) {
+ agents:AnsweringAgent[],limits:Record<string,string>|null,keyed:boolean,stops:()=>{id:string,name:string}[]|null,closed:()=>void,models:ProviderModelsData[string]|null}) {
  const {t,language}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
- // The Agents whose own model runs on this account's provider now.
+ // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
+ // it through first (two ChatGPT accounts never both list one Agent).
  const running=agents.filter(agent=>agent.model?.startsWith(`${entry.provider}/`)).map(agent=>agent.name);
  const id=`pv-d-${entry.id}`;
  return <>
@@ -153,9 +160,10 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
 
 // Remove the account (#2705): it asks first, naming each Agent that will stop answering with its face, then takes the
 // subscription account off the Engine (that account only, every other one staying, #618) or removes the key.
-function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry,stops:()=>{id:string,name:string}[],removed:()=>void}) {
+function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry,stops:()=>{id:string,name:string}[]|null,removed:()=>void}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
- const [asking,setAsking]=useState<{id:string,name:string}[]|null>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ // What Remove asks: the Agents that stop, or null when that is not known (it says so, never "no agent stops").
+ const [asking,setAsking]=useState<{stops:{id:string,name:string}[]|null}|null>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // A connected subscription the Engine did not list account by account has no Remove: the whole provider's would take
  // every account it holds (#618). An older sign-in left on a profile still has its own.
  if(entry.kind==='subscription'&&entry.state==='connected'&&!entry.account) return null;
@@ -170,11 +178,11 @@ function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry
  };
  const id=`pv-d-${entry.id}-remove`;
  return <>
-  <div className="set-actions pv-remove"><button type="button" className="btn btn--secondary btn--sm" id={id} disabled={busy} aria-label={t('providersRemoveLabel',entry.name)} onClick={()=>setAsking(stops())}>{t('providersRemove')}</button></div>
+  <div className="set-actions pv-remove"><button type="button" className="btn btn--secondary btn--sm" id={id} disabled={busy} aria-label={t('providersRemoveLabel',entry.name)} onClick={()=>setAsking({stops:stops()})}>{t('providersRemove')}</button></div>
   {error&&<p className="set-err" role="alert">{t(entry.kind==='subscription'?error:keyReason(error))}</p>}
   {asking&&<ArchiveConfirm heading={t('providersRemoveAsk',entry.name)} confirmLabel={t('providersRemove')}
-   stops={asking.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
-   lead={<p>{asking.length?t(...counted('providersRemoveStops',asking.length)):t('providersRemoveNoneStop')}</p>}
+   stops={(asking.stops??[]).map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
+   lead={<p>{asking.stops===null?t('providersRemoveUnknown'):asking.stops.length?t(...counted('providersRemoveStops',asking.stops.length)):t('providersRemoveNoneStop')}</p>}
    confirm={remove} cancel={()=>setAsking(null)}/>}
  </>;
 }

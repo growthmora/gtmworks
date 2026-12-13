@@ -124,5 +124,6 @@
   "settingsSideJob_monitor": "Scoring how important new mail is",
   "settingsSideJob_background_review": "Learning after a conversation",
   "settingsSideJob_moa_reference": "Asking other models for their answer",
-  "settingsSideJob_moa_aggregator": "Putting the models' answers together"
+  "settingsSideJob_moa_aggregator": "Putting the models' answers together",
+  "settingsSideJobsMixed": "Different on some agents: choose one for all"
 }
