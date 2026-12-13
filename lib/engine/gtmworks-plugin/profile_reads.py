@@ -22,7 +22,10 @@ measured on the pinned image). This route is behind the Engine's own key and rev
 The requests run at most LIMIT at a time across every batch asked of this process, so no number of batches holds every
 worker of the dashboard. The routes are mostly the dashboard's own work in this one Python process: a profile's model
 options take about 70 ms alone, and 19 of them took 1.2 s one at a time, 1.9 s two at a time, 2.4 s four at a time and
-3.3 s eight at a time (#2478, the pinned image with 19 profiles), so few at once is faster, not slower.
+3.3 s eight at a time (#2478, the pinned image with 19 profiles), so few at once is faster, not slower. The batches asked
+together take turns for those places, one route of each in rotation (`_Turns`): a Settings page asks several parts at once,
+and with one queue in the order asked, a part of one profile (the keys) waited 22 s behind the parts of every profile asked
+just before it (#3266); in turns it is answered after a few of their routes, and the larger ones end when they would have.
 
 This module needs no web framework: `read` is given the function that makes one request (dashboard/plugin_api.py gives
 it the dashboard's application), so it is tested alone."""
@@ -31,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import re
 import weakref
+from collections import deque
 from typing import Awaitable, Callable
 from urllib.parse import parse_qs, urlsplit
 
@@ -75,17 +79,74 @@ Call = Callable[[str], Awaitable[tuple[int, object]]]
 # A profile's .env as the Engine's own `load_env` reads it under the profile's scope (dashboard/plugin_api.py).
 EnvOf = Callable[[str], Awaitable[dict]]
 
+class _Turns:
+    """At most `limit` routes asked at once across every batch, the waiting batches served in rotation: each place that
+    frees goes to the next batch in turn that has a route waiting, which then goes to the back of the rotation."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.open = 0
+        # Each waiting batch's routes in the order asked, and the batches in the order of their turn.
+        self.waiting: "dict[object, deque[asyncio.Future]]" = {}
+        self.rotation: "deque[object]" = deque()
+
+    async def take(self, batch: object) -> None:
+        if self.open < self.limit and not self.rotation:
+            self.open += 1
+            return
+        place = asyncio.get_running_loop().create_future()
+        if batch not in self.waiting:
+            self.waiting[batch] = deque()
+            self.rotation.append(batch)
+        self.waiting[batch].append(place)
+        try:
+            await place
+        except asyncio.CancelledError:
+            if place.done() and not place.cancelled():
+                self.give()  # handed a place as it was cancelled: pass it on
+            else:
+                self._forget(batch, place)
+            raise
+
+    def _forget(self, batch: object, place: asyncio.Future) -> None:
+        queue = self.waiting.get(batch)
+        if queue is None:
+            return
+        try:
+            queue.remove(place)
+        except ValueError:
+            pass
+        if not queue:
+            del self.waiting[batch]
+            self.rotation.remove(batch)
+
+    def give(self) -> None:
+        """A place freed: to the next batch in turn, or left open."""
+        while self.rotation:
+            batch = self.rotation.popleft()
+            queue = self.waiting[batch]
+            place = queue.popleft()
+            if queue:
+                self.rotation.append(batch)
+            else:
+                del self.waiting[batch]
+            if not place.done():
+                place.set_result(None)
+                return
+        self.open -= 1
+
+
 # One gate for every batch asked in this process's event loop: made when first used, inside the running loop.
-_gates: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, tuple[int, asyncio.Semaphore]]" = weakref.WeakKeyDictionary()
+_gates: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _Turns]" = weakref.WeakKeyDictionary()
 
 
-def _gate(limit: int) -> asyncio.Semaphore:
+def _gate(limit: int) -> _Turns:
     loop = asyncio.get_running_loop()
     held = _gates.get(loop)
-    if held is None or held[0] != limit:
-        held = (limit, asyncio.Semaphore(limit))
+    if held is None or held.limit != limit:
+        held = _Turns(limit)
         _gates[loop] = held
-    return held[1]
+    return held
 
 
 def check(paths) -> list[str]:
@@ -104,16 +165,19 @@ async def read(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECOND
     """Every path answered as {path, status, body}, in the order asked. A route that fails or runs out of time is a 502
     or a 504 for its own path alone."""
     asked = check(paths)
-    turn = _gate(limit)
+    turns = _gate(limit)
+    batch = object()
 
     async def one(path: str) -> dict:
-        async with turn:
-            try:
-                status, body = await asyncio.wait_for(call(path), timeout=seconds)
-            except asyncio.TimeoutError:
-                return {"path": path, "status": 504, "body": None}
-            except Exception:  # noqa: BLE001 - one profile's failure is its own answer, never the batch's
-                return {"path": path, "status": 502, "body": None}
+        await turns.take(batch)
+        try:
+            status, body = await asyncio.wait_for(call(path), timeout=seconds)
+        except asyncio.TimeoutError:
+            return {"path": path, "status": 504, "body": None}
+        except Exception:  # noqa: BLE001 - one profile's failure is its own answer, never the batch's
+            return {"path": path, "status": 502, "body": None}
+        finally:
+            turns.give()
         return {"path": path, "status": status, "body": body}
 
     return list(await asyncio.gather(*(one(path) for path in asked)))

@@ -81,7 +81,13 @@ test('the settings_part_read line names the part, its time, the profiles read an
   // #3216: an Engine read says what it spent on the Engine's answers, whole numbers only; a kept read says nothing of it.
   const spent = { engineMs: 380.4, asked: 40, joined: 3, landed: 52, body: 'secret' };
   assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'models', ms: 412.6, profiles: 19, source: 'engine', engine: spent }, { now: new Date('2026-12-13T08:00:00Z') })),
-    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'models', ms: 413, profiles: 19, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52 });
+    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'models', ms: 413, profiles: 19, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52, calls: 0, dropped: 0 });
+  // #3266: and its own calls to the Engine, the slowest by its route alone (no profile, no query) with its time, and the
+  // batches a write in another request dropped, so a slow part's line names the call it waited on.
+  const traced = { ...spent, calls: 21, dropped: 1, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14103.7 };
+  assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', engine: traced }, { now: new Date('2026-12-13T08:00:00Z') })),
+    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52, calls: 21, dropped: 1, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14104 });
+  assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 1, source: 'engine', engine: { ...traced, slowest: '/api/env?profile=ag-1 x' } })).slowest, null, 'a route that is not a bare path is not written');
   assert.deepEqual(Object.keys(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept', engine: spent }))).sort(), ['at', 'company', 'event', 'ms', 'part', 'profiles', 'source']);
 });
 

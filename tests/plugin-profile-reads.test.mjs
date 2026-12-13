@@ -79,6 +79,23 @@ async def together():
     return await asyncio.gather(reads.read(paths[:15], call), reads.read(paths[15:], call))
 asyncio.run(together())
 out['shared'] = open_now['most']
+# #3266: batches asked together take turns, one route of each in rotation, so a part of one profile asked behind a part of
+# every profile is answered at once, not after the whole of the larger one (keys waited 22 s behind the apps and the models).
+finished = []
+async def timed(path):
+    await asyncio.sleep(0.01)
+    finished.append(path)
+    return (200, {})
+big = [f'/api/env?profile=ag-{i:032x}' for i in range(40)]
+small = ['/api/config?profile=small-one', '/api/config?profile=small-two']
+async def behind():
+    first = asyncio.ensure_future(reads.read(big, timed))
+    await asyncio.sleep(0.005)
+    await reads.read(small, timed)
+    out['small_after'] = len([path for path in finished if path in big])
+    await first
+asyncio.run(behind())
+out['all_answered'] = len(finished) == len(big) + len(small)
 mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
@@ -118,6 +135,8 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.equal(out.order,true,'the answers are in the order asked');
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);
  assert.ok(out.shared>1&&out.shared<=out.limit_allowed,`two batches asked together share the limit of ${out.limit_allowed} (${out.shared} at once)`);
+ assert.ok(out.small_after<=6,`a batch of two asked behind one of forty is answered after ${out.small_after} of the forty, not after all of them (#3266)`);
+ assert.equal(out.all_answered,true,'every route of both is answered');
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
@@ -289,6 +308,30 @@ test('an answer asked before a write is not used by a read after it, in this rea
    await manage(connectionOf(fake,agent),configOf(agent));
    assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
   });
+  // Nor is an app's connection test (#3266): it probes a server and changes nothing a read is answered from. A test that
+  // starts and ends while a part's batch is in flight, in another request, leaves the batch's answers kept and the
+  // landed ones for the rest of the page; it dropped them all, so every part read route by route behind the tests.
+  {
+   let let_go=()=>{}; const holding=new Promise(resolve=>{ let_go=resolve; });
+   fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?holding:null;
+   await inReadScope(async()=>{
+    const asking=prefetchReads(connection,[configOf(agent)]);
+    await new Promise(resolve=>setTimeout(resolve,50));
+    await inReadScope(()=>manage(connectionOf(fake,main),`/api/mcp/servers/notion/test?profile=${main}`,{method:'POST'}));
+    let_go();
+    assert.equal(await asking,true,'the batch a test overlapped is kept');
+    fake.settings.managedDelay=null;
+    const calls=fake.settings.managed.length;
+    await manage(connectionOf(fake,agent),configOf(agent));
+    assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
+   });
+   const landed=Date.now()-1000;
+   await inReadScope(async()=>{
+    const calls=fake.settings.managed.length;
+    assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
+    assert.equal(fake.settings.managed.length,calls,'another part of the page takes the answer that landed before the test');
+   },{since:landed});
+  }
   // A write that overlaps the call itself: its answers may be from before the write, so none is kept.
   let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
   fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?held:null;
@@ -387,4 +430,38 @@ test('a revealed key never lands for another read of the page, which asks it of 
   await inReadScope(()=>prefetchReads(connection,paths),{since:drawn});
   assert.deepEqual(fake.settings.batches.map(batch=>[...batch].sort()),[[...paths].sort(),[readPath.reveal(agent,key),readPath.reveal(agent,base)].sort()],'the config landed, the reveals were asked again');
  } finally { await fake.close(); }
+});
+
+// #3266: a Settings part's read says which of its own Engine calls it waited on longest, by its route alone, and how many
+// batches a write in another request dropped (its routes then read one by one), so its settings_part_read line names
+// the call that took its time.
+test('a read counts its own Engine calls, names the slowest by its route alone, and counts a batch a write dropped',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const connection=connectionOf(fake);
+  fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/model/options')?120:null;
+  const stats=await inReadScope(async()=>{
+   await manage(connectionOf(fake,agent),configOf(agent));
+   await manage(connectionOf(fake,agent),`/api/model/options?profile=${agent}`);
+   return {...readStats()};
+  });
+  assert.equal(stats.calls,2,'each call it made');
+  assert.equal(stats.slowest,'/api/model/options','the slowest by its route, without the profile or the query');
+  assert.ok(stats.slowestMs>=100,`with its time (${stats.slowestMs} ms)`);
+  assert.equal(stats.dropped,0);
+  let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
+  fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?held:null;
+  const dropped=await inReadScope(async()=>{
+   const asking=prefetchReads(connection,[configOf(other)]);
+   await new Promise(resolve=>setTimeout(resolve,50));
+   await inReadScope(()=>manage(connectionOf(fake,agent),'/api/gateway/restart',{method:'POST'}));
+   release();
+   await asking;
+   return {...readStats()};
+  });
+  assert.equal(dropped.dropped,1,'the batch a write overlapped is counted');
+  assert.equal(dropped.slowest,'/api/plugins/gtmworks/reads');
+  assert.equal(await inReadScope(async()=>readStats()?.slowest),'','a read that made no call names none');
+ } finally { fake.settings.managedDelay=null; await fake.close(); }
 });
