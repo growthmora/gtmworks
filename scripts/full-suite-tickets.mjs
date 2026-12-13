@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alsoRecords, recordingIssue } from './flaky-record.mjs';
+import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
 // the merge and blocks nothing, so each of its failures becomes a ticket by itself: one `priority:p0`, `ready-for-agent`
@@ -164,46 +164,32 @@ export const lacksFix = status => status === 'behind';
  * `behind` the run on `compare/<fix>...<sha>` too, so `behind` alone is no proof (#2927). */
 export const onMain = status => status === 'ahead' || status === 'identical';
 
-/** `gh` itself: the arguments, and what goes on its stdin. */
-export const realGh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
-const say = error => String(error?.stderr || error?.message || error).trim().split('\n')[0];
-
-/** Every page of a REST list, up to `cap` pages; past the cap it fails, so a list cut short is never read as whole. */
-export function pages(gh, path, cap) {
-  const all = [];
-  for (let page = 1; page <= cap; page++) {
-    const items = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`]));
-    all.push(...items);
-    if (items.length < 100) return all;
-  }
-  throw new Error(`${path} has more than ${cap} pages of 100`);
-}
 
 /** Files each ticket (`tickets`' items) on GitHub through `gh api` alone: a comment on the open ticket that holds its title,
  * or, for a test's ticket, on the newest closed one whose fix `main` holds and the run lacks; otherwise a new ticket. A
  * failure that could not be filed is a warning, and `failed` is true. */
 export function fileTickets({ repository, sha, items, gh, log = console.log }) {
-  const notIssue = issue => !issue.pull_request;
-  const open = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=open`, 50).filter(notIssue);
+  const notPullRequest = issue => !issue.pull_request;
+  const open = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=open`).filter(notPullRequest);
   let closed;
   const closedList = () => {
     if (closed) return closed;
     try {
-      closed = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=closed&sort=updated&direction=desc`, 50).filter(notIssue);
+      closed = pages(gh, `repos/${repository}/issues?labels=priority:p0&state=closed&sort=updated&direction=desc`).filter(notPullRequest);
     } catch (error) {
-      log(`::warning::could not read the closed p0 issues (${say(error)}); each failure is filed as if none were closed`);
+      log(`::warning::could not read the closed p0 issues (${firstLineOf(error)}); each failure is filed as if none were closed`);
       closed = [];
     }
     return closed;
   };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
-  const post = (path, data) => JSON.parse(gh(['api', '--method', 'POST', path, '--input', '-'], JSON.stringify(data)) || '{}');
+  const post = (path, data) => write(gh, 'POST', path, data);
   let failed = false;
   for (const item of items) {
     const number = recordingIssue(item.title, open);
     if (number !== undefined) {
       try { log(post(`repos/${repository}/issues/${number}/comments`, { body: item.comment }).html_url); }
-      catch (error) { log(`::warning::could not comment on #${number} for ${item.title}: ${say(error)}`); failed = true; }
+      catch (error) { log(`::warning::could not comment on #${number} for ${item.title}: ${firstLineOf(error)}`); failed = true; }
       continue;
     }
     // A test's run older than the fix that closed its ticket failed for the fault already fixed (#3033).
@@ -211,14 +197,14 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     if (held !== undefined) {
       let fix;
       try { fix = fixCommit(pages(gh, `repos/${repository}/issues/${held}/events`, 20)); }
-      catch (error) { log(`::warning::could not read the events of #${held} (${say(error)}); ${item.title} is filed as if it had no fix`); }
+      catch (error) { log(`::warning::could not read the events of #${held} (${firstLineOf(error)}); ${item.title} is filed as if it had no fix`); }
       if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
-        catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${say(error)}); a ticket is opened instead`); }
+        catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }
       }
     }
     try { log(post(`repos/${repository}/issues`, { title: item.title, body: item.body, labels: TICKET_LABELS }).html_url); }
-    catch (error) { log(`::warning::could not open an issue for ${item.title}: ${say(error)}`); failed = true; }
+    catch (error) { log(`::warning::could not open an issue for ${item.title}: ${firstLineOf(error)}`); failed = true; }
   }
   return { failed };
 }

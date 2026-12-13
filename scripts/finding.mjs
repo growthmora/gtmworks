@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { charterWith } from './full-suite-tickets.mjs';
+import { pages, post, realGh } from './gh-rest.mjs';
 import { STATES, labelNames } from './issue-state.mjs';
 import { repository as ownRepository } from '../lib/repository.mjs';
 
@@ -41,12 +41,14 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
 export const TRIAGE = 'needs-triage';
+/** The states triage moves an issue to: an issue that carries one is no longer waiting, whatever else it carries. */
+const MOVED_ON = STATES.filter(state => state !== TRIAGE);
 /** The mark an area's triage issue carries, written by this script in each one it opens: the labels alone also fit an
  * ordinary report that triage gave an area while it waits (#2927). */
 export const INTAKE = '<!-- findings-to-triage: scripts/finding.mjs -->';
-const isIntake = body => String(body ?? '').includes(INTAKE);
-/** The states triage moves an issue to: an issue that carries one is no longer waiting, whatever else it carries. */
-const MOVED_ON = STATES.filter(state => state !== TRIAGE);
+/** Whether an issue (`body`, label names) is a triage issue this script opened, still waiting: its mark and `needs-triage`,
+ * and none of the states triage moves it to. */
+const waitingIntake = ({ body, labels }) => String(body ?? '').includes(INTAKE) && labels.includes(TRIAGE) && !labels.some(label => MOVED_ON.includes(label));
 /** The categories a finding may name; the issue it opens carries it (`docs/agents/triage-labels.md`). `flaky` is the recorder's. */
 export const CATEGORIES = ['bug', 'enhancement', 'wish'];
 /** GitHub's limit on an issue's body and a comment's; a longer finding body is cut, with a line that says so. */
@@ -116,17 +118,6 @@ function commentOf({ title, source, body }, again, full = false) {
   return `${text.length > room ? `${text.slice(0, room - cut.length)}${cut}` : text}${note}`;
 }
 
-/** Every page of a REST list. */
-function pages(gh, path) {
-  const all = [];
-  for (let page = 1; page <= 50; page++) {
-    const items = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`]));
-    all.push(...items);
-    if (items.length < 100) break;
-  }
-  return all;
-}
-
 /** The repository's `area:` labels, by name, each with what it covers. */
 export const areaLabels = ({ repository, gh }) => pages(gh, `repos/${repository}/labels`)
   .filter(label => label.name.startsWith(AREA))
@@ -139,7 +130,7 @@ function waiting({ repository, area, gh }) {
   const filter = [TRIAGE, ...(area ? [area] : [])].map(encodeURIComponent).join(',');
   return pages(gh, `repos/${repository}/issues?state=open&labels=${filter}`)
     .map(issue => ({ number: issue.number, body: issue.body, url: issue.html_url, labels: labelNames(issue), pull: Boolean(issue.pull_request) }))
-    .filter(issue => !issue.pull && isIntake(issue.body) && issue.labels.includes(TRIAGE) && !issue.labels.some(label => MOVED_ON.includes(label)))
+    .filter(issue => !issue.pull && waitingIntake(issue))
     .sort((a, b) => a.number - b.number);
 }
 
@@ -168,11 +159,10 @@ function areaOf(given, labels) {
 function current({ repository, number, area, gh }) {
   const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   const labels = labelNames(issue);
-  const waitingNow = issue.state === 'open' && isIntake(issue.body) && labels.includes(TRIAGE) && labels.includes(area) && !labels.some(label => MOVED_ON.includes(label));
+  const waitingNow = issue.state === 'open' && labels.includes(area) && waitingIntake({ body: issue.body, labels });
   return waitingNow ? { number, body: issue.body, url: issue.html_url } : undefined;
 }
 
-const post = (gh, method, path, data) => JSON.parse(gh(['api', '--method', method, path, '--input', '-'], JSON.stringify(data)) || '{}');
 
 /** How long GitHub's labels-filtered list takes to show a new issue, with room to spare (measured about 2 s). */
 const SETTLE_MS = Number(process.env.FINDING_SETTLE_MS ?? 6000);
@@ -237,8 +227,7 @@ export function fileFindings({ repository, findings, gh }) {
   return { filed, failed };
 }
 
-/** `gh` itself: the arguments, and what goes on its stdin. */
-export const realGh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+export { realGh };
 
 export const repositoryName = () => process.env.GITHUB_REPOSITORY || ownRepository;
 

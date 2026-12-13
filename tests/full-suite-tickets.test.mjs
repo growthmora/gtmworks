@@ -5,7 +5,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, jobName, lacksFix, onMain, pages, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { TEST_TICKET_LIMIT, TICKET_LABELS, closedTicket, failingTests, fileTickets, fixCommit, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
 // `ready-for-agent` ticket by itself, one per failing test or job, and a failure whose ticket is still open comments on it.
