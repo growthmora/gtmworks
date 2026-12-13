@@ -36,7 +36,7 @@ export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{comp
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);
- const open=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person,language}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
+ const open=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person,language},{now:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||sheet.phase!=='open') return;
   stopLeaving.current=leave(leaveMs,()=>setSheet(now=>now.phase==='open'?{...now,phase:'closing'}:now),()=>dialog.close());

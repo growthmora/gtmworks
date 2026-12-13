@@ -37,3 +37,27 @@ test('a read no longer wanted before its turn is never sent', async () => {
   await assert.rejects(dropped, { name: 'AbortError' });
   assert.equal(sent, false);
 });
+
+// A read behind what a person already sees gives way to the reads of parts that show nothing (#3228).
+test('a queue made after another starts none of its reads while that one has a read open, waiting or held', async () => {
+  const first = partQueue(1);
+  const behind = partQueue(1, { after: first });
+  const order = [];
+  let release; const open = first(() => new Promise(resolve => { release = resolve; }));
+  const waiting = first(() => { order.push('first, waiting'); return Promise.resolve(); });
+  const later = behind(() => { order.push('behind'); return Promise.resolve(); });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, [], 'nothing behind starts while the first queue has a read open');
+  const hold = first.hold();
+  release(); await open; await waiting;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ['first, waiting'], 'a part that holds the first queue keeps the read behind waiting');
+  hold();
+  await later;
+  assert.deepEqual(order, ['first, waiting', 'behind']);
+});
+
+test('a queue made after an idle one reads at once', async () => {
+  const behind = partQueue(1, { after: partQueue(4) });
+  assert.equal(await behind(() => Promise.resolve('read')), 'read');
+});
