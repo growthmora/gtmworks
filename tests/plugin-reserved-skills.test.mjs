@@ -82,18 +82,25 @@ for t, names in [('default', ['task-drafts']), (target, ['report']), (target, []
     except ValueError:
         refused.append(t)
 answers['refused'] = len(refused)
-# A name line that cannot be written leaves the Skill where it was, untouched, so the next start renames it once.
-write('company-knowledge', '---\nname: company-knowledge\ndescription: Mine\n---\nOurs.\n')
-renamed_text = reserved._renamed_text
-def broken(*_): raise OSError('disk full')
-reserved._renamed_text = broken
-try:
-    reserved.rename(target, ['company-knowledge'], engine=engine)
-    answers['broken'] = 'renamed'
-except OSError:
-    answers['broken'] = [(skills / 'company-knowledge' / 'SKILL.md').read_text(encoding='utf-8'), (skills / 'company-knowledge-own').exists()]
-reserved._renamed_text = renamed_text
-answers['retried'] = reserved.rename(target, ['company-knowledge'], engine=engine)
+# A rename that stops part way is put back, byte for byte, so the next start renames it once: a SKILL.md whose new text
+# cannot be written (a folder stands where its new text is written first), then a lock record that cannot be read.
+ours = b'---\r\nname: company-knowledge\r\ndescription: Mine\r\n---\r\nOurs.\r\n'
+(skills / 'company-knowledge').mkdir()
+(skills / 'company-knowledge' / 'SKILL.md').write_bytes(ours)
+(skills / 'company-knowledge' / 'SKILL.md.gtmworks').mkdir()
+def attempt():
+    try:
+        return reserved.rename(target, ['company-knowledge'], engine=engine)
+    except Exception as error:
+        return [type(error).__name__, (skills / 'company-knowledge' / 'SKILL.md').read_bytes() == ours, (skills / 'company-knowledge-own').exists()]
+answers['unwritten'] = attempt()
+(skills / 'company-knowledge' / 'SKILL.md.gtmworks').rmdir()
+records = (skills / '.usage.json').read_text(encoding='utf-8')
+(skills / '.usage.json').write_text('{not json', encoding='utf-8')
+answers['unrecorded'] = attempt()
+(skills / '.usage.json').write_text(records, encoding='utf-8')
+answers['retried'] = attempt()
+answers['crlf'] = (skills / 'company-knowledge-own' / 'SKILL.md').read_bytes().decode('utf-8')
 answers['scoped'] = sorted(set(scoped))
 print(json.dumps(answers))
 `;
@@ -117,8 +124,10 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
  assert.deepEqual(a.usage.report,{use_count:2},'an unrelated Skill is untouched');
  assert.deepEqual(a.hub,{},'a renamed hub Skill is no longer the hub\'s, so no update brings the name back');
  assert.deepEqual(a.again,[],'a second start renames nothing');
- assert.deepEqual(a.broken,['---\nname: company-knowledge\ndescription: Mine\n---\nOurs.\n',false],'a Skill whose name line could not be written goes back untouched');
+ assert.deepEqual(a.unwritten,['IsADirectoryError',true,false],'a SKILL.md whose new text could not be written is left whole, in its folder');
+ assert.deepEqual(a.unrecorded,['JSONDecodeError',true,false],'a lock record that could not be read puts the moved Skill back, its text as it was');
  assert.deepEqual(a.retried,[{from:'company-knowledge',to:'company-knowledge-own'}],'and the next start renames it once');
+ assert.equal(a.crlf,'---\r\nname: company-knowledge-own\r\ndescription: Mine\r\n---\r\nOurs.\r\n','every byte but the name kept, line ends included');
  assert.equal(a.refused,4,'only a reserved name, on a Company\'s or an Agent\'s profile or a shared space');
  assert.deepEqual(a.scoped,['ag-'+'a'.repeat(32)]);
  assert.deepEqual([...sharedSkillNames],['company-knowledge','business-lines','task-drafts'],'the plugin reserves the same names (reserved.py RESERVED)');

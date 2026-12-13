@@ -250,6 +250,22 @@ test('a task-drafts Skill the space held before the name was reserved is renamed
  } finally { await fake.close(); }
 });
 
+// #2983 review: an Administrator who took the lock off their own task-drafts in the space keeps it off once it is renamed:
+// the space's record already names the reserved name unlocked, so gtmworks's rule written there is not locked over it.
+test('a task-drafts Skill unlocked in the space is renamed and the rule written in its place stays unlocked', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts','---\nname: task-drafts\ndescription: Theirs\n---\nTheirs.\n']]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space(rs)}:${skill}`);
+  fake.settings.skillLockRecords.set(`${space(rs)}:task-drafts`,false);
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['task-drafts'],held:sharedSkillNames,renamed:[{from:'task-drafts',to:'task-drafts-own'}]});
+  assert.equal(skillOf(fake,rs,'task-drafts'),taskDraftsSkill,'the space holds the rule');
+  assert.equal(fake.settings.skillLocks.has(`${space(rs)}:task-drafts`),false,'and the Administrator\'s unlock is kept');
+ } finally { await fake.close(); }
+});
+
 test('a head that cannot be written does not drop the Skills the space was given in the same pass', async () => {
  const fake=await bothServing();
  try {

@@ -23,6 +23,7 @@ profile, or a Company's shared space, is asked, and only a reserved name is rena
 from __future__ import annotations
 
 import json
+import os
 import re
 
 # A Company's main Agent, an Agent, or a Company's shared space.
@@ -31,8 +32,9 @@ TARGET = re.compile(r"^(co|ag|cs)-[0-9a-f]{32}$")
 RESERVED = ("company-knowledge", "business-lines", "task-drafts")
 # How many `-own-<n>` names are tried before giving up: a profile never holds that many.
 TRIES = 100
-_FRONT = re.compile(r"\A(﻿?---[^\n]*\n)(.*?)(\n---[ \t]*(?:\n|\Z))", re.S)
-_NAME = re.compile(r"^name:[^\n]*$", re.M)
+# A front matter's fences and lines, with either line end: the SKILL.md is rewritten byte for byte but its name.
+_FRONT = re.compile(r"\A(﻿?---[^\n]*\n)(.*?)(\r?\n---[ \t]*\r?(?:\n|\Z))", re.S)
+_NAME = re.compile(r"^name:[^\r\n]*", re.M)
 
 
 def _engine():
@@ -94,6 +96,17 @@ def _renamed_text(text: str, new: str) -> str:
     return text[:front.start(2)] + head + text[front.end(2):]
 
 
+def _replace(path, data: bytes) -> None:
+    """`path` holding `data`, written beside it first and then moved over it, so a write that fails leaves it whole."""
+    tmp = path.with_name(path.name + ".gtmworks")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        if tmp.is_file():
+            tmp.unlink()
+
+
 def _unlock(engine, old: str, new: str) -> None:
     path = engine.usage_file()
     with engine.usage_lock():
@@ -130,19 +143,22 @@ def rename(target: str, names, *, engine=None) -> list:
                         raise RuntimeError(f"{new} appeared while renaming {name}")
                     folder.rename(destination)
                     skill_md = destination / "SKILL.md"
+                    original = skill_md.read_bytes()
                     try:
-                        text = skill_md.read_text(encoding="utf-8")
-                        skill_md.write_text(_renamed_text(text, new), encoding="utf-8")
+                        _replace(skill_md, _renamed_text(original.decode("utf-8"), new).encode("utf-8"))
+                        _unlock(engine, known[0], new)
+                        hub = engine.hub()
+                        for key in known:
+                            if hub.get_installed(key):
+                                hub.record_uninstall(key)
                     except BaseException:
-                        # A Skill whose name line could not be written goes back where it was, untouched, so the next
-                        # start renames it once rather than renaming its moved folder a second time.
+                        # A rename that stops part way is put back: the SKILL.md as it was, byte for byte, in the folder
+                        # it was in, so the next start finds it under the reserved name and renames it once, records
+                        # included. A record already written under the new name is written again then.
+                        if skill_md.read_bytes() != original:
+                            _replace(skill_md, original)
                         destination.rename(folder)
                         raise
-                    _unlock(engine, known[0], new)
-                    hub = engine.hub()
-                    for key in known:
-                        if hub.get_installed(key):
-                            hub.record_uninstall(key)
                 done.append({"from": name, "to": new})
                 skills = _own_skills(root)
     return done
