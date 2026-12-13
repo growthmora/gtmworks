@@ -74,6 +74,40 @@ test('a name already in the work folder is numbered there, never written over',a
  assert.equal(String(copied('plan-2.txt')),'theirs');
 });
 
+// #3269: a send tried again after its staging was lost (a restart, an eviction) or failed partway stages again; the work
+// folder keeps one copy of each file, the one already there holding the same bytes, never a new numbered one.
+test('a staging tried again finds its copy already in the work folder and gives that path, never a second copy',async()=>{
+ const files=[{name:'brief.txt',type:'text/plain',body:bytes('Launch on Sunday.')},{name:'list.csv',type:'text/csv',body:bytes('a,b')}];
+ const first=await attachTeamChatFiles(connection,{session:chat,files});
+ const again=await attachTeamChatFiles(connection,{session:chat,files});
+ assert.equal(again.state,'attached');
+ assert.deepEqual(again.paths,first.paths,'the same paths as the first staging');
+ assert.deepEqual(fake.settings.files.get(`${work}/attachments`).map(entry=>entry.name).sort(),['brief.txt','list.csv'],'one copy of each file');
+ assert.equal(String(copied('brief.txt')),'Launch on Sunday.');
+});
+
+test('a copy of the same bytes under a numbered name is found too, and another file\'s copy of that name is kept',async()=>{
+ fake.settings.files.set(work,[{name:'attachments',isFolder:true}]);
+ fake.settings.files.set(`${work}/attachments`,[{name:'plan.txt',size:4},{name:'plan-2.txt',size:6}]);
+ fake.settings.fileBytes.set(`${work}/attachments/plan.txt`,{body:Buffer.from('mine')});
+ fake.settings.fileBytes.set(`${work}/attachments/plan-2.txt`,{body:Buffer.from('theirs')});
+ const sent=await attachTeamChatFiles(connection,{session:chat,files:[{name:'plan.txt',type:'text/plain',body:bytes('theirs')}]});
+ assert.deepEqual(sent.paths,[`/work/${PROFILE}/attachments/plan-2.txt`]);
+ assert.equal(String(copied('plan.txt')),'mine','the other file of that name is kept');
+ assert.equal(fake.settings.files.get(`${work}/attachments`).length,2,'no third copy');
+});
+
+test('a staging whose second file failed, tried again, reuses the first file\'s copy',async()=>{
+ const files=[{name:'one.txt',type:'text/plain',body:bytes('one')},{name:'two.txt',type:'text/plain',body:bytes('two')}];
+ // The sandbox stops once the first copy is written, so the second file's copy fails.
+ fake.settings.beforeLibraryUpload=async()=>{ fake.settings.sandboxDown=true; };
+ assert.deepEqual(await attachTeamChatFiles(connection,{session:chat,files}),{state:'unreachable'});
+ fake.settings.sandboxDown=false;
+ const again=await attachTeamChatFiles(connection,{session:chat,files});
+ assert.deepEqual(again.paths,[`/work/${PROFILE}/attachments/one.txt`,`/work/${PROFILE}/attachments/two.txt`]);
+ assert.deepEqual(fake.settings.files.get(`${work}/attachments`).map(entry=>entry.name).sort(),['one.txt','two.txt'],'the first file\'s copy is reused');
+});
+
 test('a copy that fails stops the send: no turn starts with a file the Agent cannot open',async()=>{
  fake.settings.sandboxDown=true;
  assert.deepEqual(await attachTeamChatFiles(connection,{session:chat,files:[{name:'a.txt',type:'text/plain',body:bytes('a')}]}),{state:'unreachable'},'a stopped sandbox');
