@@ -95,7 +95,9 @@ test('two Members write in one team chat and each sees both messages with the ri
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
  // The page was opened before the send: the idle read brings the other Member's message in without a reload.
  await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'})).toBeVisible({timeout:15000});
- await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'}).locator('.sender--user')).toHaveText('Omar');
+ // The name comes with the writer's row, written once the Engine tells the Run's delivery id after the send's answer
+ // (app/api/team-chat/route.ts): a read made before it draws the message as a Member's, and the next idle read names it (#3244).
+ await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Omar'}).locator('.sender--user')).toHaveText('Omar',{timeout:15000});
  await send(second,'From Nour');
  await expect(second.locator('.msg[data-author=person]').filter({hasText:'From Nour'}).locator('.sender--user')).toHaveText('Nour');
  await expect(second.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Nour');
