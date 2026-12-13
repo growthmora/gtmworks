@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
 
 // #1500: the queue above the box. A message sent while a Turn runs waits in the person's own browser (as Hermes Desktop
 // keeps its queue on the pinned Engine's socket, whose own queue merges text messages into one Turn and has no method to
@@ -184,6 +185,10 @@ test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" s
 test('a message sent while a reply waits for its rate limit\'s reset is held, then sent once that reply ends',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();
+ // The lane's server clock moved on, as an earlier spec on the lane moves it (conversation-list, conversation-archive): the
+ // fake Engine keeps the lane's time, so the reset it names is still 12 s ahead of the server's now and the retry waits
+ // for it (#3153), not read as already past.
+ await moveServerClockOn(16000);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'LIMIT 12\nREPLY after the reset');

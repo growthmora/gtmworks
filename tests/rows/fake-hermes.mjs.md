@@ -20,6 +20,7 @@ promise; its search route answers the pinned release's full-text search over a p
 promise; a skill node says `createdBy:"learn"` for what a profile wrote while it worked (`workedSkills`), beside "agent" for the background review and "user" for the rest (#2537).
 promise: A board act's Run hands a proposed board as `plan`, fails for "please fail", and ends with nothing for "propose nothing" (#2451).
 promise; it starts with gtmworks's plugin loaded, as every install has it, and a test of an Engine without it turns it off (#2939).
+promise; it reads the lane server's clock as it starts, so the socket's resets keep the lane's time (#3153).
 runtime: —
 also guarded by: —
 decision: helper
@@ -27,3 +28,4 @@ decision, kept
 decision, extended (#2537)
 decision, extended (#2451)
 decision, extended (#2939)
+decision, extended (#3153)

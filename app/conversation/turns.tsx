@@ -32,7 +32,7 @@ import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { StepDetail } from '@/lib/step-detail.mjs';
-import { useReportRun } from '@/lib/live-runs';
+import { useReportRun, watchedRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
 import { requestOf, useReadNewReplies } from '@/app/read-aloud';
@@ -193,7 +193,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // On the Engine's live read (#878) the Run waiting on its question stays the live turn that draws the card, and the face
  // waits on its person.
  const waitsOnPerson=!!engineLive&&record.asking===true;
- useReportRun(conversation.agent_id,waitsOnPerson?'ended':working?(steps&&(steps.steps.length||steps.now)?'working':'thinking'):failed||record.asking?'ended':'well');
+ // A Turn the Engine holds in its retry of a provider's usage limit waits on that limit, on every face (#3194).
+ useReportRun(conversation.agent_id,watchedRun({waitsOnPerson,working,stepped:!!(steps&&(steps.steps.length||steps.now)),wait:engineLive?.wait,failed:!!failed,asking:!!record.asking}));
  const live=landing.view;
  // The Run working now replies under the message it carries: the person's messages still queued behind it (#877) stay
  // under its live turn, as the reference draws a message typed mid-step, never above it (#1101, #1118). The live turn
@@ -263,6 +264,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
    // The Engine's Kanban notice (#2882): the Task and what happened to it, over the Agent's answer to it.
    :message.kind==='notice'&&message.notice?<li key={`notice${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="notice"><NoticeNote notice={message.notice} at={message.created_at} agent={conversation.agent_name} slug={slug}/></li>
+   // A provider's rate limit that left the person's message with no reply (#1493, #2520), read from the session: its line
+   // and reset under the message. The newest one, just seen end here, is the live line under the transcript, with its buttons.
+   :message.kind==='limit'?(index===messages.length-1&&engineLive?.ending&&engineLive.limit?null
+    :<li key={`limit${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="limit"><LimitLine kept agent={conversation.agent_name} resets={message.resets}/></li>)
    :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}

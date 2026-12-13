@@ -52,6 +52,8 @@
 .gw .prj-convs .thread-item { padding-inline-start: 32px; }
 .gw .prj-none { margin: 0; padding-block: 6px; padding-inline: 40px 12px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .prj-zero { padding: 4px 12px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-3); }
+/* The place held while the projects are read (#3028): the same line, unseen. */
+.gw .prj-wait { visibility: hidden; }
 /* Hidden · 2 */
 .gw .prj-hidbtn { gap: 10px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .prj-hidbtn > .gw-icon { flex: none; margin-inline: 1px; color: var(--gw-text-3); }

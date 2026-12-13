@@ -311,16 +311,26 @@ test('a right-click on a link in a reply keeps the browser\'s own menu, in Engli
   await page.evaluate(()=>{ const log:boolean[]=[]; (window as unknown as {prevented:boolean[]}).prevented=log; document.addEventListener('contextmenu',event=>log.push(event.defaultPrevented)); });
   const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
   const menu=page.getByRole('menu');
+  // The words' own line, at its empty end away from the link (the line is as wide as the reply, its words start at one side).
+  const words=reply.locator('.bubble--agent p').first();
+  const onWords=async()=>{
+   const side=await words.evaluate(element=>getComputedStyle(element).direction==='rtl'?'left':'right');
+   const place=(await words.boundingBox())!;
+   await page.mouse.click(side==='right'?place.x+place.width-10:place.x+10,place.y+place.height/2,{button:'right'});
+  };
+  // A reply drawn by the server is shown before its menu listens (app/more-menu.tsx adds its listener once the page has
+  // hydrated, after React's props are on it, so tests/hydrated.ts cannot tell), most of all just after a reload (#2799):
+  // the reply's words open its menu first, so the page is live and the link's right-click below is one the menu heard
+  // and let go, not one that came before it listened.
+  await expect(async()=>{ await onWords(); await expect(menu).toBeVisible({timeout:1000}); }).toPass({timeout:20000});
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   // The link keeps the browser's menu: nothing took the right-click and no menu of the reply opened.
   await reply.getByRole('link',{name:link}).click({button:'right'});
   expect(await answered()).toBe(false);
   await expect(menu).toHaveCount(0);
-  // The reply's own words, away from them, still open its ⋯ menu.
-  // The words' own line, at its empty end away from the link (the line is as wide as the reply, its words start at one side).
-  const words=reply.locator('.bubble--agent p').first();
-  const side=await words.evaluate(element=>getComputedStyle(element).direction==='rtl'?'left':'right');
-  const place=(await words.boundingBox())!;
-  await page.mouse.click(side==='right'?place.x+place.width-10:place.x+10,place.y+place.height/2,{button:'right'});
+  // The reply's own words, away from it, still open its ⋯ menu.
+  await onWords();
   await expect(menu).toBeVisible();
   expect(await answered()).toBe(true);
   await page.keyboard.press('Escape');

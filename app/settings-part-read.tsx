@@ -148,8 +148,9 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   // it never waits in the queue, and it shows at once, still reading, while the queued read behind it lands. The queued
   // read starts once the answer is in (or after two seconds): the browser holds only a few connections to one address,
   // and four Engine reads held open would keep the other parts' answers waiting for one. While it asks, it holds the queue
-  // (#3216): no read behind what another part shows is sent before its own read is queued. A part of the section the page
-  // was drawn for that the page brought nothing of had nothing kept then, and asks the Engine at once (#3216).
+  // (#3216, #3228): no read behind what a person already sees (another part's refresh, the Company's apps list) is sent
+  // before its own read is queued. A part of the section the page was drawn for that the page brought nothing of had
+  // nothing kept then, and asks the Engine at once (#3216).
   const probe=new AbortController();
   let release=()=>{};
   if(read.data===undefined&&!noneKept&&url.startsWith(settingsPartsPath)) {

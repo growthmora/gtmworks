@@ -11,10 +11,11 @@ import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
-import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
+import { retryNotCancelled } from '@/app/conversation/notes';
 import { ConversationTurns } from '@/app/conversation/turns';
 import { useConversationRecord } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
@@ -24,8 +25,8 @@ import { toast } from '@/app/toast';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
-import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce } from '@/app/conversation/engine-page';
-import { useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
+import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
+import { repliedInRead, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
@@ -61,7 +62,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 // `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
 // for the person's press, so a page opened after it says so as the page that saw it end did.
-export function EngineLoaded({initial,team,open=false,limited,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean}) {
+export function EngineLoaded({initial,team,open=false,limited,owner=false,first}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean,first?:Promise<EngineRead>}) {
  const {slug,agent,company,conversation,writer,suggest,live:store,store:chat}=useView();
  const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing});
  const {c}=useConversationText(); const {t}=useI18n();
@@ -72,7 +73,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  // lost names the same branch, so the Engine makes no second one.
  const branchIds=useRef(new Map<number,string>());
  const branchIdOf=(reply:number)=>{ const held=branchIds.current.get(reply)??crypto.randomUUID(); branchIds.current.set(reply,held); return held; };
- const engine=useEnginePage(company,conversation.id,()=>void branches.read(),chat);
+ const engine=useEnginePage(company,conversation.id,()=>void branches.read(),chat,first);
  // A Run's end reads the session again; the messages sent before it then leave the drawn list, as the session holds them.
  // A Run's end reads the session again; a sent message leaves the drawn list only once a read holds it (below).
  // The reply's wait (#1066): from the live read's end of a Run it saw working until the reply is drawn (lib/waits).
@@ -428,7 +429,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
  // drew: Try again sends that message.
- const answeredRead=engine.page?.messages.filter(message=>!isAsked(message));
+ const answeredRead=engine.page?.messages.filter(message=>!isAside(message));
  const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
  const fill=useRef(()=>{});
  useLayoutEffect(()=>{
@@ -452,17 +453,17 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   return ()=>watch.disconnect();
  },[placeholder]);
  const welcome=!shown.messages.length&&agent?.main;
- // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
+ // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
+ // it does the open Turn's reply its live read has not told yet (#3028).
  const last=shown.messages.findLast(message=>!isAsked(message));
- const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim();
- // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before
- // a slow page's live read opens): the session's read already ends on the Agent's reply, after every message sent here,
- // so that reply is drawn alone. A live read opens with its Run's view whenever one works, and draws it from then.
+ const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,run.openRow);
+ // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before a slow
+ // page's live read opens): the session's read already ends on the Agent's reply, after every message sent here, so it is drawn alone.
  const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&last?.author==='agent';
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
- // A question the Agent asked (#1328) is neither: the person's message before it is still the one left with no reply.
- const drawnSaid=engine.page?.messages.filter(message=>!isAsked(message));
+ // A question the Agent asked (#1328) is neither, nor a limit's line (#3028): the person's message before it is still the one left with no reply.
+ const drawnSaid=engine.page?.messages.filter(message=>!isAside(message));
  const said=drawnSaid?.at(-1);
  // The person's message the Run that did not finish carried: the last one, or the one before the turn the session holds
  // for it when it was stopped (#1330) or cut off before it replied (#1408).
@@ -559,7 +560,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  const cancelRetry=async()=>{
   if(!run.retry) return;
   const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
-  if(failure) toast(t(failure),{icon:'alert'});
+  if(failure) toast(t(retryNotCancelled(failure)),{icon:'alert'});
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;

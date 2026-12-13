@@ -77,7 +77,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000883','c8830000-0000-0000-0000-000000000001',null,'Hi')-'session',
- jsonb_build_object('state','engine','agent','f8830000-0000-0000-0000-000000000001','note',null,'owner',true),'a Conversation Lead did not open is told no opening');
+ jsonb_build_object('state','engine','agent','f8830000-0000-0000-0000-000000000001','note',null,'owner',true,'made',false),'a Conversation Lead did not open is told no opening');
 
 -- The face (#1511): a Conversation's Turn is held by gtmworks's server, which adds it (lib/agent-face-states.ts); its row
 -- holds no Run, so the database says the Agent is idle however recent its last message.

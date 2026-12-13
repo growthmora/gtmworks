@@ -81,5 +81,6 @@
   "agentPermissionRevokeLabel": "Revoke: {0}",
   "agentPermissionAllowedBy": "Allowed by {0} · {1}",
   "agentPermissionRevoked": "Permission revoked. The agent will ask you again",
-  "agentPermissionRevokeFailed": "Couldn’t revoke it. Try again."
+  "agentPermissionRevokeFailed": "Couldn’t revoke it. Try again.",
+  "agentStatusLimited": "Waiting on a usage limit"
 }

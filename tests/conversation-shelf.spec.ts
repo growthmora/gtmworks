@@ -88,6 +88,12 @@ test('a background process the Agent started reads running, then its exit code; 
  await expect(build).toHaveCount(0);
  await watch.getByRole('button',{name:'Dismiss npm run watch'}).click();
  await expect(shelf(page)).toHaveCount(0);
+ // A tab loaded before #3028 asks with the number it last read, and again as soon as it is answered: its answer waits
+ // the route's pace (oldTabPace, 3 s), so it never asks in a loop. This release's page sends none, and is not held.
+ const ask=async(seen:string)=>{ const began=Date.now(); const answer=await page.request.get(`/api/conversation-shelf?${new URLSearchParams({company,conversation,...(seen?{seen}:{})})}`); expect(answer.ok()).toBe(true); return {took:Date.now()-began,seen:(await answer.json()).seen}; };
+ const now=await ask('');
+ expect(typeof now.seen).toBe('number');
+ expect((await ask(String(now.seen))).took,'a tab from before the release is paced').toBeGreaterThanOrEqual(3000);
 });
 
 test('a goal set with /goal shows its state, turns and criteria; Pause, Resume and Clear act on the Engine\'s own goal',async({page})=>{
@@ -108,9 +114,17 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  await goal.getByRole('button',{name:'Show more of Goal'}).click();
  await expect(goal.locator('.schecks li')).toHaveText(['Checked by: three posts saved','Constraints: no prices']);
  const engineGoal=()=>(fake.settings.chat.goals as Map<string,{status:string}>).get(storedOf(conversation))?.status??'none';
+ // Another tab of the Conversation, with no Turn running, hears of no change made in this one: it reads its shelf again
+ // every 15 s while one is shown (#3028 review), so the pause reaches it.
+ const other=await page.context().newPage();
+ await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ const otherGoal=shelf(other).locator('[data-shelf-goal] [data-goal-state]');
+ await expect(otherGoal).toHaveText('Active',{timeout:20000});
  await goal.getByRole('button',{name:'Pause'}).click();
  await expect(goal.locator('[data-goal-state]')).toHaveText('Paused',{timeout:20000});
  expect(engineGoal()).toBe('paused');
+ await expect(otherGoal,'the idle tab reads its shelf again').toHaveText('Paused',{timeout:25000});
+ await other.close();
  await goal.getByRole('button',{name:'Resume'}).click();
  await expect(goal.locator('[data-goal-state]')).toHaveText('Active',{timeout:20000});
  expect(engineGoal()).toBe('active');

@@ -51,7 +51,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `project` (#1497): a new Conversation in one of the opened Agent's projects (?project=, the sidebar's "New Conversation in
 // this project"): the head names the project, the empty chat says where the Agent works, and the first message names it,
 // so the Engine makes the session in its folder. No other Agent's chip is offered there, even while the project is read.
-export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
+export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -121,7 +121,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
-    {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles} marks={gallery.marks}/></Suspense>}
+    {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
+    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null}/></Suspense>}
     {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} drawn placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);

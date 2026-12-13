@@ -33,10 +33,21 @@ test('Members at once: every message and reply drawn once, to its readers, in or
  const report=await runWorkload(browser,{...base,levels,samples,fault:given,recovery:true,name,...(env.MEMBER_LOAD_BASELINE?{baseline:env.MEMBER_LOAD_BASELINE}:{})});
  console.log(`member-load report: ${out}/${name}.md; highest level passed: ${report.highestPassed??'none'}; first target unmet: ${report.firstUnmet?`${report.firstUnmet.level} Members, ${report.firstUnmet.label}: ${report.firstUnmet.why}`:'none'}`);
  for(const level of report.levels) {
-  expect(level.faults,`${level.level} Members: lost, duplicated, misrouted or disordered work`).toEqual([]);
+  expect(level.delivery.faults,`${level.level} Members: lost, duplicated, misrouted or disordered work`).toEqual([]);
+  // On the fake Engine every page and stored session answers: a required view or Engine read missing is a fault here.
+  expect(level.delivery.missing,`${level.level} Members: delivery evidence missing`).toEqual([]);
+  expect(level.delivery.verdict).toBe('verified');
   if(Object.keys(given).length) continue;
   for(const stage of ['ownDrawn','turnStart','replyDrawn'] as const) {
-   expect(level.stages[stage].failed+level.stages[stage].timedOut,`${level.level} Members: ${stage} never came`).toBe(0);
+   expect(level.journeys.private.stages[stage].failed+level.journeys.private.stages[stage].timedOut,`${level.level} Members: ${stage} never came`).toBe(0);
+  }
+  // The page's own readiness is seen, and comes no later than the scripted press, which waits for it and more.
+  const ready=report.samples.filter(sample=>sample.level===level.level&&sample.kind==='private'&&sample.stage==='sendable');
+  expect(ready.length).toBeGreaterThan(0);
+  expect(ready.every(sample=>sample.state==='ok')).toBe(true);
+  for(const one of ready) {
+   const press=report.samples.find(sample=>sample.level===one.level&&sample.round===one.round&&sample.member===one.member&&sample.stage==='ready');
+   if(press?.ms!=null) expect(one.ms!,`${one.member}, round ${one.round}: the page ready no later than the press`).toBeLessThanOrEqual(press.ms);
   }
  }
 });
@@ -50,7 +61,7 @@ test('a deliberately delayed or missing event fails the right measure',async({br
  test.setTimeout(300000);
  const once=(name:string,given:Fault)=>{ freshSeed(test.info(),true); return runWorkload(browser,{...base,engine:'fake',maxLoad:Infinity,levels:[1],samples:2,fault:given,recovery:false,name:`member-load-fault-${name}`}); };
  // The end of each Turn held 1.5 s on its way to the page: Turn end to reply drawn takes at least that, and fails.
- const late=(await once('delay-end',{delayEndMs:1500})).levels[0].stages;
+ const late=(await once('delay-end',{delayEndMs:1500})).levels[0].journeys.private.stages;
  expect(late.replyDrawn.measured).toBe(2);
  expect(late.replyDrawn.p50).toBeGreaterThanOrEqual(1500);
  expect(late.replyDrawn.verdict).toBe('fail');
@@ -58,18 +69,18 @@ test('a deliberately delayed or missing event fails the right measure',async({br
  // Every Turn's start removed before the page sees it: the Turn still ends and its reply is drawn, yet its start is
  // missing, never 0, and that stage fails though it has no target.
  const startless=await once('drop-start',{dropStart:true});
- const missing=startless.levels[0].stages;
+ const missing=startless.levels[0].journeys.private.stages;
  expect(missing.turnStart.measured).toBe(0);
  expect(missing.turnStart.failed).toBe(2);
  expect(missing.turnStart.p95).toBeNull();
  expect(missing.turnStart.verdict).toBe('fail');
  expect(missing.replyDrawn.failed+missing.replyDrawn.timedOut).toBe(0);
- expect(startless.levels[0].faults).toEqual([]);
+ expect(startless.levels[0].delivery.faults).toEqual([]);
  // The Conversation's messages read held 1.5 s: a cold open, with nothing kept in the tab, draws its first real messages
  // at least that late, and the stage fails. The reply, read again after the Turn's end, is drawn that late too.
  const slow=await once('delay-read',{delayReadMs:1500});
  const coldOpen=slow.samples.find(sample=>sample.kind==='private'&&sample.cold&&sample.stage==='messages');
  expect(coldOpen?.ms).toBeGreaterThanOrEqual(1500);
- expect(slow.levels[0].stages.messages.verdict).toBe('fail');
- expect(slow.levels[0].stages.turnStart.failed+slow.levels[0].stages.turnStart.timedOut).toBe(0);
+ expect(slow.levels[0].journeys.private.stages.messages.verdict).toBe('fail');
+ expect(slow.levels[0].journeys.private.stages.turnStart.failed+slow.levels[0].journeys.private.stages.turnStart.timedOut).toBe(0);
 });

@@ -10,6 +10,7 @@ import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
+import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { settled } from '../settled';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
@@ -613,4 +614,52 @@ test('a kept list answered after an app changed is not shown, and a read that th
  // The read behind the held ask failed, so it waited for the ask: let the page draw what the store holds after both.
  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  expect(appsButton().textContent?.trim()).toBe('Connect apps');
+});
+
+// The Shell's read of a list it already has to show waits behind Settings' reads (#3228): while a part that shows nothing
+// is still read, the Company's apps, which the page shows only on the button's count, ask nothing of the Engine. Opening the
+// sheet, which shows the list, sends that read at once. Only this Company's list reads are counted: an earlier test's stray
+// request can land on this `fetch`.
+function listReads(company: string, kept: AppItem[] | null) {
+ const seen = { reads: 0 };
+ vi.stubGlobal('fetch', (url: string) => {
+  const asked = new URL(url, 'http://gtm.test').searchParams;
+  if (asked.get('kept') === '1') return Promise.resolve(new Response(JSON.stringify(kept ? { apps: kept, readAt: 1, kept: true } : { kept: false }), { status: 200 }));
+  if (asked.get('company') === company && !asked.has('test')) seen.reads++;
+  return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+ });
+ return seen;
+}
+test('a kept list\'s read behind it waits while a Settings part that shows nothing is read, and opening the sheet sends it', async () => {
+ const seen = listReads('c-kept-behind', items);
+ const part = settingsReads.hold();
+ try {
+  await render(shell(true, 'c-kept-behind'));
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  expect(seen.reads, 'no read of the Engine while a Settings part is still read').toBe(0);
+  await userEvent.click(appsButton());
+  await expect.poll(() => seen.reads, { message: 'the sheet, which shows the list, reads it at once' }).toBe(1);
+ } finally { part(); }
+});
+
+test('a kept list\'s read behind it is asked once Settings\' parts are read', async () => {
+ const seen = listReads('c-kept-after', items);
+ const part = settingsReads.hold();
+ try {
+  await render(shell(true, 'c-kept-after'));
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+  expect(seen.reads).toBe(0);
+ } finally { part(); }
+ await expect.poll(() => seen.reads).toBe(1);
+});
+
+test('with nothing kept, the list is read at once even while a Settings part is read', async () => {
+ const seen = listReads('c-nothing-kept', null);
+ const part = settingsReads.hold();
+ try {
+  await render(shell(true, 'c-nothing-kept'));
+  await expect.poll(() => seen.reads).toBe(1);
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ } finally { part(); }
 });

@@ -1,0 +1,77 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
+import { SidebarLive } from '@/app/sidebar-live';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/globals.css';
+
+// #3028: the session's read can hold a Turn's reply before the live read tells that Turn's steps, words or end (the Engine
+// stores the reply as it ends, while its events to the page are still on their way). The reply is then drawn once, from
+// the session, and the live turn of that Turn is no longer drawn beside it.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
+vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+const asked = { id: 1, row: 1, turn: '1', author: 'person' as const, author_name: 'Omar', body: 'Count it', created_at: '2026-12-11T10:00:00Z' };
+const reply = { id: 3, turn: '1', author: 'agent' as const, author_name: 'Ads', body: 'counted', created_at: '2026-12-11T10:00:02Z', steps: { list: [{ tool: 'skills_list', label: 'skills_list', state: 'done' as const }], seconds: 1 } };
+const record: ConversationRecord = { conversation: { id: 'cv-ahead', agent_id: 'ads', agent_name: 'Ads', face: 'ads' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
+
+function engine(id: string) {
+ let push: (line: object) => void = () => {};
+ const stream = new ReadableStream<Uint8Array>({ start: controller => { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } });
+ const state = { replied: false, at: '2026-12-11T10:00:00Z', messages: null as object[] | null };
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: state.at, title: 'Count', turn: 't-1' }] }));
+  if (url.includes('&intent=read')) return Promise.resolve(Response.json({ state: 'found', messages: state.messages ?? (state.replied ? [asked, reply] : [asked]), nextOffset: 2, hasMore: false }));
+  if (url.includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  // The live read stays open on the Turn: its steps, its words and its end are still on their way.
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  return new Promise<Response>(() => {});
+ });
+ return { state, pushLine: (line: object) => push(line) };
+}
+
+test('a session read that holds the open Turn\'s reply draws it once, and the live turn of that Turn goes', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const id = 'cv-ahead-1';
+ const fake = engine(id);
+ const frame = { ...record, conversation: { ...record.conversation, id } };
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><LanguageProvider language="en"><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></LanguageProvider></SidebarLive>);
+ // The page found the Turn open: the person's message (row 1) and the Agent at work on it.
+ fake.pushLine({ run: 't-1', steps: [], now: null });
+ fake.pushLine({ sent: { turn: 't-1', text: asked.body, row: 1 } });
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => document.querySelectorAll('.msg[data-live]').length).toBe(1);
+ // The Turn ends in the Engine, which stores its reply; the sidebar's poll names newer activity and the page reads the session.
+ fake.state.replied = true; fake.state.at = '2026-12-11T10:00:02Z';
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.poll(() => document.querySelector('.msg[data-author=agent]:not([data-live])')?.textContent ?? '').toContain('counted');
+ expect(document.querySelectorAll('.msg[data-live]').length, 'the live turn is not drawn beside its reply').toBe(0);
+ expect(document.querySelectorAll('.msg[data-author=agent]').length).toBe(1);
+});
+
+test('a session read that holds only an earlier Turn\'s reply keeps the live turn of the Turn at work on a newer row', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const id = 'cv-ahead-2';
+ const fake = engine(id);
+ const newer = { id: 4, row: 4, turn: '4', author: 'person' as const, author_name: 'Omar', body: 'Count again', created_at: '2026-12-11T10:01:00Z' };
+ fake.state.messages = [asked, reply, newer];
+ const frame = { ...record, conversation: { ...record.conversation, id } };
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><LanguageProvider language="en"><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false} open/></ConversationView></LanguageProvider></SidebarLive>);
+ fake.pushLine({ run: 't-1', steps: [], now: null });
+ fake.pushLine({ sent: { turn: 't-1', text: newer.body, row: 4 } });
+ fake.state.at = '2026-12-11T10:01:02Z';
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.poll(() => document.querySelector('.msg[data-author=agent]:not([data-live])')?.textContent ?? '').toContain('counted');
+ expect(document.querySelectorAll('.msg[data-live]').length, 'the newer Turn still works').toBe(1);
+});

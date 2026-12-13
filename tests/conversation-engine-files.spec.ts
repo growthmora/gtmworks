@@ -341,8 +341,9 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  const before=kept();
  await page.setViewportSize({width:1440,height:900});
  const url=`data:image/png;base64,${png.toString('base64')}`;
- // The thread and the Files tab are two reads of the same session (#2652): the thread's is held until the tab is drawn, so
- // the tab drawn first, as a loaded shard can draw it, happens every time.
+ // The thread and the Files tab are two reads of the same session (#2652): the browser's read of the thread is held until
+ // the tab is drawn, so the tab drawn while it is out, as a loaded shard can draw it, happens every time. The thread's first
+ // page comes with the page itself (#3028), so it never waits on that read either.
  let releaseThread=()=>{};
  const threadHeld=new Promise<void>(resolve=>{ releaseThread=resolve; });
  await page.route(address=>address.pathname==='/api/conversations'&&address.searchParams.get('intent')==='read',async route=>{ await threadHeld; await route.continue(); });
@@ -363,7 +364,7 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await expect(rows.nth(2).locator('.panel-row__d')).toHaveText('gone.txt is no longer in the agent’s folder.');
  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
  await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
- expect(await page.locator('.msg [data-file]').count(),'the thread is still being read').toBe(0);
+ expect(await page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
  releaseThread();
  expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);
  // Each row is the thread's own address for the same file, with the same bytes. The panel and the thread are read apart,

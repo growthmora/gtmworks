@@ -86,5 +86,9 @@
   "chatLinkAdded": "“{0}” is linked in your message.",
   "chatLinkAlready": "“{0}” is already linked in your message.",
   "chatLinkOpen": "Open the conversation",
-  "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message."
+  "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message.",
+  "chatDictationOpening": "Opening the microphone…",
+  "chatDictationNothingHeard": "Nothing was heard. Try again.",
+  "plusPartLink": "add a link",
+  "plusPartApps": "connect apps"
 }

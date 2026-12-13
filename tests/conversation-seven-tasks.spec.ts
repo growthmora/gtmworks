@@ -51,11 +51,15 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
 const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
 const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
-// The newest row the fake Engine keeps for the Conversation's session, in ms: the reply's own time.
-const lastStoredAt=async(conversation:string)=>{
- const stored=await storedOf(conversation);
- const messages=(fake.settings.sessions.get(stored)?.messages??[]) as {timestamp?:number}[];
- return Math.max(0,...messages.map(message=>Number(message.timestamp)||0))*1000;
+// Whether the sidebar's own read (/api/sidebar, what the list on every page is drawn from) says the Conversation is
+// unread for Nour. It dates the row by what the web server heard, on the server's clock (lib/sidebar.mjs, conversationAt),
+// so it is the one answer a test can wait on: the fake Engine's own times run on the real clock, behind the lane's (#2050).
+const unreadInSidebar=async(page:Page,conversation:string)=>{
+ const answer=await page.request.get(`/api/sidebar?company=${company}&person=${nour}`);
+ if(!answer.ok()) return 'unanswered';
+ const {chats}=await answer.json() as {chats:{id:string,unread?:boolean}[]|null};
+ const chat=chats?.find(each=>each.id===conversation);
+ return chat?!!chat.unread:'unlisted';
 };
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
@@ -211,6 +215,16 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  await expect(panel).toHaveCount(0);
 });
 
+// The page's recorders (as tests/conversation-live-voice.spec.ts keeps them): the composer's clock runs from the press,
+// before the browser hands over the microphone (app/composer-mic.tsx), so the clock alone does not say a word was heard.
+const recordersStub=()=>{
+ const recorders:MediaRecorder[]=[];
+ (window as unknown as {recorders:MediaRecorder[]}).recorders=recorders;
+ const Recorder=window.MediaRecorder;
+ window.MediaRecorder=class extends Recorder { constructor(...made:ConstructorParameters<typeof MediaRecorder>) { super(...made); recorders.push(this); } } as typeof MediaRecorder;
+};
+const recording=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.some(made=>made.state==='recording'));
+
 // The page's sounds, each one's source and state; the test ends one by hand (as tests/conversation-read-aloud.spec.ts).
 const soundsStub=()=>{
  const sounds:{src:string,state:string,end:()=>void}[]=[];
@@ -235,6 +249,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  fake.settings.transcriptionTranscript=arabic;
  const conversation=fresh();
  await page.addInitScript(soundsStub);
+ await page.addInitScript(recordersStub);
  await opening(page,conversation);
  await box(page).fill(`CALL skills_list {}\nHOLD\nREPLY ${reply}\n`);
  await box(page).focus();
@@ -243,7 +258,13 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  await page.keyboard.press('Control+Shift+Space');
  expect((await (await listening).json()).language).toBe('ar');
  await expect(page.locator('.composer.is-rec')).toBeVisible();
- await expect(page.locator('.composer__rec')).toContainText('0:01',{timeout:20000});
+ const clock=page.locator('.composer__rec');
+ await expect(clock).toContainText('0:01',{timeout:20000});
+ // The microphone records, and the clock moves on once more after it did: a stop before then has heard nothing to
+ // write, and the box gets no words (#2050's repeats in `specs`, run 49090100851).
+ await expect.poll(()=>recording(page),{timeout:20000}).toBe(true);
+ const shown=await clock.textContent();
+ await expect(clock).not.toHaveText(shown??'',{timeout:20000});
  await page.keyboard.press('Control+Shift+Space');
  await expect(box(page)).toHaveValue(new RegExp(`${arabic}$`),{timeout:20000});
  expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
@@ -383,11 +404,10 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
  // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
- const replyAt=await lastStoredAt(conversation);
- await expect.poll(async()=>{
-  const [left]=await laneRowsAsync<{read_at:string|null}>(`select read_at from public.conversations where id='${conversation}'`);
-  return left?.read_at?Date.parse(left.read_at):0;
- },{timeout:20000}).toBeGreaterThan(replyAt);
+ // The Turn's end is heard after its reply is drawn, and the read must cover it too: the Turn is waited out first, then
+ // the sidebar's own answer, which dates the row by the last thing the server heard, not the database's read time.
+ await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
+ await expect.poll(()=>unreadInSidebar(page,conversation),{timeout:20000}).toBe(false);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});

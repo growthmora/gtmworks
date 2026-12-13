@@ -1,0 +1,6 @@
+{
+ "issue": 3194,
+ "date": "2026-12-13",
+ "en": { "title": "An agent waiting on a usage limit says so", "body": "While a provider's usage limit holds an agent, its face, the sidebar and its details say it is waiting on the limit instead of thinking, a reply the agent engine could not finish is no longer shown as stopped by you, and dictation starts counting once the microphone is open." },
+ "ar": { "title": "الوكيل اللي مستني حد الاستخدام بيقول كده", "body": "لما حد الاستخدام عند المزوّد يوقّف وكيل، وشّه والشريط الجانبي وتفاصيله بيقولوا إنه مستني الحد يتجدّد بدل ما يقولوا بيفكر، والرد اللي المحرك مقدرش يكمّله مبقاش يظهر كأنك انت اللي وقفته، والإملاء بيبدأ يعدّ لما الميكروفون يفتح." }
+}
