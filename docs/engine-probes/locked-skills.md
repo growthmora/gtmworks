@@ -41,11 +41,20 @@ ADR 0040 holds, and nothing checks a profile again:
 - **An existing Agent is given its lock once, by the first start after the update**, in the pass that already takes out
   what an earlier release left (`lib/profile-cleanup.mjs`): the space is given any locked Skill it lacks, empty and
   locked there (`completeSharedSpace`), and, in that same start only, each profile that lists it from the space gets its
-  own lock (`holdSharedSkill`). A later start finds the space holding every Skill and locks no profile, so a lock an
+  own lock (`holdSharedSkill`). A later start finds every lock in place and locks no profile, and a lock an
   Administrator takes off afterwards in the Engine's dashboard stays off (`tests/profile-cleanup.test.mjs`). A profile
   whose shared-folder line an Administrator removed is left as it is.
+- **A lock that stopped part way is finished by a later start** (#2983): a Skill written to the space whose space lock
+  was refused, or a profile whose own lock failed past the start's wait. The Engine's own lock record
+  (`skills/.usage.json`, `tools/skill_usage.py`) already tells the cases apart: `set_locked` writes `"locked": true` or
+  `"locked": false` under the name, so the dashboard's unlock is recorded as `false`, and a record made for anything
+  else (`_empty_record`) carries no `locked` key. gtmworks's plugin reads that record (`gtmworks-plugin/skill_locks.py`,
+  `GET /api/plugins/gtmworks/skill-locks`), and a later start locks the space or a profile only on a Skill whose record
+  never held the lock (`lib/engine/skills.mjs` `finishSpaceLock`, `holdSharedSkill`). gtmworks keeps no record of its
+  own.
 
-**Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked.
+**Why this keeps to ADR 0040.** Nothing is policed: no worker loop, no table, no record of a profile being checked; a
+lock a person took off is never put back.
 The update's first start is the moment ADR 0040 and #1056 already use to put right, once, what an earlier release
 wrote; it is not a loop and it does not correct a profile an Administrator changed by hand afterwards. The register
 gains no line.

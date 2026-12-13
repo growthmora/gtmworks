@@ -2,6 +2,7 @@ file: `ready-made-roles.spec.ts`
 promise: The Owner opens the ready-made gallery from "New agent" (its own address, ?new=ready)
 promise, finds roles by search in either language and by category, leaves it with Escape or "Start from scratch", and adds one: Lead gets the message, with the role's instructions and the Company's name in them, as a Turn on the new Conversation's Engine session (#883, #993, #1511)
 promise, and the gallery's page holds no role's instructions, in Arabic with the role's English words too; a Company worked alone reads the alone wording; a Manager, a Contributor and a Viewer get neither the link nor the gallery, even at its address (#14, #1012).
+promise: Each card shows only Apps on Connect apps, by Connect apps' names (Meta Ads, Google Analytics), and the writer's card, in English and Arabic, leaves each article as a draft for the person to publish, with no WordPress tile or word (#2983).
 promise: Making the Agent, or the Owner's request, from Lead's reply was the old Conversation record's closer (create_agent, request_agent)
 promise, gone with #883: making an Agent from the main Agent's chat is the Engine plugin's tool (#884).
 runtime: —

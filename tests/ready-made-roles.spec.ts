@@ -77,13 +77,24 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(chips).toHaveText(['All5','Ads2','Content1','Numbers1','Code1']);
  const card=(role:string)=>gallery(page).locator('.tpl').filter({has:page.getByRole('heading',{name:role})});
  await expect(card('SEO content writer').locator('.tpl__cat')).toHaveText('Content · Works with the whole team');
- await expect(card('SEO content writer').locator('.tpl__hand')).toHaveText('It leaves the article as a draft, and you publish it.');
- await expect(card('SEO content writer').locator('.tpl__apps')).toHaveText('Google Search Console · WordPress');
+ // #2983: a card names only Apps on Connect apps, as Connect apps names them, and the writer leaves its drafts for the
+ // person to publish, never in WordPress.
+ await expect(card('SEO content writer').locator('.tpl__line')).toHaveText('Writes long-form articles on keywords people search for, and leaves each one as a draft for you to publish.');
+ await expect(card('SEO content writer').locator('.tpl__hand')).toHaveText('It leaves each article as a draft, and you publish it.');
+ await expect(card('SEO content writer').locator('.tpl__none')).toHaveText('No tools');
+ await expect(card('Meta ads manager').locator('.tpl__apps')).toHaveText('Meta Ads · Google Analytics');
+ await expect(card('Numbers analyst').locator('.tpl__apps')).toHaveText('Meta Ads');
+ await expect(card('Website coding agent').locator('.tpl__none')).toHaveText('No tools');
  await expect(card('Ad critic').locator('.tpl__none')).toHaveText('No tools');
+ await expect(gallery(page).locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
+ await expect(gallery(page).locator('.tpl .tool-tile')).toHaveCount(3);
+ await expect(search).toHaveAttribute('placeholder','Search by role or tool, e.g. Meta Ads');
 
  // Search reads roles, lines and apps in either language; a category narrows the list.
  await search.fill('wordpress');
- await expect(roles(page)).toHaveText(['SEO content writer']);
+ await expect(gallery(page).locator('.tpl-empty b')).toHaveText('No ready-made agent matches “wordpress”');
+ await search.fill('meta ads');
+ await expect(roles(page)).toHaveText(['Meta ads manager','Numbers analyst']);
  await search.fill('محلل');
  await expect(roles(page)).toHaveText(['Numbers analyst']);
  await search.fill('zzz');
@@ -122,6 +133,13 @@ test('in Arabic the link and the gallery speak Arabic, and the pick names the ro
   await page.locator('.new-hint').getByRole('link',{name:'أو اختار من الجاهزين'}).click();
   const arabic=page.getByRole('dialog',{name:'وكلاء جاهزين لـ RS Learning'});
   await expect(arabic.locator('.tpl__role').first()).toHaveText('مدير إعلانات Meta');
+  // #2983: the writer's card in Arabic says it leaves each article a draft for the person to publish, and shows no tool.
+  const writer=arabic.locator('.tpl').filter({has:page.getByRole('heading',{name:'كاتب محتوى SEO'})});
+  await expect(writer.locator('.tpl__line')).toHaveText('بيكتب مقالات طويلة على كلمات ليها بحث، ويسيب كل مقال مسودة عشان انت تنشره.');
+  await expect(writer.locator('.tpl__hand')).toHaveText('بيسيب كل مقال مسودة، وانت اللي تنشره.');
+  await expect(writer.locator('.tool-tile')).toHaveCount(0);
+  await expect(arabic.locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
+  await expect(arabic.locator('.tpl .tool-tile')).toHaveCount(3);
   await arabic.getByRole('button',{name:'ضيف مدير إعلانات Meta'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';

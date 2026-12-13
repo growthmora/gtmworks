@@ -4,7 +4,7 @@ import { engineServing } from './engine-records.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { engineAgentNames, engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
-import { noBusinessLines } from '../lib/shared-skills.mjs';
+import { noBusinessLines, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 import { taskDraftsSkill } from '../lib/task-drafts-skill.mjs';
 
@@ -35,6 +35,12 @@ const pluginFiles=(fake,name)=>{
  fake.settings.files.set(folder,[{name:'__init__.py',size:1}]);
  fake.settings.fileBytes.set(`${folder}/__init__.py`,{body:'# an older release'});
  fake.settings.files.set(`/opt/data/profiles/${name}/plugins`,[{name:'gtmworks',isFolder:true}]);
+};
+// An Administrator takes a profile's lock off in the Engine's own dashboard: its lock route, which records the Skill as
+// unlocked in the profile's own lock record (ADR 0040, #2983).
+const unlock=async(fake,name,skill)=>{
+ const answer=await fetch(`${fake.managementAddress}/api/skills/lock?profile=${name}`,{method:'PUT',headers:{Authorization:'Bearer test-only-key','Content-Type':'application/json'},body:JSON.stringify({name:skill,locked:false})});
+ assert.equal(answer.status,200);
 };
 const writes=(fake,method,path)=>fake.settings.managementRequests.filter(request=>request.method===method&&request.path.startsWith(path)).length;
 
@@ -153,6 +159,7 @@ test('the lock on the team\'s lessons is let go once, the Company knowledge stay
   const last='---\nname: team-lessons\ndescription: Lessons the team approved for every agent\n---\n- No emojis\n';
   fake.settings.profiles.set(space,profile());
   fake.settings.skills.set(space,new Map([['team-lessons',last],['company-knowledge','---\nname: company-knowledge\n---\nNone yet.\n']]));
+  fake.settings.skillLocks.add(`${space}:company-knowledge`);
   for(const name of [main,agent]) {
    fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
    for(const skill of ['team-lessons','company-knowledge']) fake.settings.skillLocks.add(`${name}:${skill}`);
@@ -185,11 +192,11 @@ test('a locked shared Skill added by the update reaches the space and every prof
   const kept='---\nname: company-knowledge\ndescription: x\n---\nWe sell tea.\n';
   fake.settings.profiles.set(space,profile());
   fake.settings.skills.set(space,new Map([['company-knowledge',kept],['task-drafts',taskDraftsSkill]]));
-  fake.settings.skillLocks.add(`${space}:company-knowledge`);
+  for(const skill of ['company-knowledge','task-drafts']) fake.settings.skillLocks.add(`${space}:${skill}`);
   const own=`ag-${'b'.repeat(28)}1155`;
   for(const name of [main,agent,own]) {
    fake.settings.profiles.set(name,{...profile(),config:name===own?{}:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
-   fake.settings.skillLocks.add(`${name}:company-knowledge`);
+   for(const skill of ['company-knowledge','task-drafts']) fake.settings.skillLocks.add(`${name}:${skill}`);
   }
   const done=await cleanUpProfiles(database([agent,own],[main]));
   assert.deepEqual([done.given,done.locked,done.pending],[1,2,0]);
@@ -204,7 +211,7 @@ test('a locked shared Skill added by the update reaches the space and every prof
   assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method!=='GET'&&request.path.startsWith('/api/skills')).map(request=>`${request.method} ${request.path}`),[],'a later start writes no Skill and no lock');
   // ADR 0040: a lock an Administrator takes off afterwards in the Engine's own dashboard stays off: a later start locks
   // nothing again.
-  fake.settings.skillLocks.delete(`${agent}:business-lines`);
+  await unlock(fake,agent,'business-lines');
   const read=fake.settings.managementRequests.length;
   assert.equal((await cleanUpProfiles(database([agent,own],[main]))).locked,0);
   assert.equal(fake.settings.skillLocks.has(`${agent}:business-lines`),false,'the Administrator\'s unlock is kept');
@@ -226,8 +233,11 @@ test('a shared space made before the new head gets it once, its parts and lines 
    ['business-lines','---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept lines.\n'],
    ['task-drafts',taskDraftsSkill]
   ]));
-  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
-  for(const name of [main,agent]) fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+  for(const skill of sharedSkillNames) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of sharedSkillNames) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
   const calls=[];
   const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:name==='engine_agent_names'?{data:[],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
   assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
@@ -283,4 +293,80 @@ test('a Company whose shared space is not made yet is given nothing here: its sp
   assert.deepEqual([done.given,done.locked,done.pending],[0,0,0]);
   assert.equal(fake.settings.profiles.has(`cs-${main.slice(3)}`),false,'no space is made by the cleanup');
  } finally { await fake.close(); }
+});
+
+// #2983 (CodeRabbit on #2973): a shared Skill written to the space whose space lock the Engine refused, and profiles whose
+// own lock failed past the start's wait, were skipped for good: a later start locked only what it wrote new. The Engine's
+// own lock record says which locks never landed, so a later start finishes them, and a lock an Administrator took off
+// stays off (ADR 0040).
+test('a shared Skill\'s space lock refused at one start is finished at the next, and the profiles are locked on it then', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  fake.settings.skillLockFailOn.add(space);
+  const first=await cleanUpProfiles(database([agent],[main]));
+  assert.ok(first.pending>0,'the start ends with the space\'s lock not placed');
+  assert.equal(fake.settings.skills.get(space).get('task-drafts'),taskDraftsSkill,'the Skill was written to the space');
+  assert.equal(fake.settings.skillLocks.has(`${space}:task-drafts`),false,'and its lock refused');
+  for(const name of [main,agent]) assert.equal(fake.settings.skillLocks.has(`${name}:task-drafts`),false,`${name} not locked on it yet`);
+  fake.settings.skillLockFailOn.clear();
+  const next=await cleanUpProfiles(database([agent],[main]));
+  assert.deepEqual([next.given,next.locked,next.pending],[0,2,0],'nothing new given, both profiles locked, none pending');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`),'the space\'s lock is finished');
+  for(const name of [main,agent]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} holds it locked`);
+  assert.equal(fake.settings.skills.get(space).get('task-drafts'),taskDraftsSkill,'its text is kept');
+  // An Administrator takes the space's lock off: a later start leaves it off and writes no lock.
+  await unlock(fake,space,'task-drafts');
+  const before=fake.settings.managementRequests.length;
+  const later=await cleanUpProfiles(database([agent],[main]));
+  assert.deepEqual([later.given,later.locked,later.pending],[0,0,0]);
+  assert.equal(fake.settings.skillLocks.has(`${space}:task-drafts`),false,'the Administrator\'s unlock on the space is kept');
+  assert.deepEqual(fake.settings.managementRequests.slice(before).filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock')),[],'no lock is written');
+ } finally { fake.settings.skillLockFailOn.clear(); await fake.close(); }
+});
+
+test('profiles whose lock failed past the start\'s wait are locked at the next start, and a lock an Administrator took off stays off', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const third=`ag-${'c'.repeat(28)}2983`;
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines]]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent,third]) {
+   fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${name}:${skill}`);
+  }
+  // The first start gives the space the drafts rule; the Agent's own lock is refused past the start's wait.
+  fake.settings.skillLockFailOn.add(agent);
+  let clock=0;
+  const first=await cleanUpProfiles(database([agent,third],[main]),{waitMs:1,now:()=>clock,pause:async()=>{ clock+=1; }});
+  assert.deepEqual([first.given,first.locked],[1,0],'the space is given the rule, and the start\'s last pass locks nothing more');
+  assert.ok(first.pending>0,'the start ends with the Agent\'s lock not placed');
+  assert.ok(fake.settings.skillLocks.has(`${space}:task-drafts`));
+  for(const name of [main,third]) assert.ok(fake.settings.skillLocks.has(`${name}:task-drafts`),`${name} locked at the first start`);
+  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false,'the Agent\'s lock never landed');
+  // Meanwhile an Administrator takes the third Agent's lock off in the Engine's own dashboard.
+  await unlock(fake,third,'task-drafts');
+  fake.settings.skillLockFailOn.clear();
+  const next=await cleanUpProfiles(database([agent,third],[main]));
+  assert.deepEqual([next.given,next.locked,next.pending],[0,1,0],'only the Agent whose lock never landed is locked');
+  assert.ok(fake.settings.skillLocks.has(`${agent}:task-drafts`),'the unfinished lock is finished');
+  assert.equal(fake.settings.skillLocks.has(`${third}:task-drafts`),false,'the Administrator\'s unlock is kept');
+  // A lock record the Engine cannot read locks nothing: the start waits for it rather than put back an unlock.
+  await unlock(fake,agent,'task-drafts');
+  fake.settings.skillLockRecords.delete(`${agent}:task-drafts`);
+  fake.settings.skillLockRecordFail=true;
+  const unread=await cleanUpProfiles(database([agent,third],[main]));
+  assert.equal(unread.locked,0);
+  assert.ok(unread.pending>0,'an unread record is pending, not taken for a lock that never landed');
+  assert.equal(fake.settings.skillLocks.has(`${agent}:task-drafts`),false);
+ } finally { fake.settings.skillLockFailOn.clear(); fake.settings.skillLockRecordFail=false; await fake.close(); }
 });

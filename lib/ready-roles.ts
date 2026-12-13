@@ -1,5 +1,5 @@
-import { markOf } from './app-mark.mjs';
-import { roleApps, roleTemplates, type RoleId } from './role-templates.mjs';
+import { appByKey } from './app-catalogue.mjs';
+import { roleTemplates, type RoleId } from './role-templates.mjs';
 import type { Language } from './i18n.mjs';
 import { plainLook, type AgentLook } from './agent-look';
 import en from './messages/ready-made.en.json';
@@ -19,7 +19,8 @@ export function readyRoles(language:Language,alone:boolean,looks:Partial<Record<
  const text=catalogues[language];
  return (Object.keys(roleTemplates) as RoleId[]).map(id=>{
   const {category,name}=roleTemplates[id];
-  const apps=roleTemplates[id].apps.map(key=>({key,name:roleApps[key].name,mark:markOf(roleApps[key].name)}));
+  // Each App as Connect apps names and draws it; a key Connect apps does not hold draws no tile (#2983).
+  const apps=roleTemplates[id].apps.flatMap(key=>{ const entry=appByKey(key); return entry&&entry.key!=='own'?[{key,name:entry.name,mark:entry.mark}]:[]; });
   const role=text[`role.${id}`];
   const words=Object.values(catalogues).flatMap(other=>[`role.${id}`,`line.${id}`,`category.${category}`,`hand.${id}`,`handAlone.${id}`].map(key=>other[key]));
   return {id,category,name,role,line:text[`line.${id}`],handoff:(alone&&text[`handAlone.${id}`])||text[`hand.${id}`]||null,apps,

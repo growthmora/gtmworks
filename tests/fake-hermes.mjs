@@ -949,7 +949,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
-  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,lineSkillRemoveFail:false,
+  skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillLockRecords:/** @type {Map<string,boolean>} */(new Map()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,skillLockFailOn:/** @type {Set<string>} */(new Set()),skillLockRecordFail:false,lineSkillRemoveFail:false,
   // #1923: each refresh of the Agent profiles' stored prompts, by the profiles it reached; promptRefreshFail answers 500.
   promptRefreshes:/** @type {string[][]} */([]),promptRefreshFail:false,
   // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
@@ -2369,6 +2369,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.fileBytes.set(full,{body:Buffer.from(bytes)});
     return send(response,200,{ok:true,path,size});
    }
+   // #2983: how far a profile's Skill locks got, as the plugin's route reads the Engine's own lock record
+   // (gtmworks-plugin/skill_locks.py): every Skill whose lock the lock route ever wrote, locked or unlocked, and every lock
+   // a test placed straight into `skillLocks` (a lock that landed). A Skill left out was never locked there.
+   if(url.pathname==='/api/plugins/gtmworks/skill-locks'&&request.method==='GET') {
+    const target=url.searchParams.get('target')??'';
+    if(!/^(co|ag|cs)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:'target must be a Company\'s or an Agent\'s profile, or a Company\'s shared space'});
+    if(!settings.profiles.has(target)) return send(response,404,{detail:`Profile '${target}' does not exist.`});
+    if(settings.skillLockRecordFail) return send(response,500,{detail:'The profile\'s lock record cannot be read: Expecting value'});
+    const locks={};
+    const own=key=>key.startsWith(`${target}:`)?key.slice(target.length+1):null;
+    for(const [key,locked] of settings.skillLockRecords) if(own(key)) locks[own(key)]=locked;
+    for(const key of settings.skillLocks) if(own(key)) locks[own(key)]=true;
+    return send(response,200,{locks});
+   }
    // #1259: a profile's hub Skills with whether each has an update and was changed where it is installed, and the update
    // of one of them, as the plugin's routes answer (gtmworks-plugin/hub.py).
    if(url.pathname==='/api/plugins/gtmworks/hub-skills'&&request.method==='GET') {
@@ -2987,7 +3001,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(skillsPath[1]==='content'&&request.method==='GET') return send(response,200,{name,content:settings.skills.get(found.owner).get(name),path:`/opt/data/profiles/${found.owner}/skills/${name}/SKILL.md`});
     if(skillsPath[1]==='content'&&request.method==='PUT') { if(settings.skillWriteFail.has(name)) return send(response,500,{detail:'No space left on device'}); settings.skills.get(found.owner).set(name,body.content); if(settings.skillWriteLost.has(name)) return send(response,502,{detail:'Bad gateway'}); return send(response,200,{success:true,message:`Skill '${name}' updated.`}); }
     // The lock's sidecar can be unwritable (#1027): the write is refused and the flag stays as it was.
-    if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); return send(response,200,{ok:true,name,locked:body.locked}); }
+    if(skillsPath[1]==='lock'&&request.method==='PUT') { if(settings.skillLockFail||settings.skillLockFailOn.has(scoped)) return send(response,500,{detail:'Could not lock it: skills/.usage.json is not writable.'}); settings.skillLocks[body.locked?'add':'delete'](`${scoped}:${name}`); settings.skillLockRecords.set(`${scoped}:${name}`,body.locked===true); return send(response,200,{ok:true,name,locked:body.locked}); }
    }
    // The model providers a profile is signed in to (hermes_cli/web_routers/models.py, get_model_options): a profile with
    // no credential of its own uses the root profile's, and its current provider without one is listed unauthenticated.

@@ -6,7 +6,7 @@ import { isTaskDraftsSkill, taskDraftsSkill, taskDraftsSkillUpdated } from '../l
 import { indexLimit } from '../lib/business-lines-skill.mjs';
 import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill } from '../lib/engine/skills.mjs';
+import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill, readSkillLocks, finishSpaceLock } from '../lib/engine/skills.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
@@ -234,7 +234,7 @@ test('a task-drafts Skill the space held before the name was reserved keeps its 
   const theirs='---\nname: task-drafts\ndescription: A hub Skill an Administrator installed\n---\nTheirs.\n';
   fake.settings.skills.set(space(rs),new Map([['company-knowledge',knowledgeSkill({})],['business-lines',noBusinessLines],['task-drafts',theirs]]));
   const logged=[]; const error=console.error; console.error=(...line)=>{ logged.push(line.join(' ')); };
-  try { assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[]}); }
+  try { assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:['company-knowledge','business-lines']}); }
   finally { console.error=error; }
   assert.equal(skillOf(fake,rs,'task-drafts'),theirs,'their text is kept');
   assert.deepEqual(logged,[`Shared Skill name held by a Skill gtmworks did not write, kept as it is: ${space(rs)} task-drafts`],'and the worker\'s log says the rule is not there');
@@ -250,12 +250,12 @@ test('a head that cannot be written does not drop the Skills the space was given
   const old='---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept.\n';
   fake.settings.skills.set(space(rs),new Map([['business-lines',old]]));
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge','task-drafts']});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge','task-drafts'],held:['company-knowledge','business-lines','task-drafts']});
   assert.equal(skillOf(fake,rs),knowledgeSkill({}),'the Company knowledge is given');
   assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),'and locked on the space');
   assert.equal(skillOf(fake,rs,'business-lines'),old,'the Skill it could not write keeps its text');
   fake.settings.skillWriteFail.clear();
-  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[]});
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames});
   assert.match(skillOf(fake,rs,'business-lines'),/Settings › Business lines/,'the next start writes the head');
  } finally { fake.settings.skillWriteFail.clear(); await fake.close(); }
 });
@@ -277,5 +277,32 @@ test('the driver asks the Engine about reserved names only, and a refused key is
   assert.deepEqual(await writeSharedSkill(refused,{space:space(rs),name:'company-knowledge',content:'x'}),{state:'refused'});
   assert.deepEqual(await releaseSharedSkill(refused,{profile:lead,skill:'team-lessons'}),{state:'refused'});
   assert.deepEqual(await provideSharedSpace({...hermes,address:'http://8.8.8.8:8642',managementAddress:undefined},{name:space(rs)}),{state:'unreachable',folder:null});
+ } finally { await fake.close(); }
+});
+
+// #2983: the Engine's own lock record, read through the plugin, tells a lock never placed from one a person took off.
+test('a profile\'s or a space\'s lock record says which locks landed, and the driver locks only where none ever did', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  const made=await provideCompanySpace(hermes,{name:space(rs),skills:lockedSkills});
+  await provideProfile(hermes,{name:lead,soul:'',config:profileConfig(lead),shared:{folder:made.folder,skills:sharedSkillNames}});
+  assert.deepEqual(await readSkillLocks(hermes,{target:lead}),{state:'found',locks:Object.fromEntries(sharedSkillNames.map(skill=>[skill,true]))});
+  await fetch(`${fake.managementAddress}/api/skills/lock?profile=${lead}`,{method:'PUT',headers:{Authorization:'Bearer test-only-key','Content-Type':'application/json'},body:JSON.stringify({name:'task-drafts',locked:false})});
+  assert.equal((await readSkillLocks(hermes,{target:lead})).locks['task-drafts'],false,'an unlock is recorded as unlocked');
+  assert.deepEqual(await holdSharedSkill(hermes,{profile:lead,skill:'task-drafts'}),{state:'kept'},'a person\'s unlock is kept');
+  assert.equal(fake.settings.skillLocks.has(`${lead}:task-drafts`),false);
+  // A lock that never landed: no record at all.
+  fake.settings.skillLocks.delete(`${lead}:business-lines`);
+  fake.settings.skillLockRecords.delete(`${lead}:business-lines`);
+  assert.deepEqual(await holdSharedSkill(hermes,{profile:lead,skill:'business-lines'}),{state:'locked'});
+  fake.settings.skillLocks.delete(`${space(rs)}:business-lines`);
+  fake.settings.skillLockRecords.delete(`${space(rs)}:business-lines`);
+  assert.deepEqual(await finishSpaceLock(hermes,{space:space(rs),skill:'business-lines'}),{state:'locked'});
+  assert.deepEqual(await finishSpaceLock(hermes,{space:space(rs),skill:'business-lines'}),{state:'unchanged'});
+  assert.deepEqual(await readSkillLocks(hermes,{target:space(aleem)}),{state:'missing',locks:null},'a space the Engine does not have');
+  for(const target of ['default','writer']) assert.deepEqual(await readSkillLocks(hermes,{target}),{state:'failed',locks:null},target);
+  assert.deepEqual(await finishSpaceLock(hermes,{space:lead,skill:'business-lines'}),{state:'failed'},'only a space');
+  assert.deepEqual(await readSkillLocks({...hermes,key:'wrong-key'},{target:lead}),{state:'refused',locks:null});
  } finally { await fake.close(); }
 });
