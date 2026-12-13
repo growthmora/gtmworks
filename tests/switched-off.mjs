@@ -8,7 +8,7 @@ import ts from 'typescript';
 // The product's code: what the install runs for a person or an Agent. Tests, fixtures and migrations are not. The old
 // board's and the old Conversation record's checks read this; the Channel check reads every file of the scripts too
 // (`productAndScripts`), the install proof and the design comparison tool among them.
-export const productCode = ['app', 'components', 'lib', 'worker', 'middleware.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
+export const productCode = ['app', 'components', 'lib', 'worker', 'proxy.ts', 'instrumentation.ts', 'server.js', 'scripts/web-server.mjs'];
 const code = /\.(?:[cm]?[jt]sx?)$/;
 
 /** Every code file under `roots`. @param {string[]} roots */

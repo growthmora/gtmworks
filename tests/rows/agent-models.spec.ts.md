@@ -3,9 +3,11 @@ promise: On the app (#29): the Owner gives a provider key, which reaches the Eng
 promise, and reads every Agent's sub-agent settings (#1055: every Agent has them, and no page draws a switch)
 promise, each model save checked for the provider and model the Engine's profile holds, since the page names only the model (#2939)
 promise; a Manager and a Viewer read every key state and model with no control, and the server refuses their change.
+promise, the Writer's own choices are read once the Owner reaches for its picker (#2997).
 runtime: —
 also guarded by: agent-models.test.mjs (the calls and profiles)
 also guarded by; supabase/tests/agent_models.sql (the permission per Role and the log rows)
+decision: extended (#2997)
 
 ## Cases
 

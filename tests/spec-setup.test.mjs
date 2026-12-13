@@ -19,9 +19,12 @@ const nodeTests = readdirSync('tests').filter(name => name.endsWith('.test.mjs')
 const linesMatching = (files, pattern) => files.flatMap(({ path, text }) =>
  text.split('\n').flatMap((line, at) => pattern.test(line) ? [`${path}:${at + 1}: ${line.trim()}`] : []));
 
-// settings-engine-fanout.spec.ts measures Settings with the shared space's profile and no recorded space: with the space a
-// real Company has, its Models section is not done within its second (#3109).
-const noRecordedSpace = new Set(['tests/settings-engine-fanout.spec.ts']);
+// These start with the shared space's profile and no recorded space, and set the profile themselves:
+//  - settings-engine-fanout.spec.ts measures Settings so; with the space a real Company has, its Models section is not done
+//    within its second (#3109);
+//  - settings-providers-reads.spec.ts reads an Owner's Models before the worker records the space (#3020, #2997), then
+//    records it with giveSharedSpace.
+const noRecordedSpace = new Set(['tests/settings-engine-fanout.spec.ts', 'tests/settings-providers-reads.spec.ts']);
 test('no spec records a Company\'s shared space by hand: giveSharedSpace gives it', () => {
  assert.deepEqual(linesMatching(specs, /insert into public\.company_shared_spaces|record_shared_space\(/), []);
  // The space's profile set by name, or in a loop over the Company's profiles that names it (learning.spec.ts did so).

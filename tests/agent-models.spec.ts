@@ -106,7 +106,10 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/anthropic/claude-opus-4.6');
  expect(fake.settings.profiles.get(space)?.model,'the shared space holds no model for Agents to follow').toBe('openai/gpt-5.5');
  await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on anthropic/claude-opus-4.6.');
- await page.getByRole('combobox',{name:'Model for Writer'}).selectOption({label:'openai/gpt-5.5'});
+ // #2997: the Writer's own choices are read once the Owner reaches for its picker, not with the section's first read.
+ const writerModel=page.getByRole('combobox',{name:'Model for Writer'});
+ await writerModel.hover();
+ await writerModel.selectOption({label:'openai/gpt-5.5'});
  await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/openai/gpt-5.5');
  // The page shows the model the Agent's profile holds at once (#661), and the log row is there once its "Saving" goes.
  await expect(page.locator(`#mdl-agent-${writer}-model`)).toHaveText(shownAs('openai/gpt-5.5'));

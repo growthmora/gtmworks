@@ -146,6 +146,21 @@ test('a partial read never replaces the last good read the part shows, and with 
  await expect.element(other.getByTestId('state')).toHaveTextContent('read');
 });
 
+// #2997: a part drawn from a partial read (unread model choices, a quota not read) is not left as it is: it is asked again
+// after the same pause a failed read waits, and a whole read then replaces it.
+test('a partial read drawn with nothing kept is asked again, and the whole read replaces it',async()=>{
+ const answers=held();
+ const screen=await render(draw('person-a',partUrl('co-partial-again','about',{agent:'a'})));
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]('half a read',true);
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('half a read');
+ await expect.poll(()=>answers.length,{timeout:6000}).toBe(2);
+ answers[1]('whole read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('whole read');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+ await screen.unmount();
+});
+
 // The page itself draws a part with what the web process kept (#2477): it is in the first bytes, so the browser asks for no
 // kept read after it, only for the new one, and the part says it is being read again.
 test('a part the page drew with a kept read shows it at once, asks no one for it, and the new read replaces it',async()=>{

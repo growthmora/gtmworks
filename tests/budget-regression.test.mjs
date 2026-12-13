@@ -37,6 +37,23 @@ test('the issue names the failed budgets, the commit and the run', () => {
   assert.match(issue.body, /actions\/runs\/1\b/);
 });
 
+// CodeRabbit's review of #3105 (#2927): the issue opens as `ready-for-agent`, so, as a full suite ticket, it carries an
+// acceptance list and the Hermes charter (ADR 0044); a later failure's comment repeats neither.
+test('the issue it opens carries an acceptance list and the Hermes charter; the comment of a later failure does not', t => {
+  const issue = regressionIssue({ ...run, budgets: ['board opens within its budget (navigation.spec.ts:12)'] });
+  assert.ok(issue.ticket.startsWith(issue.body), 'the ticket is the report, then its lists');
+  assert.match(issue.ticket, /\n## Acceptance\n\n- \[ \] The navigation budgets pass again on `main`/);
+  assert.match(issue.ticket, /## Hermes charter\n\nEvery gtmworks ticket carries these lines/);
+  assert.doesNotMatch(issue.body, /## Hermes charter|## Acceptance/);
+  const file = reportFile(t, JSON.stringify(report));
+  assert.match(cli(file, '--ticket'), /## Hermes charter/);
+  assert.doesNotMatch(cli(file), /## Hermes charter/);
+  const step = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.budgets.steps.find(item => item.name === 'open or update the budget-regression issue').run;
+  assert.match(step, /ticket=\$\(node scripts\/budget-regression\.mjs --ticket --log /);
+  assert.match(step.split('\n').find(line => line.includes('gh issue create')), /--body "\$ticket"/, 'the issue opens with the ticket');
+  assert.match(step.split('\n').find(line => line.includes('gh issue comment')), /--body "\$body"/, 'a later failure comments the report alone');
+});
+
 test('the command line reads the report and prints the title on its own when asked', t => {
   const file = reportFile(t, JSON.stringify(report));
   assert.match(cli(file), /These budgets failed:\n- board › board opens within its budget \(navigation\.spec\.ts:12\)/);

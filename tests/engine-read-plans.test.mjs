@@ -4,7 +4,7 @@ import { engineServing } from './engine-records.mjs';
 import { companyEngine, inReadScope } from '../lib/engine/handle.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
-import { readCompanySignIns } from '../lib/company-sign-in.mjs';
+import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
 import { readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
@@ -57,7 +57,8 @@ const service={rpc:async()=>({data:null,error:null})};
 
 // Each part with how it is read for the Company; the answers are compared whole.
 const parts={
- signIns:db=>readCompanySignIns(db,{company}),
+ // As the route reads it, with the shared space's key quota (#2702).
+ signIns:db=>readCompanySignIns(db,{company,keysOut:true}),
  keys:db=>readCompanyKeys(db,service,{company}),
  providers:db=>readProviderModels(db,{company}),
  models:db=>readCompanyModels(db,{company,owner:true}),
@@ -165,10 +166,11 @@ test(`the parts of Models read together ask the Engine for each route once, and 
  try {
   seed(fake);
   const db=database();
-  const names=['signIns','models','keys','providers','speech'];
-  const alone=await Promise.all(names.map(name=>parts[name](db)));
+  const names=['signIns','keysOut','models','keys','providers','speech'];
+  const read=name=>name==='keysOut'?readCompanyKeysOut(db,{company}):parts[name](db);
+  const alone=await Promise.all(names.map(read));
   fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
-  const together=await Promise.all(names.map(name=>inReadScope(()=>parts[name](db))));
+  const together=await Promise.all(names.map(name=>inReadScope(()=>read(name))));
   assert.deepEqual(together,alone,'the same answers');
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batches');
   const asked=fake.settings.batches.flat();
@@ -192,7 +194,7 @@ async function fakeOpenCode(served) {
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
  return {base:`http://127.0.0.1:${server.address().port}/zen/go/v1`,asked,close:()=>new Promise(done=>server.close(done))};
 }
-test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go key asks the Engine for the key once for all, the provider once, and offers the same models`,async()=>{
+test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go key asks the Engine for the key in its one call, the provider once, and offers the same models`,async()=>{
  const fake=await engineServing(company); const go=await fakeOpenCode(['glm-5.3','gemini-4-argon']);
  try {
   seed(fake);
@@ -204,28 +206,58 @@ test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go ke
   holdKey('sk-go-test-call-by-call-0123456789');
   fake.settings.reveals.length=0; fake.settings.managed.length=0;
   const alone=await readCompanyModels(db,{company,owner:true});
-  const aloneReveals=fake.settings.managed.filter(call=>call.path==='/api/env/reveal').length;
-  assert.equal(aloneReveals,2*(AGENTS+1),'call by call, the Engine is asked for the key and the address of each profile and of the shared space');
-  assert.equal(go.asked.length,1,'a key the profiles share is one read of the provider');
-  assert.ok(alone.models.agents.every(agent=>agent.options.some(option=>option.served)),'the models are marked as the provider serves them');
+  assert.equal(fake.settings.managed.filter(call=>call.path==='/api/env/reveal').length,2,'call by call, the Engine is asked for the shared space\'s key and address alone (#2997)');
+  assert.equal(go.asked.length,1);
+  assert.ok(alone.models.default.options.some(option=>option.served),'the models are marked as the provider serves them');
   holdKey('sk-go-test-in-one-call-0123456789');
   go.asked.length=0; fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.reveals.length=0;
   const together=await inReadScope(()=>readCompanyModels(db,{company,owner:true}));
   assert.deepEqual(together,alone,'the same models');
-  assert.deepEqual(fake.settings.managed.filter(call=>call.path?.startsWith('/api/env/reveal')),[],'no call to the Engine for a key or an address');
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
   assert.equal(fake.settings.batches.length,1);
-  assert.equal(fake.settings.batches[0].filter(path=>path.startsWith('/api/env/reveal')).length,2*(AGENTS+1),'the keys and addresses of every profile asked in that one call');
-  assert.equal(go.asked.length,1,'the provider is read once for the key all of them share');
-  assert.deepEqual(go.asked,['Bearer sk-go-test-in-one-call-0123456789'],'with the key the Engine holds');
-  // Within the five minutes the provider is not asked again, and the Engine is still asked once for all the keys.
-  go.asked.length=0; fake.settings.batches.length=0;
-  assert.deepEqual(await inReadScope(()=>readCompanyModels(db,{company,owner:true})),alone,'the same models again');
+  assert.equal(fake.settings.batches[0].filter(path=>path.startsWith('/api/env/reveal')).length,2,'the space\'s key and address asked in that one call');
+  assert.deepEqual(go.asked,['Bearer sk-go-test-in-one-call-0123456789'],'the provider read once, with the key the Engine holds');
+  // Each Agent's picker reads its own list in one call of its own; the provider is not asked again for the key they share.
+  go.asked.length=0;
+  for(const row of people.slice(0,3)) {
+   fake.settings.batches.length=0;
+   const own=await inReadScope(()=>readCompanyModels(db,{company,agent:row.agent,owner:true}));
+   assert.equal(fake.settings.batches.length,1,`${row.name}: one call`);
+   assert.deepEqual(own.models.agents[0].options.filter(option=>option.provider==='opencode-go').map(option=>option.model),['glm-5.3','gemini-4-argon'],'what the provider does not serve is not offered');
+  }
   assert.equal(go.asked.length,0,'kept: the provider is not read again');
-  assert.equal(fake.settings.batches.length,1,'one call to the Engine');
-  const lists=together.models.agents.map(agent=>agent.options.filter(option=>option.provider==='opencode-go').map(option=>option.model));
-  assert.deepEqual(lists[0],['glm-5.3','gemini-4-argon'],'what the provider does not serve is not offered');
+  assert.deepEqual(together.models.default.options.filter(option=>option.provider==='opencode-go').map(option=>option.model),['glm-5.3','gemini-4-argon']);
  } finally { await go.close(); await fake.close(); }
+});
+
+// #2997: the Models screen's first read asks only what it shows. Measured on the pinned image with 19 Agents, it asked 154
+// routes: each Agent's model list (about 60 ms of the Engine's own work each), the Engine's description of its settings
+// (118 KB each) and image backend; the routes are CPU-bound in the dashboard's one process. The description is read once,
+// and no Agent's own list is read: each Agent's picker reads its own (\`agentModel\`).
+test(`the Models screen's first read for ${AGENTS} Agents asks one settings description, the shared space's list alone, and the cheap reads of each profile`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  fake.settings.batches.length=0;
+  await inReadScope(()=>readCompanyModels(db,{company,owner:true}));
+  assert.equal(fake.settings.batches.length,1);
+  const asked=fake.settings.batches[0];
+  const kind=path=>path.split('?')[0];
+  const count=Object.fromEntries([...new Set(asked.map(kind))].map(route=>[route,asked.filter(path=>kind(path)===route).length]));
+  assert.deepEqual(count,{
+   '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
+   '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
+   '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
+  },'one description, the shared space\'s list, and each profile\'s config, saved settings, image backend and sign-in');
+  assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
+  assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1,`${asked.length} routes`);
+  // One Agent's picker: its own list beside the space's, in its one call.
+  fake.settings.batches.length=0;
+  await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));
+  assert.deepEqual(fake.settings.batches[0].filter(path=>kind(path)==='/api/model/options').sort(),[`/api/model/options?profile=${people[0].profile}`,`/api/model/options?profile=${space}`].sort());
+ } finally { await fake.close(); }
 });
 
 // #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:

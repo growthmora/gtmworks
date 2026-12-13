@@ -8,4 +8,6 @@ export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notC
 export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean};
 export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine?:boolean,unread?:boolean};
 export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean}):Promise<CompanySignIns>;
+export type CompanyKeysOut={keysOut:string[]|null,noEngine?:true};
+export function readCompanyKeysOut(db:SupabaseClient,request:{company:string}):Promise<CompanyKeysOut>;
 export function changeCompanySignIn(db:SupabaseClient,request:{company:string,provider:unknown,intent:unknown,session?:unknown,account?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;
