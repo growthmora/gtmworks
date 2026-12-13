@@ -35,7 +35,8 @@ const mainRef=`ghcr.io/${repo}:main@sha256:${mainHex}`;
 const mainSandboxRef=`ghcr.io/${repo}-sandbox:main@sha256:${sandboxHex}`;
 const mainAddonRef=`ghcr.io/${repo}-plan-board:0.1.0@sha256:${mainAddonHex}`;
 
-// Every system tool but docker, curl and the schedulers the updater is put in (#443), so a test can take Docker away without taking sh, sed or node with it.
+// Every system tool but docker, curl and the schedulers the updater is put in (#443), and date, which each machine's
+// own bin shadows with its clock (#3138), so a test can take Docker away without taking sh, sed or node with it.
 const tools=mkdtempSync(join(tmpdir(),'gtmworks-get-tools-'));
 process.on('exit',()=>rmSync(tools,{recursive:true,force:true}));
 for(const folder of ['/usr/local/bin','/usr/bin','/bin']) {
@@ -235,6 +236,13 @@ const fakeLoginctl=`#!/bin/sh
 printf 'loginctl %s\\n' "$*" >> "$SCHEDULER_LOG"
 case "$1" in show-user) echo no;; *) exit 1;; esac
 `;
+// The machine's clock (#3138): once a test sets it, CLOCK_FILE holds the one instant, in seconds since the epoch, that
+// every date the updater runs reads, so the test's own timestamps and its updater runs share it and time passes only
+// when the test moves it. Until then date reads the real clock.
+const fakeDate=`#!/bin/sh
+[ -s "$CLOCK_FILE" ] || exec "$REAL_DATE" "$@"
+exec "$REAL_DATE" -d "@$(cat "$CLOCK_FILE")" "$@"
+`;
 const fakeMv=`#!/bin/sh
 case "$#:\${CUT_BEFORE:-}:$1" in
  "2:$2:"*/.gtmworks-download.*/"$2") kill -9 "$PPID"; exit 9;;
@@ -282,18 +290,28 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  if(docker) writeFileSync(join(bin,'docker'),fakeDocker,{mode:0o755});
  writeFileSync(join(bin,'curl'),fakeCurl,{mode:0o755});
  writeFileSync(join(bin,'mv'),fakeMv,{mode:0o755});
+ writeFileSync(join(bin,'date'),fakeDate,{mode:0o755});
  writeFileSync(join(bin,'systemctl'),fakeSystemctl,{mode:0o755});
  writeFileSync(join(bin,'loginctl'),fakeLoginctl,{mode:0o755});
  if(cron) writeFileSync(join(bin,'crontab'),fakeCrontab,{mode:0o755});
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
   UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
- const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,...logs};
+ const clockFile=join(root,'clock');
+ const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),REAL_DATE:join(tools,'date'),CLOCK_FILE:clockFile,FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
+ // The machine's clock, in seconds since the epoch: the instant a test set, or the real clock until one does.
+ const now=()=>existsSync(clockFile)?Number(readFileSync(clockFile,'utf8')):Math.floor(Date.now()/1000);
+ const freeze=(at=Math.floor(Date.now()/1000))=>{ writeFileSync(clockFile,`${at}\n`); return at; };
  return {root,home,work,dir,env,
   // The Engines watched idle for two hours (#2889): the updater's own record, as an hour of its runs leaves it.
-  idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-7200}\n`),
+  now,
+  // Stops the clock at an instant (now, by default); tick moves it on by whole seconds.
+  freeze,tick:seconds=>freeze(now()+seconds),
+  // The hour on the machine's clock, some hours on, as the updater's date +%H writes it (its time zone, two digits).
+  hour:(later=0)=>spawnSync(join(tools,'date'),['-d',`@${now()+later*3600}`,'+%H'],{env,encoding:'utf8'}).stdout.trim(),
+  idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${now()-7200}\n`),
   line:(args=[],options)=>spawn([getScript,...args],options),
   piped:(args=[],options)=>spawn(['-s','--',...args],{...options,input:getText}),
   gtmworks:(args=[],options)=>spawn([join(home,'.local/bin/gtmworks'),...args],options),
@@ -2020,21 +2038,34 @@ test('an Engine with an Agent working keeps the automatic update waiting, with n
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
+ // One clock for the test and every updater run (#3138): time passes only where the test moves it.
+ const seen=m.freeze();
  m.setRow('button=t auto=t state=idle used=');
  m.idle();
- writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-6*3600}\n`);
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()-6*3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:busy}));
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.deepEqual(m.updates(),['read ','read ']);
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Agent is working \(Engine gtmworks-engine-first: 1 Agent working\)\.$/m);
- assert.match(m.file('.gtmworks-busy-at'),/^[0-9]+\n$/);
+ assert.equal(m.file('.gtmworks-busy-at'),`${seen}\n`,'the time it was last seen working');
  // The Agent is done: the hour counts from when it was last seen working.
- m.clear(); m.clearUpdates();
- ok(m.gtmworks(['updater']));
- assert.deepEqual(m.updates(),['read ','read ']);
- assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 60 minutes to go\.$/m);
- writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ const waits=(log,label)=>{
+  m.clear(); m.clearUpdates();
+  ok(m.gtmworks(['updater']),label);
+  assert.deepEqual(m.updates(),['read ','read '],label);
+  assert.match(m.file('.gtmworks-updater.log'),log,label);
+  assert.equal(m.file('.gtmworks-busy-at'),`${seen}\n`,`${label}: idle runs do not renew the hour`);
+ };
+ waits(/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 60 minutes to go\.$/m,'the same instant');
+ // The minutes are whole minutes, counted down: one second on, 59 are left to go (the CI failure, when a real second
+ // passed between the runs), and one second before the hour, 0.
+ m.tick(1);
+ waits(/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 59 minutes to go\.$/m,'a second on');
+ m.freeze(seen+3599);
+ waits(/^The automatic update waits for a quiet hour: the Engines have been idle for 59 minutes, 0 minutes to go\.$/m,'a second before the hour');
+ // At the hour, with no work seen since, the update runs.
+ m.freeze(seen+3600);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
@@ -2046,12 +2077,14 @@ test('an Engine with an Agent working keeps the automatic update waiting, with n
 test('with automatic updates just turned on, the Engines are watched idle for an hour before an update runs', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
+ const begun=m.freeze();
  m.setRow('button=t auto=t state=idle used=');
  m.clear(); m.clearUpdates();
  const waited=m.gtmworks(['updater']);
  ok(waited);
  assert.deepEqual(m.updates(),['read ','read ']);
  assert.match(waited.stdout,/^The automatic update waits for a quiet hour: the Engines have been idle for 0 minutes, 60 minutes to go\.$/m);
+ assert.equal(m.file('.gtmworks-busy-at'),`${begun}\n`,'the watch begins now');
  // Turned off and on again, the watch begins again.
  m.idle();
  m.setRow('button=t auto=f state=idle used=');
@@ -2062,11 +2095,13 @@ test('with automatic updates just turned on, the Engines are watched idle for an
 test('an update due for 24 hours with no quiet hour runs at 04:00, once no Agent works and no one acted in 5 minutes', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- const hour=String(new Date().getHours()).padStart(2,'0');
+ // The test and the updater read one clock (#3138), so the hour and the 25 hours are the same for both.
+ m.freeze();
+ const hour=m.hour();
  // The hour as a person writes it, 4 rather than 04, is read the same.
- const unpadded=String(new Date().getHours());
- const other=String((new Date().getHours()+12)%24).padStart(2,'0');
- writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ const unpadded=String(Number(hour));
+ const other=m.hour(12);
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()-25*3600}\n`);
  const run=(row,extra={})=>{ m.setRow(row); m.clear(); m.clearUpdates(); ok(m.gtmworks(['updater'],{extra}),row); };
  // An hour written with a leading zero, as `date +%H` writes it, is read in base ten.
  const zeroed=hour==='08'?'09':'08';
@@ -2185,19 +2220,21 @@ test('an Engine idle on its live check lets the quiet hour pass however its save
  const asked=join(m.root,'asked'), probe=join(m.root,'probe');
  const live={LIVE_WORK:liveIdle,BUSY_ENGINES:staleNote,ENGINES_ASKED:asked,PROBE_SEEN:probe};
  m.setRow('button=t auto=t state=idle used=');
+ // One clock for the test and the updater (#3138), so 50 minutes idle stay 50, and 10 to go stay 10.
+ m.freeze();
  // The previous failure: the saved count alone, read as work, renews the quiet hour run after run.
- writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3000}\n`);
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${m.now()-3000}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
  assert.deepEqual(m.updates(),['read ','read ']);
- assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'work renews the quiet hour');
+ assert.equal(m.file('.gtmworks-busy-at'),`${m.now()}\n`,'work renews the quiet hour');
  // Now the live check says idle while the saved count still says 1: the hour counts on, and the log says how long is
  // left and which signals disagree.
- writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3000}\n`);
+ writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${m.now()-3000}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:live}));
  assert.deepEqual(m.updates(),['read ','read ']);
- assert.ok(Number(m.file('.gtmworks-busy-at'))<=Math.floor(Date.now()/1000)-2990,'a live idle answer does not renew the quiet hour');
+ assert.equal(m.file('.gtmworks-busy-at'),`${m.now()-3000}\n`,'a live idle answer does not renew the quiet hour');
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: the Engines have been idle for 50 minutes, 10 minutes to go\. Signals that disagree: Engine gtmworks-engine-first is idle on its live check, though its saved count says 1 Agent working\.$/m);
  assert.match(m.gtmworks(['status']).stdout,/^Why it waits: the Engines have been idle for 50 minutes, 10 minutes to go\. Signals that disagree: /m);
  // The Engine was asked live, inside it, as its own user: its name and key on one line, the live answer last, the port
@@ -2208,7 +2245,7 @@ test('an Engine idle on its live check lets the quiet hour pass however its save
  assert.match(sent,/query_gateway_control\(home, "identify"[^\n]*\n[\s\S]*query_gateway_control\(home, "active-work", timeout=8\)\nafter = who\(\)/);
  assert.doesNotMatch(sent,/profile|goal|session/,'the query is the unscoped one, and nothing of the work but its kind leaves the Engine');
  // The hour has passed on live idle answers alone: the next eligible run updates, with nobody stepping in.
- writeFileSync(join(m.dir,'.gtmworks-busy-at'),`${Math.floor(Date.now()/1000)-3600}\n`);
+ m.tick(600);
  rmSync(asked);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:live}));
@@ -2223,16 +2260,18 @@ test('an Engine whose work cannot be known holds the automatic update and its fa
  ok(m.line(['--version','v1.2.3']));
  engineFolder(m);
  const unverified='Unverified: Engine gtmworks-engine-first: its live check did not answer, and its saved count alone is no proof it is idle';
+ // The test and the updater read one clock (#3138), so the fallback hour is the updater's hour.
+ const at=m.freeze();
  m.setRow('button=t auto=t state=idle used=');
  m.idle();
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified}}));
  assert.deepEqual(m.updates(),['read ','read ']);
  assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Engine's work could not be checked \(Engine gtmworks-engine-first: its live check did not answer, and its saved count alone is no proof it is idle\)\.$/m);
- assert.ok(Number(m.file('.gtmworks-busy-at'))>=Math.floor(Date.now()/1000)-60,'an Engine not known to be idle renews the quiet hour');
+ assert.equal(m.file('.gtmworks-busy-at'),`${at}\n`,'an Engine not known to be idle renews the quiet hour');
  // Due for 24 hours, at the fallback hour: an Engine not checked live whose saved count says an Agent works holds it.
- const hour=String(new Date().getHours()).padStart(2,'0');
- writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ const hour=m.hour();
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${at-25*3600}\n`);
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Unverified: Engine gtmworks-engine-first: its live check did not answer, and its saved count says 1 Agent working',GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
  assert.deepEqual(m.updates(),['read ','read ']);
@@ -2240,14 +2279,15 @@ test('an Engine whose work cannot be known holds the automatic update and its fa
  // Engine can hold the install's updates for good.
  const fallen=machine(t);
  ok(fallen.line(['--version','v1.2.3']));
+ fallen.freeze(at);
  engineFolder(fallen);
  fallen.setRow('button=t auto=t state=idle used=');
- writeFileSync(join(fallen.dir,'.gtmworks-auto-due'),`${Math.floor(Date.now()/1000)-25*3600}\n`);
+ writeFileSync(join(fallen.dir,'.gtmworks-auto-due'),`${at-25*3600}\n`);
  fallen.clear(); fallen.clearUpdates();
  ok(fallen.gtmworks(['updater'],{extra:{BUSY_ENGINES:unverified,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}}));
  assert.deepEqual(fallen.updates(),['read ','read ','checked ','read ','read ','updated v1.10.0']);
- // The steps below are about the quiet hour, not the fallback (#3159): the 24 hours this one made due go, or from 04:00
- // to 04:59, the fallback's default hour, they would update.
+ // What follows asks the quiet hour alone: the update is due from now, not for 24 hours, so the fallback hour (04:00 by
+ // default) has no say whatever the hour the test runs at (#3138).
  rmSync(join(m.dir,'.gtmworks-auto-due'));
  // The app that reads the answers does not answer: a running Engine is not known to be idle.
  m.idle();
