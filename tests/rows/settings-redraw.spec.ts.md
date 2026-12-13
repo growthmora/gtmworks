@@ -1,9 +1,11 @@
 file: `settings-redraw.spec.ts`
-promise: A change made inside Settings at their own address, after a move inside them, is drawn again in place with no reload of the page: an Invite link joins Members, a Company's new name shows in Settings at once and in the sidebar once they close, and an Agent removed leaves the Agents list it moves to and the sidebar; a section the router kept from before a change is read afresh when reached again; in Settings opened over a page the sidebar shows a new name at once (#3035); a link made in Settings loaded at their address, before any move, stays shown (#3144).
+promise: A change made inside Settings at their own address, after a move inside them, is drawn again in place with no reload of the page: an Invite link joins Members, a Company's new name shows in Settings at once and in the sidebar once they close, and an Agent removed leaves the Agents list it moves to and the sidebar; a section the router kept from before a change is read afresh when reached again; in Settings opened over a page the sidebar shows a new name at once (#3035).
+promise; an Invite link made in Settings loaded at their address, before any move inside, stays shown as the table is read again (#3144).
 runtime: —
 also guarded by: components/settings-redraw.test.tsx (which redraw is used where)
 also guarded by, settings-apps.spec.ts (the Apps drawn again with no reload, #2897)
 decision: new (#3035)
+decision, extended (#3144)
 
 ## Cases
 

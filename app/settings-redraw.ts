@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 // Company is under them, router.refresh() reads the page and every layout again (the sidebar's Company name and Agents).
 // Settings reached at their own address are drawn over the Company's frame (app/c/[slug]/[[...section]] at `settings`, which
 // carries `data-settings-frame`), and a move inside them is drawn over that frame by app/c/[slug]/@settings/(.)settings.
-// Next 16 cannot read that address afresh again: a refresh, or a replace to it once its kept copy is stale, asks the frame again at the Settings address, the
+// Once moved inside them, Next 16 cannot read that address afresh again: a refresh, or a replace to it once its kept copy is stale, asks the frame again at the Settings address, the
 // answer is the Settings drawn over a page, the trees differ, and Next loads the whole page again, losing an open form and
 // cutting off a click made meanwhile. A replace to the same address with nothing stale reads nothing at all: the router keeps
 // what it read for 5 minutes (next.config.ts staleTimes) by the page's search parameters, so a change would not show.
@@ -78,6 +78,8 @@ function redrawsOf(router:Router) {
   inPlace,
   // The page moves to `href` as a link does, and reads it afresh there.
   to:(href:string)=>{
+   // A move is drawn by the page over the frame whichever page drew Settings before, so here a fresh read redraws the
+   // overlay anew as any first move inside them does, and nothing a part held on the address left is lost (#3144).
    if(overFrame()) { fresh(router,href); return; }
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
