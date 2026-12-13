@@ -18,7 +18,7 @@ end with that path (`lib/team-chat-words.mjs` `withWorkCopies`). The Agent opens
 | The Agent's read on the first turn | **yes** | In the Run whose words gtmworks builds, the Agent's terminal runs `unzip -p "<the path its words give>" word/document.xml` on each DOCX, in the sandbox, and its result holds each marker; the model's next call holds it. The command never names the marker (question 2). |
 | What the page draws | **unchanged** | The stored message still opens with the `@file:` lines (the chips) and holds a text file's words under the Engine's `--- Attached Context ---`; with the Engine's blocks and gtmworks's block of copies cut, the words drawn are the Member's alone (question 2). |
 | A name taken | **numbered** | The same name again is numbered by the Engine and the copy takes that name; the first copy keeps its bytes, and a second binary file lands beside it (question 3). |
-| A copy that cannot be made | **no turn** | With the sandbox stopped the send answers `unreachable` and the chat gains no row: gtmworks starts no turn with a file the Agent cannot open (question 4). |
+| A copy that cannot be made | **staging fails** | With the sandbox stopped the staging answers `unreachable` and the chat gains no row (question 4). The sender starts a Run only on staging that attached, which `tests/team-chat-sends.test.mjs` guards; the probe does not call the sender. |
 
 Measured on 2026-12-13 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, with the fake model of `engine-stack/`, the install's managed configuration
@@ -61,12 +61,12 @@ managed terminal: backend: ssh  ssh_sync_files: false
 1: as the sandbox user: /opt/data/profiles/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1).docx -> absent, ~/.hermes/attachments/sample (1).docx -> absent
 YES 1-before: the path the Engine gives for a Team chat file (its own disk, or the hint's home path) is not in the Work sandbox, so the Agent's terminal cannot open it and the marker never reaches the model
 2: attachTeamChatFiles answered {"state":"attached","refs":["@file:`profiles/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-2.docx`","@file:`profiles/ag-cccccccccccccccccccccccccccccccc/attachments/تقرير الحملة (نهائي).docx`","@file:`profiles/ag-cccccccccccccccccccccccccccccccc/attachments/brief notes.txt`"],"paths":["/work/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-2.docx","/work/ag-cccccccccccccccccccccccccccccccc/attachments/تقرير الحملة (نهائي).docx","/work/ag-cccccccccccccccccccccccccccccccc/attachments/brief notes.txt"]}
-2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-2.docx: sha256 b996410fe42e78a6a4332970898c70eb68cdf57a5d04cb49aa359827ac84a933 (sent b996410fe42e78a6a4332970898c70eb68cdf57a5d04cb49aa359827ac84a933), owner pn
-2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/تقرير الحملة (نهائي).docx: sha256 b535d7762119cc0329c76ef9762899e551828d06d326ecc65254e2ceb3406eed (sent b535d7762119cc0329c76ef9762899e551828d06d326ecc65254e2ceb3406eed), owner pn
-2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/brief notes.txt: sha256 214d3669a087cec1c964ab7c6d6bfa48dc4882db2f520b36933b6398ebf680b0 (sent 214d3669a087cec1c964ab7c6d6bfa48dc4882db2f520b36933b6398ebf680b0), owner pn
+2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-2.docx: sha256 3558e5dc036f0611cf372243c33556cfb734753cd699a596ff29664dc610e782 (sent 3558e5dc036f0611cf372243c33556cfb734753cd699a596ff29664dc610e782), owner pn
+2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/تقرير الحملة (نهائي).docx: sha256 6939411eb9e1cb4c5f7d85ecb6d29d3f44d9a9f970684876b78faafb22668cfb (sent 6939411eb9e1cb4c5f7d85ecb6d29d3f44d9a9f970684876b78faafb22668cfb), owner pn
+2: the sandbox holds /work/ag-cccccccccccccccccccccccccccccccc/attachments/brief notes.txt: sha256 8c5ca2decfbf6d6697f1d728ca19ba869409eb30bf9afc8b8fd472250411ab9d (sent 8c5ca2decfbf6d6697f1d728ca19ba869409eb30bf9afc8b8fd472250411ab9d), owner pn
 YES 2-copied: each file of the send is in the Agent's own attachments folder of the work folder, byte for byte, under the name the Engine kept, at the path the words give
-2: the Agent's terminal answered {"output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>The launch code is sample-3f584a64.</w:t></w:r></w:p></w:b
-2: the Agent's terminal answered {"output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>The launch code is arabic-a1c4b3c3.</w:t></w:r></w:p></w:b
+2: the Agent's terminal answered {"output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>The launch code is sample-1910ffe2.</w:t></w:r></w:p></w:b
+2: the Agent's terminal answered {"output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>The launch code is arabic-8bd283cb.</w:t></w:r></w:p></w:b
 2: the Run completed; the model's calls holding each marker: {"sample":2,"arabic":1}
 YES 2-read: on its first turn the Agent's terminal, in the sandbox, opens each DOCX at the path its words give and extracts the marker, a name with brackets and one in Arabic included
 2: the stored message opens with its @file: lines: true; drawn without its blocks: "Message from Mona: read both documents\nCALL terminal {\"command\":\"unzip -p \\\"/wor"…
@@ -74,6 +74,6 @@ YES 2-drawn: the chat keeps the @file: lines (the page's chips), the text file's
 3: the same name again answered {"state":"attached","refs":["@file:`profiles/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-3.docx`","@file:profiles/ag-cccccccccccccccccccccccccccccccc/attachments/second.pdf"],"paths":["/work/ag-cccccccccccccccccccccccccccccccc/attachments/sample (1)-3.docx","/work/ag-cccccccccccccccccccccccccccccccc/attachments/second.pdf"]}
 YES 3-collision: a name taken is numbered, never written over: the first copy keeps its bytes, and a second binary file lands beside it
 4: with the sandbox stopped, attachTeamChatFiles answered {"state":"unreachable"}; the chat gained 0 rows
-YES 4-failed-copy: a copy the sandbox cannot take fails the send, so gtmworks starts no Run with a file the Agent cannot open
+YES 4-failed-copy: a copy the sandbox cannot take fails the staging and the chat gains no row; the sender starts a Run only on staging that attached (tests/team-chat-sends.test.mjs)
 VERDICT: a Team chat file is opened by the Agent at the path its words give, on the first turn, from the pinned Engine and its ssh sandbox
 ```
