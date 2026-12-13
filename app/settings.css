@@ -436,32 +436,52 @@
 .gw .sov .sub-code--cmd { align-self: stretch; font-size: var(--gw-fs-xs); letter-spacing: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .gw .sov .sub-row > .set-hint, .gw .sov .sub-row > .set-err { margin: 0; padding: 0 var(--s3) var(--s2); }
 
-/* The Company's Providers (#617, spec #611): the list and the chosen one's details side by side on a desktop; on a phone
-   the list, and a row opens its details on a page of their own with one Back, the rest of the section out of view. */
-.gw .sov .pv-split { display: grid; grid-template-columns: minmax(0, 248px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
+/* Settings › Providers (#2705): whether the Agents can answer first, a card with a coloured mark, the reason in one
+   line, its one press and each Agent's face with its state; the connected accounts, each row opening in place; then the
+   models and settings, each a closed row showing its value. One column at every width. */
+.gw .sov .panel-card.pvs-card { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
+.gw .sov .pvs-head { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--gw-fs-lg); line-height: 1.4; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .sov .pvs-mark { flex: none; box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%; background: var(--gw-accent); }
+.gw .sov .pvs-mark--stopped { background: none; border: 2px solid var(--gw-text-1); }
+.gw .sov .pvs-mark--fallback { background: var(--gw-wait); }
+.gw .sov .pvs-mark--unknown { background: var(--gw-text-4); }
+.gw .sov .pvs-line { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .sov .pvs-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw .sov .pvs-actions:empty { display: none; }
+.gw .sov .pvs-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s3) var(--s4); margin: 0; padding: var(--s3) 0 0; list-style: none; border-top: 0.5px solid var(--gw-border-2); }
+.gw .sov .pvs-agent { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.gw .sov .pvs-face { position: relative; flex: none; display: inline-flex; }
+.gw .sov .pvs-dot { position: absolute; inset-block-end: -2px; inset-inline-start: -2px; box-sizing: content-box; width: 8px; height: 8px; border: 2px solid var(--gw-bg-pane); border-radius: 50%; background: var(--gw-accent); }
+.gw .sov .pvs-dot--stopped { box-sizing: border-box; width: 12px; height: 12px; border: 3px solid var(--gw-text-1); background: var(--gw-bg-pane); }
+.gw .sov .pvs-dot--fallback { background: var(--gw-wait); }
+.gw .sov .pvs-dot--unsure { background: var(--gw-text-4); }
+.gw .sov .pvs-agent__t { display: grid; min-width: 0; }
+.gw .sov .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .sov .pvs-agent__s { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .gw .sov .pvs-actions .btn { flex: 1 1 100%; } .gw .sov .pvs-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The connected accounts (#617, #2705): a row per account, its state in words with a dot; pressing it opens it in place. */
+.gw .sov .pv-count { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
 .gw .sov .pv-list { margin: 0; padding: 4px; list-style: none; }
 .gw .sov .pv-list > li { display: block; }
+.gw .sov .pv-list > li + li { border-top: 0.5px solid var(--gw-border-2); }
 .gw .sov .pv-row { width: 100%; text-align: start; }
-.gw .sov .pv-row[aria-current="true"] { background: var(--gw-bg-active); }
 .gw .sov .pv-row .panel-row__d { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; }
-.gw .sov .pv-dot { display: inline-block; width: 6px; height: 6px; margin-inline-end: 4px; border-radius: 50%; background: var(--gw-accent); }
+.gw .sov .pv-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 50%; background: var(--gw-accent); }
 .gw .sov .pv-dot--part { background: var(--gw-wait); }
 .gw .sov .pv-dot--off { background: var(--gw-text-4); }
+.gw .sov .pv-dot--out { box-sizing: border-box; background: none; border: 1.5px solid var(--gw-text-1); }
+.gw .sov .pv-chev .sov-icon, .gw .sov .md-row__chev .sov-icon { transition: transform var(--gw-dur) var(--gw-ease-out); }
+.gw .sov .pv-row[aria-expanded="true"] .pv-chev .sov-icon, .gw .sov .md-row__head[aria-expanded="true"] .md-row__chev .sov-icon { transform: rotate(180deg); }
+.gw .sov .pv-detail { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s1) var(--s2) var(--s3); }
+.gw .sov .pv-detail[hidden] { display: none; }
 /* a Provider's place in the list, with the Owner's one-place moves (#619) */
 .gw .sov .pv-place { display: inline-flex; align-items: center; gap: var(--s1); }
 .gw .sov .pv-move:is(:disabled, [aria-disabled="true"]) { opacity: .45; }
-.gw .sov .pv-row .pv-chev, .gw .sov .pv-detail > .pv-back { display: none; }
-.gw .sov .pv-details { min-width: 0; }
-.gw .sov .pv-detail { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.gw .sov .pv-detail[hidden] { display: none; }
-.gw .sov .pv-head { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-.gw .sov .pv-head__t { display: grid; min-width: 0; }
-.gw .sov .pv-name { margin: 0; font-size: var(--gw-fs-lg); line-height: 1.4; font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
-.gw .sov .pv-name:focus { outline: none; }
-.gw .sov .pv-type { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
 .gw .sov .pv-group { margin: var(--s2) 0 0; font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
 .gw .sov .pv-fact { justify-content: space-between; }
 .gw .sov .pv-fact__v { flex: none; max-width: 60%; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); text-align: end; overflow-wrap: anywhere; }
+.gw .sov .pv-remove { margin: 0; }
 /* a Provider's name, which the Owner changes in its details (#618): the field and its Save on one line */
 .gw .sov .pv-rename { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s2) var(--s3); }
 .gw .sov .pv-rename .set-label, .gw .sov .pv-rename p { margin: 0; }
@@ -473,15 +493,44 @@
 .gw .sov .pv-adv__s .sov-icon { transition: transform var(--gw-dur) var(--gw-ease-out); }
 .gw .sov .pv-adv[open] > .pv-adv__s .sov-icon { transform: rotate(90deg); }
 .gw .sov .pv-adv[open] > .pv-adv__s:dir(rtl) .sov-icon { transform: rotate(-90deg); }
-@media (prefers-reduced-motion: reduce) { .gw .sov .pv-adv__s .sov-icon { transition: none; } }
-@media (max-width: 767px) {
-  .gw .sov .pv-split { grid-template-columns: minmax(0, 1fr); }
-  .gw .sov .pv-split:not([data-open]) .pv-details, .gw .sov .pv-split[data-open] .pv-list { display: none; }
-  .gw .sov .pv-row[aria-current="true"] { background: none; }
-  .gw .sov .pv-row .pv-chev, .gw .sov .pv-detail > .pv-back { display: inline-flex; }
-  .gw .sov-page--models:has(.pv-split[data-open]) > :not(#md-providers),
-  .gw .sov #md-providers:has(.pv-split[data-open]) > :not(.pv-split) { display: none; }
-}
+/* Add an account (#2705): a search box over a grid of providers, each with its logo; choosing one shows its step. */
+.gw .sov .pv-add .modal__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.gw .sov .pv-add .modal__body { display: flex; flex-direction: column; gap: var(--s3); }
+.gw .sov .pv-add__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.gw .sov .pv-add__tile { display: flex; flex-direction: column; align-items: center; gap: var(--s1); width: 100%; padding: var(--s3) var(--s2); border-radius: var(--gw-r-md);
+  box-shadow: var(--gw-ring-hairline); background: var(--gw-bg-pane); color: var(--gw-text-1); text-align: center; }
+.gw .sov .pv-add__name { font-size: var(--gw-fs-sm); line-height: 1.4; font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .sov .pv-add__kind { font-size: var(--gw-fs-xs); line-height: 1.4; color: var(--gw-text-3); }
+.gw .sov .pv-add__step { display: flex; flex-direction: column; gap: var(--s2); }
+.gw .sov .pv-add__step > .sov-back { align-self: flex-start; }
+.gw .sov .pv-add__hint { margin: 0; padding: 0 var(--s3) var(--s3); }
+@media (hover: hover) { .gw .sov .pv-add__tile:hover { background: var(--gw-bg-hover); } }
+
+/* Models and settings (#2705): each setting a closed row with its value, its "Saved" tick after a change, and its body
+   below once opened; a model picker is a search box over the served models, grouped by account. */
+.gw .sov .md-rows { padding: 4px; }
+.gw .sov .md-rows > * + * { border-top: 0.5px solid var(--gw-border-2); }
+.gw .sov .md-rows > .panel-empty { margin: 0; }
+.gw .sov .md-row__head { width: 100%; text-align: start; }
+.gw .sov .md-row__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .sov .md-row__body { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s1) var(--s2) var(--s3); }
+.gw .sov .md-row__body[hidden] { display: none; }
+.gw .sov .md-row__body > p, .gw .sov .md-row__sec > p { margin: 0; }
+.gw .sov .md-row__sec { display: flex; flex-direction: column; gap: var(--s2); }
+.gw .sov .md-saved { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); line-height: 1.4; color: var(--gw-text-2); }
+.gw .sov .md-saved .sov-icon { width: 14px; height: 14px; }
+.gw .sov .md-pick { display: flex; flex-direction: column; gap: var(--s2); }
+.gw .sov .md-search { position: relative; display: flex; align-items: center; }
+.gw .sov .md-search > .sov-icon { position: absolute; inset-inline-start: 10px; width: 16px; height: 16px; color: var(--gw-text-3); pointer-events: none; }
+.gw .sov .md-search__input { width: 100%; padding-inline-start: 34px; }
+.gw .sov .md-pick__list { padding: 4px; }
+.gw .sov .md-group + .md-group { margin-top: var(--s2); border-top: 0.5px solid var(--gw-border-2); padding-top: var(--s2); }
+.gw .sov .md-group__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: var(--s1) var(--s2); }
+.gw .sov .md-group__t { font-size: var(--gw-fs-sm); line-height: 1.4; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .sov .md-group__s { display: inline-flex; align-items: center; font-size: var(--gw-fs-xs); line-height: 1.4; color: var(--gw-text-2); }
+.gw .sov .md-levels { margin: 0; padding: 4px; list-style: none; }
+.gw .sov .md-job__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0 0 var(--s1); }
+@media (prefers-reduced-motion: reduce) { .gw .sov :is(.pv-adv__s, .pv-chev, .md-row__chev) .sov-icon { transition: none; } }
 
 /* Subscription and models (#29): the providers' keys, the default model and each Agent's own, and sub-agents. */
 .gw .sov .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }
@@ -494,7 +543,6 @@
 /* A side job's row (#1262): its name, what the Agents use, and for an Administrator its picker and apply. */
 .gw .sov .md-job { padding: var(--s3); }
 .gw .sov .md-job + .md-job { border-top: 0.5px solid var(--gw-border-2); }
-.gw .sov .md-job > .panel-row__t { margin: 0; }
 .gw .sov .md-job .set-actions { margin-top: var(--s2); }
 .gw .sov .md-agent__pick { display: grid; gap: 4px; flex: none; width: min(220px, 46%); }
 .gw .sov .md-agent__pick .set-input { height: 34px; }

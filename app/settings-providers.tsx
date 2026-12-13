@@ -1,66 +1,56 @@
 'use client';
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { AppTile } from '@/components/app-tile';
-import { markOf as letterOf } from '@/lib/app-mark.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
 import { pollHeader } from '@/lib/person-use.mjs';
 import { SettingsIcon } from './settings-icons';
-import { InfoTip } from './settings-info';
 import { toast } from './toast';
+import { ArchiveConfirm } from './archive-confirm';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
-import { keyAccount, nameKey, nameLimit } from '@/lib/provider-names.mjs';
-import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
+import { nameLimit } from '@/lib/provider-names.mjs';
+import type { Placed } from '@/lib/provider-order.mjs';
 import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
+import { agentsAnswering, type AnsweringAgent } from '@/lib/agents-answering.mjs';
+import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, partial, tileOf, type Entry, type KeyRow } from './settings-accounts';
 import { useSettingsRedraw } from './settings-redraw';
 
-// The Company's Providers (#617, spec #611; GLOSSARY: Provider): one list of the ways its Engine reaches models, a
-// subscription the Company signed in to or an API key it holds, each with its brand's own mark, and the selected one's
-// details beside it on a desktop, or on its own page with one Back on a phone. Nothing here carries a secret: a
-// subscription is a state the server read from the Company's own Engine (#384, ADR 0018), a key is a yes or no
-// (lib/provider-keys.mjs), and a key the Owner types goes straight to the route that hands it to the Engine, then leaves
-// the page. Every change goes through the routes that check the Owner again. Each subscription account is a Provider of
-// its own (#618), so a second ChatGPT or Claude account is a second row and never replaces the first, and the Owner
-// names each Provider in its details; the name is the Company's (lib/provider-names.mjs). The Owner also puts the
-// Providers in order and switches one off and on again in its details (#619, lib/provider-order.mjs); a switched-off
-// Provider keeps its sign-in or key, so switching it on needs no new sign-in.
-
-type KeyRow={provider:string,label:string,set:boolean};
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
-// keysOut: the providers whose key the Engine's pool found out of usage (#2702); null when unread.
-type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine:boolean};
 // Each Provider's models, by the Provider's id (lib/provider-models.mjs); null when unread.
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
 
-// Each subscription shows its product's mark, the reference's ChatGPT and Claude (#424), and its name, both as
-// lib/subscription-providers.mjs describes it (#1081).
-const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
-// `account` is the Engine's id of a subscription account, or `key` for a key: what the Provider's name is kept by.
-// `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
-// for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
-// `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped.
-type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,on:boolean};
-// The list is in the Owner's order (#619): each Provider the Owner placed in its place, then the rest in the Engine's own
-// order, a signed-in subscription before a key (agent/credential_pool.py _normalize_pool_priorities, v0.23.0) and
-// accounts of one kind as the Engine lists them, so a Provider connected after the last ordering comes last. A second
-// account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2.
-function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:string[]|null=null):Entry[] {
- const signed=subscriptions.flatMap((provider):Entry[]=>{
-  if(!signIns||signIns[provider].state==='notConnected') return [];
-  const held=(accounts??[]).filter(row=>row.provider===provider);
-  if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:t(subscriptionById[provider].message),own:t(subscriptionById[provider].message),state:signIns[provider].state,exhausted:false,on:true}];
-  return held.map((row,at)=>{ const placed=at?`${t(subscriptionById[provider].message)} ${at+1}`:t(subscriptionById[provider].message);
-   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,on:providerOn(order,{provider,account:row.account})}; });
- });
- const held=(keys??[]).filter(row=>row.set).map(row=>({id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!keysOut?.includes(row.provider),on:providerOn(order,{provider:row.provider,account:keyAccount})}));
- return inOrder([...signed,...held],order);
-}
-const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
-const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='someAgentsOnly';
+// The Company's connected accounts (#617, spec #611, redesigned by #2705; GLOSSARY: Provider): one row per subscription
+// the Company signed in to or API key it holds, each with its brand's own mark, its name and its state in words
+// (Working, Hit its limit · back at …, Not sure of its state, Off). Pressing a row opens it in place: its kind, when it
+// is back, which Agents run on it now, its switch and place in the failover order, its name, Sign in again or Change the
+// key, and Remove the account, which asks first and names the Agents that will stop. The last row adds an account, in a
+// dialog with a search box and a grid of providers. Nothing here carries a secret: a subscription is a state the server
+// read from the Company's own Engine (#384, ADR 0018), a key is a yes or no (lib/provider-keys.mjs), and a key the Owner
+// types goes straight to the route that hands it to the Engine, then leaves the page. Every change goes through the
+// routes that check the Owner again. Each subscription account is a Provider of its own (#618), and a switched-off
+// Provider keeps its sign-in or key, so switching it on needs no new sign-in (#619).
 
-export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={}}:{company:string,companyName:string,owner:boolean,subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null}) {
+type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine:boolean};
+// Each subscription shows its product's mark and its name, both as lib/subscription-providers.mjs describes it (#1081).
+const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
+
+// An account's state in words (#2705), with its dot: switched off, partly connected (an older sign-in), out of usage
+// (back at the time the Engine gives), not known (its pool could not be read), or working.
+// `answeredAt` is when the Engine last answered the read of the accounts.
+export function accountState(t:(key:string,...values:string[])=>string,entry:Entry,limits:Record<string,string>|null,language:string,answeredAt=0):{text:string,dot:''|'part'|'off'|'out'} {
+ if(!entry.on) return {text:t('providersOff'),dot:'off'};
+ if(partial(entry.state)) return {text:t('providersPartly'),dot:'part'};
+ if(entry.out) { const back=limits?.[entry.provider]; return {text:back?t('providersLimitUntil',clockOf(back,language)):t('providersLimit'),dot:'out'}; }
+ if(entry.out===null) return {text:answeredAt?t('providersUnsureSince',clockOf(answeredAt,language)):t('providersUnsure'),dot:'part'};
+ return {text:t('providersWorking'),dot:''};
+}
+
+export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],limits=null,answeredAt=0,open,onOpen,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
+ subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
+ agents?:AnsweringAgent[],limits?:Record<string,string>|null,answeredAt?:number,open?:string|null,onOpen?:(id:string|null)=>void,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
@@ -76,91 +66,156 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  if(ordering!==null&&ordering===placedNow) setOrdering(null);
  useEffect(()=>{ if(ordering===null) return; const late=setTimeout(()=>setOrdering(null),10000); return ()=>clearTimeout(late); },[ordering]);
  const gate={waiting:ordering!==null,saved:setOrdering,unread:read===null};
- // What the Owner can connect: either subscription, a second account of one already connected included, and a provider
- // with no key.
- const unkeyed=(keys?.keys??[]).filter(row=>!row.set);
- const ids=[...entries.map(entry=>entry.id),...(owner?['add']:[])];
- // The person's choice: none until a row is chosen. A desktop shows the first row's details meanwhile; a phone shows the
- // list. A chosen row a change took away (a disconnect) leaves the choice empty again.
- const [chosen,setChosen]=useState<string|null>(null);
- const selected=chosen&&ids.includes(chosen)?chosen:null;
- const shown=selected??ids[0]??null;
- const list=useRef<HTMLUListElement>(null);
- // Where the focus goes once a choice is drawn: a row that opens a page of its own (a phone, where the list gives way)
- // gives it to that page's name, and Back gives it to the row again. On a desktop both stay in view and the focus stays
- // where it was. Each request is a new object, so the same move asked twice is done twice.
- const [focus,setFocus]=useState<{to:'detail'|'row',id:string}|null>(null);
- useEffect(()=>{
-  if(!focus) return;
-  if(focus.to==='row') { document.getElementById(`pv-row-${focus.id}`)?.focus(); return; }
-  if(list.current&&getComputedStyle(list.current).display==='none') document.getElementById(`pv-d-${focus.id}-name`)?.focus();
- },[focus]);
- // A Provider the Owner just connected from the last row opens in its place, with the focus as if its row were chosen,
- // so the sign-in or key that finished is seen where it now lives.
+ // Which row is open, and whether the Add an account dialog is (false: closed; null: open on its grid; a provider: open
+ // on that provider's step). The page holds both when the status part opens them too; a list drawn alone holds its own.
+ const [ownOpen,setOwnOpen]=useState<string|null>(null); const [ownAdding,setOwnAdding]=useState<string|null|false>(false);
+ const opened=open!==undefined?open:ownOpen; const setOpened=onOpen??setOwnOpen;
+ const adding=addingShown!==undefined?addingShown:ownAdding; const setAdding=onAdding??setOwnAdding;
+ // An account the Owner just connected from the dialog opens in its place once the dialog closes, so the sign-in or key
+ // that finished is seen where it now lives.
  const listed=entries.map(entry=>entry.id).join(' ');
  const [seen,setSeen]=useState(listed);
  if(seen!==listed) {
   setSeen(listed);
   const added=entries.find(entry=>!seen.split(' ').includes(entry.id));
-  if(added&&shown==='add') { setChosen(added.id); setFocus({to:'detail',id:added.id}); }
+  if(added&&adding!==false) { setAdding(false); setOpened(added.id); }
  }
- const open=(id:string)=>{ setChosen(id); setFocus({to:'detail',id}); };
- const back=()=>{ if(selected) setFocus({to:'row',id:selected}); setChosen(null); };
- // A key the Engine's pool found out of usage says so before that it is saved (#2702): it is saved, and no Agent can answer on it.
- const status=(entry:Entry)=>!entry.on?t('providersOff'):partial(entry.state)?t('providersPartly'):entry.exhausted?t('providersExhausted'):entry.kind==='key'?t('providersKeySaved'):t('signInConnected');
- const dot=(entry:Entry)=>!entry.on?' pv-dot--off':partial(entry.state)||entry.exhausted?' pv-dot--part':'';
- const backButton=<button type="button" className="link-btn sov-back pv-back" onClick={back}><SettingsIcon name="back" rtl={rtl}/><span>{t('providers')}</span></button>;
+ // A row opened from the status part is brought into view.
+ useEffect(()=>{ if(opened) document.getElementById(`pv-row-${opened}`)?.scrollIntoView?.({block:'nearest'}); },[opened]);
+ const known=knownProviders(keys?.keys??null);
+ // The Agents that stop answering if this account goes: those answering now that would not once it is gone.
+ const stopsWithout=(entry:Entry)=>{
+  const now=agentsAnswering({agents,accounts:answeringAccounts(entries),known,limits,options:null});
+  const after=agentsAnswering({agents,accounts:answeringAccounts(entries.filter(found=>found.id!==entry.id)),known,limits,options:null});
+  return after.agents.filter(row=>row.state==='stopped'&&now.agents.find(found=>found.id===row.id)?.state!=='stopped').map(row=>({id:row.id,name:row.name}));
+ };
  const notes=owner?[...(keys?.waiting??[]).map(item=>['settingsModelsKeyWaiting',item.name||t('settingsModelsAnAgent')]),
   ...(keys?.leftover??[]).map(item=>['settingsModelsKeyLeftover',item.name||t('settingsModelsAnAgent')])]:[];
- if(subs.noEngine) return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providers')}</span></h4>
+ if(subs.noEngine) return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span></h4>
   <p className="ro-note sov-warn" role="note" id="sub-no-engine"><SettingsIcon name="shield"/><span>{t('noEngine')}</span></p></section>;
- return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providers')}</span></h4>
-  <div className="pv-split" data-open={selected?'':undefined}>
-   <ul className="panel-card pv-list" ref={list} aria-labelledby="md-h-pv">
-    {entries.map(entry=><li key={entry.id}><button type="button" className="panel-row pv-row" id={`pv-row-${entry.id}`} aria-current={entry.id===shown?'true':undefined} aria-controls={`pv-d-${entry.id}`} onClick={()=>open(entry.id)}>
-     <AppTile app={tileOf(entry)}/>
-     <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
-      <span className="panel-row__d"><span>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</span><span aria-hidden="true"> · </span><span className={`pv-dot${dot(entry)}`} aria-hidden="true"/><span>{status(entry)}</span></span></span>
-     <span className="panel-row__icon sov-chev pv-chev"><SettingsIcon name="forward" rtl={rtl}/></span>
-    </button></li>)}
-    {!entries.length&&subs.signIns&&keys?.keys&&<li><p className="panel-empty" id="pv-none">{t('providersNone')}</p></li>}
-    {owner&&<li><button type="button" className="panel-row pv-row" id="pv-row-add" aria-current={shown==='add'?'true':undefined} aria-controls="pv-d-add" onClick={()=>open('add')}>
-     <span className="panel-row__icon"><SettingsIcon name="plus"/></span><span className="panel-row__text"><span className="panel-row__t">{t('providersAdd')}</span></span>
-     <span className="panel-row__icon sov-chev pv-chev"><SettingsIcon name="forward" rtl={rtl}/></span>
-    </button></li>}
-   </ul>
-   <div className="pv-details">
-    {entries.map(entry=><div className="pv-detail" key={entry.id} id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-d-${entry.id}-name`} hidden={entry.id!==shown}>
-     {backButton}
-     <header className="pv-head"><AppTile app={tileOf(entry)} size="lg" label={entry.name}/>
-      <span className="pv-head__t"><h5 className="pv-name" id={`pv-d-${entry.id}-name`} tabIndex={-1}><bdi>{entry.name}</bdi></h5>
-       <span className="pv-type">{t(entry.kind==='key'?'providersKey':'providersSubscription')}</span></span></header>
-     {entry.kind==='subscription'
-      ?<SubscriptionDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')}/>
-      :<KeyDetail company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>}
-     <ProviderModels panel={entry.id} name={entry.name} models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
-    </div>)}
-    {owner&&<div className="pv-detail" id="pv-d-add" role="region" aria-labelledby="pv-d-add-name" hidden={shown!=='add'}>
-     {backButton}
-     <header className="pv-head"><span className="pv-head__t"><h5 className="pv-name" id="pv-d-add-name" tabIndex={-1}>{t('providersAdd')}</h5></span></header>
-     <h6 className="pv-group">{t('providersSubscriptions')}<InfoTip about={t('providersSubscriptions')} id="pv-add-sub-info">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</InfoTip></h6>
-     {subs.available&&subs.signIns?<div className="panel-card">{subscriptions.map(provider=><div className="sub-row" key={provider} id={`add-sub-${provider}`}>
-      <SubscriptionActions company={company} companyName={companyName} owner={owner} provider={provider} name={t(subscriptionById[provider].message)} state={subs.signIns![provider].state} row/>
-     </div>)}</div>
-      :<div className="panel-card"><p className="panel-empty">{t(subs.signIns===null&&subs.available?'signInUnknown':'signInNoProfile')}</p></div>}
-     <h6 className="pv-group">{t('providersKeys')}<InfoTip about={t('providersKeys')} id="pv-add-key-info">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</InfoTip></h6>
-     {keys?.keys?<div className="panel-card md-keys">{unkeyed.map(row=><div className="md-key" key={row.provider} id={`mdl-key-row-${row.provider}`}>
-      <KeyActions company={company} owner={owner} row={row} rowed/>
-     </div>)}</div>:<div className="panel-card"><p className="panel-empty">{t(keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p></div>}
-    </div>}
-   </div>
-  </div>
+ return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}</span></h4>
+  <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
+   {entries.map(entry=>{ const shown=entry.id===opened; const state=accountState(t,entry,limits,language,answeredAt);
+    return <li key={entry.id} className="pv-item">
+     <button type="button" className="panel-row pv-row" id={`pv-row-${entry.id}`} aria-expanded={shown} aria-controls={`pv-d-${entry.id}`} onClick={()=>setOpened(shown?null:entry.id)}>
+      <AppTile app={tileOf(entry)}/>
+      <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
+       <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{state.text}</span></span></span>
+      <span className="panel-row__icon pv-chev"><SettingsIcon name="down"/></span>
+     </button>
+     <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`} hidden={!shown}>
+      <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={agents} limits={limits}
+       keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)} closed={()=>setOpened(null)}
+       models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
+     </div>
+    </li>; })}
+   {!entries.length&&subs.signIns&&keys?.keys&&<li><p className="panel-empty" id="pv-none">{t('providersNone')}</p></li>}
+   {owner&&<li><button type="button" className="panel-row pv-row pv-row--add" id="pv-row-add" aria-haspopup="dialog" onClick={()=>setAdding(null)}>
+    <span className="panel-row__icon"><SettingsIcon name="plus"/></span><span className="panel-row__text"><span className="panel-row__t">{t('providersAdd')}</span></span>
+   </button></li>}
+  </ul>
+  {owner&&adding!==false&&<AddAccount company={company} companyName={companyName} subs={subs} keys={keys} chosen={adding} choose={setAdding} close={()=>setAdding(false)} rtl={rtl}/>}
   {/* A read that failed is said under the list for every Role, so no Provider reads as absent when it is only unread. */}
   {!subs.signIns&&<p className="set-hint" id="pv-no-profile">{t(subs.available?'signInUnknown':'signInNoProfile')}</p>}
   {!keys?.keys&&<p className="set-hint" id="pv-keys-unread">{t(keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p>}
   {notes.length>0&&<ul className="set-hint md-waiting">{notes.map(([label,name],at)=><li key={`${label}-${at}`}>{t(label)} <bdi>{name}</bdi></li>)}</ul>}
   {!owner&&<p className="set-hint">{t('providersOwnerOnly')}</p>}
  </section>;
+}
+
+// One account's row, opened: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
+function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,keyed,stops,closed,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
+ agents:AnsweringAgent[],limits:Record<string,string>|null,keyed:boolean,stops:()=>{id:string,name:string}[],closed:()=>void,models:ProviderModelsData[string]|null}) {
+ const {t,language}=useI18n();
+ const back=entry.out?limits?.[entry.provider]:undefined;
+ // The Agents whose own model runs on this account's provider now.
+ const running=agents.filter(agent=>agent.model?.startsWith(`${entry.provider}/`)).map(agent=>agent.name);
+ const id=`pv-d-${entry.id}`;
+ return <>
+  <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
+   <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
+   {entry.out&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back,language),fromNowOf(back,language)):t('providersBackAtUnknown')}</Fact>}
+   <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
+   <NameFact company={company} owner={owner} entry={entry}/>
+   {entry.kind==='subscription'
+    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} account={entry.account}/></div>
+    :<div className="md-key" id={`mdl-key-row-${entry.provider}`}><KeyActions company={company} owner={owner} row={{provider:entry.provider,label:entry.name,set:true}} out={entry.exhausted}/></div>}
+  </div>
+  <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
+  {entry.kind==='subscription'&&entry.provider==='anthropic'&&entry.state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
+  {owner&&<RemoveAccount company={company} entry={entry} stops={stops} removed={closed}/>}
+  <ProviderModels panel={entry.id} name={entry.name} models={models}/>
+  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?<>{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</>:<>{t('signInWhat')} {t('signInHint')} {t('signInOneAccount')}</>}</p></Advanced>
+ </>;
+}
+
+// Remove the account (#2705): it asks first, naming each Agent that will stop answering with its face, then takes the
+// subscription account off the Engine (that account only, every other one staying, #618) or removes the key.
+function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry,stops:()=>{id:string,name:string}[],removed:()=>void}) {
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
+ const [asking,setAsking]=useState<{id:string,name:string}[]|null>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ // A connected subscription the Engine did not list account by account has no Remove: the whole provider's would take
+ // every account it holds (#618). An older sign-in left on a profile still has its own.
+ if(entry.kind==='subscription'&&entry.state==='connected'&&!entry.account) return null;
+ const remove=async()=>{
+  setAsking(null); setBusy(true); setError('');
+  const answer=entry.kind==='subscription'?await ask({company,provider:entry.provider,intent:'disconnect',...(entry.account?{account:entry.account}:{})}).then(found=>({ok:found.ok,error:String(found.body.error||'')}))
+   :await send({company,provider:entry.provider,intent:'remove'});
+  setBusy(false);
+  if(!answer.ok) { setError(answer.error||(entry.kind==='subscription'?'signInFailed':'keyFailed')); return; }
+  toast(t('providersRemoved',entry.name));
+  removed(); redraw.inPlace();
+ };
+ const id=`pv-d-${entry.id}-remove`;
+ return <>
+  <div className="set-actions pv-remove"><button type="button" className="btn btn--secondary btn--sm" id={id} disabled={busy} aria-label={t('providersRemoveLabel',entry.name)} onClick={()=>setAsking(stops())}>{t('providersRemove')}</button></div>
+  {error&&<p className="set-err" role="alert">{t(entry.kind==='subscription'?error:keyReason(error))}</p>}
+  {asking&&<ArchiveConfirm heading={t('providersRemoveAsk',entry.name)} confirmLabel={t('providersRemove')}
+   stops={asking.map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
+   lead={<p>{asking.length?t(...counted('providersRemoveStops',asking.length)):t('providersRemoveNoneStop')}</p>}
+   confirm={remove} cancel={()=>setAsking(null)}/>}
+ </>;
+}
+
+// Add an account (#2705): a dialog with a search box and a grid of the providers the Owner can connect, each with its
+// logo: either subscription (a second account of one already connected included) and each provider with no key yet.
+// Choosing one shows its sign-in or its key field in the dialog; Back returns to the grid.
+function AddAccount({company,companyName,subs,keys,chosen,choose,close,rtl}:{company:string,companyName:string,subs:ProvidersSubscriptions,keys:ProviderKeysData|null,
+ chosen:string|null,choose:(provider:string|null)=>void,close:()=>void,rtl:boolean}) {
+ const {t}=useI18n();
+ const box=useRef<HTMLDialogElement>(null);
+ const [query,setQuery]=useState('');
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
+ const unkeyed=(keys?.keys??[]).filter(row=>!row.set);
+ const tiles=[...(subs.available&&subs.signIns?subscriptions.map(provider=>({provider,kind:'subscription' as const,name:t(subscriptionById[provider].message)})):[]),
+  ...unkeyed.map(row=>({provider:row.provider,kind:'key' as const,name:row.label}))];
+ const wanted=query.trim().toLocaleLowerCase();
+ const shown=wanted?tiles.filter(tile=>tile.name.toLocaleLowerCase().includes(wanted)):tiles;
+ const picked=chosen?tiles.find(tile=>tile.provider===chosen)??null:null;
+ return <dialog ref={box} className="gw modal modal--sm pv-add" aria-labelledby="pv-add-title" onClose={close}>
+  <div className="modal__inner">
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pv-add-title">{t('providersAdd')}</h2></div>
+    <button type="button" className="circle-btn" aria-label={t('close')} onClick={()=>box.current?.close()}><SettingsIcon name="x"/></button></header>
+   <div className="modal__body">
+    {picked?<div className="pv-add__step" id={`pv-add-${picked.provider}-step`}>
+     <button type="button" className="link-btn sov-back" onClick={()=>choose(null)}><SettingsIcon name="back" rtl={rtl}/><span>{t('providersAddBack')}</span></button>
+     {picked.kind==='subscription'
+      ?<div className="panel-card"><div className="sub-row" id={`add-sub-${picked.provider}`}><SubscriptionActions company={company} companyName={companyName} owner provider={picked.provider as SubscriptionProvider} name={picked.name} state={subs.signIns![picked.provider as SubscriptionProvider].state} row/></div>
+       <p className="set-hint pv-add__hint">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</p></div>
+      :<div className="panel-card md-keys"><div className="md-key" id={`mdl-key-row-${picked.provider}`}><KeyActions company={company} owner row={{provider:picked.provider,label:picked.name,set:false}} rowed startOpen/></div>
+       <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></div>}
+    </div>:<>
+     <span className="md-search"><SettingsIcon name="search"/><input className="set-input md-search__input" id="pv-add-search" type="search" autoComplete="off" spellCheck={false} value={query}
+      placeholder={t('providersAddSearch')} aria-label={t('providersAddSearch')} aria-controls="pv-add-grid" onChange={event=>setQuery(event.target.value)}/></span>
+     <ul className="pv-add__grid" id="pv-add-grid">{shown.map(tile=><li key={`${tile.kind}-${tile.provider}`}>
+      <button type="button" className="pv-add__tile" id={`pv-add-${tile.provider}`} onClick={()=>choose(tile.provider)}>
+       <AppTile app={tileOf(tile)} size="lg"/><span className="pv-add__name"><bdi>{tile.name}</bdi></span>
+       <span className="pv-add__kind">{t(tile.kind==='key'?'providersKey':'providersSubscription')}</span></button></li>)}</ul>
+     {!shown.length&&<p className="panel-empty" role="status">{t(tiles.length?'providersAddNone':!subs.signIns?subs.available?'signInUnknown':'signInNoProfile':keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p>}
+    </>}
+   </div>
+  </div>
+ </dialog>;
 }
 
 // A row of the details: its name facing its value.
@@ -177,35 +232,6 @@ function Advanced({id,provider,children}:{id:string,provider:string,children?:Re
 }
 
 type Gate={waiting:boolean,saved:(order:string)=>void,unread:boolean};
-function SubscriptionDetail({company,companyName,owner,entry,placed,gate,keyed}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,keyed:boolean}) {
- const {t}=useI18n();
- const provider=entry.provider as SubscriptionProvider; const state=entry.state as SubscriptionState;
- return <>
-  <div className="panel-card">
-   <NameFact company={company} owner={owner} entry={entry}/>
-   <Fact label={t('providersConnection')}>{t('providersSubscription')}</Fact>
-   <div className="sub-row" id={`sub-${entry.account?`${provider}-${entry.account}`:provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={provider} name={entry.name} state={state} account={entry.account}/></div>
-  </div>
-  <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
-  {provider==='anthropic'&&state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
-  <Advanced id={`pv-d-${entry.id}`} provider={provider}><p className="set-hint">{t('signInWhat')} {t('signInHint')} {t('signInOneAccount')}</p></Advanced>
- </>;
-}
-
-function KeyDetail({company,owner,entry,placed,gate}:{company:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate}) {
- const {t}=useI18n();
- const row={provider:entry.provider,label:entry.name,set:true};
- return <>
-  <div className="panel-card md-keys">
-   <NameFact company={company} owner={owner} entry={entry}/>
-   <Fact label={t('providersConnection')}>{t('providersKey')}</Fact>
-   <div className="md-key" id={`mdl-key-row-${row.provider}`}><KeyActions company={company} owner={owner} row={row} out={entry.exhausted}/></div>
-  </div>
-  <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
-  <Advanced id={`pv-d-key-${row.provider}`} provider={row.provider}><p className="set-hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></Advanced>
- </>;
-}
-
 // What a refused order or switch says: the route's codes (app/api/provider-order).
 const orderReason=(code:string)=>code==='providerNotAllowed'?'providersOrderNotAllowed':'providersOrderError';
 // The Provider's place in the Company's list and its switch (#619). The Owner moves it one place up or down, the whole
@@ -281,22 +307,21 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
 }
 
 // The models this Provider offers (#620, #939): every model it lists is offered in the chat's "+" menu, on every Agent
-// and for the Fallback model while the Provider is switched on; there is no switch for one model. `panel` is the details'
-// own id.
+// and for the Fallback model while the Provider is switched on; there is no switch for one model. Closed until opened
+// (#2705), its count in its summary. `panel` is the account row's own id.
 function ProviderModels({panel,name,models}:{panel:string,name:string,models:ProviderModelsData[string]|null}) {
  // The list is the provider's own when it said which models it serves the key (#643), not the Engine's catalogue.
  const served=!!models?.length&&models.every(row=>row.served);
- const {t}=useI18n();
+ const {t,language}=useI18n();
  const id=`pv-d-${panel}-models`;
- return <>
-  <h6 className="pv-group" id={`${id}-h`}>{t('providersModels')}</h6>
+ return <details className="pv-adv" id={`${id}-open`}><summary className="link-btn pv-adv__s" id={`${id}-h`}><SettingsIcon name="forward" rtl={language==='ar'}/><span>{models?.length?t('providersModelsCount',String(models.length)):t('providersModels')}</span></summary>
   {models===null?<div className="panel-card"><p className="panel-empty">{t('providersModelsUnread')}</p></div>
    :!models.length?<div className="panel-card"><p className="panel-empty">{t('providersModelsNone')}</p></div>
    :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model})=>
     <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t"><bdi dir="ltr">{model}</bdi></span></span></li>)}</ul>}
   {served&&<p className="set-hint" id={`${id}-served`}>{t('providersModelsServed',name)}</p>}
   <p className="set-hint">{t('providersModelsHint')}</p>
- </>;
+ </details>;
 }
 
 // What a refused name says: the route's codes (app/api/provider-names) and the field's own check.
@@ -351,9 +376,9 @@ const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
 
 // One subscription's state and, for the Owner, its sign-in (#3, #384): ChatGPT's starts here (a code and a link) and is
 // followed until it is connected; Claude's is the install's command line only. A sign-in that serves some Agents only can
-// be removed, or replaced by one every Agent uses. `row` draws it as a row of the list of what to connect, with its
-// mark and only its sign-in: one already connected then adds another account beside it (#618). In a Provider's details
-// the header shows the mark, and `account` is the one account its Disconnect removes, every other one staying.
+// be replaced by one every Agent uses, and a connected one signs in again (#2705); taking one off is Remove the account,
+// which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
+// already connected then adds another account beside it (#618). `account` is the Engine's id of the account shown.
 function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [started,setStarted]=useState<Started|null>(null);
@@ -379,37 +404,38 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
   timer.current=setTimeout(poll,started.interval*1000);
   return ()=>{ stopped=true; if(timer.current) clearTimeout(timer.current); };
  },[started,company,provider,redraw,t]);
- const act=(intent:'start'|'cancel'|'disconnect')=>startTransition(async()=>{
+ const act=(intent:'start'|'cancel')=>startTransition(async()=>{
   setNote(null);
-  const answer=await ask({company,provider,intent,...(intent==='cancel'&&started?{session:started.session}:{}),...(intent==='disconnect'&&account?{account}:{})});
+  const answer=await ask({company,provider,intent,...(intent==='cancel'&&started?{session:started.session}:{})});
   if(intent==='start') {
    if(answer.ok) setStarted({session:String(answer.body.session),code:String(answer.body.code),link:String(answer.body.link),interval:Number(answer.body.interval)||5});
    else setNote({key:String(answer.body.error||'signInFailed'),alert:true});
    return;
   }
-  if(intent==='cancel') { setStarted(null); return; }
-  if(!answer.ok) { setNote({key:String(answer.body.error||'signInFailed'),alert:true}); return; }
-  redraw.inPlace();
+  setStarted(null);
  });
  const another=row&&state==='connected';
- // A connected subscription the Engine did not list account by account has no Disconnect: the whole provider's would
- // take every account it holds (#618). An older sign-in left on a profile still has its own.
- const disconnect=!row&&owner&&((state==='connected'&&!!account)||partial(state)); const connect=owner&&(row||state==='notConnected'||partial(state));
+ // A connected account signs in again (#2705): ChatGPT's starts here as a new sign-in does, and the Engine keeps the
+ // account's id when the same account signs in (#618); Claude's is the install's command line, shown when asked for.
+ const again=!row&&owner&&state==='connected';
+ const [command_,setCommand]=useState(false);
+ const connect=owner&&(row||state==='notConnected'||partial(state)||again);
  const command=`gtmworks sign-in claude --company ${quoted(companyName)}`;
+ const startLabel=again?t('providersSignInAgainLabel',name):t(another?'providersConnectAnotherLabel':'signInConnectLabel',name);
  return <>
   <div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
    <span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
     <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(stateText[state])}</span></span>
-   {disconnect&&<button type="button" className="btn btn--secondary btn--sm" disabled={pending||!!started} aria-label={t('signInDisconnectLabel',name)} onClick={()=>act('disconnect')}>{t('signInDisconnect')}</button>}
-   {connect&&provider==='openai-codex'&&!started&&<button type="button" className="btn btn--primary btn--sm" disabled={pending} aria-label={t(another?'providersConnectAnotherLabel':'signInConnectLabel',name)} onClick={()=>act('start')}>{t(another?'providersConnectAnother':'signInConnect')}</button>}
+   {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
+   {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
   </div>
-  {owner&&started&&<div className="sub-step" role="group" aria-label={t(another?'providersConnectAnotherLabel':'signInConnectLabel',name)}>
+  {owner&&started&&<div className="sub-step" role="group" aria-label={startLabel}>
    <p><a className="link-btn" href={started.link} target="_blank" rel="noopener noreferrer">{t('signInOpenLink')}</a> {t('signInEnterCode')}</p>
    <code className="sub-code" dir="ltr" translate="no">{started.code}</code>
    <p className="set-hint" role="status">{t('signInWaiting')}</p>
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={()=>act('cancel')}>{t('cancel')}</button></div>
   </div>}
-  {connect&&provider==='anthropic'&&<div className="sub-step">
+  {connect&&provider==='anthropic'&&(!again||command_)&&<div className="sub-step">
    <p>{t('signInTerminalOnly')}</p><code className="sub-code sub-code--cmd" dir="ltr" translate="no">{command}</code><p className="set-hint">{t('signInTerminalWho')}</p></div>}
   {note&&<p className={note.alert?'set-err':'set-hint'} role={note.alert?'alert':'status'}>{t(note.key)}</p>}
  </>;
@@ -425,24 +451,25 @@ async function send(body:object):Promise<Answer> {
 }
 const keyReason=(code:string)=>code==='keyNotAllowed'?'settingsModelsKeyRefused':'settingsModelsKeyError';
 
-// One provider's key (#124): whether it is set and, for the Owner, the one field that gives it and the control that
-// removes it. The value is never drawn back: the field starts empty every time and is cleared after it is sent. `rowed`
-// draws it as a row of the list of what is not connected yet, with the provider's mark.
-// `out`: the Engine's pool found the key out of usage (#2702), so its status says that, not only that it is set.
-function KeyActions({company,owner,row,rowed=false,out=false}:{company:string,owner:boolean,row:KeyRow,rowed?:boolean,out?:boolean}) {
+// One provider's key (#124): whether it is set and, for the Owner, the one field that gives it or changes it; Remove the
+// account takes it away, after asking (#2705). The value is never drawn back: the field starts empty every time and is
+// cleared after it is sent. `rowed` draws it as a row of the dialog that adds an account, with the provider's mark, its
+// field open at once (`startOpen`). `out`: the Engine's pool found the key out of usage (#2702), so its status says that,
+// not only that it is set.
+function KeyActions({company,owner,row,rowed=false,out=false,startOpen=false}:{company:string,owner:boolean,row:KeyRow,rowed?:boolean,out?:boolean,startOpen?:boolean}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
- const [open,setOpen]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- const act=async(intent:'set'|'remove')=>{
+ const [open,setOpen]=useState(startOpen); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const act=async()=>{
   if(busy) return;
-  if(intent==='set'&&value.trim().length<8) { setError('settingInvalid'); return; }
+  if(value.trim().length<8) { setError('settingInvalid'); return; }
   // The typed value leaves the field as it is sent, whatever the answer.
   const sent=value.trim(); setValue('');
   setBusy(true); setError('');
-  const answer=await send({company,provider:row.provider,intent,...(intent==='set'?{value:sent}:{})});
+  const answer=await send({company,provider:row.provider,intent:'set',value:sent});
   setBusy(false);
   if(!answer.ok) { setError(answer.error||'keyFailed'); return; }
   setOpen(false);
-  toast(t(intent==='set'?'settingsModelsKeySaved':'settingsModelsKeyRemoved'));
+  toast(t('settingsModelsKeySaved'));
   redraw.inPlace();
  };
  const id=`mdl-key-${row.provider}`;
@@ -450,14 +477,14 @@ function KeyActions({company,owner,row,rowed=false,out=false}:{company:string,ow
   <div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
    <span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
     <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>
-   {owner&&row.set&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',row.label)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
-   {owner&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={`${id}-form`} onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>}
+   {owner&&<button type="button" className={row.set?'btn btn--secondary btn--sm':'link-btn'} aria-expanded={open} aria-controls={`${id}-form`} aria-label={row.set?t('providersChangeKeyLabel',row.label):undefined}
+    onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'providersChangeKey':'settingsModelsKeyGive')}</button>}
   </div>
   {owner&&open&&<div className="sub-step" id={`${id}-form`}>
    <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
-   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy}
-    onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act('set'); }}/>
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>act('set')}>{t('settingsModelsKeySave')}</button></div>
+   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy} autoFocus={startOpen}
+    onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act(); }}/>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={act}>{t('settingsModelsKeySave')}</button></div>
   </div>}
   {error&&<p className="set-err" role="alert">{t(keyReason(error))}</p>}
  </>;

@@ -1,0 +1,69 @@
+import { markOf as letterOf } from '@/lib/app-mark.mjs';
+import { entryId } from '@/lib/provider-entry.mjs';
+import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
+import { keyAccount, nameKey } from '@/lib/provider-names.mjs';
+import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
+import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
+import type { AnsweringAccount } from '@/lib/agents-answering.mjs';
+
+// The Company's connected accounts, as Settings › Providers lists them (#617, #618, #619, #2705): each subscription
+// account the Engine holds and each key the Company gave, in the Owner's order, with its name, its switch and whether
+// the Engine's credential pool found it out of usage. The status part, the accounts' rows and the model pickers all read
+// this one list, so they never disagree on an account's state.
+
+export type KeyRow={provider:string,label:string,set:boolean};
+// `account` is the Engine's id of a subscription account, or `key` for a key: what the Provider's name is kept by.
+// `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
+// for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
+// `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
+// usage (#2702); null when that could not be read.
+export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,on:boolean};
+
+// The list is in the Owner's order (#619): each Provider the Owner placed in its place, then the rest in the Engine's own
+// order, a signed-in subscription before a key (agent/credential_pool.py _normalize_pool_priorities, v0.23.0) and
+// accounts of one kind as the Engine lists them, so a Provider connected after the last ordering comes last. A second
+// account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2.
+export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:string[]|null=null):Entry[] {
+ const signed=subscriptions.flatMap((provider):Entry[]=>{
+  if(!signIns||signIns[provider].state==='notConnected') return [];
+  const held=(accounts??[]).filter(row=>row.provider===provider);
+  const own=t(subscriptionById[provider].message);
+  if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:own,own,state:signIns[provider].state,exhausted:false,out:accounts==null?null:false,on:true}];
+  return held.map((row,at)=>{ const placed=at?`${own} ${at+1}`:own;
+   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted,on:providerOn(order,{provider,account:row.account})}; });
+ });
+ const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=keysOut===null?null:keysOut.includes(row.provider);
+  return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
+ return inOrder([...signed,...held],order);
+}
+export const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
+export const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='someAgentsOnly';
+// What the status part reads of each account: its provider, its switch and whether it is out.
+export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:entry.out}));
+// Every provider the Company connects through gtmworks: an Agent on one of them with no account left is said to be removed.
+export const knownProviders=(keys:KeyRow[]|null)=>[...subscriptions,...(keys??[]).map(row=>row.provider)];
+// A provider's name in the person's words: its account's, else its subscription's or its key's own, else the Engine's.
+export function providerName(t:(key:string)=>string,provider:string|null,entries:Entry[],keys:KeyRow[]|null,fallback?:string):string {
+ if(!provider) return fallback??'';
+ const entry=entries.find(found=>found.provider===provider);
+ if(entry) return entry.kind==='subscription'?t(subscriptionById[provider as SubscriptionProvider].message):entry.name;
+ if(Object.hasOwn(subscriptionById,provider)) return t(subscriptionById[provider as SubscriptionProvider].message);
+ return keys?.find(row=>row.provider===provider)?.label??fallback??provider;
+}
+
+// A time the Engine gave, in the person's own words: the hour alone when it is today, with the day otherwise.
+export function clockOf(at:string|number,language:string,now=Date.now()):string {
+ const date=new Date(at); if(Number.isNaN(date.getTime())) return '';
+ const locale=language==='ar'?'ar-EG-u-nu-latn':'en-US-u-nu-latn';
+ const today=new Date(now).toDateString()===date.toDateString();
+ return date.toLocaleString(locale,today?{hour:'numeric',minute:'2-digit'}:{weekday:'short',hour:'numeric',minute:'2-digit'});
+}
+// How long until that time (or since it), in the person's own words: "in 3 hours".
+export function fromNowOf(at:string|number,language:string,now=Date.now()):string {
+ const ms=new Date(at).getTime()-now; if(!Number.isFinite(ms)) return '';
+ const format=new Intl.RelativeTimeFormat(language==='ar'?'ar-EG-u-nu-latn':'en-US-u-nu-latn',{numeric:'auto'});
+ const minutes=Math.round(ms/60000);
+ if(Math.abs(minutes)<60) return format.format(minutes,'minute');
+ const hours=Math.round(minutes/60);
+ return Math.abs(hours)<48?format.format(hours,'hour'):format.format(Math.round(hours/24),'day');
+}

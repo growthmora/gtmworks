@@ -1,0 +1,71 @@
+'use client';
+import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
+import { AgentFace } from '@/components/agent-face';
+import type { Answering } from '@/lib/agents-answering.mjs';
+import { clockOf } from './settings-accounts';
+import { useFallbackApply, type AgentModels } from './settings-models';
+
+// Settings › Providers opens on whether the Agents can answer (#2705), from the Engine's own state (lib/agents-answering.mjs):
+// a heading with a coloured mark, the reason in one line, the one press that brings them back, and one row per Agent
+// with its face, the stopped ones first. All answer: when it was last checked, and Check now. Some only on the Fallback
+// model: how many, on which model, until when, and letting them wait without it. Some stopped: why (a limit and when it
+// is back, an account switched off or removed), continuing them on a working model until it is back (the Fallback
+// model, with Undo) and opening that account. Not sure: when the last answer came, and Try again. Only an Administrator
+// changes the Fallback model; every Member reads the rest. An Agent with no model yet (a fresh install) is stopped for want
+// of one, and an Administrator with no account yet is offered Add an account.
+
+// A model by its own name, never the Engine's provider/model id (#2700).
+const modelText=(value:string|null)=>{ if(!value) return ''; const at=value.indexOf('/'); return at>=0?value.slice(at+1):value; };
+
+export function AgentsStatus({company,owner,answering,unread,agents,readAt,providerName,keyed,checkedAt,check,openAccount,addAccount}:{company:string,owner:boolean,answering:Answering|null,unread:boolean,
+ agents:AgentModels[],readAt:number,providerName:(provider:string|null)=>string,keyed:(provider:string|null)=>boolean,checkedAt:number,check:()=>void,openAccount:(provider:string)=>void,addAccount:(()=>void)|null}) {
+ const {t,language}=useI18n();
+ // The Fallback model, applied to every Agent at once with Undo (app/company-apply.tsx); the Models row reads the same
+ // held values, so both show the new one.
+ const fallback=useFallbackApply(company,agents,readAt);
+ const at=(iso:string|null)=>iso?clockOf(iso,language):'';
+ if(!answering) return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
+  <div className="panel-card pvs-card" data-state={unread?'unknown':'reading'}><h3 className="pvs-head" id="md-status-h"><span className="pvs-mark pvs-mark--unknown" aria-hidden="true"/>
+   <span>{unread?t('settingsStatusUnsure',t('settingsStatusTheAgents')):t('settingsStatusReading')}</span></h3>
+   {/* The Agents and their models could not be read, with nothing kept: not sure, and Try again. */}
+   {unread&&<><p className="pvs-line" id="md-status-line">{t('settingsModelsUnread')}</p>
+    <div className="pvs-actions"><button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button></div></>}
+  </div>
+ </section>;
+ const provider=providerName(answering.provider);
+ const everyone=answering.agents.length===answering.unsure.length;
+ const head=answering.state==='stopped'?t(...counted('settingsStatusStopped',answering.count))
+  :answering.state==='unknown'?t('settingsStatusUnsure',everyone?t('settingsStatusTheAgents'):answering.unsure.join(t('settingsStatusAnd')))
+  :t('settingsStatusAll');
+ const reasonLine=answering.reason==='none'?t('settingsStatusNoModel'):answering.reason==='off'?t('settingsStatusOff',provider):answering.reason==='removed'?t('settingsStatusRemoved',provider)
+  :t(`settingsStatus${keyed(answering.provider)?'Key':''}${answering.until?'LimitUntil':'Limit'}`,provider,at(answering.until));
+ const line=answering.state==='stopped'?answering.reason==='none'?reasonLine:`${reasonLine} ${t('settingsStatusNoFallback')}`
+  :answering.state==='fallback'?t(...counted(answering.until?'settingsStatusOnFallbackUntil':'settingsStatusOnFallback',answering.count,String(answering.count),modelText(answering.fallback),provider,at(answering.until)))
+  :checkedAt?t(answering.state==='unknown'?'settingsStatusLastAnswer':'settingsStatusLastCheck',clockOf(checkedAt,language)):'';
+ const suggestion=answering.suggestion;
+ return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
+  <div className="panel-card pvs-card" data-state={answering.state}>
+   <h3 className="pvs-head" id="md-status-h"><span className={`pvs-mark pvs-mark--${answering.state}`} aria-hidden="true"/><span>{head}</span></h3>
+   {line&&<p className="pvs-line" id="md-status-line">{line}</p>}
+   <div className="pvs-actions">
+    {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" disabled={fallback.applying}
+     onClick={()=>{ void fallback.choose(`${suggestion.provider}/${suggestion.model}`,{undo:fallback.common??null}); }}>{t('settingsStatusContinue',suggestion.model)}</button>}
+    {answering.state==='stopped'&&answering.provider&&<button type="button" className="btn btn--secondary" id="md-status-open" onClick={()=>openAccount(answering.provider!)}>
+     {t(answering.reason==='removed'?'settingsStatusAddAccount':'settingsStatusOpen',provider)}</button>}
+    {answering.state==='stopped'&&answering.reason==='none'&&addAccount&&<button type="button" className="btn btn--primary" id="md-status-add" onClick={addAccount}>{t('providersAdd')}</button>}
+    {answering.state==='fallback'&&owner&&<button type="button" className="btn btn--secondary" id="md-status-wait" disabled={fallback.applying}
+     onClick={()=>{ void fallback.choose(null,{undo:fallback.common??null}); }}>{t('settingsStatusWait')}</button>}
+    {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={check}>{t('settingsStatusCheck')}</button>}
+    {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button>}
+   </div>
+   {fallback.error&&<p className="set-err" role="alert">{t(fallback.error==='fallbackNotAllowed'?'settingsModelsOwnerOnly':fallback.error==='settingModelNotEnabled'?'settingsModelsNotEnabled':'settingsFallbackError')}</p>}
+   {answering.agents.length>0&&<ul className="pvs-agents" aria-label={t('settingsStatusAgents')}>{answering.agents.map(row=><li className="pvs-agent" key={row.id} id={`md-status-${row.id}`} data-state={row.state}>
+    <span className="pvs-face"><AgentFace agent={row.id} name={row.name} size={32}/><span className={`pvs-dot pvs-dot--${row.state}`} aria-hidden="true"/></span>
+    <span className="pvs-agent__t"><span className="pvs-agent__name"><bdi>{row.name}</bdi></span>
+     <span className="pvs-agent__s">{row.state==='answering'?t('settingsStatusAgentAnswering',modelText(row.model)):row.state==='fallback'?t('settingsStatusAgentForNow',modelText(row.model))
+      :row.state==='unsure'?t('settingsStatusAgentUnsure'):!row.model?t('settingsStatusAgentNoModel'):row.until?t('settingsStatusAgentStoppedUntil',at(row.until)):t('settingsStatusAgentStopped')}</span></span>
+   </li>)}</ul>}
+  </div>
+ </section>;
+}

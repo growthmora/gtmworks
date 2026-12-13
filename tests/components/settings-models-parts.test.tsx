@@ -19,7 +19,7 @@ const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'cla
 const read = {
   signIns: { profile: 'default', profiles: ['default'], signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [], keysOut: [] },
   keysOut: { keysOut: [] },
-  models: { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [] } },
+  models: { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents: [{ id: 'a1', name: 'Lead', own: true, choosable: true, model: 'anthropic/claude-opus-4-6', effort: null, settings: [], fallback: { model: null } }] } },
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
   speech: { provider: null, missing: [] },
@@ -39,15 +39,18 @@ const draw = (company: string, language: 'en' | 'ar' = 'en', asked = 1) => rende
 for (const [language, words] of [['en', en], ['ar', ar]] as const) test(`a part on its first read says so while the others fill in (${language})`, async () => {
   stub(part => part === 'signIns' ? 'never' : read[part] as object);
   const screen = await draw(`co-first-${language}`, language);
-  await expect.element(screen.getByText('claude-opus-4-6').first()).toBeVisible();
-  await expect.element(screen.getByText(words.settingsPartReading)).toBeVisible();
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
+  await expect.element(screen.getByText(words.settingsPartReading).first()).toBeVisible();
 });
 
 test('a failed read with no good read shows its own line and the other parts stay', async () => {
   stub(part => part === 'models' ? 'fail' : read[part] as object);
   const screen = await draw('co-failed');
-  await expect.element(screen.getByText(en.settingsModelsUnread)).toBeVisible();
-  await expect.element(screen.getByText(en.settingsSpeech)).toBeVisible();
+  // #2705: the status part is not sure whether the Agents answer, and Models and settings says why.
+  await expect.poll(() => document.querySelector('#md-status-h')?.textContent).toBe(en.settingsStatusUnsure.replace('{0}', en.settingsStatusTheAgents));
+  expect(document.querySelector('#md-status-retry')?.textContent).toBe(en.settingsStatusRetry);
+  await expect.element(screen.getByRole('region', { name: en.settingsModelsAndSettings }).getByText(en.settingsModelsUnread)).toBeVisible();
+  await expect.element(screen.getByText(en.settingsVoiceRow)).toBeVisible();
   await expect.element(screen.getByText(en.settingsPartReadAgain)).not.toBeInTheDocument();
 });
 
@@ -72,10 +75,11 @@ test('the keys\' quota whose pool was unread is read again until the pool answer
   let pool: string[] | null = null;
   stub(part => part === 'keysOut' ? { keysOut: pool } : part === 'signIns' ? { ...read.signIns as object, keysOut: null } : read[part] as object);
   const screen = await draw('co-pool-2965');
-  await expect.element(screen.getByText(en.providersKeySaved).first()).toBeVisible();
+  // #2705: a key whose pool was unread is not sure of its state, never working.
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toMatch(new RegExp(`^${en.providersUnsure}`));
   await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
   pool = ['anthropic'];
-  await expect.poll(() => document.body.textContent?.includes(en.providersKeyOut), { timeout: 8000 }).toBe(true);
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent, { timeout: 8000 }).toBe(en.providersLimit);
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
 });
 
@@ -85,7 +89,7 @@ test('an account added while the key pool fails shows at once, and only the quot
   const company = 'co-pool-2997';
   stub(part => read[part] as object);
   const first = await draw(company);
-  await expect.element(first.getByText(en.providersKeySaved).first()).toBeVisible();
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersWorking);
   expect(document.querySelector('[id^="pv-row-sub-anthropic"]')).toBeNull();
   await first.unmount();
   const connected = { ...read.signIns as object, signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'connected', flow: 'external' } },
@@ -103,7 +107,7 @@ test('a stopped Engine\'s answer replaces a kept list and says the Engine is not
   const company = 'co-stopped-2997';
   stub(part => read[part] as object);
   const first = await draw(company);
-  await expect.element(first.getByText(en.providersKeySaved).first()).toBeVisible();
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersWorking);
   await first.unmount();
   stub(part => part === 'signIns' ? { profile: null, profiles: null, signIns: null, noEngine: true } : part === 'keysOut' ? { keysOut: null, noEngine: true } : read[part] as object);
   const again = await draw(company, 'en', 2);
@@ -115,11 +119,11 @@ test('a stopped Engine\'s answer replaces a kept list and says the Engine is not
 test('a failed read keeps the last good read and says it is read again', async () => {
   stub(part => read[part] as object);
   const first = await draw('co-kept');
-  await expect.element(first.getByText('claude-opus-4-6').first()).toBeVisible();
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
   await first.unmount();
   stub(part => part === 'models' ? 'fail' : read[part] as object);
   const again = await draw('co-kept', 'en', 2);
   await expect.element(again.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
-  await expect.element(again.getByText('claude-opus-4-6').first()).toBeVisible();
+  expect(document.querySelector('#md-default-value')?.textContent).toBe('claude-opus-4-6');
 });
 
