@@ -1,5 +1,5 @@
 import { api, later, pageId, say, t } from './shared.js';
-import { boardGone, boardId, heardFrom, load, refresh } from './board.js';
+import { boardGone, boardId, heardFrom, load, noHello, refresh } from './board.js';
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -14,7 +14,8 @@ const companyRole = document.body.dataset.role;
 const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
 let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
-const stayClosed = () => { over = true; show('closed'); if (!held.board && !held.loading) load(); };
+// No hello will come: a board read before it is settled as it is (board.js noHello).
+const stayClosed = () => { over = true; show('closed'); noHello(); if (!held.board && !held.loading) load(); };
 function connect() {
   const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
