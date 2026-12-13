@@ -38,7 +38,12 @@ const {values}=parseArgs({options:{
  name:{type:'string'},'max-errors':{type:'string',default:'3'},'max-load':{type:'string'},'level-seconds':{type:'string',default:'900'},
  replay:{type:'string'},
 }});
-if(values.replay) { process.stdout.write(markdown(replay(JSON.parse(readFileSync(resolve(values.replay),'utf8'))))); process.exit(0); }
+// A replay prints its report and runs nothing; it exits once stdout took all of it, a pipe that is slow to read included.
+if(values.replay) {
+ const text=markdown(replay(JSON.parse(readFileSync(resolve(values.replay),'utf8'))));
+ await new Promise((done,fail)=>process.stdout.write(text,error=>error?fail(error):done()));
+ process.exit(0);
+}
 if(!['fake','pinned'].includes(values.engine)) { console.error('--engine is fake or pinned'); process.exit(2); }
 for(const key of ['samples','model-ms','max-errors','level-seconds']) if(!/^\d+$/.test(values[key])) { console.error(`--${key} is a whole number`); process.exit(2); }
 const samples=Number(values.samples);

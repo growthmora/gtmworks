@@ -140,19 +140,28 @@ export function runReport({levels,minimum}) {
  return {format,minimum,levels:reported,highestPassed:passing.at(-1)?.level??null,firstUnmet:first?{level:first.level,...first.unmet}:null};
 }
 
+// An old report's faults: one it found as lost may be a page that never finished its read (the old check kept that empty
+// view), so it is a note, not a verified fault; a row drawn twice, to the wrong reader or out of order was drawn, and fails.
+const legacyDelivery=(faults,why)=>{
+ const shown=faults.filter(fault=>fault.kind!=='lost'); const lost=faults.length-shown.length;
+ return {verdict:shown.length?'fail':'inconclusive',faults:shown,
+  missing:[{viewer:null,conversation:null,source:null,reason:why},...(lost?[{viewer:null,conversation:null,source:null,reason:`${lost} lost by its own check, which kept a page that never finished its read as an empty one, so not verified`}]:[])]};
+};
 /**
  * A report written before #3104 (no `format`), judged again from the samples it kept, journey by journey, its measurements
  * untouched. It kept no record of which views and Engine reads its delivery check had, so its delivery is not verified:
- * a level it passed is inconclusive here, never upgraded, and its verified faults still fail. A report of this format is
+ * a level it passed is inconclusive here, never upgraded; a row it saw drawn twice, misrouted or out of order still fails it,
+ * while what it called lost is a note, since its check could not tell a page that never read from an empty one. A report of this format is
  * answered as it is. `comparable` says whether its levels' verdicts can be set beside a new report's.
  */
 export function replay(report) {
- if(report.format===format) return {...report,comparable:true,limits:[]};
+ // A report of this format keeps what it says of itself: one replayed already stays not comparable, with its limits.
+ if(report.format===format) return {...report,comparable:report.comparable??true,limits:report.limits??[]};
  const minimum=Number(/(\d+) measured samples asked/.exec(report.environment?.ramp??'')?.[1]??1);
  const samples=report.samples??[];
  const why='written before #3104, which records each view and Engine read the delivery check had: its delivery is not verified';
  const levels=report.levels.map(level=>({level:level.level,samples:samples.filter(sample=>sample.level===level.level),stopped:level.stopped??null,notes:level.notes??[],
-  delivery:{verdict:level.faults?.length?'fail':'inconclusive',faults:level.faults??[],missing:[{viewer:null,conversation:null,source:null,reason:why}]}}));
+  delivery:legacyDelivery(level.faults??[],why)}));
  return {...runReport({levels,minimum}),environment:report.environment,comparable:false,
   limits:[why,...(samples.length?[]:['it kept no samples: no journey can be judged from it'])]};
 }

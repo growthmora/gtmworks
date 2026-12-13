@@ -200,11 +200,14 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
     await observe(member.name,member.conversation,'page',async()=>{
      const transcript=await drawn(member.page,`/c/${slug}/conversations/${member.conversation}`,'their own Conversation');
+     // A read that settled with no row at all has nothing older to read: it is the whole view, and its messages are lost.
+     if(!(await rowsOf(member.page)).length) return [];
      // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read,
-     // until every reply is drawn or the first message the setup sent is: only a view read back to its start shows a
-     // reply it lacks as lost.
+     // until every message and its reply are drawn, or the first message the setup sent is: only a view read back to its
+     // start shows a message or reply it lacks as lost (a page's edge can fall between a message and its reply).
      const first=`Earlier message 1 from ${member.name}`;
-     const complete=(rows:Row[])=>mine.every(marker=>rows.some(row=>row.role==='agent'&&row.text.includes(`done ${marker}`)))||rows.some(row=>row.role==='person'&&row.text.includes(first));
+     const has=(rows:Row[],role:Row['role'],words:string)=>rows.some(row=>row.role===role&&row.text.includes(words));
+     const complete=(rows:Row[])=>mine.every(marker=>has(rows,'person',marker)&&has(rows,'agent',`done ${marker}`))||has(rows,'person',first);
      await expect.poll(async()=>{
       if(complete(await rowsOf(member.page))) return true;
       await transcript.evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
@@ -227,16 +230,22 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     // Every Member of the run signed in has a private Conversation, so a level of one checks it too.
     const other=joined[(joined.indexOf(member)+1)%joined.length];
     if(other!==member) {
+     // The app refuses a Conversation its reader may not see with a not found (app/c/[slug]/conversations/[id]/page.tsx),
+     // the only answer that is a refusal: one that answered otherwise is read once its own read settled, and any other
+     // answer, or a read that never settled, is missing, never taken as nothing shown (CodeRabbit on #3221).
+     // Not one row of it, its earlier messages included: a Member who may not read it sees none of it, a read that never
+     // settled included.
+     const shown=(rows:Row[])=>{ if(rows.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${rows.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`}); };
      const peeked=await observe(member.name,other.conversation,'page',async()=>{
       const response=await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
-      if(!response) throw new Error('the other Member\'s Conversation answered nothing');
-      // A page that drew a Conversation after all is read once its own read settled; one that refused draws none.
-      const transcript=member.page.locator('.transcript');
-      if(await transcript.count()) await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}).catch(()=>{});
+      if(response?.status()===404) return rowsOf(member.page);
+      if(!response?.ok()) throw new Error(`the other Member's Conversation answered ${response?.status()??'nothing'}`);
+      const transcript=member.page.locator('.transcript:not(.sk-hold)');
+      try { await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}); }
+      catch(error) { shown(await rowsOf(member.page)); throw error; }
       return rowsOf(member.page);
      });
-     // Not one row of it, its earlier messages included: a Member who may not read it sees none of it.
-     if(peeked?.length) peeks.push({kind:'misrouted',marker:'',viewer:member.name,conversation:other.conversation,detail:`${peeked.length} rows of ${other.name}'s Conversation drawn to a Member who may not read it`});
+     shown(peeked??[]);
     }
     await observe('Engine',member.conversation,'engine',()=>{
      if(!member.session) throw new Error('no Engine session was recorded for it');
@@ -292,6 +301,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     const heldBack={...plain,...(recovering?{delayed:true,mode:'replayed' as const}:{})};
     // From the open to the press: the box hydrated and Send enabled, as soon as the page let the Member send.
     take({kind:'private',cold,stage:'ready',...measured(opened,pressed)});
+    take({kind:'private',cold,stage:'sendable',...measured(opened,probe.sendable)});
     take({...plain,stage:'ownDrawn',...measured(pressed,own)});
     const start=pressed===null?undefined:probe.lines.find(line=>line.kind==='start'&&line.at>=pressed);
     const end=pressed===null?undefined:probe.lines.find(line=>line.kind==='end'&&line.end==='ended'&&line.at>=pressed);
@@ -321,11 +331,12 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const origin=await member.page.evaluate(()=>performance.timeOrigin);
    const firstReal=await waitProbe(member.page,probe=>probe.firstReal,openLimit);
    const details=kind==='private'?await waitProbe(member.page,probe=>probe.details,openLimit):null;
-   const sendable=kind==='private'?await waitProbe(member.page,probe=>probe.sendable,openLimit):null;
    const firstByte=await member.page.evaluate(()=>{ const entry=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined; return entry&&entry.responseStart>0?entry.responseStart:null; });
    take({kind,cold,stage:'firstByte',ms:firstByte===null?null:Math.round(firstByte),state:firstByte===null?'unavailable':'ok'});
    take({kind,cold,stage:'messages',...measured(origin,firstReal)});
-   if(kind==='private') { take({kind,cold,stage:'details',...measured(origin,details)}); take({kind,cold,stage:'sendable',...measured(origin,sendable)}); }
+   // The page's own readiness to send is not waited for here: the probe stamps it as it comes, and the journey reads it
+   // after its press, so watching for it never delays the scripted press it is told apart from (CodeRabbit on #3221).
+   if(kind==='private') take({kind,cold,stage:'details',...measured(origin,details)});
    return origin;
   }
 

@@ -307,6 +307,11 @@ test('delivery not verified on every required view leaves a level inconclusive, 
  const twice=deliveryEvidence({...part,views:[],partial:[{viewer:'omar',conversation:'omar-own',rows:[person(said('ml-000000f1')),person(said('ml-000000f1'))]}]});
  assert.equal(twice.verdict,'fail');
  assert.deepEqual(twice.faults.map(fault=>`${fault.kind} ${fault.detail}`),['duplicated drawn 2 times']);
+ // A reply drawn above its own message, another marker not drawn at all: out of order fails, the absent one proves nothing.
+ const pair={...part,sent:[...part.sent,{marker:'ml-000000f2',conversation:'omar-own'}]};
+ const turned=deliveryEvidence({...pair,views:[],partial:[{viewer:'omar',conversation:'omar-own',rows:[agent('done ml-000000f1'),person(said('ml-000000f1'))]}]});
+ assert.equal(turned.verdict,'fail');
+ assert.deepEqual(turned.faults.map(fault=>`${fault.kind} ${fault.marker} ${fault.detail}`),['disordered ml-000000f1 its reply drawn before it']);
  // A level with no delivery evidence taken at all (not started) is inconclusive too.
  assert.equal(runReport({levels:[{level:1,samples:levelOf(1).samples}],minimum:20}).levels[0].verdict,'inconclusive');
 });
@@ -355,4 +360,15 @@ test('an archived report is judged again journey by journey from its samples, it
  // A report of this format is answered as it is.
  const now=runReport({levels:[levelOf(1)],minimum:20});
  assert.equal(replay(now).levels,now.levels);
+ // One replayed already keeps what it says of itself (CodeRabbit on #3221): compared again, it is still not comparable.
+ assert.deepEqual(compare(again,now).levels[0].before,{verdict:'inconclusive',comparable:false});
+ assert.deepEqual(compare(again,now).limits,compare(archived,now).limits);
+ // What an old check called lost may be a page that never finished its read: a note, never a verified fault; a row it saw
+ // drawn twice still fails the level.
+ const old=fault=>({...structuredClone(archived),levels:archived.levels.map(level=>({...level,faults:[{kind:fault,marker:'ml-00000001',viewer:'omar',conversation:'c',detail:'x'}]}))});
+ const lost=replay(old('lost'));
+ assert.equal(lost.levels[0].verdict,'inconclusive');
+ assert.deepEqual(lost.levels[0].delivery.faults,[]);
+ assert.match(lost.levels[0].delivery.missing.at(-1).reason,/1 lost by its own check/);
+ assert.equal(replay(old('duplicated')).levels[0].verdict,'fail');
 });

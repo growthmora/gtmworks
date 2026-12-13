@@ -83,8 +83,10 @@ Team chat is drawn by the server from a fresh read on each open. One the
 workload could not have (a page that did not answer or settle within 15 s, a read that failed and left an earlier copy,
 an Engine read that failed, a Conversation with no Engine session recorded) is recorded as missing with its reason, and
 leaves the level inconclusive, never passed and never proven lost (#3104). So is the Member's own Conversation when it
-was not read back to its first message within 60 s; a row such a partial view drew twice or to the wrong reader still
-fails the level.
+was read neither to every message and its reply nor back to its first message within 60 s; a row such a partial view drew
+twice, to the wrong reader or out of order still fails the level. The peek at the next Member's Conversation counts as a
+refusal only when the app answers not found; any other answer, or a page that never settled, is missing, and any row it
+drew fails the level.
 
 **Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
 `--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start
@@ -97,7 +99,8 @@ Member's Conversation until Send was pressed (the box hydrated and Send enabled)
 where a Member waits. Since #3104 it is two stages: **Open to Send ready (the page)**, when the page itself let the
 Member send (the message box hydrated and writable, Send's handler in place, seen by the in-page probe every 10 ms), and
 **Open to Send pressed (the script, its setup waits included)**, the old measure, which also holds the workload's own
-waits (the Agent details awaited, the box filled). The reports below name the second "Open to Send pressable".
+waits (the Agent details awaited, the box filled). The first is stamped by the page as it comes and read after the
+press, so watching for it never delays the press. The reports below name the second "Open to Send pressable".
 
 ## How a level is judged (#3104)
 
@@ -129,7 +132,9 @@ Now (`tests/member-load/measure.mjs`, `tests/member-load/delivery.mjs`):
 - **Older reports are replayed, never upgraded.** `node scripts/member-load.mjs --replay <report.json>` judges a report
   again journey by journey from the samples it kept, running nothing. A report written before #3104 recorded no view by
   view delivery evidence, so its delivery is not verified and its levels are marked not comparable; a comparison with one
-  as `--baseline` says so above its table.
+  as `--baseline` says so above its table, and a report replayed already stays not comparable. What its check called lost
+  is a note, since that check kept a page that never finished its read as an empty one; a row it saw drawn twice,
+  misrouted or out of order still fails its level.
 
 `tests/member-load.test.mjs` holds both counterexamples, failing before this change, with the slow journey swapped, the
 samples' order varied, short sample counts, a held-back recovery read and missing against observed-empty views, a
