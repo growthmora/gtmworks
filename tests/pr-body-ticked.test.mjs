@@ -98,8 +98,8 @@ test('an unticked line passes only with the link to a comment on an issue the bo
   const refused = [
     ['no link', 'Closes #3012\n- [ ] A line judged wrong, with no link\n'],
     ['the issue, not a comment on it', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/o/r/issues/3012\n'],
-    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] A — from B, judged wrong: ${answer}\n`],
-    ['a body that only mentions the issue', `See #3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`],
+    ['a body that only mentions the issue', `See #3012\n- [ ] The key field blurs — from PR #3001: judged wrong, answered at ${answer}\n`],
     ['a charter line, which is no findings line', `Closes #3012\n- [ ] **Home.** Each line names its own Home: ${answer}\n`],
     ['an ordinary acceptance line', `Closes #3012\n- [ ] A unit test of each case: ${answer}\n`],
     ['a comment in another repository', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
@@ -132,6 +132,12 @@ test('an unticked line passes only when its answer is a real comment on a findin
     assert.match(result.stderr, /- \[ \] The key field blurs/, why);
     assert.match(result.stderr, reason, why);
   }
+  // #3170: a title may hold ` — from ` itself; the line copied as the ticket wrote it is still found.
+  const odd = 'A — from B';
+  const oddLine = `Closes #3012\n\n- [ ] ${odd} — from PR #3001: judged wrong, answered at https://github.com/o/r/issues/3012#issuecomment-345\n`;
+  const oddPassed = run(oddLine, 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) }));
+  assert.equal(oddPassed.status, 0, oddPassed.stderr);
+  assert.equal(run(oddLine.replace('PR #3001', 'PR #3001X'), 'o/r', answered({ 'repos/o/r/issues/3012': ticket([odd]) })).status, 1, 'a source changed is no copy of the line');
   const ticked = run('Closes #3012\n\n- [x] Done: tests/a.test.mjs:3\n', 'o/r');
   assert.deepEqual([ticked.status, ticked.calls], [0, []], 'a body with every box ticked reads nothing');
 });

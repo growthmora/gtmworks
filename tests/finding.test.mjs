@@ -516,6 +516,17 @@ test('a new findings ticket is ready-for-agent only once its first brief is post
   }, { settle: base2.settle });
   assert.throws(() => file(noLabel), /label write failed/);
   assert.ok(Object.values(unlabelled).every(issue => issue.state === 'closed'), 'a ticket that could not be made ready is closed, never left for no list to find');
+
+  // A label write that fails in answer but landed: the ticket is ready with its brief, so it is not closed (#3170).
+  const { gh: base3, issues: landed } = fakeGithub();
+  const lostAnswer = Object.assign((args, input) => {
+    const out = base3(args, input);
+    if (/\/labels --input -$/.test(args.join(' '))) throw new Error('HTTP 502: the answer was lost');
+    return out;
+  }, { settle: base3.settle });
+  assert.throws(() => file(lostAnswer), /answer was lost/);
+  const [kept] = Object.values(landed);
+  assert.deepEqual([kept.state, kept.labels.includes('ready-for-agent'), kept.comments.length], ['open', true, 1], 'left open, ready, with its brief');
 });
 
 // #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.

@@ -6,6 +6,9 @@
 // trigger is `opened` alone, so nothing else would give the issue its state, and a red run is seen.
 // shortcut: a state a person adds between the read and the write is kept, and the issue carries `needs-triage` beside it
 // until triage removes it; the finder (scripts/finding.mjs) already treats such an issue as moved on. Upgrade when seen. No title is read: an issue's area is its `area:` label, set at triage.
+// A findings ticket (the mark scripts/finding.mjs writes in it) is left too: its filer opens it with no state and gives it
+// `ready-for-agent` once its first brief is posted, so it is never launched with a line that has no brief (#3136); a
+// `needs-triage` added in between would leave it with two states, which the finder never writes again (#3170).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -18,16 +21,27 @@ export const labelNames = issue => (issue?.labels ?? []).map(label => typeof lab
 /** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
 export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
 
+/** The mark of a findings ticket, as scripts/finding.mjs writes it (`TICKET`; the workflow checks out this file alone, so it
+ * is written here again, and tests/issue-state.test.mjs holds the two equal). */
+export const FINDINGS_TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
+
 const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
 
 /** 'labelled', 'left' or 'failed'. */
 export function run({ issue, repository, gh }) {
   let labels;
+  let body;
   try {
-    labels = labelNames(JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`])));
+    const read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
+    labels = labelNames(read);
+    body = String(read.body ?? '');
   } catch (error) {
     warn(`read #${issue}`, error);
     return 'failed';
+  }
+  if (body.includes(FINDINGS_TICKET)) {
+    console.log(`#${issue} is a findings ticket: its filer gives it ready-for-agent once its brief is posted, so it is left as it is`);
+    return 'left';
   }
   if (!needsState(labels)) {
     console.log(`#${issue} has a state or is flaky (${labels.join(', ')}): left as it is`);

@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
-import { STATES, needsState, run } from '../scripts/issue-state.mjs';
+import { FINDINGS_TICKET, STATES, needsState, run } from '../scripts/issue-state.mjs';
+import { TICKET } from '../scripts/finding.mjs';
 
 // #2903: no issue stays without a state. An issue opened with none of the five states gets `needs-triage`; one opened with
 // a state, or a `flaky` one (its life is the recorder's, #2902), is left as it is. `run` reads the issue's labels as they
@@ -30,13 +31,13 @@ test('an issue with any state, or a flaky one, is left as it is', () => {
   assert.equal(needsState(['flaky']), false);
 });
 
-const fakeGh = labels => {
+const fakeGh = (labels, body = '') => {
   const calls = [];
   const gh = args => {
     calls.push(args);
     assert.equal(args[0], 'api', 'REST only');
     const line = args.join(' ');
-    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, labels: labels.map(name => ({ name })) });
+    if (line === 'api repos/o/r/issues/27') return JSON.stringify({ number: 27, body, labels: labels.map(name => ({ name })) });
     if (line === 'api --method POST repos/o/r/issues/27/labels -f labels[]=needs-triage') return '[]';
     throw new Error(`unexpected call: ${line}`);
   };
@@ -58,6 +59,15 @@ test('an issue opened with a state, or with flaky, is read and left as it is', t
     assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left', labels.join());
     assert.equal(calls.length, 1, 'one read, no write');
   }
+});
+
+// #3170: a findings ticket is opened with no state and made ready by its filer once its brief is posted (#3136).
+test('a findings ticket opened with no state is left to its filer, never labelled needs-triage', t => {
+  quiet(t);
+  assert.equal(FINDINGS_TICKET, TICKET, 'the same mark scripts/finding.mjs writes');
+  const { gh, calls } = fakeGh(['bug', 'area:ci'], `${TICKET}\nThe findings of \`area:ci\`.`);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left');
+  assert.equal(calls.length, 1, 'one read, no write');
 });
 
 test('a failed read or write is a warning, and the command fails the job so the stateless issue is seen', t => {

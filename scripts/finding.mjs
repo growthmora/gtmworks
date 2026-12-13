@@ -36,7 +36,10 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // The issue is read again just before it is written, and left for a new one if it was moved on or taken meanwhile; the
 // comment goes first and the line second, so a filing cut between the two leaves the details and a retry adds only the line.
 // A findings ticket is opened without `ready-for-agent`, the label the dispatcher launches a session on, and gets it only
-// once the comment holding its first brief is posted; one whose comment fails is closed (#3136).
+// once the comment holding its first brief is posted; one whose comment or label write fails, and that a read then shows
+// without the label, is closed (#3136). `.github/workflows/issue-state.yml` leaves a findings ticket stateless meanwhile.
+// shortcut: a filing cut off between the open and the label (the process killed, or the close failing too) leaves a
+// stateless ticket that no list finds; its retry opens another. Upgrade when one is seen.
 // GitHub's labels-filtered list shows a new issue only a couple of seconds after it is opened (three issues opened for
 // four findings filed in a row, 2026-12-12, #2927), so a filing that opens an issue waits for the list to settle, lists
 // again, and when the area has a lower-numbered issue of the same kind it files there and closes its own as a duplicate:
@@ -179,6 +182,11 @@ export function kindOf({ category, needsOmar, body }) {
 const idOf = title => `<!-- finding: ${encodeURIComponent(titleKey(title).toWellFormed())} -->`; // a lone surrogate would throw
 const ID = /<!-- finding: (\S+) -->\s*$/;
 const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source} ${idOf(title)}`;
+
+/** The visible text of each findings line of a body (`<title> — from <source>`), its hidden identity left out (#3170). */
+export const findingTexts = body => String(body ?? '').split(/\r?\n/)
+  .map(line => line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1]).filter(item => item !== undefined && item.includes(FROM))
+  .map(item => item.replace(ID, '').trim());
 
 /** Whether an issue's body lists the title already: a checklist line with its identity, or one a person wrote whose text
  * before its first ` — from ` (or the whole line) is the title. */
@@ -401,8 +409,14 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
+    // A label write that failed in answer may still have landed: a ticket that is ready already holds its brief (the label
+    // goes on only after it), and another filing may write to it, so only one still without the label is closed.
     if (where.afterBrief.length) {
-      try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
+      try {
+        if (!where.afterBrief.every(label => readIssue({ repository, number: opened.number, gh }).labels.includes(label))) {
+          post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' });
+        }
+      } catch { /* the error below names what failed */ }
     }
     throw error;
   }
