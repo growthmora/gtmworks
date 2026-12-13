@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -235,18 +235,20 @@ const resultWord=(one:Outcome)=>one.state==='connected'?'ownResultConnected':one
 // that writes it (#3111): the App's page a preset's form became (Odoo) has no Add for an Agent that has the server on, so
 // the line is finished here, by a step that checks the server is still on for that Agent and sends no key again.
 // The panel is moved into view and focused when it shows a new Add's outcomes, on the form or on the App's page it became.
-function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:AddResults,setResults:(results:AddResults)=>void,company:string,nameOf:(id:string)=>string,say:Say,open?:(key:string)=>void}) {
+function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:AddResults,setResults:Dispatch<SetStateAction<AddResults|null>>,company:string,nameOf:(id:string)=>string,say:Say,open?:(key:string)=>void}) {
  const panel=useRef<HTMLElement>(null);
  const [writing,setWriting]=useState<string|null>(null); const [refused,setRefused]=useState<Record<string,string>>({});
  useEffect(()=>{ panel.current?.scrollIntoView?.({block:'nearest'}); panel.current?.focus({preventScroll:true}); },[results]);
  const write=async(agent:string)=>{
   if(writing) return;
   setWriting(agent); setRefused(was=>{ const next={...was}; delete next[agent]; return next; });
+  const asked=results;
   const answer=await ask({company,agent,app:results.added,action:'record'});
   setWriting(null);
   if(!answer.ok) { setRefused(was=>({...was,[agent]:`error.${String(answer.body.error||'appsFailed')}`})); return; }
-  // `present`: the log holds a newer line for it, written meanwhile in another tab: an On, or an Off since this step began.
-  setResults({...results,list:results.list.map(one=>one.agent===agent?{...one,log:answer.body.log==='written'?'finished':'present'}:one)});
+  // `present`: the log holds a newer line for it, written meanwhile in another tab. The answer is of the outcomes it was
+  // asked from: outcomes a later step dismissed or a later Add replaced stay as they are now.
+  setResults(now=>now!==asked?now:{...asked,list:asked.list.map(one=>one.agent===agent?{...one,log:answer.body.log==='written'?'finished':'present'}:one)});
  };
  return <section ref={panel} className="apps-sec" id="own-results" tabIndex={-1} role="status" aria-labelledby="own-results-h"><h4 className="apps-sec__h" id="own-results-h">{say('ownResults')}</h4>
   <ul className="panel-card own-results">{results.list.map(one=><li key={one.agent} id={`own-result-${one.agent}`} className={one.state==='failed'||one.log==='missing'?'is-off':one.state==='connected'||one.state==='had'?undefined:'is-wait'}>
@@ -267,7 +269,7 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
  return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} setResults={setResults}/>;
 }
-function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,setResults?:(results:AddResults|null)=>void}) {
+function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,setResults?:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
@@ -574,7 +576,7 @@ function Guide({href,name,say}:{href:string,name:string,say:Say}) {
 // then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
 // gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
 // its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
-function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:(results:AddResults|null)=>void}) {
+function OwnTool({place,company,owner,rtl,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
  const preset=item.preset;

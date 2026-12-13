@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(79);
+select plan(81);
 -- Only the Owner connects and disconnects a Company's apps (#30); a Manager, a Contributor and a Viewer are refused.
 -- Each connect and disconnect is one row of the Company's log with who did it and the app; a refusal writes none. A
 -- sign-in is finished only by the person who started it while they are still the Company's Owner, and nobody writes
@@ -169,11 +169,11 @@ select is((select jsonb_agg(jsonb_build_array(details->>'app',action,details->>'
 -- #3111: the step that writes a missing line passes when it began; a turn-off or removal logged since writes no line, so
 -- the log never says On after an Off the step did not see. A line written later is marked so, and an ordinary one is not.
 select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',env_names=>'{}',was=>'on',now=>'off')$$,'another tab switches it off for Writer');
-select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()-interval '1 second')),false,
- 'a step that began before that Off writes no line');
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()-interval '1 second')),null::boolean,
+ 'a step that began before that Off writes no line, and answers null: not a line already there');
 select is((select action from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app'='docs' order by created_at desc, id desc limit 1),'app_disconnected',
  'the log still ends with the Off');
-select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '3 seconds')),false,
+select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '3 seconds')),null::boolean,
  'a step whose clock reads a little after the Off still writes none: the two clocks may differ');
 select is((select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}',now()+interval '1 minute')),true,
  'a step that began after the Off writes the line');
@@ -181,6 +181,10 @@ select is((select details->'recorded_later' from public.company_log where compan
  'a line written later is marked so');
 select is((select details ? 'recorded_later' from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and action='app_connected' and details->>'app'='docs' order by id limit 1),false,
  'the Add that wrote its own line carries no mark');
+-- A turn-off after the repair is stamped when it is written, so it sorts after the repaired line, as it came.
+select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021',env_names=>'{}',was=>'on',now=>'off')$$,'it is switched off again');
+select is((select action from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and details->>'app'='docs' order by created_at desc, id desc limit 1),'app_disconnected',
+ 'the Off after the repair is the latest line');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.record_app_keys_replaced('10000000-0000-0000-0000-000000000001','odoo','3a000000-0000-0000-0000-000000000021',array['ODOO_API_KEY'])$$,'42501','appsNotAllowed','a Manager cannot replace a key');
 select throws_ok($$select public.record_app_connected_missing('10000000-0000-0000-0000-000000000001','docs','3a000000-0000-0000-0000-000000000021','{}')$$,'42501','appsNotAllowed','a Manager cannot write an Add''s missing line');

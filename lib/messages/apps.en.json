@@ -472,6 +472,7 @@
  "ownResultLogFinished": "Its line in the Activity log is written now.",
  "ownResultLogPresent": "No line was written: the Activity log already has a newer line for it.",
  "error.appsLogNotOn": "{0} doesn’t have it on anymore, so there’s no line to write.",
+ "error.appsLogWait": "It was turned off for {0} just now. If it’s on again, try again in a few seconds.",
  "addressSplit": "These agents hold different servers under this name:",
  "tokenReplace": "Replace for every agent",
  "tokenReplaceHint": "To replace the token (a rotated one), type the new one and press Replace for every agent: {0} use it from the next run. Turning it on for one more agent uses the token typed here too.",

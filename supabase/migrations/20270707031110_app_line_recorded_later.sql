@@ -11,8 +11,12 @@
 -- stays off. The step passes when it began (`began`, before its profile read), and a turn-off or removal for that Agent
 -- logged at or after it writes no line. `began` is the web process's clock and the log's time the database's: an Off
 -- logged up to five seconds before `began` counts as after it, so a web clock a little ahead never lets a stale On
--- through. A step that finds the server on just after an Off is the doubtful case anyway; its line is written by a later
--- press. The four-argument form the previous release calls has no start time, and keeps
+-- through. A step that finds the server on just after an Off is the doubtful case: it writes nothing and answers null,
+-- apart from false (a line saying it is on is there already), so the page keeps its button and asks for a later press.
+--
+-- The repair and a turn-off or removal for one Agent and App take one lock, and each stamps its row with the time it
+-- writes it, after the lock (clock_timestamp()), not its transaction's start: an Off that commits while the repair reads
+-- is waited for and seen, and an Off that waits for the repair sorts after it. The log's order is the order they wrote. The four-argument form the previous release calls has no start time, and keeps
 -- deciding by the latest line alone. The log's own rows decide (ADR 0033); nothing new is stored but the mark.
 
 alter table public.company_audit
@@ -64,10 +68,10 @@ begin
   order by g.created_at desc, g.id desc limit 1;
  if latest.action='app_connected' then return false; end if;
  -- A turn-off or removal logged since the step began came after its profile read: the App may be off now.
- if latest.action='app_disconnected' and began is not null and latest.created_at>=began-interval '5 seconds' then return false; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later)
+ if latest.action='app_disconnected' and began is not null and latest.created_at>=began-interval '5 seconds' then return null; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later,created_at)
   values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
-   case when latest.now in ('off','absent') then latest.now else 'absent' end,true);
+   case when latest.now in ('off','absent') then latest.now else 'absent' end,true,clock_timestamp());
  return true;
 end $$;
 revoke all on function public.record_app_connected_missing(uuid,text,uuid,text[],timestamptz) from public, anon;
@@ -78,3 +82,17 @@ create or replace function public.record_app_connected_missing(c uuid, app_key t
  returns boolean language sql security definer set search_path='' as $$
  select public.record_app_connected_missing(c,app_key,agent,env_names,null::timestamptz);
 $$;
+
+-- A turn-off or removal for one Agent takes the repair's lock and stamps its row when it writes it (above).
+create or replace function public.record_app_disconnected(c uuid, app_key text, agent uuid, env_names text[], was text, now text)
+ returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or env_names is null or (cardinality(env_names)>0 and not public.app_env_names_ok(env_names))
+  then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if (was is not null and was not in ('off','on')) or (now is not null and now not in ('absent','off')) then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_disconnected.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||record_app_disconnected.agent::text,0));
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_now,created_at)
+  values (c,auth.uid(),'app_disconnected',app_key,record_app_disconnected.agent,nullif(record_app_disconnected.env_names,'{}'),record_app_disconnected.was,record_app_disconnected.now,clock_timestamp());
+end $$;

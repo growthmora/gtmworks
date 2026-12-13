@@ -78,7 +78,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
     const latest=logged.filter(row=>(row[0]==='app_connected'||row[0]==='app_disconnected')&&row[1]===args.app_key&&row[2]===args.agent).at(-1);
     if(latest?.[0]==='app_connected') return {data:false,error:null};
     // #3111: a turn-off logged since the step began writes no line.
-    if(latest&&typeof args.began==='string'&&(loggedAt.get(latest)??0)>=Date.parse(args.began)) return {data:false,error:null};
+    if(latest&&typeof args.began==='string'&&(loggedAt.get(latest)??0)>=Date.parse(args.began)-5000) return {data:null,error:null};
     logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:true,error:null};
    }
    return {data:null,error:{message:'unexpected'}};
@@ -899,6 +899,11 @@ test('the App page finishes an Add whose line is missing: written once while on,
   assert.equal(typeof omar.calls.find(([name])=>name==='record_app_connected_missing')?.[1].began,'string','with the time the step began');
   assert.deepEqual(await record(),{status:200,body:{log:'present'}},'a second press writes none');
   assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+  // A turn-off logged just before the step (the database answers null) writes nothing yet: the line is still missing.
+  const rpc=omar.db.rpc;
+  omar.db.rpc=async(name,args)=>name==='record_app_connected_missing'?{data:null,error:null}:rpc(name,args);
+  assert.deepEqual(await record(),{status:409,body:{error:'appsLogWait'}},'a line not written yet is not said to be there');
+  omar.db.rpc=rpc;
   // A step for an Agent with no Agent named, or an App gtmworks connects itself, is no such step.
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'my-crm',action:'record'}),{status:400,body:{error:'appsInvalid'}});
   assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'klaviyo',action:'record'}),{status:400,body:{error:'appsInvalid'}});
@@ -909,6 +914,18 @@ test('the App page finishes an Add whose line is missing: written once while on,
   // A member who is not an Owner writes nothing.
   const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(someone.db,{company,agent:lead,person:member,app:'my-crm',action:'record'}),{status:403,body:{error:'appsNotAllowed'}});
+ } finally { await fake.close(); }
+});
+
+// #3111: a server that signs in writes its line as its sign-in finishes; on is no sign-in, so the App page's step refuses it.
+test('the App page never writes a sign-in server\'s line from its being on', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  fake.settings.profiles.get(companyProfile(company)).config.mcp_servers={'my-oauth':installed('my-oauth')};
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'my-oauth',action:'record'}),{status:400,body:{error:'appsInvalid'}});
+  assert.equal(omar.calls.some(([name])=>name==='record_app_connected_missing'),false,'the database is not asked');
  } finally { await fake.close(); }
 });
 

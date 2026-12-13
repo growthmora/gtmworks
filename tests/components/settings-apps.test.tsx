@@ -1300,3 +1300,27 @@ test('a preset\'s missing Activity line is written from the App page it became, 
   expect(document.getElementById(`own-result-write-${lead}`)).toBeNull();
   expect(posted, 'the Agent and the App only, no key').toEqual([{ company: 'c-1', agent: lead, app: 'odoo', action: 'record' }, { company: 'c-1', agent: lead, app: 'odoo', action: 'record' }]);
 });
+
+// #3111: a Write the line answer that comes after a later step dismissed the outcomes never brings them back.
+test('a late Write the line answer leaves outcomes a later step dismissed dismissed', async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/company-servers') {
+      const body = JSON.parse(String(init?.body));
+      return Promise.resolve(new Response(JSON.stringify(body.action === 'test' ? { key: 'my-crm', state: 'connected', tools: [] } : { key: 'my-crm', state: 'connected', log: 'missing' }), { status: 200 }));
+    }
+    if (url === '/api/company-apps' && init?.method === 'POST') return new Promise<Response>(resolve => { answer = resolve; });
+    return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await screen.getByRole('button', { name: 'Write the line' }).click();
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.poll(() => document.getElementById('own-results')).toBeNull();
+  answer(new Response(JSON.stringify({ log: 'written' }), { status: 200 }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.getElementById('own-results'), 'the dismissed outcomes stay dismissed').toBeNull();
+});
