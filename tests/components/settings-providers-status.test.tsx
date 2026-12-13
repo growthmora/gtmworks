@@ -96,6 +96,24 @@ test('stopped: how many, why and when the account is back, the stopped Agents fi
   await expect.element(page.getByText(en.settingsUndone)).toBeVisible();
 });
 
+test('stopped Agents that have a Fallback model on an account that is out too are not said to have none, and Agents that held different Fallback models get no Undo', async () => {
+  const sent: { value: string | null }[] = [];
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { value: string | null };
+    sent.push(body);
+    return Promise.resolve(new Response(JSON.stringify({ model: body.value, savedAt: Date.now(), agents: ['a1', 'a2', 'a3'].map(id => ({ agent: id, name: id, outcome: 'written' })) })));
+  });
+  const screen = await draw({ company: 'c-held', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6', 'anthropic/claude-sonnet-4-6'), agent('a2', 'Ads', 'anthropic/claude-opus-4-6'),
+    agent('a3', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(true), chatgpt], limits: { anthropic: back } });
+  expect(head()).toBe(en.settingsStatusStoppedTwo);
+  expect(line()).toBe(en.settingsStatusLimitUntil.replace('{0}', 'Claude').replace('{1}', clock(back)));
+  // Continue saves, and its toast offers no Undo: one value written back over all three would undo what Lead held.
+  await screen.getByRole('button', { name: en.settingsStatusContinue.replace('{0}', 'gpt-5') }).click();
+  await expect.poll(() => sent).toEqual([{ company: 'c-held', value: 'openai-codex/gpt-5' }]);
+  await expect.poll(() => document.querySelector('.toast')).not.toBeNull();
+  expect(document.querySelector('.toast__act')).toBeNull();
+});
+
 test('stopped by an account switched off or removed says which, and a member gets no Continue', async () => {
   const lead = agent('a1', 'Lead', 'anthropic/claude-opus-4-6');
   const off = await draw({ company: 'c-off', agents: [lead, agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(false, false), chatgpt], owner: false });

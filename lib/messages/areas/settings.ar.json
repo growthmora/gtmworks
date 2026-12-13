@@ -58,7 +58,6 @@
   "settingsRoutinesCountTwo": "{0} شغالة من {1} · عند وكيلين.",
   "settingsRoutinesCountFew": "{0} شغالة من {1} · عند {2} وكلاء.",
   "settingsRoutinesCountMany": "{0} شغالة من {1} · عند {2} وكيل.",
-  "settingsApply": "طبّق على كل الوكلاء",
   "settingsDefaultDifferOne": "موديل غير {2} عند الوكيل الوحيد.",
   "settingsDefaultDifferTwo": "موديل غير {2} عند {0} من الوكيلين.",
   "settingsDefaultDifferFew": "موديل غير {2} عند {0} من {1} وكلاء.",

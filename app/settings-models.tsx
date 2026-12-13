@@ -175,6 +175,8 @@ type HeldFallback={model:string|null};
 const mostProvider=(models:(string|null)[])=>{ const counts=new Map<string,number>(); for(const model of models) { const at=model?.indexOf('/')??-1; if(model&&at>0) counts.set(model.slice(0,at),(counts.get(model.slice(0,at))??0)+1); }
  return [...counts].reduce<[string|null,number]>((best,next)=>next[1]>best[1]?next:best,[null,0])[0]; };
 export const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${agent}`;
+// The words for a Fallback model apply the route refused, by its code: one line for the row and the status part.
+export const fallbackErrorKey=(code:string)=>code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError';
 export function useFallbackApply(company:string,agents:AgentModels[],readAt:number) {
  const {t}=useI18n();
  return useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),
@@ -195,7 +197,7 @@ export function FallbackModel({company,owner,agents,options:listed,readAt,groupO
    none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}} groupOf={groupOf} order={order}/>)}
   <AppliedLines apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')}
    words={{differKey:'settingsFallbackDiffer',unread:t('settingsFallbackUnread','{0}'),
-    error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}/>
+    error:code=>t(fallbackErrorKey(code))}}/>
  </SettingRow>;
 }
 

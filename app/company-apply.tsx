@@ -58,13 +58,16 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   setSaved(true);
   if(tick.current) clearTimeout(tick.current);
   tick.current=setTimeout(()=>setSaved(false),savedFor);
-  // Undo applies what most of them held before; an Undo itself offers none.
+  // Undo applies the one value they all held before (`restorable`); an Undo itself offers none.
   toast(applied,undo!==undefined&&undo!==sent?{action:{label:t('settingsUndo'),run:()=>{ void apply(undo).then(done=>{ if(done) toast(t('settingsUndone')); }); }}}:{});
   return true;
  };
  // A choice saves at once; the value every read Agent already holds changes nothing.
- const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{undo:common}); };
- return {value,pick,choose:apply,common,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
+ // What an Undo can bring back exactly: the one value every Agent held, all of them read. Agents that held different values
+ // are not offered an Undo that would write the most held one over the others.
+ const restorable=differ===0&&!unread.length?common:undefined;
+ const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{undo:restorable}); };
+ return {value,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;
 

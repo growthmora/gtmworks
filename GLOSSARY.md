@@ -79,11 +79,11 @@ The agent program that runs a Conversation's replies and a Task's work, today th
 _Avoid_: model, provider, backend
 
 **Provider / مزوّد**:
-One way a Company's Engine reaches models: a subscription the Company signed in to, such as Claude or ChatGPT, or an API key, with the name an Administrator gives it, such as "Claude · Said". A Company may hold several, of one kind or of different kinds. They belong to the whole Company, never to one Agent: an Agent chooses a model, and the Engine chooses the Provider it reaches that model through, moving to the next one of the same kind, in the Administrators' order, when one runs out. Only an Administrator adds, orders or switches off a Provider. Each Provider lists the models it offers, and while it is switched on every one of them is offered when a model is chosen; a model has no switch of its own.
-_Avoid_: account, subscription, key, connection
+One way a Company's Engine reaches models: a subscription the Company signed in to, such as Claude or ChatGPT, or an API key, with the name an Administrator gives it, such as "Claude · Said". A Company may hold several, of one kind or of different kinds. They belong to the whole Company, never to one Agent: an Agent chooses a model, and the Engine chooses the Provider it reaches that model through, moving to the next one of the same kind, in the Administrators' order, when one runs out. Only an Administrator adds, orders or switches off a Provider. Each Provider lists the models it offers, and while it is switched on every one of them is offered when a model is chosen; a model has no switch of its own. Settings › Providers shows each one to a person as an account, as its approved design words it (#2705): Connected accounts, Add an account, Remove the account; issues, code and docs still say Provider.
+_Avoid_: account (outside that screen's words), subscription, key, connection
 
 **Fallback model / الموديل البديل**:
-The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another, and an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
+The model an Agent moves to when every Provider of the model it chose has run out. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator applies one to every Agent of the Company at once, as soon as it is picked, with an Undo that puts back the one every Agent held before (#2705), and an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's. There is none until one is applied, and with none an Agent never moves to another kind of Provider.
 _Avoid_: backup model, failover
 
 **Side job / الشغلانة الجانبية**:
@@ -91,7 +91,7 @@ A small job the Engine runs beside an Agent's work, on a model of its own: a Con
 _Avoid_: auxiliary task, background model
 
 **Default model / الموديل الافتراضي**:
-The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, after a confirmation that names each Agent holding another. It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next apply. A new Agent starts with the main Agent's.
+The model an Agent runs on, in every Conversation and on its work; a Conversation has none of its own. Each Agent holds its own in its Engine profile, and gtmworks keeps none: an Administrator changes one Agent's on its page, or applies one to every Agent of the Company at once, as soon as it is picked, with an Undo that puts back the one every Agent held before (#2705). It is applied to every Agent, never kept for an Agent to take later: an Agent changed alone stays as it is until the next pick. A new Agent starts with the main Agent's.
 _Avoid_: company model, inherited model, follows the company
 
 **Learning mode / طريقة التعلّم**:

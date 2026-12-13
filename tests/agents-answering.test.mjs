@@ -31,6 +31,7 @@ test('an Agent on an account that hit its limit, with no Fallback, is stopped un
  assert.equal(read.until,back);
  assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a2','stopped'],['a3','answering']]);
  assert.equal(read.agents[0].until,back);
+ assert.equal(read.noFallback,true);
  // The model to continue on: one of another account that works, the one a working Agent already runs on first.
  assert.deepEqual(read.suggestion,{provider:'opencode-go',providerName:'OpenCode Go',model:'qwen3-coder'});
 });
@@ -70,6 +71,8 @@ test('Agents that continue on their Fallback model answer "for now", on a workin
  // A Fallback on an account that is out too does not keep the Agent answering; a chain's first entry is its fallback.
  const both=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},codex],known,limits:{},options});
  assert.equal(both.state,'stopped');
+ // It has a Fallback model, so it is not said to have none to continue on.
+ assert.equal(both.noFallback,false);
 });
 
 test('an account whose state could not be read is "not sure", never answering or stopped', () => {

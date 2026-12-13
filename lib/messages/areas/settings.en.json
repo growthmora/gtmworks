@@ -58,7 +58,6 @@
   "settingsRoutinesCountTwo": "{0} on out of {1} · across two agents.",
   "settingsRoutinesCountFew": "{0} on out of {1} · across {2} agents.",
   "settingsRoutinesCountMany": "{0} on out of {1} · across {2} agents.",
-  "settingsApply": "Apply to every agent",
   "settingsDefaultDifferOne": "A different model from {2} on the one agent.",
   "settingsDefaultDifferTwo": "A different model from {2} on {0} of the two agents.",
   "settingsDefaultDifferFew": "A different model from {2} on {0} of {1} agents.",
