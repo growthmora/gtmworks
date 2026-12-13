@@ -45,16 +45,16 @@ test.afterAll(async()=>{ await fake?.close(); });
 // The page's own request: when its first byte left the server, in ms from the request's start, and when the last load
 // began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest load is the
 // page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on the Engine
-// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute. `fresh` runs before each
+// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute. `beforeLoad` runs before each
 // load, the page before it settled: a load left behind keeps its Engine reads held on the server (the route reads on when
 // the browser leaves), and one answered at last past `drawnWithin` was kept by the web process, so a later load drew
 // that part from it with no "Reading…" line (#1565: Learning, on two runs of 2026-12-13). A save before each load makes
 // every read begun before it one that is never kept (lib/settings-part-kept.mjs `keepRead`).
-async function firstByte(page:Page,address:string,fresh:()=>Promise<void>) {
+async function firstByte(page:Page,address:string,beforeLoad:()=>Promise<void>) {
  let quickest=Infinity, began=Date.now();
  await expect.poll(async()=>{
   await settled(page);
-  await fresh();
+  await beforeLoad();
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
@@ -90,16 +90,16 @@ const batchedReads=/^\/api\/plugins\/gtmworks\/reads(\?|$)/;
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
+ const held={count:0,release:()=>release(),aside:async(work:()=>Promise<void>)=>{
+  fake.settings.managedDelay=null;
+  try { await work(); } finally { fake.settings.managedDelay=hold; }
+ }};
  const hold=(method:string,path:string)=>{
   if(method!=='GET'&&!(method==='POST'&&batchedReads.test(path))) return null;
   held.count++;
   const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
   return Promise.race([gate,answeredAtLast]);
  };
- const held={count:0,release:()=>release(),aside:async(work:()=>Promise<void>)=>{
-  fake.settings.managedDelay=null;
-  try { await work(); } finally { fake.settings.managedDelay=hold; }
- }};
  fake.settings.managedDelay=hold;
  return held;
 }
