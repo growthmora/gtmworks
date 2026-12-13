@@ -31,7 +31,7 @@ import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
 import UpdateReady from './update-ready';
-import InstallUpdate from './install-update';
+import UpdateProgress from './update-progress';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
@@ -120,8 +120,6 @@ export default async function Shell({company,companies,personId,personName,role,
    </SidebarRegion>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
-  {/* Update now (#443, #917): the update the install owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
-  {installOwner&&<InstallUpdate/>}
   <div className="sb-foot sidebar-bottom">{company?<><UpdateReady person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
  </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
@@ -133,7 +131,9 @@ export default async function Shell({company,companies,personId,personName,role,
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
- const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
+ // Update now's progress window (#443, #917, #3098): the update the install owner asked for, and how it ended, read by
+ // the browser so the page waits for nothing, under the page so it covers none of it.
+ const framedPage=<><Frame sidebar={sidebar} foot={installOwner?<UpdateProgress/>:undefined}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar, the account menu and every composer's "+" open it (#202).
