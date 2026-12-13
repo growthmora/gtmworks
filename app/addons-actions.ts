@@ -16,8 +16,9 @@ async function rowsOf(db:Awaited<ReturnType<typeof supabase>>,company:string):Pr
  const {data,error}=await db.rpc('company_addons',{c:company});
  return error||!Array.isArray(data)?undefined:data as AddonRow[];
 }
-// After a change the Company's navigation and its Plan board page follow it: the page draws them again
-// (app/settings-redraw.ts). A revalidation here would reload the whole page at Settings' own address (#3035).
+// After a change the Company's navigation and its Plan board page follow it: the page draws itself again
+// (app/settings-redraw.ts) and the sidebar's entries follow the rows answered (app/sidebar-addons.tsx, #3141). A
+// revalidation here would reload the whole page at Settings' own address (#3035).
 async function answered(db:Awaited<ReturnType<typeof supabase>>,company:string,error:{message?:string}|null):Promise<Answer> {
  if(error) return {outcome:refusals.has(error.message??'')?error.message:'addonActionFailed'};
  const rows=await rowsOf(db,company);

@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsRedraw } from './settings-redraw';
+import { addonsShown } from './sidebar-addons';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
 
@@ -26,10 +27,12 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
  // When the rows were last read: how recently the updater ended a request is judged against it.
  const [readAt,setReadAt]=useState(()=>Date.now());
  const take=(next:AddonRow[])=>{ setRows(next); setReadAt(Date.now()); };
+ // The sidebar's entries follow each read at once, wherever the page is (app/sidebar-addons.tsx, #3141).
+ useEffect(()=>{ if(rows) addonsShown(company,rows); },[company,rows]);
  const busy=(list:AddonRow[])=>list.some(row=>addonStanding(row).working||row.erasing);
  const working=!!rows&&busy(rows);
  // While the updater has a request or the Add-on has data to delete, the page reads it again; once it ends, the
- // Company's navigation is drawn again too: at once, or at Settings' own address once they are left (#3035).
+ // page under Settings is drawn again too, and the sidebar's entries follow the rows read (#3035, #3141).
  useEffect(()=>{
   if(!working) return;
   let live=true;
