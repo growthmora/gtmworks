@@ -32,14 +32,18 @@ const listeners=new Set<()=>void>();
 // The order of this tab's reads (ADR 0063, #2634): a Company's list is read once at a time, shared by every part of the page
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
 // has already answered. Kept by the reader's key, and by the key and app for a test.
-const going=new Map<string,Promise<void>>();
+// Each read on its way holds how to send it at once if it still waits (`send`) and how to retire it (`retire`): a read that a
+// sign-in or a change retires is dropped from `going` with its waiting dispatch, so it never sends its GET later nor wakes
+// when a later read under its key is asked `now` (#3236).
+type Going={run:Promise<void>,send:()=>void,retire:()=>void};
+const going=new Map<string,Going>();
+const retire=(key:string)=>{ going.get(key)?.retire(); going.delete(key); };
 // The read of a list this tab or the web process already has to show waits behind Settings' reads (#3228): it is asked once
 // no part that shows nothing is still read (lib/settings-part-queue.mjs `after`), so the Company's apps, which most pages
 // show only on a button's count, never go ahead of what a person is waiting for. A part that shows the list (the apps
 // sheet open, Settings › Apps, the search box) asks for it `now`, which sends a read still waiting at once. The queue only
 // gates: `going` already keeps one read of a list at a time, and a read that never answers holds no other reader's back.
 const behindReads=partQueue(Infinity,{after:settingsReads});
-const sendNow=new Map<string,()=>void>();
 const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>(); const latestTests=new Map<string,number>();
 const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(key); if(!order) { order=readOrder(); orders.set(key,order); } return order; };
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
@@ -55,7 +59,7 @@ export function useSignedIn(person:string) {
  useLayoutEffect(()=>{
   if(readingFor===person) return;
   readingFor=person; signIns++;
-  going.clear(); listOrders.clear(); testOrders.clear(); latestTests.clear();
+  for(const key of [...going.keys()]) retire(key); listOrders.clear(); testOrders.clear(); latestTests.clear();
   held.clear(); listeners.forEach(listener=>listener());
  },[person]);
 }
@@ -89,17 +93,20 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
 // One read of a Company's apps is on its way at a time for each reader: every part of a page that asks for it meanwhile (the
 // Shell's button, the sheet, Settings) is given that read, so one reload reads the list once and tests each app once (#2634).
 // A change to an app asks a read of its own, which is not given a read begun before it (`appsChanged`).
-export function readApps(reader:Reader,{now=false}:{now?:boolean}={}):Promise<void> {
+export function readApps(reader:Reader,{now:asked=false}:{now?:boolean}={}):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
- const on=going.get(key); if(on) { if(now) sendNow.get(key)?.(); return on; }
+ // A list a change made stale (in this language or another) follows that change, not a page load: it is read at once (#3236).
+ const now=asked||held.get(key)?.changed===true;
+ const on=going.get(key); if(on) { if(now) on.send(); return on.run; }
  // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
  // read a sign-in or a change retired (`going` no longer holds it) never keeps the list busy.
- const run=readList(reader,now).finally(()=>{ if(going.get(key)===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
- going.set(key,run); listeners.forEach(listener=>listener());
+ const read:Going={run:Promise.resolve(),send:()=>{},retire:()=>{}};
+ const run=readList(reader,now,read).finally(()=>{ if(going.get(key)?.run===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
+ read.run=run; going.set(key,read); listeners.forEach(listener=>listener());
  return run;
 }
-async function readList(reader:Reader,now:boolean) {
+async function readList(reader:Reader,now:boolean,control:Going) {
  const asked=signIns;
  const key=keyOf(reader);
  const mine=orderOf(listOrders,key).next();
@@ -109,7 +116,8 @@ async function readList(reader:Reader,now:boolean) {
  // there, so what is shown is never from before a change made through this web process.
  const changesThen=changes;
  let landed=false;
- const shown=held.get(key)?.apps?Promise.resolve():keptApps(reader).then(kept=>{
+ // `shown` answers whether a list is shown: one this tab holds already is (#3236: it once answered nothing, so its read never waited).
+ const shown:Promise<boolean>=held.get(key)?.apps?Promise.resolve(true):keptApps(reader).then(kept=>{
   // The read landed first, an app changed while the ask was on its way (the answer may be from before the change), or
   // this is no longer the person's page: nothing is shown from it.
   if(!kept||landed||changes!==changesThen||!current(reader)||(reader.person&&asked!==signIns)||held.get(key)?.apps) return;
@@ -118,22 +126,24 @@ async function readList(reader:Reader,now:boolean) {
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
  // Asked `now`, the read goes beside the ask for the kept list as before; otherwise it waits for that ask, and then, with a list
  // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
- let refused=false;
+ // A read retired before it went out never goes (#3236): its dispatch is skipped and it draws nothing.
+ let refused=false; let retired=false; let went=false;
  let asking:Promise<Response>|undefined;
- const ask=()=>asking??=fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'});
+ const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):(went=true,fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})));
  let sent:Promise<Response>;
  if(now) sent=ask();
  else {
   const skip=new AbortController();
   let pressed=()=>{}; const wanted=new Promise<void>(resolve=>{ pressed=resolve; });
-  const send=()=>{ skip.abort(); pressed(); };
-  sendNow.set(key,send);
+  control.send=()=>{ skip.abort(); pressed(); };
+  control.retire=()=>{ retired=true; control.send(); };
   // A read the queue skips because it was sent meanwhile is that same read.
   const waited=shown.then(has=>has?behindReads(ask,skip.signal).catch(error=>skip.signal.aborted?ask():Promise.reject(error)):ask());
-  sent=Promise.race([waited,wanted.then(ask)]).finally(()=>{ if(sendNow.get(key)===send) sendNow.delete(key); });
+  sent=Promise.race([waited,wanted.then(ask)]);
  }
  const read=await sent
   .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
+ if(retired&&!went) return;
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
  if(!current(reader)||(reader.person&&asked!==signIns)) return;
@@ -205,7 +215,7 @@ function staleFor(reader:Pick<Reader,'company'|'person'>) {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
- for(const key of going.keys()) if(key.startsWith(prefix)) going.delete(key);
+ for(const key of [...going.keys()]) if(key.startsWith(prefix)) retire(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  listeners.forEach(listener=>listener());
 }
@@ -219,7 +229,8 @@ const appsChannel=()=>{
  if(channel) channel.onmessage=({data}:MessageEvent<Heard>)=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
   staleFor(data);
-  for(const key of [...held.keys()]) if(key.startsWith(companyOf(data))) void readApps({...data,language:key.slice(companyOf(data).length)});
+  // A change heard follows a change, not a page load: the list it made stale is read at once (#3236).
+  for(const key of [...held.keys()]) if(key.startsWith(companyOf(data))) void readApps({...data,language:key.slice(companyOf(data).length)},{now:true});
  };
  return channel;
 };
@@ -260,10 +271,11 @@ export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):
    if(document.visibilityState!=='visible') return;
    const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
    const before=holders(last.apps);
-   void readApps({company,person,language},{now:shows}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+   // It follows what may have changed elsewhere, not a page load, so it never waits behind Settings' reads (#3236).
+   void readApps({company,person,language},{now:true}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
   };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
- },[key,company,person,language,shows]);
+ },[key,company,person,language]);
  return apps;
 }

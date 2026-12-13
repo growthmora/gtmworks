@@ -6,7 +6,7 @@ import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/setting
 import { redrawMark } from '@/app/settings-redraw';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
-import { apps, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
+import { apps, appSearchWords, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
 import { repository } from '../../lib/repository.mjs';
 
 const replace = vi.fn<(href: string) => void>(), refresh = vi.fn();
@@ -160,6 +160,14 @@ test('a Member who is not the Owner is told an Administrator adds it, with no bu
   expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
   await expect.element(screen.getByText('An Administrator adds it.', { exact: false })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Add your own tool' }).elements()).toHaveLength(0);
+});
+
+test('"ads" finds the two ad apps, and each warns that it spends money (#3236)', async () => {
+  const screen = await render(<AppsList company={company} place={settings} owner items={items.map(entry => ({ ...entry, words: appSearchWords({ name: entry.name, style: entry.key, category: entry.category }, [en, ar]) }))} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('ads');
+  expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads', 'TikTok Ads']);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('tiktok');
+  await expect.element(screen.getByRole('article', { name: 'TikTok Ads' }).getByText(text.careMoney)).toBeVisible();
 });
 
 test('a shared Skill links to the Skills page, and its Agents are not links', async () => {

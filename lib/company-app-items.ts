@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { supabase } from './supabase';
 import { readAgentTools, readCompanyApps, readCompaniesUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
-import { presetOf } from './app-catalogue.mjs';
+import { appSearchWords, presetOf } from './app-catalogue.mjs';
 import type { Language } from './i18n.mjs';
 import en from './messages/apps.en.json';
 import ar from './messages/apps.ar.json';
@@ -34,7 +34,7 @@ export const companyAppItems=cache(async(company:string,language:Language):Promi
    // name can hold what the Owner would not show every Member, as a token never is.
    const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined,files:undefined,agents:entry.agents.map(({keys:_keys,files:_files,...agent})=>agent)};
    return {...shown,name,use,can,
-    words:[name,...catalogues.flatMap(words=>[`use.${style}`,`can.${style}`,`alias.${style}`,`category.${entry.category}`].map(key=>words[key]))].join(' ')};
+    words:appSearchWords({name,style,category:entry.category},catalogues)};
   });
  } catch { return null; }
 });
