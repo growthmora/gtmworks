@@ -289,7 +289,8 @@ function moveForm(card) {
       // Moved out of the Drawer in another tab since the form opened (#3074): said, and the Drawer read again without it.
       if (error?.reason === 'cardMoved') {
         moving = null; afterMove = false; say(leftWith(card, error)); await readDrawer();
-        (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
+        // The form went with the read: focus lost with it lands as on success, and focus the person moved meanwhile stays.
+        if (!document.activeElement || document.activeElement === document.body) (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
         return;
       }
       note.textContent = failedWith(error); submit.disabled = false;

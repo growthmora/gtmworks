@@ -21,7 +21,7 @@ promise: An empty board, a refused read and a failed one (tried again) are each 
 promise: A read answered before the person lost the board is not drawn once their dropped socket finds the board out of their reach (#3081).
 promise: A board that shows a mirror, drawn before its socket's hello, says it still reads until the hello's second read is drawn; one whose socket closes for good or drops before it, or whose hello says no newest change, settles (#3119).
 promise: A page drawn by another Add-on than its sockets' hello names reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after that write is answered and saved (#3074).
-promise: A page drawn by another Add-on reloads under an open card whose title is as drawn, waits for a rule open in the Automation editor until it is cancelled and for a board description emptied and not saved until it is saved, and follows each newer version a hello says after it kept going as it was (#3074).
+promise: A page drawn by another Add-on reloads under an open card whose title is as drawn, waits for a rule open in the Automation editor until it is cancelled and for a board description emptied and not saved until it is saved, and follows each newer version a hello says after it kept going as it was (#3213).
 runtime: 40 s
 also guarded by: plan-board-addon.test.mjs (the board socket with no database)
 also guarded by, plan-board.spec.ts (the board socket closing within five seconds of a Role, membership or session ending)
@@ -30,6 +30,7 @@ decision, extended (#1372, #1373, #1381, #1816)
 decision, extended (#3081)
 decision, extended (#3119)
 decision, extended (#3074)
+decision, extended (#3213)
 
 ## Cases
 | `plan-board-live.spec.ts` "through the gate, a Plan card is renamed, an activity entry with its name before and after, and a rename that cannot be made is refused" | stays | The gate passes who the person is from the real sign-in, and the Add-on writes in its own schema of the real database with its own role: only the running stack shows both. |
@@ -52,4 +53,4 @@ decision, extended (#3074)
 | `plan-board-live.spec.ts` "a board read answered before the person lost the board is not drawn once its dropped socket finds the board out of their reach (#3081)" | stays | The read answered before and handed over after, the socket dropped by the browser's own route, and the board membership ended in the real database through the gate: only the whole app shows what the page then draws. |
 | `plan-board-live.spec.ts` "a board that shows a mirror, drawn before its socket's hello, says it still reads until the hello's second read is drawn, and one whose socket closes for good, drops or says no newest change settles (#3119)" | stays | The hello is held or rewritten, or the socket refused or dropped, by the browser's own routes while the board and its mirror are read through the gate from the real database: only a real browser shows the board's region busy, then settled. |
 | `plan-board-live.spec.ts` "a page drawn by another Add-on than its sockets' hello says reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after its answer (#3074)" | stays | A reload, the page's writes on their way and its two sockets are the browser's; the hello's version is the running Add-on's (`plan-board-live-votes.test.mjs`). |
-| `plan-board-live.spec.ts` "a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3074)" | stays | What holds a reload back is the page's own: its open card, its Automation editor and its About panel are drawn by the browser, and a reload is the browser's. |
+| `plan-board-live.spec.ts` "a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3213)" | stays | What holds a reload back is the page's own: its open card, its Automation editor and its About panel are drawn by the browser, and a reload is the browser's. |

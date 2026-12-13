@@ -892,7 +892,7 @@ test('a page drawn by another Add-on than its sockets\' hello says reloads itsel
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
-test('a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3074)',async({browser})=>{
+test('a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3213)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  try {
   const {board,card}=await boardWith(one.page.request,'Held back meanwhile',['Ideas']);
