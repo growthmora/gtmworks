@@ -6,10 +6,12 @@ promise: The layout is the person's own, refused unless it is whole, and drawn i
 promise: In the browser, in English and in Arabic right to left: a Member opens the Drawer beside a board, adds two cards with Enter, filters them, moves one to the board, opens the Planner, plans their day, adds and removes a block of focus time, makes the Drawer wider with the keyboard and by dragging its edge, closes the board panel, and finds the layout as they left it on the board and the home page; a Drawer card opens at its own address, and its page shows its name without Share, Join board, role or visibility (#1810).
 promise: On a phone's width one panel shows at a time.
 promise: In the browser the journey checks the board, the Drawer and the Planner only once each has said it settled (`aria-busy="false"`, `tests/settled.ts`), so a panel's read never answers mid-check (#2890, #2491).
+promise: An Inbox card moved to a shared board in another tab while it is carried, let go on a Planner day, is refused there (409 cardMoved): its due date is not set on that board, and the Drawer says so and reads itself again without it (#3074).
 runtime: 120 s
 also guarded by: plan-board-split.test.mjs (the layout, stretch and Drawer rules)
 decision: new (#1394)
 decision, extended (#2890)
+decision, extended (#3074)
 
 ## Cases
 | `plan-board-drawer-planner.spec.ts` "through the gate, a Member's Drawer is theirs alone: a card is added at its top and moved to a board and a list, and nobody else reaches it (#1394)" | stays | Who reads a Drawer is the board's row-level security and the Role in the real database, reached through the gate. |

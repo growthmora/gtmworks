@@ -7,7 +7,7 @@ import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
-import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
+import { planBoardServer, boardName, cardEmail, version } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
@@ -132,7 +132,8 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  assert.doesNotMatch(sharedPage,/<main[^>]*data-drawer="true"/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
- assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
+ // It says the Add-on's version, which a page drawn by another reloads for (#3074).
+ assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer',version})});
 });
 
 test('a request that skips the gate gets the missing page, on a page, an API route and a socket',async()=>{
@@ -204,7 +205,7 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
  ]);
  // It says the board's newest change once it watched it: every later one comes on it, so a page that read the board beside
  // it up to that change misses none (#3081).
- assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000,lastChange:6});
+ assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000,version,lastChange:6});
  assert.equal(said[1].entry.kind,'card.created');
  // No page is told another page's name.
  assert.ok(said.every(message=>!('page' in message)));

@@ -291,6 +291,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const scheme of ['
    query(`delete from plan_board.automation_feedback where company_id='10000000-0000-0000-0000-000000000001';
     insert into plan_board.automation_feedback(company_id,board_id,person_id,body,made_at)
     select '10000000-0000-0000-0000-000000000001','${board}','${people.reviewer}','Piece '||n,now()-make_interval(secs=>100-n) from generate_series(1,51) n`);
+   // The Plan board home's link to what people reported, and its page's heading, are named for what it holds (#3074).
+   await owner.page.goto(frame);
+   const reported=language==='en'?'Reported content':'البلاغات';
+   const link=inside(owner.page).locator('.hm-links a.reports-link');
+   await expect(link).toHaveText(reported);
+   await link.click();
+   await expect(inside(owner.page).getByRole('heading',{level:1})).toHaveText(reported);
    await owner.page.goto(`${frame}/abuse-reports`);
    const inner=inside(owner.page);
    const section=inner.locator('#feedback-kept');

@@ -6,6 +6,7 @@ import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import WebSocket from 'ws';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -437,6 +438,80 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   expect((exported.body.activity as Entry[]).map(entry=>entry.kind)).toEqual(['card.merged','card.label_added','card.member_added','card.created']);
   expect((await call(other.page.request,'GET','cards/70000000-0000-4000-8000-00000000dead')).status).toBe(404);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+/** A board's socket opened as its page opens it, with the person's cookies: every message it says, kept as they come. */
+async function boardSocket(context:BrowserContext,board:string) {
+ const origin=new URL(test.info().project.use.baseURL!).origin;
+ const url=new URL(`${addon}/live?board=${board}`,origin); url.protocol='ws:';
+ const cookie=(await context.cookies()).map(({name,value})=>`${name}=${value}`).join('; ');
+ const socket=new WebSocket(url.href,{headers:{cookie,origin}});
+ const said:Array<{kind:string,entry?:Entry&{person:{id:string,name:string|null}|null}}>=[];
+ socket.on('message',data=>said.push(JSON.parse(String(data))));
+ socket.on('error',()=>{});
+ await expect.poll(()=>said.some(one=>one.kind==='hello')).toBe(true);
+ return {said,close:()=>socket.close()};
+}
+
+test('with Hide votes on, a vote names its voter to that voter alone: on the board\'s socket, in its Activity, in the card\'s history and its share read; with Hide votes off, to everyone (#3074)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',home);
+ const other=await signedIn(browser,'manager@example.com',home);
+ const sockets:Array<{close:()=>void}>=[];
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Hidden votes'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Idea'})).body as Card;
+  expect((await call(page.request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  expect((await call(page.request,'PATCH',`boards/${board}`,{votesHidden:true})).status).toBe(200);
+  const mine=await boardSocket(context,board), theirs=await boardSocket(other.context,board);
+  sockets.push(mine,theirs);
+  // The reviewer votes, and takes it back, and votes again.
+  for(const method of ['PUT','DELETE','PUT']) expect((await call(page.request,method,`cards/${card.id}/vote`)).status).toBe(200);
+  const votesOf=(socket:typeof mine)=>socket.said.filter(one=>one.kind==='change'&&/^card\.(un)?voted$/.test(one.entry!.kind)).map(one=>one.entry!);
+  await expect.poll(()=>[votesOf(mine).length,votesOf(theirs).length]).toEqual([3,3]);
+  // The voter reads their own votes as written; the other reads that a vote was cast and taken back, by nobody named.
+  expect(votesOf(mine).map(entry=>[entry.kind,entry.person?.id])).toEqual([['card.voted',reviewer],['card.unvoted',reviewer],['card.voted',reviewer]]);
+  expect(votesOf(theirs).map(entry=>[entry.kind,entry.card,entry.person])).toEqual([['card.voted',card.id,null],['card.unvoted',card.id,null],['card.voted',card.id,null]]);
+  expect(JSON.stringify(votesOf(theirs))).not.toContain(reviewer);
+  // The board's Activity, the card's history and its share read: the same.
+  const votesIn=(entries:Entry[])=>entries.filter(entry=>/^card\.(un)?voted$/.test(entry.kind)) as Array<Entry&{person:{id:string}|null,subjectName?:string|null}>;
+  const readsOf=async(request:APIRequestContext)=>[
+   votesIn(await activity(request,board)),
+   votesIn((await call(request,'GET',`cards/${card.id}/history`)).body.activity),
+   votesIn((await call(request,'GET',`cards/${card.id}`)).body.activity),
+  ];
+  for(const read of await readsOf(page.request)) expect(read.map(entry=>entry.person?.id)).toEqual([reviewer,reviewer,reviewer]);
+  for(const read of await readsOf(other.page.request)) {
+   expect(read.map(entry=>[entry.kind,entry.person])).toEqual([['card.voted',null],['card.unvoted',null],['card.voted',null]]);
+   expect(JSON.stringify(read)).not.toContain(reviewer);
+  }
+  // Hide votes off: everyone reads who voted, on the socket as in every read.
+  expect((await call(page.request,'PATCH',`boards/${board}`,{votesHidden:false})).status).toBe(200);
+  for(const read of await readsOf(other.page.request)) expect(read.map(entry=>entry.person?.id)).toEqual([reviewer,reviewer,reviewer]);
+  const shown=await boardSocket(other.context,board);
+  sockets.push(shown);
+  expect((await call(page.request,'DELETE',`cards/${card.id}/vote`)).status).toBe(200);
+  await expect.poll(()=>votesOf(shown).map(entry=>[entry.kind,entry.person?.id])).toEqual([['card.unvoted',reviewer]]);
+ } finally { for(const socket of sockets) socket.close(); await Promise.all([context.close(),other.context.close()]); }
+});
+
+test('a move to another board names the board it was made from, and one whose card was moved to a third board since is refused 409 cardMoved and leaves it there (#3074)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',home);
+ const request=page.request;
+ try {
+  const [from,to,third]=await Promise.all(['Moved from','Moved to','Third'].map(async name=>(await call(request,'POST','boards',{name})).body.id as string));
+  const [fromList,toList,thirdList]=await Promise.all([from,to,third].map(async board=>(await call(request,'POST',`boards/${board}/lists`,{name:'List'})).body.id as string));
+  const card=(await call(request,'POST',`lists/${fromList}/cards`,{name:'Wanders'})).body as Card;
+  // Another tab moves the card to a third board after the person opened Move on the first.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{board:third,list:thirdList,position:1,onBoard:from})).status).toBe(200);
+  // The person's move, made from the first board, is refused, and the card stays on the third.
+  expect(await call(request,'PATCH',`cards/${card.id}`,{board:to,list:toList,position:1,onBoard:from})).toEqual({status:409,body:{error:'cardMoved'}});
+  expect((await contents(request,third)).lists[0].cards.map(one=>one.id)).toEqual([card.id]);
+  expect((await contents(request,to)).lists[0].cards).toEqual([]);
+  // Made from the board it is on, it moves.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{board:to,list:toList,position:1,onBoard:third})).status).toBe(200);
+  expect((await contents(request,to)).lists[0].cards.map(one=>one.id)).toEqual([card.id]);
+ } finally { await context.close(); }
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');

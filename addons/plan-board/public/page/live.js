@@ -3,6 +3,7 @@ import { boardGone, boardId, heardFrom, load, noHello, refresh } from './board.j
 import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
+import { heardVersion } from './upgraded.js';
 
 /** When this area starts: last, once every other area is going, reading the board and opening its socket (../../areas.mjs pageAreas). */
 export const starts = { when: 'last' };
@@ -33,6 +34,8 @@ function connect() {
       if (message.role !== companyRole) { over = true; socket.close(); return; }
       // Told another role on this board than the page was drawn for (#1370): the same.
       if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); return; }
+      // Told the Add-on was replaced since it drew the page (#3074): the page reloads once nothing of its own is on its way.
+      heardVersion(message.version);
       tries = 0;
       // Two beats missed, and a little more, is a connection gone.
       if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;

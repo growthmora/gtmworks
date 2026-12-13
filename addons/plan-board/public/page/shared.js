@@ -65,14 +65,22 @@ export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 
  */
 export async function api(method, path, body, own = false, headers = {}) {
   const file = body instanceof Blob;
-  const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
-    method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
-    body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
-  });
-  const read = await answer.json().catch(() => ({}));
-  if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
-  return read;
+  // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
+  const writes = method !== 'GET';
+  if (writes) writesOut++;
+  try {
+    const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
+      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
+      body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+    });
+    const read = await answer.json().catch(() => ({}));
+    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
+    return read;
+  } finally { if (writes) writesOut--; }
 }
+let writesOut = 0;
+/** Whether a write the page sent is not answered yet. */
+export const writing = () => writesOut > 0;
 /** An element with its attributes and children; text is always set as text. */
 export function el(tag, attributes = {}, ...children) {
   const made = document.createElement(tag);

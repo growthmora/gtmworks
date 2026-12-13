@@ -1,6 +1,8 @@
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, mayMakeBoards, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { boardMade } from './boards.mjs';
+import { origin, step } from './positions.mjs';
 import { boardCopied, copyFiles } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
@@ -8,6 +10,15 @@ import { cardColumns, nameOf } from './rows.mjs';
 
 /** A template's categories (#2458), in the reference's order: the gallery's filter, each named in both catalogues. */
 export const templateCategories=Object.freeze(/** @type {const} */(['business','design','education','engineering','marketing','projects','remote']));
+/**
+ * The templates the Plan board offers every Company (#3074), beside the Company's own: each its id (no board's, so never
+ * a uuid), its category, and its name and lists as words of the catalogues (messages/templates.*.json), so a board made
+ * from one has its lists in its maker's language. A Campaign plan under Marketing: a campaign's steps, in order.
+ */
+export const builtInTemplates=Object.freeze([Object.freeze({id:'campaign-plan',category:/** @type {const} */('marketing'),name:'builtInCampaignPlan',
+ lists:Object.freeze(['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'])})]);
+/** The built-in template of an id, or none. @param {unknown} id */
+export const builtInTemplate=id=>builtInTemplates.find(one=>one.id===id)??null;
 
 // Board templates (#1383, spec #1365 story 13): a board its Admins make a template, the Company's gallery of them (the
 // boards list says which board is one, store/boards.mjs), and a new board made from one.
@@ -102,5 +113,28 @@ export const templatesStore=({inCompany})=>({
      }
     }});
    return boardOf(row,roleOn(by,'admin'));
+  }),
+  /**
+   * A new board made from a built-in template (#3074, `builtInTemplates`), as from the Company's own (#1383): by the name
+   * and visibility given, the Company's unless another is chosen, its maker its first Admin and its only member, with the
+   * template's lists in order, named in the maker's language (`lists`, its words as the page that asked read them). Its
+   * entry names the template, and each list's its own. An id that is no built-in template is no template (404).
+   * @param {Asker} by @param {string} id @param {{name?:unknown,visibility?:unknown,lists:string[]}} body @returns {Promise<Board>}
+   */
+  fromBuiltIn:(by,id,body)=>inCompany(by,async db=>{
+   mayMakeBoards(by);
+   const template=builtInTemplate(id);
+   if(!template||body.lists.length!==template.lists.length) throw new Refused(404,'notFound');
+   const name=nameOf(typeof body.name==='string'?body.name.replace(/\s+/g,' '):body.name,200);
+   const visibility=body.visibility??'company';
+   if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
+   const made=await boardMade(db,by,name,visibility,{fromTemplate:template.id});
+   for(const [n,list] of body.lists.entries()) {
+    const listName=nameOf(list,512);
+    const [row]=await db.query('insert into plan_board.lists(company_id,board_id,name,position,created_by) values ($1,$2,$3,$4,$5) returning id,position',
+     [by.company,made.id,listName,origin+n*step,by.person]);
+    await recordActivity(db,by,{board:made.id,list:row.id,kind:'list.created',after:{name:listName,position:row.position}});
+   }
+   return boardOf(made,roleOn(by,'admin'));
   }),
 });

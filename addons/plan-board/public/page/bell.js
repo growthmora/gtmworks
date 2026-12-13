@@ -3,6 +3,7 @@ import { noteQuote, noteSaid } from './note-words.js';
 import { emailPanel } from './email-notifications.js';
 import { hold, reading, region } from './settled.js';
 import { readOrder } from './read-order.js';
+import { heardVersion } from './upgraded.js';
 
 // The Plan board's bell (#1377, spec #1365 story 89), on every page of a person's (a visitor has none): how many of their
 // notifications are unread, and a panel of them, grouped by Plan card (a board's own in the board's group), newest
@@ -160,6 +161,8 @@ function connect() {
     if (message.kind === 'hello') {
       // Told another Role than the page was drawn for: the gate let another person in, or none (live.js says so too).
       if (message.role !== document.body.dataset.role) { over = true; socket.close(); return; }
+      // Told the Add-on was replaced since it drew the page (#3074, upgraded.js): every person's page, a board's or not.
+      heardVersion(message.version);
       if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
       // Anything made before the socket listened, the first time or while it was away, is read again.
       void read();

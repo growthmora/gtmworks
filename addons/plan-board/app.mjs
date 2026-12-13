@@ -15,6 +15,7 @@ import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { backgroundColours } from './store/backgrounds.mjs';
+import { builtInTemplate } from './store/templates.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
 import { cardEmail, cardExport, idFromWords } from './routes/card-actions.mjs';
 import { readMessage } from './mail-in.mjs';
@@ -394,6 +395,12 @@ export function planBoardServer({key,store}) {
    // A background picked in Trello's Create board popover (#2360): the colour the form named, painted as a change of its own.
    const ground=form?.get('background');
    const paint=async(/** @type {string} */ id)=>{ if(typeof ground==='string'&&backgroundColours.includes(ground)) await store.setBackground(by,id,{colour:ground}); return id; };
+   // A built-in template (#3074): its lists named in the maker's language.
+   const builtIn=builtInTemplate(template);
+   if(builtIn&&store.fromBuiltIn) {
+    const made=await store.fromBuiltIn(by,builtIn.id,{name,visibility:form?.get('visibility')??undefined,lists:builtIn.lists.map(list=>t(list))});
+    return seeOther(`b/${await paint(made.id)}`);
+   }
    if(template&&store.fromTemplate) {
     try { const made=await store.fromTemplate(by,template,{name,visibility:form?.get('visibility')??undefined,cards:form?.get('cards')==='1'}); return seeOther(`b/${await paint(made.id)}`); }
     catch(error) { if(!(error instanceof Refused)||error.status>404) throw error; return home(400,t('templateGone')); }

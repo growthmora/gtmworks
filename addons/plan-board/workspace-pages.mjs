@@ -2,10 +2,10 @@
 // homePage) as the reference's d/boards-home.html and d/workspace.html draw them: Home's feed (#home), Most popular
 // templates with its category and dismiss and the full gallery (#templates, #template-category), the workspace's Export
 // (#export) and Create Workspace (#create). Each is read from what the Plan board keeps (store/workspace.mjs).
-import { templateCategories } from './store/templates.mjs';
+import { builtInTemplates, templateCategories } from './store/templates.mjs';
 
 /** @typedef {(name:string,...values:string[])=>string} Words */
-/** @typedef {import('./db.mjs').Board & {templateCategory?:string|null}} Template */
+/** @typedef {import('./db.mjs').Board & {templateCategory?:string|null,builtIn?:boolean}} Template */
 
 export { templateCategories };
 /** A category's words in the catalogues. @param {string} category */
@@ -19,14 +19,17 @@ const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${ma
  */
 function templateTile(t,one,{makes,visibilityChoice,prefix}) {
  const id=`${prefix}${escape(one.id)}`;
- return `<li class="tpl-tile" data-template="${escape(one.id)}" data-category="${escape(one.templateCategory??'')}"><a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`
-  +`<div class="bd"><a href="b/${escape(one.id)}"><strong><bdi>${escape(one.name)}</bdi></strong></a>`
+ // A built-in template (#3074) is no board of the Company's: it has no board to open, only one to make from it.
+ const builtIn=Boolean(one.builtIn);
+ return `<li class="tpl-tile" data-template="${escape(one.id)}" data-category="${escape(one.templateCategory??'')}">`
+  +(builtIn?`<span class="bg"><span class="tag">${escape(t('templateBadge'))}</span></span>`:`<a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`)
+  +`<div class="bd">${builtIn?`<strong><bdi>${escape(one.name)}</bdi></strong><span class="note">${escape(t('builtInTemplateSaid'))}</span>`:`<a href="b/${escape(one.id)}"><strong><bdi>${escape(one.name)}</bdi></strong></a>`}`
   +(one.templateCategory?`<span class="tpl-cat">${escape(t(categoryWordOf(one.templateCategory)))}</span>`:'')
   +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
    +`<label for="from-${id}-name">${escape(t('boardName'))}</label><input id="from-${id}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
    +`<label for="from-${id}-visibility">${escape(t('visibility'))}</label>${visibilityChoice(`from-${id}-visibility`)}`
-   +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`
-   +`<p class="note">${escape(t('fromTemplateSaid'))}</p><button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</div></li>';
+   +(builtIn?'':`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`)
+   +(builtIn?'':`<p class="note">${escape(t('fromTemplateSaid'))}</p>`)+`<button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</div></li>';
 }
 
 /**
@@ -53,7 +56,9 @@ export function popularTemplates(t,templates,{makes,visibilityChoice,icon,dismis
  * @param {{category:string|null,makes:boolean,visibilityChoice:(name:string)=>string,icon:(name:string)=>string,dismissed:boolean}} options
  */
 export function templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed}) {
- const shown=category?templates.filter(one=>one.templateCategory===category):templates;
+ // The built-in templates every Company has (#3074) come first, in the person's language.
+ const all=[...builtInTemplates.map(one=>/** @type {Template} */(/** @type {unknown} */({id:one.id,name:t(one.name),templateCategory:one.category,builtIn:true}))),...templates];
+ const shown=category?all.filter(one=>one.templateCategory===category):all;
  return `<section class="hm-sec templates-gallery" aria-labelledby="gallery-title"><div class="hm-sec-h">${icon('template')}<h1 id="gallery-title">${escape(t('featuredCategories'))}</h1></div>`
   +`<ul class="chips" aria-label="${escape(t('featuredCategories'))}">`+templateCategories.map(one=>`<li><a class="chip" href="templates${one===category?'':`?category=${one}`}" aria-pressed="${one===category}"`
    +` aria-current="${one===category?'true':'false'}">${escape(t(categoryWordOf(one)))}</a></li>`).join('')+'</ul>'

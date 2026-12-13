@@ -50,6 +50,8 @@
   "didCardMerged": "{0} دمج {3} في {1}",
   "didCardVoted": "{0} صوّت لـ{1}",
   "didCardUnvoted": "{0} شال صوته من {1}",
+  "didCardVotedHidden": "حد صوّت لـ{1}",
+  "didCardUnvotedHidden": "حد شال صوته من {1}",
   "didCardMemberAdded": "{0} ضاف {3} على {1}",
   "didCardMemberRemoved": "{0} شال {3} من {1}",
   "didCardLabelAdded": "{0} حط ليبل {3} على {1}",

@@ -121,6 +121,8 @@ export function sentenceOf(entry) {
   else if (entry.kind === 'card.attachment_deleted') detail = before.name ?? '…';
   else if (entry.kind === 'card.completed' && after.complete === false) key = 'didCardReopened';
   else if (entry.kind === 'card.template' && after.template === false) key = 'didCardUntemplated';
+  // With Hide votes on, another's vote names nobody (#3074): it is told as someone's.
+  else if ((entry.kind === 'card.voted' || entry.kind === 'card.unvoted') && !entry.person) key = entry.kind === 'card.voted' ? 'didCardVotedHidden' : 'didCardUnvotedHidden';
   // A card merged into this one is named by its entry (#1379).
   else if (entry.kind === 'card.merged') detail = after.name ?? '…';
   else if (entry.kind === 'member.role') { detail = subject; extra = roleWord(after.role); }

@@ -210,11 +210,14 @@ async function dropOnList(card, listElement, y) {
   const among = [...list.cards];
   among.splice(index, 0, card);
   try {
-    await api('PATCH', `cards/${card.id}`, { board, list: list.id, position: placedAmong(among, index)() });
+    // Made from the Drawer (#3074): a card another tab moved out of it since is refused, not moved from where it is now.
+    await api('PATCH', `cards/${card.id}`, { board, list: list.id, position: placedAmong(among, index)(), onBoard: held.board });
     say(t('drawerMoved', nameOf(card), page.board.name ?? ''));
-  } catch (error) { say(failedWith(error)); }
+  } catch (error) { say(leftWith(card, error)); }
   await readDrawer();
 }
+/** What the Drawer says of a change it was refused: a card moved out of it since (409 cardMoved, #3074) is named. */
+const leftWith = (card, error) => error?.reason === 'cardMoved' ? t('drawerCardLeft', nameOf(card)) : failedWith(error);
 
 /** A card let go over a day of the Planner: given that due date, at the time of day it was due or at noon. */
 async function dropOnDay(card, date) {
@@ -224,10 +227,12 @@ async function dropOnDay(card, date) {
   try {
     // The due date the Drawer showed goes with the change: the store ignores one made for an occurrence the card has moved
     // on from since (#1881), and answers the card as it is, so a date not taken is told as one not saved.
+    // It is the Drawer's card the date goes on (#3074): one moved to a shared board in another tab during the drag is
+    // refused (409 cardMoved), its date not set there, and the Drawer says so and reads itself again.
     const made = await api('PATCH', `cards/${card.id}`, { due: card.due ?? null, dates: { start: card.start ?? null, due: at.toISOString(), repeat: card.repeat ?? null,
-      reminder: card.reminder ?? null, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+      reminder: card.reminder ?? null, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, onBoard: held.board });
     say(made?.due === at.toISOString() ? t('drawerDueSet', nameOf(card), new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at)) : t('saveFailed'));
-  } catch (error) { say(failedWith(error)); }
+  } catch (error) { say(leftWith(card, error)); }
   await Promise.all([readDrawer(), readPlanner()]);
 }
 
@@ -273,14 +278,18 @@ function moveForm(card) {
     const position = where.value === 'top' ? between(undefined, positions[0]) : between(positions[positions.length - 1], undefined);
     submit.disabled = true;
     try {
-      await api('PATCH', `cards/${card.id}`, { board: boardSelect.value, list: list.id, position });
+      await api('PATCH', `cards/${card.id}`, { board: boardSelect.value, list: list.id, position, onBoard: held.board });
       moving = null;
       afterMove = false;
       say(t('drawerMoved', nameOf(card), boards.find(board => board.id === boardSelect.value)?.name ?? ''));
       await readDrawer();
       // The composer's textarea if it is open, or the button that opens it: focus always has a place to land.
       (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
-    } catch (error) { note.textContent = failedWith(error); submit.disabled = false; }
+    } catch (error) {
+      // Moved out of the Drawer in another tab since the form opened (#3074): said, and the Drawer read again without it.
+      if (error?.reason === 'cardMoved') { moving = null; afterMove = false; say(leftWith(card, error)); await readDrawer(); return; }
+      note.textContent = failedWith(error); submit.disabled = false;
+    }
   } },
   el('label', { for: boardSelect.id, text: t('drawerMoveBoard') }), boardSelect,
   el('label', { for: listSelect.id, text: t('list') }), listSelect,

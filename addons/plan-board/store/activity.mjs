@@ -23,6 +23,23 @@ export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,
  case when a.agent_id is null then null else json_build_object('id',a.agent_id,'name',(select g.name from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id),
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,
  case when a.rule_id is null then null else json_build_object('id',a.rule_id,'name',(select r.name from plan_board.rules r where r.id=a.rule_id)) end as rule`;
+/** The kinds of a vote's entry (#1379), which name who voted. */
+const voteKinds=new Set(['card.voted','card.unvoted']);
+/**
+ * An activity entry as its reader may see it (#3074): on a board whose Voting hides the votes (#2449, `votesHidden`), a
+ * vote's entry names its voter to that voter alone; to everyone else it says a vote was cast or taken back, with no
+ * person, Agent or rule, as a card's read names no voter to them (#2825, store/rows.mjs `votersRead`). The board's
+ * Activity panel, a card's history, its share read and the board's socket (live.mjs) each read an entry through this.
+ * @template {{kind:string,person?:{id:string|null}|null,before?:any,after?:any}} E
+ * @param {E} entry @param {{votesHidden?:boolean}|undefined} settings the board's @param {string|null|undefined} reader
+ * @returns {E}
+ */
+export function voterShown(entry,settings,reader) {
+ if(!settings?.votesHidden||!voteKinds.has(entry.kind)) return entry;
+ const voter=(entry.after??entry.before)?.person??entry.person?.id;
+ if(reader&&voter===reader) return entry;
+ return {...entry,person:null,agent:null,rule:null,before:entry.before&&{},after:entry.after&&{},...('subjectName' in entry?{subjectName:null}:{})};
+}
 /**
  * The boards with a mirror of the card, told once this commits (#1379): the mirror shows the card as it is now.
  * @param {Connection} db @param {string} card
@@ -69,10 +86,12 @@ export const activityStore=({inCompany})=>({
    */
   activity:(by,boardId,{before,limit=50,only}={})=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
-   // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
-   return db.query(`select ${entryColumns},${entryNames}
+   // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out. A vote
+   // names its voter as Hide votes lets the reader see it (#3074).
+   const entries=await db.query(`select ${entryColumns},${entryNames}
     from plan_board.activity a where a.board_id=$1 and ($2::bigint is null or a.id<$2) and a.kind<>all($4::text[]) and ($5::boolean is false or a.kind like 'comment.%')
     order by a.id desc limit $3`,
    [board.id,before??null,Math.min(Math.max(limit,1),200),board.role==='admin'?[]:adminsAlone,only==='comments']);
+   return entries.map(entry=>voterShown(entry,board.settings,by.person));
   }),
 });

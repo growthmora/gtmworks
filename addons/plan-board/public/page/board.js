@@ -7,6 +7,7 @@ import { closed, readArchived } from './board-menu.js';
 import { held } from './state.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
+import { holdsReload } from './upgraded.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -88,6 +89,9 @@ export const noHello = () => { helloComes = false; letGoForHello(); };
 /** A hello is still to come, as none has been heard and the socket may still say one. */
 const helloAwaited = () => helloComes && held.socketFrom === null;
 export const busy = () => held.dragging || held.renaming !== null;
+// The board's own work on its way, which a page drawn by another Add-on waits for before it reloads (#3074, upgraded.js):
+// a write waiting its turn, a drag or a rename, and an editor of the open card (a popover's, or its description's).
+holdsReload(() => held.waiting > 0 || busy() || Boolean(held.editing) || Boolean(held.describing));
 /**
  * The order of the board's reads (#3082, ADR 0064): one is open at a time, and one asked while it is open is asked once it
  * is back (`loadAgain`), so a read that holds more is never drawn over by one that holds less. Each takes its number as it

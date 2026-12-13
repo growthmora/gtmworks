@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { adminsAlone, cameThroughGate, guest, uuid, visitor } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { pageNamed } from './routes/requests.mjs';
+import { version } from './pages.mjs';
+import { voterShown } from './store/activity.mjs';
 
 // The board's live socket (#1369, #1701).
 /** @typedef {import('./routes/requests.mjs').BoardStore} BoardStore */
@@ -97,9 +99,11 @@ export function liveSocket(server,{key,store}) {
    // that may narrow who reads the board, or what they may do on it, closes the socket once it is sent: the page opens
    // another, and is let in, and told its role, as it is now.
    const close=()=>{ if(!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8]))); };
+   // With Hide votes on (#2449), a vote names its voter to that voter alone (#3074): the board's settings are those read
+   // at the hello, as a change of them closes the socket (`narrowing`) and the page opens another, read anew.
    carry=({entry,page,spreadOut})=>{
     if(adminsAlone.includes(entry.kind)&&board?.role!=='admin') return;
-    send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})});
+    send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry:voterShown(entry,board?.settings,by.person),...(spreadOut?{spreadOut}:{})});
     if(narrowing.has(entry.kind)) close();
    };
    // /live alone carries the person's notifications (#1377), each once it is committed, to their page's bell; it beats too.
@@ -108,7 +112,9 @@ export function liveSocket(server,{key,store}) {
    socket.once('close',()=>{ unwatch(); unnotice(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
    // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
-   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery,...(lastChange===undefined?{}:{lastChange})}:{kind:'hello',role:at.role,...(store.noticed?{beat:beatEvery}:{})});
+   // Both hellos say the Add-on's version (#3074): a page drawn by another, an install since upgraded, reloads itself
+   // once nothing of its own is on its way, so it never sends a request in the shape of the Add-on it was drawn by.
+   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery,version,...(lastChange===undefined?{}:{lastChange})}:{kind:'hello',role:at.role,version,...(store.noticed?{beat:beatEvery}:{})});
    // What was held while the board was read: one that may narrow what the person may do closes the socket after the hello,
    // as the role read may be one they no longer have (the page opens another and is told its role as it is now); the others
    // are sent, filtered by the role read, and every later change as it comes.

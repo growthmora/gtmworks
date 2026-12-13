@@ -2,7 +2,7 @@ import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comme
 import { guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
-import { entryColumns, recordActivity } from './activity.mjs';
+import { entryColumns, recordActivity, voterShown } from './activity.mjs';
 import { aboutCard, iso } from './rows.mjs';
 import { linksChecked } from './mention-links.mjs';
 
@@ -219,14 +219,15 @@ export const commentsStore=({inCompany})=>({
   history:(by,cardId,{before}={})=>inCompany(by,async db=>{
    const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
-   await readBoard(db,by,card.board);
+   const board=await readBoard(db,by,card.board);
    const {comments,cursor}=await commentsPageOn(db,card.id,{before});
    // A page of older comments is read while the person scrolls to one: the Runs and the activity are the first page's.
    if(before) return {card:card.id,comments,cursor,runs:[],activity:[]};
    const runs=by.role===guest?[]:await runsOn(db,card.id);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
     order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
-   return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
+   // A vote names its voter as Hide votes lets the reader see it (#3074).
+   return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person))};
   },{snapshot:true}),
   /**
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
