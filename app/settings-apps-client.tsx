@@ -249,9 +249,9 @@ export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rt
  const [results,setResults]=useState<AddResults|null>(null);
  const held=results?.of===props.item.key?results:null;
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
- return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held}/>;
+ return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text} agent={props.agent} results={held} setResults={setResults}/>:<CatalogueDetail {...props} results={held} dismiss={()=>setResults(null)}/>;
 }
-function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results:AddResults|null}) {
+function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFor,results,dismiss}:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string,results?:AddResults|null,dismiss?:()=>void}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const [run,setRun]=useState<Run>(idle); const [asking,setAsking]=useState(false); const [error,setError]=useState<string|Failure>(failed?'signInFailed':'');
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [keys,setKeys]=useState<Record<string,string>>({});
@@ -444,6 +444,8 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
   void appsChanged(reader);
  });
  const busy=pending||waiting;
+ // An Add's outcomes (AppDetail) tell what that Add did; a step taken on this page changes it, so they go (#3042).
+ useEffect(()=>{ if(busy) dismiss?.(); },[busy,dismiss]);
  // Connect on an app that is off signs in for every picked Agent, in the list's order; none picked is said first.
  const connectPicked=()=>{
   const queue=own.filter(agent=>picks.includes(agent.id)).map(agent=>agent.id);

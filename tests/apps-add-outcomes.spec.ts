@@ -108,7 +108,11 @@ test('an Add whose Activity line could not be written says added with its line m
 
 test('a preset added for two Agents, one failing, keeps each Agent\'s outcome as its card becomes the added server\'s',async({page})=>{
  fake.settings.serverCreateFail.add(`${writerProfile}:odoo`);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps&app=odoo');
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.goto('/c/rs-learning/settings?section=apps');
+ await page.locator('#apps-q').fill('odoo');
+ await expect(page.locator('.app__name')).toHaveText(['Odoo']);
+ await page.getByRole('link',{name:'Connect Odoo'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Odoo');
  await hydrated(page.locator('#own-add'));
  await page.getByRole('textbox',{name:'Value 1'}).fill('odoo-api-key');

@@ -969,7 +969,8 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
 });
 
 // #2513: a working App and one waiting for its sign-in sit in two groups, and the count claims no number while a test runs.
-test('Connected holds only a working App, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
+// #3042: an App still being checked stays under Connected.
+test('Connected holds a working App and one being checked, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
   const settle = (keys: string[], state: AppItem['state']) => items.map(entry => keys.includes(entry.key) ? { ...entry, state, agents: entry.agents.map(each => ({ ...each, state: each.own ? state as AppAgent['state'] : each.state })) } : entry);
   const list = settle(['notion'], 'waiting');
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
@@ -1155,6 +1156,9 @@ test('a preset\'s per-Agent Add results stay when its card becomes the added ser
   expect(document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
   expect(document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered');
   expect(document.getElementById('own-results-open'), 'the page is that App\'s already').toBeNull();
+  // A step taken on the App's page changes what the Add's outcomes told: they go.
+  await screen.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => document.getElementById('own-results')).toBeNull();
 });
 
 // #2607: a name another App holds is refused before anything is written, and that App's page is offered.

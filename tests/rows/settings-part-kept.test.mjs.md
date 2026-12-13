@@ -3,7 +3,7 @@ promise: The web process's last good read of a Settings part (#2477, ADR 0030 po
 promise, the Company's apps list is kept as a part of its own, per language, and in no section a page is drawn with, and its `settings_part_read` line says `apps` (#2498).
 runtime: 0.1 s
 also guarded by: settings-part-kept.spec.ts (the memory in the running app)
+also guarded by; company-apps.test.mjs (a Company Apps list with one profile's read failed is not good, partFailed, #3042)
 decision: new
 decision, extended (#2498)
 decision, extended (#2498): a list naming an Agent the view does not hold is not kept
-decision, extended (#3042): a read with a part that failed (partFailed) is not kept; company-apps.test.mjs reads one profile failing

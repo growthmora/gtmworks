@@ -80,7 +80,7 @@ test('an app nobody signed in to waits for its sign-in, a broken sign-in outrank
  assert.equal(mergedState([agent('waiting',false),agent('off')]),'off','an Agent on the main profile adds nothing of its own');
  assert.deepEqual(appsTally([{state:'waiting'}]),{connected:0,waiting:1,attention:0,checking:0});
  assert.deepEqual(appsTally([{state:'connected'},{state:'waiting'},{state:'attention'},{state:'unchecked'},{state:'checking'},{state:'off'}]),{connected:1,waiting:1,attention:1,checking:1});
- // #2513: "Connected" holds only the apps that work; every other app that is on waits; the rest are off. #3042: an app
+ // #2513: "Connected" holds the apps that work; every other app that is on waits; the rest are off. #3042: an app
  // still being checked waits for nothing from the person: it stays under "Connected" (whose count is held back meanwhile)
  // and moves to "Waiting for you" only once its test says it waits, so that group counts only the apps that wait.
  const groups=appsGroups(['connected','waiting','attention','checking','unchecked','off'].map(state=>({state})));
