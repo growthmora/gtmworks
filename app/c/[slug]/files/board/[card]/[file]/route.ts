@@ -5,8 +5,8 @@ import { readCardFile } from '@/lib/company-card-files.mjs';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 
 // One file of a Card on the Engine's board (spec #831, #843), by its key on the Card: a person's, read from the
-// Company's Engine, or one an Agent named by a MEDIA line, read from its own work folder in the work sandbox
-// (lib/company-card-files.mjs). Any Member who sees the Card reads it, a Viewer included, with the headers every person's
+// Company's Engine, or one an Agent named by a MEDIA line or a worker handed in with kanban_complete (#2984), read where
+// it lies in the work sandbox (lib/company-card-files.mjs). Any Member who sees the Card reads it, a Viewer included, with the headers every person's
 // file has (lib/attachments.mjs): a raster image inline, so the Card draws it as a thumbnail, anything else downloaded.
 // Someone outside the Company, a Card of an Agent hidden from the reader, and a file the Card does not hold all find the
 // missing page, alike; an Engine or a work sandbox that cannot be read now answers 503, never a file that is gone.

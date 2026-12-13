@@ -1,5 +1,6 @@
 file: `kanban-task-window.spec.ts`
 promise: The Task window over the fake Engine (spec #2118, #2158): a Member reads every field and section Hermes's drawer shows -- title, status, Agent, priority, the Engine's model, Business line, workspace, skills, goal mode, who made it, its description, its parents and children with each child's result, its result, attachments, comments, events, the worker log and its Runs; a Member who may write changes the priority and the model in place, makes a child wait for the Task and takes it off again; Hermes's acts -> triage, -> ready, Block, Unblock, Complete (with the summary the Engine keeps as the result) and Archive each move the Task on the Engine; a Viewer reads all of it and is offered none of the writes, and the server refuses each write before the Engine; the window reads right to left in Egyptian Arabic.
+promise; Complete's note is optional, kept as the Engine's own completion summary under the person's line, and the Task's Activity names them with their note (#2984)
 runtime: 40 s
 also guarded by: company-card.test.mjs (the fields read from the Engine)
 also guarded by, company-card-edit.test.mjs (priority, model, child link and Complete through the handle)
@@ -7,6 +8,7 @@ also guarded by, company-card-files.test.mjs (a file removed)
 also guarded by, route-permissions.test.mjs (the routes' Roles)
 also guarded by, kanban-card-review.spec.ts (Pass and Send back)
 decision: new (#2158)
+decision, extended (#2984)
 
 ## Cases
 
@@ -17,3 +19,4 @@ decision: new (#2158)
 | `kanban-task-window.spec.ts` "a child is made to wait for the Task and taken off again from the window" | stays | Added with #2158: the child link the window adds and removes, through the Engine's own links. |
 | `kanban-task-window.spec.ts` "a Viewer reads every part of the window and is refused each write on the server" | stays | Added with #2158: a Viewer's read of the window and of the Engine's models, and every write refused on the server with nothing asked of the Engine. |
 | `kanban-task-window.spec.ts` "the window reads right to left in Arabic, with every new word in Egyptian Arabic" | stays | Added with #2158: the new fields, actions and worker log in Arabic and the window drawn right to left. |
+| `kanban-task-window.spec.ts` "a draft completed with the link of the post a person published reads that link in its Activity, and a note is optional" | stays | Added with #2984. The note through the window to the Engine's Run and back into the Activity, and a Complete with no note. |

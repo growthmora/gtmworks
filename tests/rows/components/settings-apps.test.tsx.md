@@ -22,6 +22,7 @@ promise: An App's page shows only the history read for that App, and a read agai
 promise: (#2908) The own-tool form: only the pressed button says it runs, Remove and Disconnect say so while they run, an Add asks every picked Agent and lists each one's outcome, a taken name is refused with its App's page offered, the name's Engine key is shown and an Arabic-only name refused before anything is sent, a refused field or a press's result is focused, an Add every Agent answered opens the new App's page; a Token App's page replaces the token for every Agent that has it on; an App two servers share shows each address.
 promise: An Administrator's "Add your own tool" sits beside the search and opens the own-tool form, and a Member who is not one has none; the empty answer keeps its own (#2706).
 promise: An App still being checked stays under Connected and Waiting for you counts only the App that waits; an Add whose Activity line was not written reads added with its line missing and reads the Apps again, a retry says the line is written, and a preset's per-Agent outcomes stay when its card becomes the added server's (#3042).
+promise: A preset's missing Activity line is written from the App page it became by its Write the line button, which sends the Agent and the App and no key, says the line is written, and says a refusal under it; a late answer leaves outcomes a later step dismissed dismissed (#3111).
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
@@ -33,3 +34,4 @@ decision, extended (#2809)
 decision, extended (#2908)
 decision, extended (#2706)
 decision, extended (#3042)
+decision, extended (#3111)

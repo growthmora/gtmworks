@@ -1,0 +1,6 @@
+{
+ "issue": 3111,
+ "date": "2026-12-13",
+ "en": { "title": "A missing Activity line is written from the App's page", "body": "When your own tool or a ready-made one like Odoo was added but its Activity log line could not be written, press Write the line beside it, on the form or on the App's page it became, to write it; such a line never names who first added the App, and none is written after the App was turned off since." },
+ "ar": { "title": "سطر سجل النشاط الناقص بيتكتب من صفحة التطبيق", "body": "لما أداتك أو أداة جاهزة زي Odoo تتضاف بس سطرها في سجل النشاط مايتكتبش، دوس «اكتب السطر» جنبها، في الفورم أو في صفحة التطبيق اللي بقت عليها، عشان يتكتب؛ السطر ده عمره ما بيقول مين ضاف التطبيق أول مرة، ومش بيتكتب لو التطبيق اتقفل من بعدها." }
+}
