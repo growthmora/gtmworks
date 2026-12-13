@@ -1,5 +1,6 @@
 file: `components/settings-models.test.tsx`
 promise: Subscription and models as components (#29; its Providers are company-providers.test.tsx): the default model is the Engine's list with the Owner choosing and every other member reading it marked; each Agent's model is chosen from its own profile's list, following the default again is a choice, and a member below Owner reads the value with no control; every Agent has sub-agents (#1055)
+promise; each setting is a closed row showing its value (#2705), the default and Fallback pickers list the served models grouped by account with its state, named plainly and searchable, and a pick applies at once with a Saved tick and, when every Agent held one value before, an Undo toast, no confirmation; a side job's select shows "choose one" while the Agents differ or one was left unwritten, so the model shown before applies again; Thinking before answering lists Low, Medium and High with their lines.
 promise, so no switch is drawn and the Engine's five settings wait under Advanced for each.
 promise: Each "Each agent" row reads its model and its thinking level, and the default thinking level is the reference's read-only Medium with its line for every Role (#179).
 promise: Speech-to-text and the Fallback model are marked at once with "Saving", held with no read of the page, and go back with their line when the save fails, a key's form opening again (#663).
@@ -13,3 +14,4 @@ also guarded by, agent-models.spec.ts (the section on the app)
 also guarded by, image-provider.test.mjs (the Engine route and the apply)
 also guarded by, side-jobs.test.mjs (the side jobs' apply)
 decision: extended (#2997)
+decision, extended (#2705)

@@ -47,10 +47,13 @@ test('Models opened a second time after a reload shows what it read before, then
  test.setTimeout(180000);
  await page.setViewportSize({width:1440,height:900});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
- const choices=page.locator('#md-fallback [role="radiogroup"]').getByRole('radio');
+ // The choices a person sees: the Fallback model is a closed row (#2705), opened before each count.
+ const choices=page.locator('#md-fallback [role="radiogroup"] [role="radio"]:visible');
+ const open=async(timeout?:number)=>{ await page.locator('#md-fallback-head[aria-expanded="false"]').click({timeout}); };
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the parts say they are reading, then fill in.
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await open(30000);
  await expect(choices.nth(1)).toBeVisible({timeout:30000});
  await expect(reading).toHaveCount(0);
  const before=await choices.count();
@@ -64,7 +67,8 @@ test('Models opened a second time after a reload shows what it read before, then
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
  // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
- // seconds away), and nothing says «Reading…»: one poll holds both to the same second.
+ // seconds away), and nothing says «Reading…»: its row is there to open at once, and one poll holds both to the same second.
+ await open(1000);
  await expect.poll(async()=>[await choices.count(),await reading.count()],{timeout:1000}).toEqual([before,0]);
  // Then the new read lands behind it.
  // Every Engine call takes three seconds here, and a loaded runner can push one past its five-second deadline: the part
@@ -85,7 +89,8 @@ test('a save written to the Engine drops what the web process kept, so the next 
  await page.setViewportSize({width:1440,height:900});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(page.locator('#md-fallback [role="radiogroup"]').getByRole('radio').nth(1)).toBeVisible({timeout:30000});
+ // The Fallback model is a closed row (#2705): its choices are there once the part read them.
+ await expect(page.locator('#md-fallback [role="radiogroup"] [role="radio"]').nth(1)).toBeAttached({timeout:30000});
  await expect(reading).toHaveCount(0);
  await dropKept(page,company,lead);
  fake.settings.managedDelay=()=>3000;

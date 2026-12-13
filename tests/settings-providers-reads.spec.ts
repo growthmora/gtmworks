@@ -43,10 +43,11 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
  const row=page.locator(`#mdl-agent-${lead}`);
  await expect(row.locator(`#mdl-agent-${lead}-model`)).toContainText('claude-opus-4-6',{timeout:30000});
  await expect(page.locator('#md-default .md-choices-unread')).toHaveText('Couldn’t read the model choices right now.');
- await expect(page.locator('#md-default-apply')).toBeDisabled();
- // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020).
+ await expect(page.locator('#md-default [role=radio]')).toHaveCount(0);
+ // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020), in Each agent's row (#2705).
  const advanced=page.locator(`#mdl-sub-${lead}-advanced`);
  await hydrated(advanced);
+ await page.locator('#md-each-head').click();
  await advanced.getByText('Advanced',{exact:true}).click();
  await expect(page.locator(`#mdl-sub-${lead}-max_concurrent_children`)).toHaveValue('4');
  // Its own picker read its choices once reached for: unread too, and said so.

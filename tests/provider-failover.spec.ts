@@ -55,9 +55,9 @@ const sessionOf=(page:Page)=>String(rows<{hermes_session_id:string}>(`select her
 
 test('one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT 2 Subscription · Connected','ChatGPT 3 Subscription · Connected','Connect a provider']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','ChatGPT 3 Working','Add an account']);
  // The Owner switches the second account off; the Engine takes the switch at once.
- await expect(async()=>{ await page.locator('#pv-row-sub-openai-codex-c0dex2').click(); await expect(page.locator('#pv-d-sub-openai-codex-c0dex2')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(async()=>{ if(await page.locator('#pv-row-sub-openai-codex-c0dex2').getAttribute('aria-expanded')!=='true') await page.locator('#pv-row-sub-openai-codex-c0dex2').click(); await expect(page.locator('#pv-d-sub-openai-codex-c0dex2')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  await page.locator('#pv-d-sub-openai-codex-c0dex2').getByRole('switch').click();
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex2')).toContainText('Switched off');
  await expect.poll(()=>fake.settings.defaultPool['openai-codex'].map(row=>[row.id,row.off===true]),{timeout:15000})
@@ -96,7 +96,7 @@ test('one request goes on on the next account switched on: one reply, no word of
  await testInfo.attach('activity-log',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // Settings shows the first account out of quota, still connected; no credential or Engine label is drawn anywhere.
  await page.goto('/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Out of quota','ChatGPT 2 Subscription · Switched off','ChatGPT 3 Subscription · Connected','Connect a provider']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Hit its limit','ChatGPT 2 Switched off','ChatGPT 3 Working','Add an account']);
  await testInfo.attach('providers-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
   await page.goto(at);
@@ -133,5 +133,5 @@ test('the next request runs on the account that answered and logs nothing; one w
  await workerPasses();
  expect(moves()).toHaveLength(1);
  await page.goto('/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Out of quota','ChatGPT 2 Subscription · Switched off','ChatGPT 3 Subscription · Out of quota','Connect a provider']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Hit its limit','ChatGPT 2 Switched off','ChatGPT 3 Hit its limit','Add an account']);
 });

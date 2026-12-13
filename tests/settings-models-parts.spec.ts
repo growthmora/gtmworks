@@ -48,7 +48,9 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; query(`update public.people set language='en' where id='${omar}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const section=(page:Page,id:string)=>page.locator(`section[aria-labelledby="${id}"]`);
+// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head.
+const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
+const openRow=async(page:Page,id:string)=>{ const head=page.locator(`#md-${id}-head`); await expect(head).toBeVisible({timeout:15000}); if(await head.getAttribute('aria-expanded')!=='true') await head.click(); await expect(head).toHaveAttribute('aria-expanded','true'); };
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [1440,390]) {
  test(`with the sign-in read held, the section opens at once and the other parts fill in (${language}, ${width})`,async({page},testInfo)=>{
@@ -63,7 +65,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await page.goto('/c/rs-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
   // (whose offers read the same accounts) each say they are being read.
-  await expect(section(page,'md-h-stt')).toBeVisible({timeout:6000});
+  await expect(row(page,'voice')).toBeVisible({timeout:6000});
   const reading=page.locator('.sov .panel-empty',{hasText:t('settingsPartReading')});
   await expect(reading).toHaveCount(2);
   await expect.poll(()=>engine.held(),'the sign-in read is asked for and held').toBeGreaterThan(0);
@@ -76,7 +78,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   engine.release();
   await expect(reading).toHaveCount(0,{timeout:20000});
   await expect(page.locator('#md-providers, section[aria-labelledby="md-h-pv"]').first()).toBeVisible();
-  await expect(section(page,'md-h-default')).toBeVisible({timeout:20000});
+  await expect(row(page,'default')).toBeVisible({timeout:20000});
   await expect(page.locator('.sov .panel-empty',{hasText:t('settingsModelsUnread')})).toHaveCount(0);
   } finally { engine.release(); }
  });
@@ -87,26 +89,27 @@ test('the models screen says what makes the Company\'s images and applies the Ch
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
-  const images=section(page,'md-h-images');
-  await expect(images).toBeVisible({timeout:15000});
+  const images=row(page,'images');
+  await openRow(page,'images');
   // The Engine's own row is the ChatGPT sign-in, named in gtmworks's words, and the picker starts on it.
-  await expect(images.getByRole('radio',{name:en('settingsImagesChatgpt')})).toHaveAttribute('aria-checked','true');
-  expect((await images.textContent())??'').toContain(en('settingsImagesChatgpt'));
-  // Applying goes to every Agent, and the screen says what they make images with afterwards.
-  await images.getByRole('button',{name:en('settingsApply')}).click();
-  await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
-  await expect(page.locator('#md-images-held')).toContainText(en('settingsImagesChatgpt'),{timeout:15000});
+  const chatgpt=images.getByRole('radio',{name:en('settingsImagesChatgpt')});
+  await expect(chatgpt).toHaveAttribute('aria-checked','true');
+  // A pick is applied to every Agent at once (#2705), and the closed row says what they make images with afterwards.
+  await chatgpt.click();
+  await expect(page.locator('#md-images-value')).toHaveText(en('settingsImagesChatgpt'),{timeout:15000});
+  await expect(page.locator('#md-images-saved')).toBeVisible();
   // A Company with no sign-in has no row to offer, and the screen says what would add one.
   delete fake.settings.defaultCredentials['openai-codex'];
   await page.reload();
-  await expect(section(page,'md-h-images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
+  await openRow(page,'images');
+  await expect(row(page,'images')).toContainText(en('settingsImagesNoBackend'),{timeout:15000});
  } finally { delete fake.settings.defaultCredentials['openai-codex']; }
 });
 
 test('a part whose read fails keeps its last good read and says it is read again; with none it shows its own line',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- const choices=section(page,'md-h-default');
+ const choices=row(page,'default');
  await expect(choices).toBeVisible({timeout:15000});
  // The model choices stop answering; the section is opened again from another section, in the same visit.
  fake.settings.managedFail=(method,path)=>modelsRead(method,path)?500:null;
@@ -124,14 +127,14 @@ test('a part whose read fails keeps its last good read and says it is read again
  await dropKept(page,company,lead);
  await page.reload();
  await expect(page.locator('.sov .panel-empty',{hasText:en('settingsModelsUnread')})).toBeVisible({timeout:15000});
- await expect(section(page,'md-h-stt')).toBeVisible();
+ await expect(row(page,'voice')).toBeVisible();
  // The Engine answers again and the choices come back without a reload.
  fake.settings.managedFail=null;
  await expect(choices).toBeVisible({timeout:20000});
 });
 
 // #1262: the models of Hermes's side jobs. The side jobs are the ones the Engine's description publishes, a made-up one
-// among them; an Administrator applies a model to one of them and every Agent's profile holds it, read from the Engine,
+// among them; an Administrator picks a model for one of them, applied at once (#2705), and every Agent's profile holds it, read from the Engine,
 // with one Activity row per key changed; the others stay the Engine's and are never written. A side job's key or address
 // is refused by the route, and a Member who is not an Administrator is offered no control and refused by the route.
 const sideJob=(job:string,words:string)=>Object.fromEntries(['provider','model','base_url','api_key'].map(part=>[`auxiliary.${job}.${part}`,
@@ -145,25 +148,26 @@ test('an Administrator picks a model for a side job the Engine describes, every 
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
-  const side=section(page,'md-h-jobs');
-  await expect(side).toBeVisible({timeout:15000});
+  const side=row(page,'jobs');
+  await openRow(page,'jobs');
   // A side job gtmworks names is shown in its words, never the Engine's (#2700); one it does not name keeps the Engine's.
   for(const [,words,name] of jobs) {
    await expect(side.getByRole('group',{name,exact:true})).toBeVisible();
    if(words!==name) await expect(side.getByRole('group',{name:words,exact:true})).toHaveCount(0);
   }
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
-  // The pick is applied to every Agent, after a confirmation, and the line says what they use now.
+  await expect(page.locator('#md-job-vision-model')).toHaveValue('');
+  await expect(page.locator('#md-jobs-value')).toHaveText(en('settingsSideJobsAllOwn'));
+  // The pick is applied to every Agent at once (#2705), with the job's own Saved tick.
   const vision=side.getByRole('group',{name:jobs[0][2],exact:true});
   await vision.getByRole('combobox').selectOption('anthropic/claude-sonnet-4-6');
-  await vision.getByRole('button',{name:en('settingsApply')}).click();
-  await page.getByRole('dialog').last().getByRole('button',{name:en('settingsApply')}).click();
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
-  expect(auxiliary()).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+  await expect(vision.getByText(en('settingsSavedTick'))).toBeVisible({timeout:15000});
+  await expect.poll(auxiliary,{timeout:15000}).toEqual({vision:{provider:'anthropic',model:'claude-sonnet-4-6'}});
   // Read again from the Engine, the screen shows the same; the side jobs left alone still say the Engine chooses.
   await page.reload();
-  await expect(page.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
-  await expect(page.locator('#md-job-made_up_job-held')).toHaveText(en('settingsSideJobsAll',en('settingsSideJobsEngineChoice')));
+  await openRow(page,'jobs');
+  await expect(page.locator('#md-job-vision-model')).toHaveValue('anthropic/claude-sonnet-4-6',{timeout:15000});
+  await expect(page.locator('#md-job-made_up_job-model')).toHaveValue('');
+  await expect(page.locator('#md-jobs-value')).toHaveText(en('settingsSideJobsOwn','1','3'));
   // The Activity log holds who changed it and each value before and after.
   const logged=JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('actor',actor_id,'agent',agent_id,'setting',details->>'setting','old',details->'old','new',details->'new') order by id),'[]') as rows
    from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'setting' like 'auxiliary.vision.%'`))[0].rows as {actor:string,agent:string,setting:string,old:unknown,new:unknown}[];
@@ -188,8 +192,8 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   try {
    await other.setViewportSize({width:1440,height:900});
    await signIn(other,'manager@example.com','/c/rs-learning/settings?section=models');
-   await expect(other.locator('#md-job-vision-held')).toHaveText(en('settingsSideJobsAll','claude-sonnet-4-6'),{timeout:15000});
-   await expect(section(other,'md-h-jobs').locator('select, .set-actions button')).toHaveCount(0);
+   await expect(other.locator('#md-job-vision-value')).toHaveText('claude-sonnet-4-6',{timeout:15000});
+   await expect(row(other,'jobs').locator('select, .set-actions button')).toHaveCount(0);
    const refused=await other.request.post('/api/agent-settings',{data:{company,sideJob:'vision',value:null}});
    expect(refused.status()).toBe(403);
   } finally { await manager.close(); }

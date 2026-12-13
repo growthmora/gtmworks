@@ -257,7 +257,8 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
  await expect(limit).toHaveValue('3',{timeout:30000});
  await hydrated(limit);
- // It waits under the Agent's sub-agent Advanced, closed until opened (#614).
+ // It waits in Each agent's closed row (#2705), under the Agent's sub-agent Advanced, closed until opened (#614).
+ await page.locator('#md-each-head').click();
  await page.locator(`#mdl-sub-${writer}-advanced`).getByText('Advanced',{exact:true}).click();
  await expect(limit).toBeVisible();
  await limit.fill('4');

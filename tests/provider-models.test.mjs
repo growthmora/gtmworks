@@ -435,3 +435,22 @@ test('an OpenCode Go list whose rows name no model is not read as serving none: 
   assert.equal(await readProviderModels(db,{company}),null);
  } finally { await go.close(); await fake.close(); }
 });
+
+test('the Company\'s models read says when each provider whose accounts are all out is back, for every Role (#2705)', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  fake.settings.providerLimits.anthropic='2026-12-13T21:40:00+00:00';
+  for(const owner of [true,false]) {
+   const read=await readCompanyModels(database({owner}).db,{company,owner});
+   assert.deepEqual(read.models.limits,{anthropic:'2026-12-13T21:40:00.000Z'},owner?'the Owner':'a Member');
+  }
+  // A list the Engine does not answer leaves the times unread, never "nothing is out".
+  fake.settings.modelOptionsFail=true;
+  const unread=await readCompanyModels(database({owner:false}).db,{company,owner:false});
+  assert.equal(unread.models.limits,null);
+  // One Agent's page reads no such line.
+  fake.settings.modelOptionsFail=false;
+  assert.equal('limits' in (await readCompanyModels(database().db,{company,agent:'a1',owner:true})).models,false);
+ } finally { await fake.close(); }
+});

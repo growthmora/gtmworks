@@ -1,6 +1,6 @@
 {
   "settings": "Settings",
-  "settingsMenuDescription": "Company, agents, knowledge and apps",
+  "settingsMenuDescription": "Company, agents, models, knowledge and apps",
   "settingsSectionsLabel": "Settings sections",
   "settingsYou": "You",
   "settingsRoutines": "Routines",
@@ -58,14 +58,8 @@
   "settingsRoutinesCountTwo": "{0} on out of {1} · across two agents.",
   "settingsRoutinesCountFew": "{0} on out of {1} · across {2} agents.",
   "settingsRoutinesCountMany": "{0} on out of {1} · across {2} agents.",
-  "settingsApply": "Apply to every agent",
-  "settingsApplyConfirmUnread": "Couldn’t read {0} now; they get it too.",
   "settingsDefaultDifferOne": "A different model from {2} on the one agent.",
   "settingsDefaultDifferTwo": "A different model from {2} on {0} of the two agents.",
   "settingsDefaultDifferFew": "A different model from {2} on {0} of {1} agents.",
-  "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents.",
-  "settingsDefaultConfirmOverOne": "One agent runs on another model. Applying writes over it:",
-  "settingsDefaultConfirmOverTwo": "Two agents run on another model. Applying writes over it:",
-  "settingsDefaultConfirmOverFew": "{0} agents run on another model. Applying writes over it:",
-  "settingsDefaultConfirmOverMany": "{0} agents run on another model. Applying writes over it:"
+  "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents."
 }

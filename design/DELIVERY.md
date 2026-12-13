@@ -87,6 +87,7 @@ each width, language and theme the issue names, with its delivery record in the 
 | --- | --- | --- |
 | The Skills page (`/c/<slug>/skills`) | #2039 | #3182 |
 | The Library (`/c/<slug>/library`) | #2786 | #3182 |
+| Settings › Providers (`/c/<slug>/settings?section=models`; captures in `design/compare/2705/`) | #2705 | #3191 |
 
 ## Motion
 

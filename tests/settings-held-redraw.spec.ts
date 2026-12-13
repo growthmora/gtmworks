@@ -63,9 +63,9 @@ test('Settings → Models hydrates in the language the server drew it in, though
  // The page's own clock, which the test moves on while the part's code is held (#2753); it runs as a clock does otherwise.
  await page.clock.install();
  const code=await opened(page,'models','pv-read-again');
- const heading=page.locator('#md-h-eff');
+ const heading=page.locator('#md-effort-head .panel-row__t');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(heading).toHaveText(i18n('en').t('settingsModelsEffort'));
+ await expect(heading).toHaveText(i18n('en').t('settingsThinkingRow'));
  query(`update public.people set language='ar' where id='${omar}'`);
  // With no boundary of its own the page waits for the part's code before any of it hydrates: past the sidebar's poll (every
  // 5 seconds), which would bring the new language, nothing has asked the server for the page or the sidebar, so nothing
@@ -80,10 +80,10 @@ test('Settings → Models hydrates in the language the server drew it in, though
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  code.release();
  // Hydrated in English, with no mismatch reported; the page drawn again then brings the Arabic, which the part follows.
- await expect(heading).toHaveText(i18n('en').t('settingsModelsEffort'));
+ await expect(heading).toHaveText(i18n('en').t('settingsThinkingRow'));
  await drawnAgain(page);
  await expect(page.locator('html')).toHaveAttribute('lang','ar');
- await expect(heading).toHaveText(i18n('ar').t('settingsModelsEffort'));
+ await expect(heading).toHaveText(i18n('ar').t('settingsThinkingRow'));
 });
 
 test('a Settings part hydrates with the Agents\' looks it was drawn with when the page is drawn again with a changed look before its code arrives',async({page})=>{

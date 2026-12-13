@@ -12,11 +12,11 @@ import { workerPasses } from './server-time';
 // on ChatGPT. Both ChatGPT accounts have run out. With the Fallback model at None, the default, a message to Lead asks
 // both ChatGPT accounts and never Claude, and the chat says once that Lead is out of access, with nothing left waiting.
 // #937 (spec #935): the Fallback model is applied to every Agent, and nothing is stored. The Administrator picks Claude
-// Sonnet and applies it after a confirmation that names the Agents it writes over: every Agent's profile holds it, each
+// Sonnet and it is applied at once, with Undo (#2705): every Agent's profile holds it, each
 // Agent's page shows it, no row keeps it, and each Agent written is one Activity row. The same request then completes on
 // Claude once, and an Agent made afterwards starts with the main Agent's Fallback model and completes on it too. One
 // Agent's profile changed straight in the Engine stays changed (no loop writes it back), the section says one Agent
-// differs, and an apply writes over it after the confirmation. Once Claude runs out as well, a request asks it once,
+// differs, and the next pick writes over it. Once Claude runs out as well, a request asks it once,
 // never loops, and the chat again says once that the request waits for the reset. A Manager reads it and cannot apply.
 // #644: each request the Fallback model answered is one entry in the Company's Activity, by gtmworks, naming the model
 // it was to run on and the one that answered; a request with None, or one the Fallback model could not answer, logs none.
@@ -89,28 +89,33 @@ const moved={actor_kind:'system',actor_id:null,details:{from_provider:'openai-co
 const applied=()=>laneRowsAsync<{agent:string,old:string|null,new:string|null}>(
  `select a.name as agent,l.details->>'old' as old,l.details->>'new' as new from public.company_log l join public.hermes_agents a on a.id=l.agent_id
   where l.company_id='${company}' and l.action='agent_setting_changed' and l.details->>'setting'='fallback_model' order by l.id`);
-// What the section says the Agents hold now, read from their profiles.
+// What the row says the Agents hold now, read from their profiles: its value, and a line when some hold another.
 const held=(page:Page)=>page.locator('#md-fallback-held');
+const value=(page:Page)=>page.locator('#md-fallback-value');
+// Models and settings are closed rows (#2705): the Fallback model's opens in place.
+async function openFallback(page:Page) {
+ const head=page.locator('#md-fallback-head');
+ await expect(head).toBeVisible({timeout:30000});
+ await hydrated(head);
+ if(await head.getAttribute('aria-expanded')!=='true') await head.click();
+ await expect(head).toHaveAttribute('aria-expanded','true');
+}
 // An Agent's page shows the Fallback model its profile holds, as a fact.
 async function agentFallback(page:Page,agent:string) {
  await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
  return page.locator('#set-fallback-val');
 }
-// The Administrator picks a model and presses Apply; the confirmation names the Agents written over.
-async function apply(page:Page,id:string,over:string[]) {
+// The Administrator opens the row and picks a model: it is applied to every Agent at once (#2705).
+async function apply(page:Page,id:string) {
+ await openFallback(page);
  const choice=page.locator(`#${id}`);
  await expect(choice).toBeVisible({timeout:30000});
  // A click before React hydrated the radio does nothing: wait until it has its handlers.
  await hydrated(choice);
+ const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/fallback-model');
  await choice.click();
  await expect(choice).toHaveAttribute('aria-checked','true');
- // The Providers page has an apply of the default model too: this is the Fallback model's own (#938).
- await page.locator('#md-fallback-apply').click();
- const dialog=page.locator('dialog.cf-dlg');
- await expect(dialog).toBeVisible();
- await expect(dialog).toContainText(`${['One agent holds','Two agents hold'][over.length-1]} another fallback model. Applying writes over it:`);
- expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
- return dialog;
+ expect((await answered).status()).toBe(200);
 }
 // A message to an Agent from its empty chat, as one Turn: the Engine session of the Conversation it made, once the
 // Turn's model has read the message.
@@ -154,11 +159,13 @@ const resetsAt=async(page:Page)=>Date.parse(String(await page.locator('.convo-st
 
 test('with None, a request that ran out of every ChatGPT account asks no other kind of provider and says so once', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ // What the Agents hold, read from their profiles: None for all, the closed row's value.
+ await expect(value(page)).toHaveText('None',{timeout:30000});
+ await expect(held(page)).toHaveCount(0);
+ await openFallback(page);
  const group=page.getByRole('radiogroup',{name:'Fallback model'});
  await expect(group.getByRole('radio',{name:/None/})).toHaveAttribute('aria-checked','true',{timeout:30000});
  await expect(group.getByRole('radio')).toHaveCount(4);
- // What the Agents hold, read from their profiles: None for all.
- await expect(held(page)).toHaveText('Every agent holds None.');
  await testInfo.attach('fallback-none',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
 
  const session=await send(page,lead,'Plan the launch');
@@ -186,14 +193,14 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await testInfo.attach('chat-out-of-usage-again',{body:await page.locator('.convo-status[role="alert"]').screenshot(),contentType:'image/png'});
 });
 
-test('an Administrator applies Claude Sonnet to every Agent after a confirmation, each Agent\'s page shows it and nothing is stored', async({page},testInfo)=>{
+test('an Administrator\'s pick of Claude Sonnet is applied to every Agent at once, each Agent\'s page shows it and nothing is stored', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- const dialog=await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6',['Lead','Critic']);
- await expect(dialog.getByRole('heading')).toHaveText('Apply claude-sonnet-4-6 to every agent?');
- await testInfo.attach('fallback-confirm',{body:await dialog.screenshot(),contentType:'image/png'});
- await dialog.getByRole('button',{name:'Apply to every agent'}).click();
+ await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6');
  await expect(page.getByText('Fallback model applied to every agent.')).toBeVisible();
- await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.');
+ await expect(page.getByRole('button',{name:'Undo'})).toBeVisible();
+ await expect(page.locator('#md-fallback-saved')).toBeVisible();
+ await expect(value(page)).toHaveText('claude-sonnet-4-6');
+ await expect(held(page)).toHaveCount(0);
  // Every profile holds it, nothing keeps it, and each Agent written is one Activity row.
  expect(chainAt(co)).toEqual([sonnet]);
  expect(chainAt(criticProfile)).toEqual([sonnet]);
@@ -201,7 +208,8 @@ test('an Administrator applies Claude Sonnet to every Agent after a confirmation
  expect(await applied()).toEqual([{agent:'Lead',old:null,new:'anthropic/claude-sonnet-4-6'},{agent:'Critic',old:null,new:'anthropic/claude-sonnet-4-6'}]);
  // A reload reads it again from the profiles, and each Agent's page shows it.
  await page.reload();
- await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.',{timeout:30000});
+ await expect(value(page)).toHaveText('claude-sonnet-4-6',{timeout:30000});
+ await openFallback(page);
  await expect(page.getByRole('radiogroup',{name:'Fallback model'}).locator('#mdl-fb-anthropic-claude-sonnet-4-6')).toHaveAttribute('aria-checked','true');
  await testInfo.attach('fallback-sonnet',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
  for(const agent of [lead,critic]) await expect(await agentFallback(page,agent)).toHaveText('claude-sonnet-4-6',{timeout:30000});
@@ -248,7 +256,7 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  await expect.poll(()=>moves(),{timeout:30000}).toEqual([moved,moved,moved]);
 });
 
-test('one Agent changed straight in the Engine stays changed, the section says it differs, and an apply writes over it', async({page},testInfo)=>{
+test('one Agent changed straight in the Engine stays changed, the row says it differs, and a pick writes over it', async({page},testInfo)=>{
  // The Agents as the tests above leave them, so this test also runs alone (`flaky-repeat`, #2676): Lead and the Writer the
  // main Agent made hold Claude Sonnet. When no test above ran, the Writer is made here and both are given it; after them,
  // the check below still reads what their apply left.
@@ -270,12 +278,14 @@ test('one Agent changed straight in the Engine stays changed, the section says i
  await expect(held(page)).toHaveText('A different fallback model from claude-sonnet-4-6 on 1 of 3 agents.',{timeout:30000});
  await expect(await agentFallback(page,critic)).toHaveText('claude-opus-4-6',{timeout:30000});
  await page.goto('/c/rs-learning/settings?section=models');
+ await openFallback(page);
  await expect(held(page)).toBeVisible({timeout:30000});
  await testInfo.attach('fallback-one-differs',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
  const before=(await applied()).length;
- const dialog=await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6',['Critic']);
- await dialog.getByRole('button',{name:'Apply to every agent'}).click();
- await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.');
+ // Picking the model most of them hold writes over the one that differs.
+ await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6');
+ await expect(held(page)).toHaveCount(0);
+ await expect(value(page)).toHaveText('claude-sonnet-4-6');
  expect(chainAt(criticProfile)).toEqual([sonnet]);
  // Only the Agent written is logged: the others already held it.
  expect((await applied()).slice(before)).toEqual([{agent:'Critic',old:'anthropic/claude-opus-4-6',new:'anthropic/claude-sonnet-4-6'}]);
@@ -303,9 +313,9 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
 test('a Manager reads the Fallback model with no control, and cannot apply one', async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  const section=page.locator('#md-fallback');
- await expect(held(page)).toHaveText('Every agent holds claude-sonnet-4-6.',{timeout:30000});
+ await expect(value(page)).toHaveText('claude-sonnet-4-6',{timeout:30000});
+ await openFallback(page);
  await expect(section.getByRole('radio')).toHaveCount(0);
- await expect(section.getByRole('button',{name:'Apply to every agent'})).toHaveCount(0);
  await expect(section).toContainText('Only an Administrator changes a model.');
  await expect(await agentFallback(page,lead)).toHaveText('claude-sonnet-4-6',{timeout:30000});
  const logged=(await applied()).length;

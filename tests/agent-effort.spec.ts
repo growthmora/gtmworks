@@ -85,10 +85,15 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
  english('20000000-0000-0000-0000-000000000001');
  await modelsPage('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
- const effort=overlay.locator('section[aria-labelledby="md-h-eff"]');
- await expect(effort.locator('#mdl-eff')).toHaveText('Medium');
+ // Thinking before answering is a closed row showing the level a new Agent starts with (#2705); opened, it lists the three
+ // levels with their lines, Medium marked, and nothing to choose.
+ const effort=overlay.locator('#md-effort');
+ await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
+ await overlay.locator('#md-effort-head').click();
+ await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-current','true');
  await expect(effort.getByText('A good balance for most daily work.')).toBeVisible();
  await expect(effort.locator('[role=radio]')).toHaveCount(0);
+ await overlay.locator('#md-each-head').click();
  await expect(overlay.locator(`#mdl-agent-${lead}-model`)).toContainText('Max');
  await expect(overlay.locator(`#mdl-agent-${writer}-model`)).toContainText('Low');
 });
@@ -107,6 +112,6 @@ test('a Manager reads the level as text, and the server refuses their save',asyn
  expect(fake.settings.profiles.get(co)?.config?.agent?.reasoning_effort).toBe('max');
  // The default stays read-only for the Manager too. (The page is already signed in, so the section is opened, not signed in.)
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(overlay.locator('#mdl-eff')).toHaveText('Medium');
+ await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
  await expect(overlay.locator('[role=radio][id^="mdl-eff-"]')).toHaveCount(0);
 });

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
 // its Engine's root profile) and an Anthropic key (in its shared space), each offering Claude Opus and Claude Sonnet. It
@@ -57,14 +58,20 @@ async function agentPicks(page:Page) {
 async function fallbackPicks(page:Page) {
  await page.goto('/c/rs-learning/settings?section=models');
  const group=page.locator('#md-fallback [role="radiogroup"]');
- await expect(group.getByRole('radio').nth(1)).toBeVisible({timeout:30000});
+ // A closed row (#2705), opened once its choices are there.
+ await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
+ await hydrated(page.locator('#md-fallback-head'));
+ await page.locator('#md-fallback-head').click();
+ await expect(group.getByRole('radio').nth(1)).toBeVisible();
  return (await group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>(node as HTMLElement).innerText.replace(/\s+/g,' ').trim()))).slice(1);
 }
 const offered=(picks:{text:string,claude:boolean}[])=>picks.map(pick=>pick.text.split(' ')[0]);
 // One Provider's details on Settings, opened from its row.
 async function details(page:Page,entry:string) {
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(async()=>{ await page.locator(`#pv-row-${entry}`).click(); await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(async()=>{ if(await page.locator(`#pv-row-${entry}`).getAttribute('aria-expanded')!=='true') await page.locator(`#pv-row-${entry}`).click(); await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // Its models are closed until opened (#2705).
+ await page.locator(`#pv-d-${entry}-models-h`).click();
  return page.locator(`#pv-d-${entry}-models`);
 }
 const switches=()=>rows(`select entry,model,enabled from public.company_provider_models where company_id='${company}' order by entry,model`);

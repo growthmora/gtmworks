@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentsAnswering } from '../lib/agents-answering.mjs';
+
+// #2705: Settings › Providers says first whether the Agents can answer, from the Engine's own state: each Agent's model
+// and Fallback (its profile), each account's switch and whether its pool found it out (the credential pool), and when a
+// provider whose every account is out is back (its model list).
+const lead={id:'a1',name:'Lead',model:'anthropic/claude-opus-4-6',fallback:{model:null}};
+const ads={id:'a2',name:'Ads',model:'anthropic/claude-sonnet-4-6',fallback:{model:null}};
+const coder={id:'a3',name:'Coder',model:'opencode-go/qwen3-coder',fallback:{model:null}};
+const claude={provider:'anthropic',on:true,out:false};
+const go={provider:'opencode-go',on:true,out:false};
+const codex={provider:'openai-codex',on:true,out:false};
+const known=['anthropic','openai-codex','opencode-go','openrouter'];
+const options=[{provider:'anthropic',providerName:'Anthropic',model:'claude-opus-4-6'},{provider:'openai-codex',providerName:'ChatGPT',model:'gpt-5'},
+ {provider:'opencode-go',providerName:'OpenCode Go',model:'qwen3-coder'}];
+const back='2026-12-13T19:40:00.000Z';
+
+test('every Agent answering on a working account is "all answer", each on its own model', () => {
+ const read=agentsAnswering({agents:[lead,coder],accounts:[claude,go],known,limits:{},options});
+ assert.equal(read.state,'all');
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.model]),[['a1','answering','anthropic/claude-opus-4-6'],['a3','answering','opencode-go/qwen3-coder']]);
+});
+
+test('an Agent on an account that hit its limit, with no Fallback, is stopped until the reset, and comes first', () => {
+ const read=agentsAnswering({agents:[coder,lead,ads],accounts:[{...claude,out:true},go,codex],known,limits:{anthropic:back},options});
+ assert.equal(read.state,'stopped');
+ assert.equal(read.count,2);
+ assert.equal(read.provider,'anthropic');
+ assert.equal(read.reason,'limit');
+ assert.equal(read.until,back);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a2','stopped'],['a3','answering']]);
+ assert.equal(read.agents[0].until,back);
+ assert.equal(read.noFallback,true);
+ // The model to continue on: one of another account that works, the one a working Agent already runs on first.
+ assert.deepEqual(read.suggestion,{provider:'opencode-go',providerName:'OpenCode Go',model:'qwen3-coder'});
+});
+
+test('the limit is said from the pool alone when the Engine names no reset time', () => {
+ const read=agentsAnswering({agents:[lead],accounts:[{...claude,out:true}],known,limits:{},options});
+ assert.equal(read.state,'stopped');
+ assert.equal(read.reason,'limit');
+ assert.equal(read.until,null);
+ assert.equal(read.suggestion,null,'no other account works: nothing to continue on');
+});
+
+test('a second account of the same kind that still works keeps the Agents answering', () => {
+ const read=agentsAnswering({agents:[lead],accounts:[{...claude,out:true},claude],known,limits:{},options});
+ assert.equal(read.state,'all');
+});
+
+test('an account switched off, or removed, stops the Agents on it, and says which', () => {
+ const off=agentsAnswering({agents:[lead],accounts:[{...claude,on:false},go],known,limits:{},options});
+ assert.equal(off.state,'stopped'); assert.equal(off.reason,'off'); assert.equal(off.until,null);
+ const removed=agentsAnswering({agents:[lead],accounts:[go],known,limits:{},options});
+ assert.equal(removed.state,'stopped'); assert.equal(removed.reason,'removed');
+ // A provider gtmworks does not connect (a model the Engine reaches some other way) is not said to be removed.
+ const elsewhere=agentsAnswering({agents:[{...lead,model:'custom/local-llm'}],accounts:[go],known,limits:{},options});
+ assert.equal(elsewhere.state,'all');
+});
+
+test('Agents that continue on their Fallback model answer "for now", on a working account', () => {
+ const fallback={model:'openai-codex/gpt-5'};
+ const read=agentsAnswering({agents:[{...lead,fallback},{...ads,fallback},coder],accounts:[{...claude,out:true},go,codex],known,limits:{anthropic:back},options});
+ assert.equal(read.state,'fallback');
+ assert.equal(read.count,2);
+ assert.equal(read.fallback,'openai-codex/gpt-5');
+ assert.equal(read.provider,'anthropic');
+ assert.equal(read.until,back);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state,row.model]),[['a1','fallback','openai-codex/gpt-5'],['a2','fallback','openai-codex/gpt-5'],['a3','answering','opencode-go/qwen3-coder']]);
+ // The Engine walks a chain past an entry whose provider is out: the first entry that works is where the Agent answers.
+ const chain=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},codex],known,limits:{},options});
+ assert.equal(chain.state,'fallback');
+ assert.deepEqual(chain.agents.map(row=>[row.state,row.model]),[['fallback','openai-codex/gpt-5']]);
+ // A Fallback on an account that is out too does not keep the Agent answering, nor does a chain every entry of which is out.
+ const both=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},{...codex,out:true}],known,limits:{},options});
+ assert.equal(both.state,'stopped');
+ // It has a Fallback model, so it is not said to have none to continue on.
+ assert.equal(both.noFallback,false);
+ // An entry not known, with none that works, is "not sure".
+ const unsure=agentsAnswering({agents:[{...lead,fallback:{model:'anthropic/claude-sonnet-4-6, openai-codex/gpt-5'}}],accounts:[{...claude,out:true},{...codex,out:null}],known,limits:{},options});
+ assert.equal(unsure.state,'unknown');
+ // Agents on different Fallback models: the line counts those on the model most of them answer on, each row names its own.
+ const apart=agentsAnswering({agents:[{...lead,fallback:{model:'openai-codex/gpt-5'}},{...ads,fallback:{model:'opencode-go/qwen3-coder'}},{...lead,id:'a4',name:'Writer',fallback:{model:'openai-codex/gpt-5'}}],
+  accounts:[{...claude,out:true},go,codex],known,limits:{},options});
+ assert.equal(apart.state,'fallback');
+ assert.equal(apart.fallback,'openai-codex/gpt-5');
+ assert.equal(apart.count,2);
+ assert.deepEqual(apart.agents.map(row=>[row.id,row.model]),[['a1','openai-codex/gpt-5'],['a2','opencode-go/qwen3-coder'],['a4','openai-codex/gpt-5']]);
+});
+
+test('an account whose state could not be read is "not sure", never answering or stopped', () => {
+ const unread=agentsAnswering({agents:[lead,coder],accounts:null,known,limits:null,options:null});
+ assert.equal(unread.state,'unknown');
+ assert.deepEqual(unread.agents.map(row=>row.state),['unsure','unsure']);
+ assert.deepEqual(unread.unsure,['Lead','Coder']);
+ const pool=agentsAnswering({agents:[lead,coder],accounts:[{...claude,out:null},go],known,limits:{},options});
+ assert.equal(pool.state,'unknown');
+ assert.deepEqual(pool.agents.map(row=>[row.id,row.state]),[['a1','unsure'],['a3','answering']]);
+ // An Agent out of quota whose Fallback could not be read may or may not continue.
+ const fallbackUnread=agentsAnswering({agents:[{...lead,fallback:null}],accounts:[{...claude,out:true}],known,limits:{},options});
+ assert.equal(fallbackUnread.state,'unknown');
+ // A stopped Agent is said before one that is not sure.
+ const mixed=agentsAnswering({agents:[{...coder,fallback:null},lead],accounts:[{...claude,out:true},{...go,out:null}],known,limits:{},options});
+ assert.equal(mixed.state,'stopped');
+ assert.deepEqual(mixed.agents.map(row=>row.state),['stopped','unsure']);
+});
+
+test('an Agent with no model yet is stopped for want of one once the accounts are read, and not sure before', () => {
+ const none={...lead,model:null};
+ const read=agentsAnswering({agents:[none,coder],accounts:[go],known,limits:{},options});
+ assert.equal(read.state,'stopped');
+ assert.equal(read.reason,'none');
+ assert.equal(read.provider,null);
+ assert.deepEqual(read.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a3','answering']]);
+ assert.equal(agentsAnswering({agents:[none],accounts:null,known,limits:{},options}).state,'unknown');
+});

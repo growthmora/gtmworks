@@ -2,13 +2,15 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { effortDefault, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
+import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { Advanced } from './settings-info';
 import { Label } from './settings-overlay-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
-import { savedToast, send, useSave, useSaved, type Answer } from './settings-saved';
-import { ApplyBar, useCompanyApply } from './company-apply';
+import { savedToast, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
+import { AppliedLines, useCompanyApply } from './company-apply';
+import { ModelPicker, SettingRow, moveChoice, type ChoiceGroup } from './settings-models-rows';
 import { sideJobName } from '@/lib/side-job-names.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
@@ -29,7 +31,8 @@ export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,mod
 export type SideJob={job:string,name:string};
 // The Default's choices are null when they could not be read (#3020): the pickers that offer them say so, and every fact
 // each profile holds is drawn as read.
-export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null};
+// `limits`: when each provider whose every account is out is back (#2705), by the Engine's provider id; null when unread.
+export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null};
 import type { Named } from './settings-providers';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
@@ -38,15 +41,6 @@ function ChoicesUnread() { const {t}=useI18n(); return <div className="panel-car
 // A provider's logo, or its first letter where it has none (#424). A key row names it (label); a model choice already
 // says its provider in words, so there it has no label and stays out of the radio's name.
 const ProviderLogo=({provider,name,label}:{provider:string,name:string,label?:string})=><AppTile app={{key:provider,mark:markOf(name)}} label={label}/>;
-// The arrow keys move through a list of model choices as the reference's other radio groups do: down or right forward in
-// English, down or left forward in Arabic; the first and last stop the arrow, and a group with no choice marked starts
-// from the focused row. Moving selects, as the effort control does (#179).
-function moveChoice(event:KeyboardEvent<HTMLButtonElement>,rtl:boolean) {
- const key=event.key;
- if(key!=='ArrowLeft'&&key!=='ArrowRight'&&key!=='ArrowUp'&&key!=='ArrowDown') return null;
- event.preventDefault();
- return key==='ArrowDown'?1:key==='ArrowUp'?-1:(key==='ArrowLeft')===rtl?1:-1;
-}
 // The route's error code, as the line under the control that made the change: a refusal is the Owner's line, an Agent
 // that keeps the Company profile says why, and anything else is that control's own retry line.
 function reasonKey(code:string) {
@@ -99,7 +93,11 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
  const current=saved.value;
  const error=invalid?'speechInvalid':saved.error;
  const missing=!saved.saving&&current.provider&&current.missing?.length?current.missing.map(item=>item.name||t('settingsModelsAnAgent')):[];
- return <section className="dp-sec" aria-labelledby="md-h-stt" id="md-stt"><Label id="md-h-stt" info={t('settingsSpeechHint')}>{t('settingsSpeech')}</Label>
+ // Voice (#2705): a closed row whose value is the speech-to-text provider in use, or Off; replies are read aloud in each
+ // Agent's own voice, which its page in Settings › Agents sets.
+ const inUse=speechRows.find(([id])=>id===current.provider)?.[1];
+ return <SettingRow id="md-voice" title={t('settingsVoiceRow')} value={data===null||!current.missing?t('settingsVoiceRowUnread'):inUse?t('settingsVoiceRowValue',inUse):t('settingsVoiceRowOff')}>
+  <div className="md-row__sec" id="md-stt" role="group" aria-labelledby="md-h-stt"><Label id="md-h-stt" info={t('settingsSpeechHint')}>{t('settingsSpeech')}</Label>
   {data&&current.missing?<div className="panel-card md-keys" aria-busy={saved.saving||undefined}>{speechRows.map(([id,label,note,shared])=>{ const on=current.provider===id; const held=!!current.keys?.includes(id); return <div className="md-key" key={id} id={`mdl-stt-row-${id}`}>
    <div className="panel-row"><ProviderLogo provider={id} name={label} label={label}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{label}</bdi></span>
     {saved.saving&&sending===id?<span className="panel-row__d is-saving" id={`mdl-stt-${id}-state`} role="status">{t('settingsSaving')}</span>
@@ -121,31 +119,11 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
   {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.join(', '))}</p>}
   {!owner&&<p className="set-hint">{t('settingsSpeechOwnerOnly')}</p>}
   {owner&&missing.length>0&&<ul className="set-hint md-waiting">{missing.map((name,at)=><li key={at}>{t('settingsSpeechMissing')} <bdi>{name}</bdi></li>)}</ul>}
- </section>;
+  </div>
+  <div className="md-row__sec"><p className="set-label">{t('settingsReadAloud')}</p><p className="set-hint" id="md-read-aloud">{t('settingsReadAloudHint')}</p></div>
+ </SettingRow>;
 }
 
-// A model choice as the Company sections draw it: its provider's logo, the model and the provider's name.
-function ModelRows({idOf,options,value,disabled,pick,extra,none}:{idOf:(option:ModelOption|null)=>string,options:(ModelOption|null)[],value:string|null,disabled:boolean,
- pick:(value:string|null)=>void,extra?:ModelOption|null,none?:{title:string,hint:string}}) {
- const {t,language}=useI18n(); const rtl=language==='ar';
- const valueOf=(option:ModelOption|null)=>option?modelOf(option):null;
- const chosenIndex=options.findIndex(option=>valueOf(option)===value);
- const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event,rtl); if(step===null) return;
-  const next=chosenIndex<0?index:Math.max(0,Math.min(options.length-1,chosenIndex+step));
-  pick(valueOf(options[next]));
-  document.getElementById(idOf(options[next]))?.focus();
- };
- return <>{options.map((option,index)=>{
-  const choice=valueOf(option); const on=choice===value;
-  const text=option
-   ?<><ProviderLogo provider={option.provider} name={option.providerName}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{option.model}</bdi></span>
-     <span className="panel-row__d">{option===extra?t('settingsFallbackOff'):<bdi>{option.providerName}</bdi>}</span></span></>
-   :<span className="panel-row__text"><span className="panel-row__t">{none?.title}</span><span className="panel-row__d">{none?.hint}</span></span>;
-  return <button type="button" className="panel-row" role="radio" id={idOf(option)} key={choice??'none'} aria-checked={on} tabIndex={on||(chosenIndex<0&&index===0)?0:-1} disabled={disabled}
-   onClick={()=>pick(choice)} onKeyDown={event=>move(event,index)}>{text}{on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>;
- })}</>;
-}
 // A value no option lists any more, drawn as a row of its own so the picker still shows what the Agents hold.
 const unlisted=(value:string|null,options:ModelOption[]):ModelOption|null=>{
  if(!value||!value.includes('/')||options.some(option=>modelOf(option)===value)) return null;
@@ -159,75 +137,89 @@ const entryText=(value:string)=>{ const at=value.indexOf('/'); return at>=0&&at<
 const modelText=(value:string)=>value.split(', ').map(entryText).join(', ');
 const modelName=(value:string|null)=>value?<bdi dir="ltr">{modelText(value)}</bdi>:null;
 
+// What a picker says of each account's group (#2705): its name and state, from the status part's one list of accounts.
+export type GroupOf=(provider:string,name:string)=>ChoiceGroup&{rank:number};
+// A group named by the provider alone, for a picker drawn with no list of accounts.
+const plainGroup:GroupOf=(_provider,name)=>({name,state:'',dot:'',rank:0});
+const groupsBy=(groupOf:GroupOf)=>(providers:string[])=>[...providers].sort((one,other)=>groupOf(one,one).rank-groupOf(other,other).rank);
+
 // The Company's default model (#29, #938; GLOSSARY: Default model): applied to every Agent, never stored, and no Agent follows it.
-// Each Agent's profile holds its own model, read from the Engine; the section says whether they all run on one, or how
-// many run on another, and an Administrator picks one of the models the Company's shared space lists and applies it
-// (app/company-apply.tsx). An Agent changed on its own page keeps its model until the next apply.
-export function DefaultModel({company,owner,agents,options:listed,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number}) {
+// Each Agent's profile holds its own model, read from the Engine; the row shows the one most of them run on, and an
+// Administrator picks one of the models the providers serve, grouped by account, and it is applied at once
+// (app/company-apply.tsx). An Agent changed on its own page keeps its model until the next choice here.
+export function DefaultModel({company,owner,agents,options:listed,readAt,groupOf=plainGroup}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number,groupOf?:GroupOf}) {
  const {t}=useI18n();
- const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),
+ const apply=useCompanyApply<HeldModel>({agents,readAt,applied:t('settingsDefaultApplied'),writable:value=>value!==null,
   entries:agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/agent-settings',{company,setting:'model',value})});
  const options=listed??[];
  const extra=unlisted(apply.value,options);
- const rows=[...options,...(extra?[extra]:[])];
- return <section className="dp-sec" aria-labelledby="md-h-default" id="md-default"><Label id="md-h-default" info={t('settingsModelsDefaultHint')}>{t('settingsModelsDefault')}</Label>
-  <ApplyBar apply={apply} id="md-default" owner={owner} blocked={listed===null||!rows.length} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')} textOf={value=>value?modelText(value):''}
-   words={{all:t('settingsDefaultAll','{0}'),differKey:'settingsDefaultDiffer',unread:t('settingsDefaultUnread','{0}'),confirm:t('settingsDefaultConfirm','{0}'),
-    confirmOverKey:'settingsDefaultConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}>
-   {listed===null?<ChoicesUnread/>:rows.length?<div className="panel-card" role="radiogroup" aria-labelledby="md-h-default" aria-busy={apply.applying||undefined}>
-    <ModelRows idOf={option=>option?`mdl-def-${option.provider}-${option.model}`:'mdl-def-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}/></div>
-    :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>}
-  </ApplyBar>
- </section>;
+ return <SettingRow id="md-default" title={t('settingsModelsDefault')} value={modelName(apply.value)??t('settingsModelsNoModel')} saved={apply.saved}>
+  <p className="set-hint">{t('settingsModelsDefaultHint')}</p>
+  {owner&&(listed===null?<ChoicesUnread/>:options.length||extra?<ModelPicker id="mdl-def" label={t('settingsModelsDefault')} choices={options} extra={extra} value={apply.value}
+   disabled={apply.applying} pick={value=>{ if(value) apply.pick(value); }} groupOf={groupOf} order={groupsBy(groupOf)}/>
+   :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>)}
+  <AppliedLines apply={apply} id="md-default" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')}
+   words={{differKey:'settingsDefaultDiffer',unread:t('settingsDefaultUnread','{0}'),
+    error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}/>
+ </SettingRow>;
 }
 
 // The Company's Fallback model (#622, #937; GLOSSARY: Fallback model): applied to every Agent, never stored
-// (app/company-apply.tsx). An Administrator picks None (the default) or one of the default model's choices, the models
-// some Provider has switched on. A value no Provider offers any more stays drawn, saying Agents cannot move to it.
+// (app/company-apply.tsx). An Administrator picks None (the default: the Agents wait until the account is back) or one of
+// the models the providers serve, the other accounts' first, working ones before the rest. A value no Provider offers any
+// more stays drawn, saying Agents cannot move to it. The status part sets it too (app/settings-providers-status.tsx),
+// through the same held values, so both draw one value.
 type HeldFallback={model:string|null};
-const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${agent}`;
-export function FallbackModel({company,owner,agents,options:listed,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number}) {
+// The provider most Agents' own model is on, the first among equals.
+const mostProvider=(models:(string|null)[])=>{ const counts=new Map<string,number>(); for(const model of models) { const at=model?.indexOf('/')??-1; if(model&&at>0) counts.set(model.slice(0,at),(counts.get(model.slice(0,at))??0)+1); }
+ return [...counts].reduce<[string|null,number]>((best,next)=>next[1]>best[1]?next:best,[null,0])[0]; };
+export const fallbackKey=(company:string,agent:string)=>`fallback:${company}:${agent}`;
+// The words for a Fallback model apply the route refused, by its code: one line for the row and the status part.
+export const fallbackErrorKey=(code:string)=>code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError';
+export function useFallbackApply(company:string,agents:AgentModels[],readAt:number) {
  const {t}=useI18n();
- const apply=useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),
+ return useCompanyApply<HeldFallback>({agents,readAt,applied:t('settingsFallbackApplied'),writable:value=>value===null||!value.includes(', '),
   entries:agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null})),valueOf:held=>held.model,heldFor:model=>({model}),
   request:value=>send('/api/fallback-model',{company,value})});
+}
+export function FallbackModel({company,owner,agents,options:listed,readAt,groupOf=plainGroup}:{company:string,owner:boolean,agents:AgentModels[],options:ModelOption[]|null,readAt:number,groupOf?:GroupOf}) {
+ const {t}=useI18n();
+ const apply=useFallbackApply(company,agents,readAt);
+ const defaultProvider=mostProvider(useSavedEach(agents.map(agent=>({key:agentModelKey(company,agent.id),server:{model:agent.model}})),readAt).map(held=>held.model));
  const options=listed??[];
  const extra=unlisted(apply.value,options);
- const rows:(ModelOption|null)[]=[null,...options,...(extra?[extra]:[])];
- return <section className="dp-sec" aria-labelledby="md-h-fallback" id="md-fallback"><Label id="md-h-fallback" info={t('settingsFallbackHint')}>{t('settingsFallback')}</Label>
-  <ApplyBar apply={apply} id="md-fallback" owner={owner} blocked={listed===null} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')} textOf={value=>value?modelText(value):t('settingsFallbackNone')}
-   words={{all:t('settingsFallbackAll','{0}'),differKey:'settingsFallbackDiffer',unread:t('settingsFallbackUnread','{0}'),confirm:t('settingsFallbackConfirm','{0}'),
-    confirmOverKey:'settingsFallbackConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}>
-   {listed===null?<ChoicesUnread/>:<div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={apply.applying||undefined}>
-    <ModelRows idOf={option=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}
-     none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>}
-  </ApplyBar>
- </section>;
+ // The default model's own account last: when it is out, a model of another account is the one that answers.
+ const order=(providers:string[])=>{ const sorted=groupsBy(groupOf)(providers); return defaultProvider&&sorted.includes(defaultProvider)?[...sorted.filter(one=>one!==defaultProvider),defaultProvider]:sorted; };
+ return <SettingRow id="md-fallback" title={t('settingsFallback')} value={modelName(apply.value)??t('settingsFallbackNone')} saved={apply.saved}>
+  <p className="set-hint">{t('settingsFallbackHint')}</p>
+  {owner&&(listed===null?<ChoicesUnread/>:<ModelPicker id="mdl-fb" label={t('settingsFallback')} choices={options} extra={extra} value={apply.value} disabled={apply.applying} pick={apply.pick}
+   none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}} groupOf={groupOf} order={order}/>)}
+  <AppliedLines apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')}
+   words={{differKey:'settingsFallbackDiffer',unread:t('settingsFallbackUnread','{0}'),
+    error:code=>t(fallbackErrorKey(code))}}/>
+ </SettingRow>;
 }
 
 // The Company's image backend (#1131, spec #1126; vault decision 0099): what every Agent makes images with, applied to
-// every Agent and never stored. The Engine's own image backend route says which rows the Company can use now, and the
-// picker names the ChatGPT sign-in one in words; a Company with none says so and what would add one. A value the Engine
-// does not offer any more stays drawn, saying Agents cannot make images with it.
+// every Agent at once and never stored. The Engine's own image backend route says which rows the Company can use now, and
+// the picker names the ChatGPT sign-in one in words; a Company with none says so and what would add one. A value the
+// Engine does not offer any more stays named in the row, saying Agents cannot make images with it. The row's value is
+// what the Agents hold, never the choice the picker starts on.
 type HeldImage={name:string|null};
 const imageKey=(company:string,agent:string)=>`image:${company}:${agent}`;
 export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ImageOption[]|null,readAt:number}) {
  const {t,language}=useI18n(); const rtl=language==='ar';
- const rows0=options??[];
- const initial=rows0.find(option=>option.chatgpt)?.name??rows0[0]?.name??null;
- const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,
+ const rows=options??[];
+ const initial=rows.find(option=>option.chatgpt)?.name??rows[0]?.name??null;
+ const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,writable:value=>value!==null,
   entries:agents.map(agent=>({key:imageKey(company,agent.id),server:agent.image??null})),valueOf:held=>held.name,heldFor:name=>({name}),
   request:value=>send('/api/image-provider',{company,value})});
- const optionsOf=(value:string|null)=>rows0.find(option=>option.name===value)??null;
+ const optionsOf=(value:string|null)=>rows.find(option=>option.name===value)??null;
  const label=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):<bdi>{value}</bdi>;
- const text=(value:string|null)=>value===null?t('settingsImagesNone'):optionsOf(value)?.chatgpt?t('settingsImagesChatgpt'):value;
  // Only the rows the Engine offers now are selectable; a value the Agents hold that is no longer offered stays in the
- // status line (and the apply waits for a row that can run), never as a checked choice the Engine would refuse.
- const rows=rows0;
+ // line, never as a checked choice the Engine would refuse.
  const chosen=rows.findIndex(option=>option.name===apply.value);
- // A value the Agents hold that the Engine no longer offers is named in the line and the hint, and nothing is written
- // until a ready row is picked.
  const heldUnavailable=typeof apply.common==='string'&&!optionsOf(apply.common)?apply.common:null;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
   const step=moveChoice(event,rtl); if(step===null) return;
@@ -235,42 +227,47 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
  };
- return <section className="dp-sec" aria-labelledby="md-h-images" id="md-images"><Label id="md-h-images" info={t('settingsImagesHint')}>{t('settingsImages')}</Label>
+ return <SettingRow id="md-images" title={t('settingsImages')} value={options===null?t('settingsImagesUnreadNow'):typeof apply.common==='string'?label(apply.common):!rows.length?t('settingsImagesNone'):label(apply.common===undefined?apply.value:apply.common)} saved={apply.saved}>
+  <p className="set-hint">{t('settingsImagesHint')}</p>
   {heldUnavailable&&<p className="set-hint">{t('settingsImagesUnavailableNow',heldUnavailable)}</p>}
-  {options===null
-   ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
-   :options.length===0
-   ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
-   :<ApplyBar apply={apply} id="md-images" owner={owner} blocked={!optionsOf(apply.value)} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label} textOf={text}
-     words={{all:t('settingsImagesAll','{0}'),differKey:'settingsImagesDiffer',unread:t('settingsImagesUnread','{0}'),confirm:t('settingsImagesConfirm','{0}'),
-      confirmOverKey:'settingsImagesConfirmOver',error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError'),
-      missing:t('settingsImagesMissing','{0}')}}>
-     <div className="panel-card" role="radiogroup" aria-labelledby="md-h-images" aria-busy={apply.applying||undefined}>
-      {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
-       aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={apply.applying} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
-       <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span></span>
-       {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>; })}
-     </div>
-    </ApplyBar>}
- </section>;
+  {options===null?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
+   :!rows.length?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
+   :owner&&<div className="panel-card" role="radiogroup" aria-labelledby="md-images-head" aria-busy={apply.applying||undefined}>
+    {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
+     aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={apply.applying} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
+     <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span></span>
+     {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>; })}
+   </div>}
+  <AppliedLines apply={apply} id="md-images" owner={owner} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label}
+   words={{differKey:'settingsImagesDiffer',unread:t('settingsImagesUnread','{0}'),missing:t('settingsImagesMissing','{0}'),
+    error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError')}}/>
+ </SettingRow>;
 }
 
 // The models of Hermes's side jobs (#1262, spec #1126; vault decisions 0099 and 0101): a Conversation's title, a summary,
 // reading a picture and the others the Engine has. The jobs are the ones the Engine's own description publishes, named in
-// its words (lib/side-jobs.mjs), so one a later Hermes adds shows with no change. Each is applied to every Agent and never
-// stored (app/company-apply.tsx): an Administrator picks one of the models the Company can use, as the default model's
-// choices, or leaves it to the Engine, which runs it on the Agent's own model. A side job nobody picks is never written.
-// The look has no approved design: each job is a row of the section's card with its own picker and apply.
+// plain words (lib/side-job-names.mjs), never by the Engine's keys, so one a later Hermes adds shows with no change. Each
+// is applied to every Agent at once and never stored (app/company-apply.tsx): an Administrator picks one of the models the
+// Company can use, or leaves it to the Engine, which runs it on the Agent's own model. A closed row (#2705) whose value
+// says how many have a model of their own; each job's select has its own "Saved" tick.
 type HeldSideJob={model:string|null};
 const sideJobKey=(company:string,agent:string,job:string)=>`side-job:${company}:${agent}:${job}`;
+const mixedValue='(mixed)';
 export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],jobs:SideJob[]|null,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
- return <section className="dp-sec" aria-labelledby="md-h-jobs" id="md-jobs"><Label id="md-h-jobs" info={t('settingsSideJobsHint')}>{t('settingsSideJobs')}</Label>
+ const listed=jobs??[];
+ const held=useSavedEach<HeldSideJob|null>(listed.flatMap(job=>agents.map(agent=>({key:sideJobKey(company,agent.id,job.job),server:agent.sideJobs?{model:agent.sideJobs[job.job]??null}:null}))),readAt);
+ const own=listed.filter((_,at)=>held.slice(at*agents.length,(at+1)*agents.length).some(one=>one?.model)).length;
+ // "On each agent's own model" only of profiles read: one not read leaves the Engine's choice for it unknown.
+ const value=jobs===null?t('settingsSideJobsUnreadAll'):!listed.length?t('settingsSideJobsNone'):own?t('settingsSideJobsOwn',String(own),String(listed.length))
+  :held.some(one=>one===null)?t('settingsSideJobsUnreadAll'):t('settingsSideJobsAllOwn');
+ return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={value}>
+  <p className="set-hint">{t('settingsSideJobsHint')}</p>
   {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
    :!jobs.length?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsNone')}</p></div>
    :<div className="panel-card md-jobs">{jobs.map(job=><SideJobRow key={job.job} company={company} owner={owner} agents={agents} job={job} options={options} readAt={readAt}/>)}</div>}
   {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
- </section>;
+ </SettingRow>;
 }
 function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{company:string,owner:boolean,agents:AgentModels[],job:SideJob,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
@@ -284,20 +281,25 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const rows=[...options,...(extra?[extra]:[])];
  const id=`md-job-${job.job}`;
  const engine=t('settingsSideJobsEngine');
- // In a sentence the Engine's choice reads as a value ("Every agent: the Engine's choice."); the picker's row says it chooses.
+ // In a sentence the Engine's choice reads as a value; the picker's row says it chooses.
  const choice=t('settingsSideJobsEngineChoice');
+ // A select fires no change when its shown value is chosen again: while the Agents hold different models, or one was left
+ // unwritten, it shows "choose one", so any model, the one most hold included, applies to every Agent or retries.
+ const mixed=!apply.applying&&(apply.differ>0||apply.missed.length>0||apply.missing.length>0);
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
-  <p className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></p>
-  <ApplyBar apply={apply} id={id} owner={owner} blocked={choices===null} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value?modelText(value):choice}
-   words={{all:t('settingsSideJobsAll','{0}'),differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
-    confirmOverKey:'settingsSideJobsConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
-   {choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
-    <select className="set-input" id={`${id}-model`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
-     onChange={event=>apply.pick(event.target.value||null)}>
+  <p className="md-job__head"><span className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></span>
+   {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>
+  {!owner?<p className="panel-row__d" id={`${id}-value`}>{modelName(apply.value)??choice}</p>
+   :choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
+    <select className="set-input" id={`${id}-model`} value={mixed?mixedValue:apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
+     onChange={event=>{ if(event.target.value!==mixedValue) apply.pick(event.target.value||null); }}>
+     {mixed&&<option value={mixedValue} disabled>{t('settingsSideJobsMixed')}</option>}
      <option value="">{engine}</option>
      {rows.map(option=><option key={modelOf(option)} value={modelOf(option)}>{option===extra?option.model:`${option.model} · ${option.providerName}`}</option>)}
     </select></label>}
-  </ApplyBar>
+  <AppliedLines apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice}
+   words={{differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),
+    error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}/>
  </div>;
 }
 
@@ -312,16 +314,18 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
 }
 
 // The thinking level every new Agent starts with (#179): the Engine has no setting that gives a new profile a level, so a
-// new profile has none and reads as the reference's Medium. The reference's read-only form for every Role: the level and
-// its line, with nothing to change (design-reference/app.js 7362-7366).
+// new profile has none and reads as the reference's Medium. A closed row (#2705) for every Role: the three levels the
+// reference words, each with its line, the one a new Agent starts with marked, and nothing to change here: each Agent's
+// own level is on its page in Settings › Agents.
+const shownLevels=['low','medium','high'] as const;
 export function DefaultEffort() {
  const {t}=useI18n();
- const hint=effortHintKey(effortDefault);
- return <section className="dp-sec" aria-labelledby="md-h-eff"><h4 className="dp-label" id="md-h-eff"><span>{t('settingsModelsEffort')}</span></h4>
-  <div className="panel-card set-card"><div className="set-field">
-   <p className="ro-text" id="mdl-eff">{t(effortLabelKey(effortDefault))}</p>
-   {hint&&<span className="set-hint" aria-live="polite">{t(hint)}</span>}
-  </div></div></section>;
+ return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(effortDefault))}>
+  <ul className="panel-card md-levels" id="mdl-eff" aria-label={t('settingsThinkingRow')}>{shownLevels.map(level=>{ const hint=effortHintKey(level); const on=level===effortDefault;
+   return <li className="panel-row" key={level} id={`mdl-eff-${level}`} aria-current={on||undefined}><span className="panel-row__text"><span className="panel-row__t">{t(effortLabelKey(level))}</span>
+    {hint&&<span className="panel-row__d">{t(hint)}</span>}</span>{on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</li>; })}</ul>
+  <p className="set-hint">{t('settingsEffortEachAgent')}</p>
+ </SettingRow>;
 }
 
 // What one Agent's save confirmed, held under these keys until the page is read again (app/settings-saved.ts, #661): the
@@ -372,12 +376,14 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
 // Each Agent's model and its sub-agent settings. Every Agent has sub-agents (#1055), so the Engine's settings for them
 // are drawn for each, under Advanced. A member below Owner reads the value and no control.
 // `asked` is the drawing the section was read for: each Agent's own choices are read again with it.
+// A closed row (#2705) whose value names the Agents; each Agent's own model is also on its page in Settings › Agents.
 export function EachAgent({company,owner,models,readAt,asked=0}:{company:string,owner:boolean,models:ModelsData,readAt:number,asked?:number}) {
  const {t}=useI18n();
- return <section className="dp-sec" aria-labelledby="md-h-each"><Label id="md-h-each" info={t('settingsModelsEachHint')}>{t('settingsModelsEach')}</Label>
+ return <SettingRow id="md-each" title={t('settingsModelsEach')} value={t(...counted('settingsModelsEachValue',models.agents.length))}>
+  <p className="set-hint">{t('settingsModelsEachHint')}</p>
   <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} readAt={readAt} asked={asked}/>)}</div>
   {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
- </section>;
+ </SettingRow>;
 }
 
 type OwnChoices={models:{agents:AgentModels[]}|null};

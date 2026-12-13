@@ -59,8 +59,9 @@ const openKeyField=(row:Locator)=>expect(async()=>{
 test('the Owner gives a provider key and the Engine holds it; the page never draws it', async({page})=>{
  language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await openModels(page,'omar@example.com');
- // A provider with no key is connected from the Providers list's last row (#617).
- await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('#pv-d-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // A provider with no key is connected from the list's last row, Add an account, a dialog with a grid of logos (#617, #2705).
+ await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('#pv-add-key-anthropic').click();
  const row=page.locator('#mdl-key-row-anthropic');
  await expect(row.locator('#mdl-key-anthropic-state')).toHaveText('No key yet');
  await openKeyField(row);
@@ -74,15 +75,17 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
  expect(await page.content()).not.toContain(key.slice(-6));
 });
 
-// The Administrator picks a default model and applies it; the confirmation names the Agents it writes over (#938).
-async function applyDefault(page:Page,name:RegExp,over:string[]) {
- await page.getByRole('radiogroup',{name:/default/i}).getByRole('radio',{name}).click();
- await page.locator('#md-default-apply').click();
- const dialog=page.locator('dialog.cf-dlg');
- await expect(dialog).toBeVisible();
- expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
- await dialog.getByRole('button',{name:'Apply to every agent'}).click();
- await expect(dialog).toHaveCount(0);
+// The Administrator opens the Default model's row and picks a model: it is applied to every Agent at once, with Undo
+// (#938, #2705).
+async function applyDefault(page:Page,name:RegExp) {
+ const head=page.locator('#md-default-head');
+ await hydrated(head);
+ if(await head.getAttribute('aria-expanded')!=='true') await head.click();
+ const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
+ const choice=page.locator('#md-default-body').getByRole('radio',{name});
+ await choice.click();
+ await expect(choice).toHaveAttribute('aria-checked','true');
+ expect((await answered).status()).toBe(200);
 }
 // A model is shown by its own name, never the Engine's provider/model id (#2700): the Agent's row holds that name, and
 // a Reasoning level after it when the profile sets one.
@@ -98,15 +101,19 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  // The model rows are drawn by the same section that holds the switch: a click before React has hydrated them does
  // nothing, so the default model is chosen only once it has its handlers.
  await hydrated(page.locator('[id^="mdl-sub-"]').first());
- // The key given above gave both Agents a model of its own: one for all, read from their profiles.
- await expect(page.locator('#md-default-held')).toHaveText(/^Every agent runs on /);
+ // The key given above gave both Agents a model of its own: one for all, read from their profiles, which the row's value
+ // names when every Agent holds it (#2705).
+ await expect(page.locator('#md-default-value')).toHaveText(/\S/);
+ await expect(page.locator('#md-default-held')).toHaveCount(0);
  // OpenRouter's entry (`anthropic/claude-opus-4.6`), not Anthropic's own `claude-opus-4-6` the same test's key adds.
- await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
+ await applyDefault(page,/^anthropic\/claude-opus-4\.6/);
  await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
  await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/anthropic/claude-opus-4.6');
  expect(fake.settings.profiles.get(space)?.model,'the shared space holds no model for Agents to follow').toBe('openai/gpt-5.5');
- await expect(page.locator('#md-default-held')).toHaveText('Every agent runs on anthropic/claude-opus-4.6.');
+ await expect(page.locator('#md-default-value')).toHaveText('anthropic/claude-opus-4.6');
  // #2997: the Writer's own choices are read once the Owner reaches for its picker, not with the section's first read.
+ // Each agent's own model is in its closed row.
+ await page.locator('#md-each-head').click();
  const writerModel=page.getByRole('combobox',{name:'Model for Writer'});
  await writerModel.hover();
  await writerModel.selectOption({label:'openai/gpt-5.5'});
@@ -136,7 +143,7 @@ test('the Owner changes the main Agent\'s model from its own page; it stays unti
  await page.goto('/c/rs-learning/settings?section=models');
  await hydrated(page.locator('[id^="mdl-sub-"]').first());
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
- await applyDefault(page,/^anthropic\/claude-opus-4\.6/,['Lead','Writer']);
+ await applyDefault(page,/^anthropic\/claude-opus-4\.6/);
  await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
  await expect.poll(()=>heldAt(writerProfile)).toBe('openrouter/anthropic/claude-opus-4.6');
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('anthropic/claude-opus-4.6'));
@@ -151,7 +158,9 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  await expect(page.getByRole('switch',{name:'Sub-agents'})).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}`)).toHaveCount(0);
  await expect(page.locator(`#mdl-sub-${writer}-state`)).toHaveCount(0);
- // The Engine's sub-agent settings wait under Advanced, closed until the Owner opens it (#614), for every Agent.
+ // The Engine's sub-agent settings wait in Each agent's closed row (#2705), under Advanced, closed until the Owner opens
+ // it (#614), for every Agent.
+ await page.locator('#md-each-head').click();
  const advanced=page.locator(`#mdl-sub-${writer}-advanced`);
  await expect(advanced).not.toHaveAttribute('open');
  await expect(advanced.getByLabel('Sub-agent effort')).toBeHidden();
@@ -192,23 +201,22 @@ test('every provider and subscription shows its logo from the install, in both t
  for(const theme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:theme});
   if(theme==='dark') { language(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`); await page.reload(); }
-  // What is not connected yet, under the Providers list's last row (#617): each subscription and provider by its mark.
-  const add=page.locator('#pv-d-add');
+  // What is not connected yet, in Add an account behind the list's last row (#617, #2705): each subscription and provider a
+  // tile with its mark beside its name (the mark is the name's picture, so it is not read out again).
+  const add=page.locator('.pv-add');
   await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(add).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
-  const rows=add.locator(':is(.md-key, .sub-row)');
-  await expect(rows.first()).toBeVisible();
-  for(const row of await rows.all()) {
-   const name=await row.locator('.panel-row__t').textContent();
-   await expect(row.getByRole('img',{name:name!,exact:true})).toBeVisible();
+  const tiles=add.locator('.pv-add__tile');
+  await expect(tiles.first()).toBeVisible();
+  for(const tile of await tiles.all()) {
+   await expect(tile.locator('.tool-tile')).toBeVisible();
+   await expect(tile.locator('.pv-add__name')).not.toBeEmpty();
   }
   await expect.poll(()=>add.locator('img.tool-logo').evaluateAll(images=>images.length>0&&images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
-  // A held one shows its mark in its details' header.
+  await page.keyboard.press('Escape');
+  await expect(add).toHaveCount(0);
+  // A held one shows its mark in its row, beside its name.
   const held=page.locator('.pv-row[id^="pv-row-key-"], .pv-row[id^="pv-row-sub-"]');
-  for(const row of await held.all()) {
-   await row.click();
-   const name=(await row.locator('.panel-row__t').textContent())!;
-   await expect(page.getByRole('region',{name,exact:true}).locator('.pv-head').getByRole('img',{name,exact:true}).locator('.tool-logo')).toBeVisible();
-  }
+  for(const row of await held.all()) await expect(row.locator('.tool-tile .tool-logo')).toBeVisible();
   await page.locator('#md-providers').scrollIntoViewIfNeeded();
   await testInfo.attach(`models-${theme}`,{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  }

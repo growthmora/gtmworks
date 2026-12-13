@@ -1,13 +1,19 @@
 'use client';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { CompanyProviders } from './settings-providers';
-import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort } from './settings-models';
+import { CompanyProviders, accountState } from './settings-providers';
+import { AgentsStatus } from './settings-providers-status';
+import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
+import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
+import { answeringAccounts, entriesOf, knownProviders, providerName } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
+import { useSavedEach } from './settings-saved';
+import { useVisitState } from './visit-state';
+import { useSettingsRedraw } from './settings-redraw';
 
 type Part='signIns'|'keysOut'|'models'|'keys'|'providers'|'speech';
 type Read<T>=PartRead<T>;
@@ -23,12 +29,14 @@ const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]
 
 const Line=({children}:{children:ReactNode})=><div className="panel-card"><p className="panel-empty">{children}</p></div>;
 
-// Settings → Models (#791, ADR 0030): drawn at once with what gtmworks stores (the Providers' names and order), and
-// each part the Engine backs filled in by its own read, the Fallback model each Agent holds among them (#937). A part still on its first read says so;
-// one whose read fails keeps its last good read and says it is being read again, or with none shows its own line, and the
-// other parts stay as they are.
+// Settings › Providers (#791, ADR 0030, redesigned by #2705): drawn at once with what gtmworks stores (the Providers'
+// names and order), and each part the Engine backs filled in by its own read. Three parts, in this order: whether the
+// Agents can answer (app/settings-providers-status.tsx), the connected accounts (app/settings-providers.tsx) and the
+// models and settings, each a closed row (app/settings-models.tsx). A part still on its first read says so; one whose
+// read fails keeps its last good read and says it is being read again, or with none shows its own line, and the other
+// parts stay as they are.
 export function ModelsParts({company,companyName,owner,names,order,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],asked:number}) {
- const {t}=useI18n();
+ const {t,language}=useI18n(); const redraw=useSettingsRedraw();
  const signIns=usePart(company,'signIns',asked);
  const keys=usePart(company,'keys',asked);
  const providers=usePart(company,'providers',asked);
@@ -43,20 +51,62 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
- const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
-  subscriptions={{available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut,noEngine:subs?.noEngine===true}}/>:<Line>{t('settingsPartReading')}</Line>;
+ const subscriptions={available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut,noEngine:subs?.noEngine===true};
  const choices=models.kept?models.data?.models??null:null;
+ const agents=choices?.agents??[];
+ const limits=choices?.limits??null;
+ const keyRows=keys.data?.keys??null;
+ const entries=entriesOf(t,subscriptions.signIns,subscriptions.accounts,keyRows,names,order??{},keysOut);
+ // Each Agent's model and Fallback as held now: the Engine's read, or a save made since (app/settings-saved.ts).
+ const heldModels=useSavedEach(agents.map(agent=>({key:`model:${company}:${agent.id}`,server:{model:agent.model} as {model:string|null}})),models.readAt);
+ const heldFallbacks=useSavedEach(agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null as {model:string|null}|null})),models.readAt);
+ // Whether the Agents can answer: drawn once the accounts and the Agents are read; a read that failed with nothing kept
+ // is an account whose state is not known.
+ // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
+ const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!(poolUnread&&keysOut===null);
+ const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]}));
+ // A models read that failed since, its kept read still drawn, says nothing of now: an Agent's model, its Fallback or a
+ // provider's reset time may have changed, so whether they answer is not known either.
+ const modelsKnown=!!choices&&models.state!=='failed';
+ const answering=choices&&listed?agentsAnswering({agents:held,
+  accounts:accountsKnown&&modelsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
+ // The row the status part opens, and the dialog it opens on a provider whose account was removed.
+ // A save draws the section again from the server, which mounts it anew: the row and the dialog open stay open.
+ const [opened,setOpened]=useVisitState<string|null>(`pv-open:${company}`,null); const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
+ const openAccount=(provider:string)=>{ const entry=entries.find(found=>found.provider===provider); if(entry) setOpened(entry.id); else if(owner) setAdding(provider); };
+ const nameOf=(provider:string|null)=>providerName(t,provider,entries,keyRows,choices?.default.options?.find(option=>option.provider===provider)?.providerName);
+ // Each picker's group: the account's name and its state, working accounts first.
+ const groupOf:GroupOf=(provider,name)=>{
+  const found=entries.filter(entry=>entry.provider===provider);
+  const shown=found.find(entry=>entry.on&&entry.out===false)??found[0];
+  const state=shown?accountState(t,shown,limits,language,signIns.readAt):null;
+  return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
+ };
+ const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
+  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} answeredAt={signIns.readAt}
+  open={opened} onOpen={setOpened} adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
+  <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}
+   keyed={provider=>!!provider&&!entries.some(entry=>entry.provider===provider&&entry.kind==='subscription')&&!!keyRows?.some(row=>row.provider===provider)}
+   checkedAt={signIns.readAt} check={()=>redraw.inPlace()} openAccount={openAccount}
+   addAccount={owner&&!entries.length?()=>setAdding(null):null}/>
   {/* A Company whose Engine is made says, even before any read was good, that it is being read again (#2610). */}
   {list}{again(signIns)??(listed&&(signIns.state==='failed'||poolUnread&&keysOut===null)&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again">{t('settingsPartReadAgain')}</p>:null)??again(keys)??again(providers)}
-  {choices?<DefaultModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:<Line>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</Line>}
-  {again(models)}
-  {choices?<FallbackModel company={company} owner={owner} agents={choices.agents} options={choices.default.options} readAt={models.readAt}/>:null}
-  {choices?<ImagesMadeWith company={company} owner={owner} agents={choices.agents} options={choices.images?.options??null} readAt={models.readAt}/>:null}
-  {choices?<SideJobs company={company} owner={owner} agents={choices.agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>:null}
-  <DefaultEffort/>
-  {choices?<EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>:null}
-  {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<Line>{t('settingsPartReading')}</Line>}
-  {again(speech)}
+  <section className="dp-sec" aria-labelledby="md-h-settings" id="md-settings"><h4 className="dp-label" id="md-h-settings"><span>{t('settingsModelsAndSettings')}</span></h4>
+   <div className="panel-card md-rows">
+    {choices?<>
+     <DefaultModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
+     <FallbackModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
+    </>:<p className="panel-empty">{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</p>}
+    <DefaultEffort/>
+    {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<p className="panel-empty">{t('settingsPartReading')}</p>}
+    {choices?<>
+     <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>
+     <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
+     <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
+    </>:null}
+   </div>
+   {again(models)}{again(speech)}
+  </section>
  </>;
 }

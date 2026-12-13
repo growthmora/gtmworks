@@ -46,13 +46,14 @@ const names=()=>JSON.parse(query(`select provider,account,name from public.provi
 
 test('the Owner names two subscriptions of one kind and a key apart, and the names stay after a reload', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT 2 Subscription · Connected','Claude Subscription · Connected',
-  'OpenRouter API key · Key saved','Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working','OpenRouter Working','Add an account']);
  await testInfo.attach('providers-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
  // The second ChatGPT: its own details, its own name field.
  const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
- await expect(async()=>{ await page.locator('#pv-row-sub-openai-codex-c0dex2').click(); await expect(second).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ // A row opens in place under itself (#2705); pressed before the page is ready, it is pressed again.
+ const secondRow=page.locator('#pv-row-sub-openai-codex-c0dex2');
+ await expect(async()=>{ if(await secondRow.getAttribute('aria-expanded')!=='true') await secondRow.click(); await expect(second).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  const field=second.getByLabel('Display name');
  await expect(field).toHaveValue('ChatGPT 2');
  await field.fill('ChatGPT · Omar');
@@ -66,8 +67,7 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
  await expect(page.locator('#pv-row-key-openrouter')).toContainText('OpenRouter · Team');
 
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT · Omar Subscription · Connected','Claude Subscription · Connected',
-  'OpenRouter · Team API key · Key saved','Connect a provider']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT · Omar Working','Claude Working','OpenRouter · Team Working','Add an account']);
  expect(names()).toEqual([{provider:'openai-codex',account:'c0dex2',name:'ChatGPT · Omar'},{provider:'openrouter',account:'key',name:'OpenRouter · Team'}]);
  // Each account is still the Engine's own: renaming moved no credential, and none reached the page.
  expect(fake.settings.defaultPool['openai-codex'].map(row=>row.id)).toEqual(['c0dex1','c0dex2']);
@@ -83,12 +83,11 @@ test('a Manager reads the names with no control, and the server refuses their re
  const context=await browser.newContext(); const page=await context.newPage();
  try {
   await openModels(page,'manager@example.com');
-  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Subscription · Connected','ChatGPT · Omar Subscription · Connected','Claude Subscription · Connected',
-   'OpenRouter · Team API key · Key saved']);
+  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT · Omar Working','Claude Working','OpenRouter · Team Working']);
   await page.locator('#pv-row-sub-openai-codex-c0dex2').click();
-  await expect(page.locator('#pv-d-sub-openai-codex-c0dex2 .pv-fact__v').first()).toHaveText('ChatGPT · Omar');
+  await expect(page.locator('#pv-d-sub-openai-codex-c0dex2 .pv-fact__v',{hasText:'ChatGPT · Omar'})).toBeVisible();
   await expect(page.locator('#md-providers input')).toHaveCount(0);
-  await expect(page.locator('#md-providers').getByRole('button',{name:/Disconnect|Save name/})).toHaveCount(0);
+  await expect(page.locator('#md-providers').getByRole('button',{name:/Remove|Save name|Sign in/})).toHaveCount(0);
   const rename=await page.request.post('/api/provider-names',{data:{company,provider:'openai-codex',account:'c0dex2',name:'Manager'}});
   expect(rename.status()).toBe(403);
   const disconnect=await page.request.post('/api/company-sign-in',{data:{company,provider:'openai-codex',intent:'disconnect',account:'c0dex2'}});

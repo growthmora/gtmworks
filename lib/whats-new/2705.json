@@ -1,0 +1,6 @@
+{
+ "issue": 2705,
+ "date": "2026-12-13",
+ "en": { "title": "Providers says first whether your agents can answer, and fits a phone", "body": "Settings › Providers now opens on whether your agents are answering, and when one stopped it says why, when its account is back, and lets you continue them on another model with one press; the accounts and the model settings are short rows that open in place, and a change saves at once with Undo." },
+ "ar": { "title": "صفحة المزوّدين بتقول الأول وكلاءك بيردّوا ولا لأ، ومظبوطة على الموبايل", "body": "الإعدادات › المزوّدين بقت بتبدأ بإن وكلاءك بيردّوا ولا لأ، ولو واحد وقف بتقول ليه وإمتى حسابه يرجع، وتخليك تكمّلهم على موديل تاني بضغطة واحدة؛ والحسابات وإعدادات الموديلات بقت صفوف قصيرة بتتفتح مكانها، وأي تغيير بيتحفظ على طول ومعاه تراجع." }
+}

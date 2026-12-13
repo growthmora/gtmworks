@@ -9,8 +9,8 @@ const ar = appMessages.ar;
 
 // A company connects its own ChatGPT subscription on the root profile of its own Engine (#384, ADR 0018), and every
 // Agent of the Company uses it. Against a fake Hermes, the Owner sees the code and the link, the page says Connected
-// once the sign-in finishes, a second account is added beside the first (#618), and Disconnect removes one account from
-// that Engine and leaves the other; a member sees the state only, with no button,
+// once the sign-in finishes, a second account is added beside the first (#618), and Remove, which asks first (#2705), takes
+// one account from that Engine and leaves the other; a member sees the state only, with no button,
 // and the server refuses them too. Claude is the install's command, and the page says one account serves one Company.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const aleem='10000000-0000-0000-0000-000000000003';
@@ -45,32 +45,37 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   await context.close();
 
   // The Owner: the code and the link, then Connected on the Company's own Engine's root profile.
-  // ChatGPT is connected from the list's last row, which a desktop opens first while nothing is connected (#617).
+  // ChatGPT is connected from the list's last row, Add an account: a dialog with a search and a grid of logos (#2705).
   await page.goto('/c/aleem/settings?section=models');
-  const add=page.locator('#pv-d-add');
   const chatgpt=page.locator('#add-sub-openai-codex');
+  const addAccount=async(provider:string)=>{
+   await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+   await page.locator(`#pv-add-${provider}`).click();
+  };
+  await addAccount('openai-codex');
   await expect(chatgpt.getByText('Not connected')).toBeVisible();
   // The sign-in says, in one line, that another account is added beside the others and one account serves one Company.
-  await expect(add).toContainText(`${en.signInWhat} ${en.providersAnotherAccount} ${en.signInOneAccount}`);
+  await expect(page.locator('.pv-add')).toContainText(`${en.signInWhat} ${en.providersAnotherAccount} ${en.signInOneAccount}`);
   await chatgpt.getByRole('button',{name:'Connect ChatGPT'}).click();
   await expect(chatgpt.getByText('ABCD-1234')).toBeVisible();
   await expect(chatgpt.getByRole('link',{name:'Open the sign-in page'})).toHaveAttribute('href','https://auth.provider.test/codex/device');
   const [session]=[...fake.settings.signInSessions.keys()];
   expect(fake.settings.signInSessions.get(session)?.profile).toBe('default');
   fake.settings.approve(session,'said');
-  // Once connected it is a Provider of its own, whose details open in the place of the row that connected it.
+  // Once connected it is an account of its own: the dialog closes and the account opens in its place.
   const [first]=fake.settings.defaultPool['openai-codex'];
   const firstDetail=page.locator(`#pv-d-sub-openai-codex-${first.id}`);
   await expect(firstDetail.locator(`#sub-openai-codex-${first.id}-state`)).toHaveText('Connected',{timeout:20000});
-  await expect(page.getByRole('region',{name:'ChatGPT'}).getByRole('heading',{name:'ChatGPT'})).toBeVisible();
+  await expect(page.locator('.pv-add')).toHaveCount(0);
+  await expect(page.locator(`#pv-row-sub-openai-codex-${first.id}`)).toHaveAttribute('aria-expanded','true');
   // The credential is on the Engine's root profile only, and the page never shows it.
   const credential=fake.settings.defaultCredentials['openai-codex'];
   expect(credential).toBeTruthy();
   expect(fake.settings.profiles.get(profile)!.credentials['openai-codex']).toBeUndefined();
   expect(await page.content()).not.toContain(credential!.slice(-6));
 
-  // A second ChatGPT account (#618): connected from the same last row, it is added beside the first, which still serves.
-  await page.locator('#pv-row-add').click();
+  // A second ChatGPT account (#618): connected from the same dialog, it is added beside the first, which still serves.
+  await addAccount('openai-codex');
   await expect(chatgpt.getByText('Connected',{exact:true})).toBeVisible();
   await chatgpt.getByRole('button',{name:'Add another ChatGPT'}).click();
   await expect(chatgpt.getByText('ABCD-1234')).toBeVisible();
@@ -82,27 +87,36 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   expect(fake.settings.defaultPool['openai-codex'].map(row=>row.id)).toEqual([first.id,secondId]);
   expect(fake.settings.defaultCredentials['openai-codex']).toBe(credential);
   // Claude signs in from the install's command line, for this Company.
-  await page.locator('#pv-row-add').click();
+  await addAccount('anthropic');
   await expect(page.locator('#add-sub-anthropic code')).toContainText('gtmworks sign-in claude --company "Aleem"');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pv-add')).toHaveCount(0);
 
-  // Disconnecting the second account leaves the first connected.
-  await page.locator(`#pv-row-sub-openai-codex-${secondId}`).click();
-  await page.locator(`#pv-d-sub-openai-codex-${secondId}`).getByRole('button',{name:'Disconnect ChatGPT 2'}).click();
+  // Removing the second account, which asks first, leaves the first connected.
+  const remove=async(id:string,name:string)=>{
+   const row=page.locator(`#pv-row-sub-openai-codex-${id}`);
+   if(await row.getAttribute('aria-expanded')!=='true') await row.click();
+   await page.locator(`#pv-d-sub-openai-codex-${id}`).getByRole('button',{name:`Remove ${name}`}).click();
+   const asked=page.locator('dialog').filter({hasText:`Remove ${name}?`});
+   await asked.getByRole('button',{name:'Remove the account',exact:true}).click();
+  };
+  await remove(secondId,'ChatGPT 2');
   await expect(page.locator(`#pv-row-sub-openai-codex-${secondId}`)).toHaveCount(0);
   await expect(page.locator(`#pv-row-sub-openai-codex-${first.id}`)).toBeVisible();
   expect(fake.settings.defaultCredentials['openai-codex']).toBe(credential);
   // And the first, last, leaves nothing connected.
-  await page.locator(`#pv-row-sub-openai-codex-${first.id}`).click();
-  await firstDetail.getByRole('button',{name:'Disconnect ChatGPT'}).click();
+  await remove(first.id,'ChatGPT');
   await expect(page.locator(`#pv-row-sub-openai-codex-${first.id}`)).toHaveCount(0);
-  await expect(chatgpt.getByText('Not connected')).toBeVisible();
   expect(fake.settings.defaultCredentials['openai-codex']).toBeUndefined();
+  await addAccount('openai-codex');
+  await expect(chatgpt.getByText('Not connected')).toBeVisible();
 
   // The same one line in Arabic.
   query(`update public.people set language='ar' where id='${omar}'`);
   await page.goto('/c/aleem/settings?section=models');
   await expect(page.locator('html')).toHaveAttribute('lang','ar');
-  await expect(page.locator('#pv-d-add')).toContainText(`${ar.signInWhat} ${ar.providersAnotherAccount} ${ar.signInOneAccount}`);
+  await addAccount('openai-codex');
+  await expect(page.locator('.pv-add')).toContainText(`${ar.signInWhat} ${ar.providersAnotherAccount} ${ar.signInOneAccount}`);
  } finally {
   query(`delete from public.company_profiles where company_id='${aleem}'`);
   query(`delete from public.hermes_agents where id='${agent}'`);

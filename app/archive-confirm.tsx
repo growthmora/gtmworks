@@ -31,7 +31,10 @@ export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="cf-title"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface) close(false); }}
-  onClose={()=>chosen.current?confirm():cancel()}>
+  onClose={()=>chosen.current?confirm():cancel()}
+  // Escape closes this question only: React listens on the document, as does a window drawn under it (Settings closes
+  // on Escape), so the key is taken before that window's own listener sees it.
+  onKeyDown={event=>{ if(event.key==='Escape'&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); event.nativeEvent.stopImmediatePropagation(); close(false); } }}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="cf-title">{heading}</h2></div></header>
    <div className="modal__body">{lead}<ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">

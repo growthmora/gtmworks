@@ -48,6 +48,7 @@ function giveFocusBack() {
  });
 }
 
+const modalOpen=()=>{ try { return document.querySelector('dialog:modal')!==null; } catch { return document.querySelector('dialog[open]')!==null; } };
 // The full-window overlay (reference: dialog#sov): it holds the keyboard's first stop and closes on Escape.
 export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFocus?:string,children:ReactNode}) {
  const router=useRouter();
@@ -97,6 +98,9 @@ export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFo
   const keys=(event:globalThis.KeyboardEvent)=>{
    // An Escape that ends a word an input method is composing is that word's, not a close.
    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing) return;
+   // A modal dialog open over Settings (Add an account, a question before Remove) takes its own Escape, wherever the focus
+   // fell inside it (a step drawn in the place of the button pressed leaves it on the page).
+   if(modalOpen()) return;
    close();
   };
   document.addEventListener('keydown',keys);

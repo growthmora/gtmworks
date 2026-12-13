@@ -36,7 +36,18 @@ const stub = (body: object = { ok: true }) => {
 const opus = 'anthropic/claude-opus-4-6';
 // What a person reads for a model (#2700): its own name, as the choice rows show it, never the Engine's provider/model id.
 const opusName = 'claude-opus-4-6';
-const renderNode = (node: React.ReactNode, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>{node}</LanguageProvider>);
+// Settings › Providers' Models and settings are closed rows (#2705): each test opens every row it draws, as a person would.
+const openRows = async () => {
+  for (const head of document.querySelectorAll<HTMLButtonElement>('.md-row__head[aria-expanded="false"]')) head.click();
+  await expect.poll(() => document.querySelectorAll('.md-row__head[aria-expanded="false"]').length).toBe(0);
+};
+const renderNode = async (node: React.ReactNode, language: 'en' | 'ar' = 'en') => {
+  const screen = await render(<LanguageProvider language={language}>{node}</LanguageProvider>);
+  await openRows();
+  return screen;
+};
+// The Undo a saved Company-wide choice offers in its toast (#2705).
+const undo = () => page.getByRole('button', { name: en.settingsUndo });
 
 // #430: the Company's speech-to-text provider. Deepgram is first; the Owner picks one and pastes its key, which is sent
 // once and never drawn; the provider in use can be removed; a member reads which one is in use with no control.
@@ -111,11 +122,12 @@ const defaultLine = () => document.querySelector('#md-default-held')?.textConten
 const gpt = 'openrouter/openai/gpt-5.5';
 const gptName = 'openai/gpt-5.5';
 const crew = (models: (string | null)[]) => models.map((model, at) => agent({ id: `dm-${at}`, name: ['Lead', 'Writer', 'Ads'][at], model }));
-test('the default model says what every Agent runs on, and a member reads it with no control', async () => {
+test('the default model\'s closed row says what every Agent runs on, and a member reads it with no control', async () => {
   const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000941" owner={false} agents={crew([gpt, gpt])} options={options}/>);
-  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gptName));
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(gptName);
+  // Every Agent holds it, so no line says how many hold another.
+  expect(defaultLine()).toBeUndefined();
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
-  expect(document.querySelector('#md-default-apply')).toBeNull();
   await expect.element(screen.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await screen.unmount();
   await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>, 'ar');
@@ -123,36 +135,65 @@ test('the default model says what every Agent runs on, and a member reads it wit
   expect(document.body.textContent).not.toContain('Follows');
 });
 
-test('an Administrator applies a default model after a confirmation naming the Agent set alone, and each Agent then holds it', async () => {
+test('an Administrator\'s pick applies a default model to every Agent at once, with a Saved tick, Undo only back to what they all held, and an Agent not written is named', async () => {
   const engine = heldAnswer();
   const applied = '20000000-0000-0000-0000-000000000943';
   const agents = crew([gpt, gpt, opus]);
   const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={applied} owner agents={agents} options={options}/><EachAgent readAt={Date.now()} company={applied} owner models={{ default: { options }, agents }}/></>);
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
   await expect.poll(defaultLine).toBe(en.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gptName));
-  // Picking sends nothing; the apply does, after a confirmation that names the Agent that runs on another model.
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsDefaultConfirm.replace('{0}', gptName) });
-  await expect.element(dialog.getByText(en.settingsDefaultConfirmOverOne.replace('{0}', '1'))).toBeVisible();
-  expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Ads']);
-  expect(engine.sent).toEqual([]);
-  await dialog.getByRole('button', { name: en.settingsApply }).click();
-  await expect.poll(() => engine.sent.length).toBe(1);
-  expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company: applied, setting: 'model', value: gpt } });
-  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'dm-1', name: 'Writer', outcome: 'unchanged' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
-  await expect.element(screen.getByText(en.settingsDefaultApplied)).toBeVisible();
-  await expect.poll(defaultLine).toBe(en.settingsDefaultAll.replace('{0}', gptName));
-  // The Agent written over shows the model on its own row too, with no read of the page.
-  await expect.poll(() => document.getElementById('mdl-agent-dm-2-model')?.textContent).toBe(`${gptName} · ${en.settingsEffortMedium}`);
-  // An Agent not written is named, and the picker keeps the value so applying again retries it.
+  // A pick is sent at once, with no confirmation and no save bar.
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await expect.poll(() => engine.sent.length).toBe(1);
+  expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company: applied, setting: 'model', value: opus } });
+  expect(document.querySelector('dialog')).toBeNull();
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'unchanged' }] });
+  await expect.element(screen.getByText(en.settingsDefaultApplied)).toBeVisible();
+  await expect.poll(() => document.querySelector('#md-default-saved')?.textContent).toBe(en.settingsSavedTick);
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(opusName);
+  expect(defaultLine()).toBeUndefined();
+  // Each Agent written shows the model on its own row too, with no read of the page.
+  await expect.poll(() => document.getElementById('mdl-agent-dm-0-model')?.textContent).toBe(`${opusName} · ${en.settingsEffortMedium}`);
+  // They held different models before, so no Undo: one model written back over all three would undo what Ads held.
+  expect(document.querySelector('.toast__act')).toBeNull();
+  // Now all three hold one model, so the next pick offers an Undo, and it applies that model again.
+  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
-  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'refused' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  expect(engine.sent[1].body).toEqual({ company: applied, setting: 'model', value: gpt });
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(gptName);
+  await undo().click();
+  await expect.poll(() => engine.sent.length).toBe(3);
+  expect(engine.sent[2].body).toEqual({ company: applied, setting: 'model', value: opus });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'written' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
+  await expect.element(screen.getByText(en.settingsUndone)).toBeVisible();
+  await expect.poll(() => document.querySelector('#md-default-value')?.textContent).toBe(opusName);
+  // An Agent not written is named, and the picker keeps the value so picking it again retries it.
+  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  await expect.poll(() => engine.sent.length).toBe(4);
+  engine.answer(200, { value: gpt, savedAt: Date.now(), agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }, { agent: 'dm-1', name: 'Writer', outcome: 'refused' }, { agent: 'dm-2', name: 'Ads', outcome: 'written' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
-  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
+  await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
+  await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
+  await expect.poll(() => engine.sent.length).toBe(5);
   expect(refresh).not.toHaveBeenCalled();
+});
+
+// #2705: the pickers offer only what the providers serve, by plain name, grouped by the account that serves it with that
+// account's state, and a search narrows them.
+test('a model picker groups the served models by account with its state, names each plainly, and searches them', async () => {
+  const three = [...options, { provider: 'anthropic', providerName: 'Anthropic', model: 'claude-sonnet-4-6' }];
+  const groupOf = (provider: string, name: string) => provider === 'anthropic' ? { name: 'Claude', state: en.providersLimit, dot: 'part' as const, rank: 1 } : { name, state: en.providersWorking, dot: '' as const, rank: 0 };
+  const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000002705" owner agents={crew([gpt])} options={three} groupOf={groupOf}/>);
+  const heads = () => [...document.querySelectorAll<HTMLElement>('#mdl-fb-list .md-group__head')].map(head => head.textContent);
+  // The default model's own account comes last: the Fallback answers when it is out.
+  expect(heads()).toEqual([`Claude${en.providersLimit}`, `OpenRouter${en.providersWorking}`]);
+  expect([...document.querySelectorAll('#mdl-fb-list [role=radio]')].map(radio => radio.textContent)).toEqual([`${en.settingsFallbackNone}${en.settingsFallbackNoneHint}✓`, 'claude-opus-4-6', 'claude-sonnet-4-6', 'openai/gpt-5.5']);
+  expect(document.querySelector<HTMLInputElement>('#mdl-fb-search')?.placeholder).toBe(en.settingsModelsSearch.replace('{0}', '3'));
+  await screen.getByRole('searchbox', { name: en.settingsModelsSearchLabel.replace('{0}', en.settingsFallback) }).fill('sonnet');
+  await expect.poll(() => [...document.querySelectorAll('#mdl-fb-list [role=radio]')].map(radio => radio.textContent)).toEqual(['claude-sonnet-4-6']);
+  await screen.getByRole('searchbox', { name: en.settingsModelsSearchLabel.replace('{0}', en.settingsFallback) }).fill('nothing-like-it');
+  await expect.element(screen.getByText(en.settingsModelsSearchNone)).toBeVisible();
 });
 
 test('each Agent\'s model is chosen from its own profile\'s list, and there is no choice of following the Company', async () => {
@@ -279,7 +320,7 @@ test('a save overtaken by a newer one still says its log row is missing', async 
 });
 
 test('the model choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
- const sent = stub();
+ const sent = stub({ agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }] });
  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000944" owner agents={crew([gpt])} options={options}/>);
  const first = screen.getByRole('radio', { name: /gpt-5.5/ });
  const second = screen.getByRole('radio', { name: /claude-opus-4-6/ });
@@ -288,15 +329,17 @@ test('the model choices are one Tab stop and the arrow keys move and select them
  expect(second.element().tabIndex).toBe(-1);
  first.element().focus();
  await userEvent.keyboard('{ArrowDown}');
- // The Company's picker only picks; the apply sends.
+ // The Company's picker applies what the arrow selects at once (#2705).
  await expect.element(second).toHaveAttribute('aria-checked', 'true');
  expect(document.activeElement?.textContent).toContain('claude-opus-4-6');
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0].body).toEqual({ company: '20000000-0000-0000-0000-000000000944', setting: 'model', value: 'anthropic/claude-opus-4-6' });
  await screen.unmount();
  const arabic = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000945" owner agents={crew([gpt])} options={options}/>, 'ar');
  arabic.getByRole('radio', { name: /gpt-5.5/ }).element().focus();
  await userEvent.keyboard('{ArrowLeft}');
  await expect.element(arabic.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
- expect(sent).toHaveLength(0);
+ await expect.poll(() => sent.length).toBe(2);
  await arabic.unmount();
  const agent = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={options} choosable owner/>);
  const agentFirst = agent.getByRole('radio', { name: /gpt-5.5/ });
@@ -305,13 +348,13 @@ test('the model choices are one Tab stop and the arrow keys move and select them
  expect(agentSecond.element().tabIndex).toBe(-1);
  agentFirst.element().focus();
  await userEvent.keyboard('{ArrowRight}');
- await expect.poll(() => sent.length).toBe(1);
- expect(sent[0].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
+ await expect.poll(() => sent.length).toBe(3);
+ expect(sent[2].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'anthropic/claude-opus-4-6' });
  expect(document.activeElement?.textContent).toContain('claude-opus-4-6');
 });
 
 test('a group with no model marked still gives its first choice the Tab stop and the keyboard can pick it', async () => {
- const sent = stub();
+ const sent = stub({ agents: [{ agent: 'dm-0', name: 'Lead', outcome: 'written' }] });
  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000946" owner agents={crew([null])} options={options}/>);
  const first = screen.getByRole('radio', { name: /gpt-5.5/ });
  expect(first.element().tabIndex).toBe(0);
@@ -319,14 +362,16 @@ test('a group with no model marked still gives its first choice the Tab stop and
  first.element().focus();
  await userEvent.keyboard('{ArrowDown}');
  await expect.element(first).toHaveAttribute('aria-checked', 'true');
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0].body).toEqual({ company: '20000000-0000-0000-0000-000000000946', setting: 'model', value: 'openrouter/openai/gpt-5.5' });
  await screen.unmount();
  const agent = await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={null} options={options} choosable owner/>);
  const agentFirst = agent.getByRole('radio', { name: /gpt-5.5/ });
  expect(agentFirst.element().tabIndex).toBe(0);
  agentFirst.element().focus();
  await userEvent.keyboard('{ArrowDown}');
- await expect.poll(() => sent.length).toBe(1);
- expect(sent[0].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'openrouter/openai/gpt-5.5' });
+ await expect.poll(() => sent.length).toBe(2);
+ expect(sent[1].body).toEqual({ company, agent: 'a-1', setting: 'model', value: 'openrouter/openai/gpt-5.5' });
 });
 
 test('each Agent in "Each agent" reads the model its profile holds and its own thinking level', async () => {
@@ -336,14 +381,19 @@ test('each Agent in "Each agent" reads the model its profile holds and its own t
  expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`claude-opus-4-6 · ${en.settingsEffortLow}`);
 });
 
-test('the default thinking level is the reference\'s read-only Medium with its line, for every Role', async () => {
- const screen = await renderNode(<DefaultEffort/>);
- await expect.poll(() => document.getElementById('mdl-eff')?.textContent).toBe(en.settingsEffortMedium);
+test('Thinking before answering is a closed row on Medium, listing Low, Medium and High with their lines, read-only for every Role', async () => {
+ const screen = await render(<LanguageProvider language="en"><DefaultEffort/></LanguageProvider>);
+ expect(document.querySelector('#md-effort-head')?.getAttribute('aria-expanded')).toBe('false');
+ expect(document.querySelector<HTMLElement>('#md-effort-body')?.hidden).toBe(true);
+ expect(document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortMedium);
+ await openRows();
+ expect([...document.querySelectorAll('#mdl-eff > li')].map(row => [row.id, row.getAttribute('aria-current')])).toEqual([['mdl-eff-low', null], ['mdl-eff-medium', 'true'], ['mdl-eff-high', null]]);
  await expect.element(screen.getByText(en.settingsEffortMediumHint)).toBeVisible();
+ await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
  expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
  await screen.unmount();
  await renderNode(<DefaultEffort/>, 'ar');
- await expect.poll(() => document.getElementById('mdl-eff')?.textContent).toBe(ar.settingsEffortMedium);
+ expect(document.querySelector('#md-effort-value')?.textContent).toBe(ar.settingsEffortMedium);
  await expect.element(page.getByText(ar.settingsEffortMediumHint)).toBeVisible();
 });
 
@@ -374,10 +424,10 @@ const tileOf = (row: Element | null) => {
   const tile = row?.querySelector('.tool-tile');
   return [tile?.getAttribute('aria-label'), tile?.querySelector('img.tool-logo')?.getAttribute('src') ?? tile?.textContent];
 };
-test('every default model row shows its provider\'s logo out of the radio\'s name', async () => {
-  // A model choice shows its provider's logo too, out of the radio's name, which says the provider in words already.
+test('every default model group shows its provider\'s logo out of the radio\'s name', async () => {
+  // Each account's group shows its provider's logo beside its name; a model's radio is named by the model alone.
   const screen = await renderNode(<DefaultModel readAt={Date.now()} company={company} owner agents={crew([null])} options={options}/>);
-  expect(options.map(option => tileOf(document.getElementById(`mdl-def-${option.provider}-${option.model}`)))).toEqual([
+  expect(options.map(option => tileOf(document.getElementById(`mdl-def-g-${option.provider}`)))).toEqual([
     [null, '/logos/lobe/openrouter-color.svg'], [null, '/logos/lobe/anthropic.svg']]);
   await expect.element(screen.getByRole('radio', { name: /^openai\/gpt-5\.5/ })).toBeVisible();
   const loaded = [...document.querySelectorAll<HTMLImageElement>('img.tool-logo')];
@@ -503,9 +553,9 @@ const heldLine = () => document.querySelector('#md-fallback-held')?.textContent;
 const team = (held: ({ model: string | null } | null)[]) => held.map((fallback, at) => agent({ id: `fb-${at}`, name: ['Lead', 'Writer', 'Ads', 'Notes'][at], fallback }));
 test('the section says every Agent holds one Fallback model, or how many hold another, for every Role', async () => {
   const one = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000937" owner={false} agents={team([{ model: opus }, { model: opus }])} options={options}/>);
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(opusName);
+  expect(heldLine()).toBeUndefined();
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
-  expect(document.querySelector('#md-fallback-apply')).toBeNull();
   await expect.element(one.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await one.unmount();
   const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>, 'ar');
@@ -517,53 +567,53 @@ test('the section says every Agent holds one Fallback model, or how many hold an
 test('while some Agents were not read, no line says "every agent", and the unread ones are named', async () => {
   const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000002610" owner={false} agents={team([{ model: null }, null, null, { model: null }])} options={options}/>);
   await expect.poll(heldLine).toBe(en.settingsApplyAllRead.replace('{0}', en.settingsFallbackNone));
-  expect(heldLine()).not.toBe(en.settingsFallbackAll.replace('{0}', en.settingsFallbackNone));
+  expect(heldLine()).not.toMatch(/^Every agent:/);
   await expect.element(screen.getByText(en.settingsFallbackUnread.replace('{0}', 'Writer, Ads'))).toBeVisible();
   await screen.unmount();
 });
 
-test('an Administrator applies a Fallback model after a confirmation that names each Agent written over, and is told who was not written', async () => {
+test('an Administrator\'s Fallback pick is applied to every Agent at once, names who was not written, and Undo puts back what they all held', async () => {
   const engine = heldAnswer();
   const fallback = '20000000-0000-0000-0000-000000000939';
   const screen = await renderNode(<><ToastHost/><FallbackModel readAt={Date.now()} company={fallback} owner agents={team([{ model: null }, { model: null }, { model: opus }])} options={options}/></>);
-  // The picker starts on what most Agents hold.
+  // The picker starts on what most Agents hold: None, which says the Agents wait until the account is back.
   await expect.element(screen.getByRole('radio', { name: new RegExp(en.settingsFallbackNone) })).toHaveAttribute('aria-checked', 'true');
+  await expect.element(screen.getByText(en.settingsFallbackNoneHint)).toBeVisible();
   await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', en.settingsFallbackNone));
-  // Picking sends nothing; the apply does, once confirmed.
+  // A pick is sent at once.
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  expect(engine.sent).toEqual([]);
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opusName) });
-  await expect.element(dialog).toBeVisible();
-  await expect.element(dialog.getByText(en.settingsFallbackConfirmOverTwo.replace('{0}', '2'))).toBeVisible();
-  expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead', 'Writer']);
-  // Cancel writes nothing.
-  await dialog.getByRole('button', { name: en.cancel }).click();
-  expect(engine.sent).toEqual([]);
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   expect(engine.sent[0]).toEqual({ url: '/api/fallback-model', method: 'POST', body: { company: fallback, value: opus } });
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
-  // The Agents written hold it now; the one not written still holds its own, so one differs.
+  expect(document.querySelector('#md-fallback-saved')).toBeNull();
+  // The Agents written hold it now; the one not written still holds its own, so one differs; picking again retries it.
   await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opusName));
-  // Applying again asks first, naming the one Agent that still holds another.
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await expect.element(screen.getByRole('dialog').getByText('Writer')).toBeVisible();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'fb-1', name: 'Writer', outcome: 'written' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByText(en.settingsFallbackApplied)).toBeVisible();
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(opusName);
+  expect(heldLine()).toBeUndefined();
+  // None for every Agent, then Undo: what they all held is applied again.
+  await screen.getByRole('radio', { name: new RegExp(en.settingsFallbackNone) }).click();
+  await expect.poll(() => engine.sent.length).toBe(3);
+  expect(engine.sent[2].body).toEqual({ company: fallback, value: null });
+  engine.answer(200, { model: null, savedAt: Date.now(), agents: ['fb-0', 'fb-1', 'fb-2'].map((agent, at) => ({ agent, name: ['Lead', 'Writer', 'Ads'][at], outcome: 'written' })) });
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(en.settingsFallbackNone);
+  await undo().click();
+  await expect.poll(() => engine.sent.length).toBe(4);
+  expect(engine.sent[3].body).toEqual({ company: fallback, value: opus });
+  engine.answer(200, { model: opus, savedAt: Date.now(), agents: ['fb-0', 'fb-1', 'fb-2'].map((agent, at) => ({ agent, name: ['Lead', 'Writer', 'Ads'][at], outcome: 'written' })) });
+  await expect.element(screen.getByText(en.settingsUndone)).toBeVisible();
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(opusName);
   // A refusal says why and keeps what the Agents hold.
   await screen.getByRole('radio', { name: /gpt-5.5/ }).click();
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
-  await expect.poll(() => engine.sent.length).toBe(3);
+  await expect.poll(() => engine.sent.length).toBe(5);
   engine.answer(400, { error: 'settingModelNotEnabled' });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsModelsNotEnabled);
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', opusName));
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(opusName);
+  await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -573,27 +623,23 @@ test('an Administrator applies a Fallback model after a confirmation that names 
 const imageOptions: ImageOption[] = [{ name: 'FAL.ai', chatgpt: false }, { name: 'OpenAI (Codex auth)', chatgpt: true }];
 const imageTeam = (held: ({ name: string | null } | null)[]) => held.map((image, at) => agent({ id: `img-${at}`, name: ['Lead', 'Writer', 'Ads'][at], image }));
 const imageLine = () => document.querySelector('#md-images-held')?.textContent;
-test('the section says what every Agent makes images with, starts on the ChatGPT sign-in, and applies it to every Agent', async () => {
+test('the row says what every Agent makes images with, the picker starts on the ChatGPT sign-in, and a pick applies it to every Agent', async () => {
   const engine = heldAnswer();
   const images = '20000000-0000-0000-0000-000000001131';
   const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={images} owner agents={imageTeam([{ name: null }, { name: null }])} options={imageOptions}/></>);
-  // Nothing is held yet, and the picker starts on the ChatGPT sign-in rather than on nothing.
-  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', en.settingsImagesNone));
+  // Nothing is held yet: the row says so, and the picker starts on the ChatGPT sign-in rather than on nothing.
+  expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesNone);
   const chatgpt = screen.getByRole('radio', { name: en.settingsImagesChatgpt });
   await expect.element(chatgpt).toHaveAttribute('aria-checked', 'true');
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsImagesConfirm.replace('{0}', en.settingsImagesChatgpt) });
-  await expect.element(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: en.settingsApply }).click();
+  await chatgpt.click();
   await expect.poll(() => engine.sent.length).toBe(1);
   expect(engine.sent[0]).toEqual({ url: '/api/image-provider', method: 'POST', body: { company: images, value: 'OpenAI (Codex auth)' } });
   engine.answer(200, { image: 'OpenAI (Codex auth)', savedAt: Date.now(), agents: [{ agent: 'img-0', name: 'Lead', outcome: 'written' }, { agent: 'img-1', name: 'Writer', outcome: 'written' }] });
   await expect.element(screen.getByText(en.settingsImagesApplied)).toBeVisible();
-  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', en.settingsImagesChatgpt));
+  await expect.poll(() => document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesChatgpt);
+  expect(imageLine()).toBeUndefined();
   // The other row is a name the Engine gave, kept as it is, and picking it writes its own row.
   await screen.getByRole('radio', { name: 'FAL.ai' }).click();
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   expect(engine.sent[1]).toEqual({ url: '/api/image-provider', method: 'POST', body: { company: images, value: 'FAL.ai' } });
   engine.answer(400, { error: 'imageNotEnabled' });
@@ -602,30 +648,29 @@ test('the section says what every Agent makes images with, starts on the ChatGPT
 });
 
 test('a backend the Agents use that the Company cannot use now is shown as the current value, never offered as a choice', async () => {
+  const sent = stub();
   const onlyChatgpt = imageOptions.filter(option => option.chatgpt);
   const screen = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001136" owner agents={imageTeam([{ name: 'FAL.ai' }, { name: 'FAL.ai' }])} options={onlyChatgpt}/>);
-  // The current value stays in the line, and the picker offers only what can run; the apply waits for a ready choice.
-  await expect.poll(imageLine).toBe(en.settingsImagesAll.replace('{0}', 'FAL.ai'));
+  // The current value stays in the row, and the picker offers only what can run.
+  expect(document.querySelector('#md-images-value')?.textContent).toBe('FAL.ai');
   await expect.element(screen.getByText(en.settingsImagesUnavailableNow.replace('{0}', 'FAL.ai'))).toBeVisible();
   expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(1);
   expect([...document.querySelectorAll('#md-images [role=radio]')].map(row => row.getAttribute('aria-checked'))).toEqual(['false']);
-  const apply = screen.getByRole('button', { name: en.settingsApply });
-  await expect.element(apply).toBeDisabled();
   await screen.getByRole('radio', { name: en.settingsImagesChatgpt }).click();
-  await expect.element(apply).toBeEnabled();
-  await expect.element(screen.getByRole('radio', { name: en.settingsImagesChatgpt })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toEqual({ company: '20000000-0000-0000-0000-000000001136', value: 'OpenAI (Codex auth)' });
   await screen.unmount();
 });
 
 test('an Agent the Engine says cannot use the applied backend is named, and no success is claimed', async () => {
   const engine = heldAnswer();
   const missing = '20000000-0000-0000-0000-000000001137';
-  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={missing} owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'OpenAI (Codex auth)' }])} options={imageOptions}/></>);
-  await screen.getByRole('button', { name: en.settingsApply }).click();
+  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={missing} owner agents={imageTeam([{ name: 'FAL.ai' }, { name: 'FAL.ai' }])} options={imageOptions}/></>);
+  await screen.getByRole('radio', { name: en.settingsImagesChatgpt }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   engine.answer(200, { image: 'OpenAI (Codex auth)', savedAt: Date.now(), agents: [{ agent: 'img-0', name: 'Lead', outcome: 'written' }, { agent: 'img-1', name: 'Writer', outcome: 'missing' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsImagesMissing.replace('{0}', 'Writer'));
-  expect(document.body.textContent).not.toContain(en.settingsImagesApplied);
+  expect(document.querySelector('#md-images-saved')).toBeNull();
   await screen.unmount();
 });
 
@@ -644,7 +689,8 @@ test('a Company with no image backend is told so, and a member reads what makes 
   await expect.element(member.getByText(ar.settingsImagesOwnerOnly)).toBeVisible();
   await member.unmount();
   const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner agents={imageTeam([null])} options={null}/>);
-  await expect.element(unread.getByText(en.settingsImagesUnreadNow)).toBeVisible();
+  expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesUnreadNow);
+  await expect.element(unread.getByRole('region').getByText(en.settingsImagesUnreadNow)).toBeVisible();
 });
 // #1262: the models of Hermes's side jobs. The jobs are the ones the Engine describes, named in its words; each says what
 // every Agent uses for it, the Engine's own choice when nobody picked one, and an Administrator applies a model from the
@@ -657,38 +703,48 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   const company = '20000000-0000-0000-0000-000000001262';
   const none = { vision: null, title_generation: null, made_up_job: null };
   const screen = await renderNode(<><ToastHost/><SideJobs readAt={Date.now()} company={company} owner agents={jobTeam([none, { ...none, vision: opus }])} jobs={jobs} options={options}/></>);
-  // Every job the description names is listed, a made-up one too, and one nobody picked says the Engine chooses. Each is
+  // The closed row says how many jobs have a model of their own.
+  expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsOwn.replace('{0}', '1').replace('{1}', '3'));
+  // Every job the description names is listed, a made-up one too, and one nobody picked shows the Engine's choice. Each is
   // named in words by what it does, never by the Engine's key (#2700); one gtmworks has no words for keeps the Engine's name.
   for (const name of [en.settingsSideJob_vision, en.settingsSideJob_title_generation, 'Made Up Job']) await expect.element(screen.getByRole('group', { name })).toBeVisible();
   expect(document.querySelector('#md-jobs')?.textContent).not.toMatch(/Title Generation|Vision/);
-  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
+  expect(document.querySelector<HTMLSelectElement>('#md-job-title_generation-model')?.value).toBe('');
+  expect(jobLine('title_generation')).toBeUndefined();
   await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsSideJobsEngineChoice));
-  // Picking sends nothing; the apply does, for that one job, once confirmed.
+  // A pick is sent at once, for that one job.
   const title = screen.getByRole('group', { name: en.settingsSideJob_title_generation });
   await title.getByRole('combobox', { name: en.settingsSideJobsModelField.replace('{0}', en.settingsSideJob_title_generation) }).selectOptions(opus);
-  expect(engine.sent).toEqual([]);
-  await title.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   expect(engine.sent[0]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'title_generation', value: opus } });
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'refused' }] });
   // The Agent whose write was not kept is named; the others hold it.
   await expect.element(title.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', opusName));
-  // Leaving one to the Engine asks first, naming the Agent that holds another, and sends no model.
-  const vision = screen.getByRole('group', { name: en.settingsSideJob_vision });
-  await vision.getByRole('button', { name: en.settingsApply }).click();
-  const dialog = screen.getByRole('dialog', { name: en.settingsSideJobsConfirm.replace('{0}', en.settingsSideJobsEngineChoice).replace('{1}', en.settingsSideJob_vision) });
-  await expect.element(dialog.getByText('Writer')).toBeVisible();
-  await dialog.getByRole('button', { name: en.settingsApply }).click();
+  // The select says the Agents differ, so the model shown before can be chosen again: it is sent again for every Agent.
+  const titleSelect = () => document.querySelector<HTMLSelectElement>('#md-job-title_generation-model')!;
+  expect(titleSelect().selectedOptions[0]?.textContent).toBe(en.settingsSideJobsMixed);
+  await title.getByRole('combobox').selectOptions(opus);
   await expect.poll(() => engine.sent.length).toBe(2);
-  expect(engine.sent[1]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
-  engine.answer(200, { value: null, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
-  await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', en.settingsSideJob_vision))).toBeVisible();
-  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
-  // A side job the Engine no longer has says so.
-  await screen.getByRole('group', { name: 'Made Up Job' }).getByRole('button', { name: en.settingsApply }).click();
+  expect(engine.sent[1]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'title_generation', value: opus } });
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'unchanged' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
+  await expect.poll(() => jobLine('title_generation')).toBeUndefined();
+  expect(titleSelect().value).toBe(opus);
+  // Leaving one to the Engine sends no model, and the job's own Saved tick shows.
+  const vision = screen.getByRole('group', { name: en.settingsSideJob_vision });
+  await vision.getByRole('combobox').selectOptions(opus);
   await expect.poll(() => engine.sent.length).toBe(3);
+  engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'unchanged' }] });
+  await vision.getByRole('combobox').selectOptions('');
+  await expect.poll(() => engine.sent.length).toBe(4);
+  expect(engine.sent[3]).toEqual({ url: '/api/agent-settings', method: 'POST', body: { company, sideJob: 'vision', value: null } });
+  engine.answer(200, { value: null, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'written' }] });
+  await expect.element(screen.getByText(en.settingsSideJobsApplied.replace('{0}', en.settingsSideJob_vision)).first()).toBeVisible();
+  await expect.element(vision.getByText(en.settingsSavedTick)).toBeVisible();
+  expect(jobLine('vision')).toBeUndefined();
+  // A side job the Engine no longer has says so.
+  await screen.getByRole('group', { name: 'Made Up Job' }).getByRole('combobox').selectOptions(opus);
+  await expect.poll(() => engine.sent.length).toBe(5);
   engine.answer(400, { error: 'settingUnknown' });
   await expect.element(screen.getByRole('group', { name: 'Made Up Job' }).getByRole('alert')).toHaveTextContent(en.settingsSideJobsGone);
   expect(refresh).not.toHaveBeenCalled();
@@ -698,15 +754,16 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
 test('a member reads every side job with no control, and a read that failed or found none says so, in both languages', async () => {
   const member = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001263" owner={false}
     agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>, 'ar');
-  await expect.poll(() => jobLine('vision')).toBe(ar.settingsSideJobsAll.replace('{0}', opusName));
+  expect(document.querySelector('#md-job-vision-value')?.textContent).toBe(opusName);
   expect(document.querySelectorAll('#md-jobs select, #md-jobs .set-actions button')).toHaveLength(0);
   await expect.element(member.getByText(ar.settingsSideJobsOwnerOnly)).toBeVisible();
   await member.unmount();
   const unread = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001264" owner agents={jobTeam([null])} jobs={null} options={options}/>);
-  await expect.element(unread.getByText(en.settingsSideJobsUnreadAll)).toBeVisible();
+  expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsUnreadAll);
+  await expect.element(unread.getByRole('region').getByText(en.settingsSideJobsUnreadAll)).toBeVisible();
   await unread.unmount();
   const none = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001265" owner agents={jobTeam([{}])} jobs={[]} options={options}/>, 'ar');
-  await expect.element(none.getByText(ar.settingsSideJobsNone)).toBeVisible();
+  await expect.element(none.getByRole('region').getByText(ar.settingsSideJobsNone)).toBeVisible();
   await none.unmount();
   // One Agent's profile not read now is named under each side job, never counted as holding the Engine's choice.
   const partly = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001266" owner agents={jobTeam([{ vision: null }, null])} jobs={jobs.slice(0, 1)} options={options}/>);
@@ -715,19 +772,16 @@ test('a member reads every side job with no control, and a read that failed or f
   await expect.poll(() => jobLine('vision')).toBe(en.settingsApplyAllRead.replace('{0}', en.settingsSideJobsEngineChoice));
 });
 
-test('after an apply most Agents did not take, the picker keeps the value applied, so applying again retries it', async () => {
+test('after an apply most Agents did not take, the picker keeps the value applied, so picking it again retries it', async () => {
   const engine = heldAnswer();
   const screen = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000940" owner agents={team([{ model: null }, { model: null }, { model: null }])} options={options}/>);
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'refused' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer, Ads'));
-  // Most Agents still hold None, yet the picker stays on the value applied, and applying again sends it.
+  // Most Agents still hold None, yet the picker stays on the value applied, and picking it again sends it.
   await expect.element(screen.getByRole('radio', { name: /claude-opus-4-6/ })).toHaveAttribute('aria-checked', 'true');
-  await screen.getByRole('button', { name: en.settingsApply }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: en.settingsApply }).click();
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   await expect.poll(() => engine.sent.length).toBe(2);
   expect(engine.sent[1].body).toEqual({ company: '20000000-0000-0000-0000-000000000940', value: opus });
 });
@@ -739,7 +793,7 @@ test('a Fallback chain of several entries names each model by its own name', asy
   await expect.element(screen.getByText(`${opusName}, openai/gpt-5.5`)).toBeVisible();
   await screen.unmount();
   await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000002965" owner={false} agents={team([{ model: chain }, { model: chain }])} options={options}/>);
-  await expect.poll(heldLine).toBe(en.settingsFallbackAll.replace('{0}', `${opusName}, openai/gpt-5.5`));
+  await expect.poll(() => document.querySelector('#md-fallback-value')?.textContent).toBe(`${opusName}, openai/gpt-5.5`);
 });
 
 test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
@@ -766,9 +820,8 @@ test('choices that could not be read are said by their own pickers, and the sub-
     <FallbackModel readAt={Date.now()} company={company} owner agents={[writer]} options={null}/>
     <EachAgent readAt={Date.now()} company={company} owner models={{ default: { options: null }, agents: [writer] }}/></>);
   expect(document.querySelectorAll('.md-choices-unread')).toHaveLength(2);
-  expect(document.getElementById('md-default-held')?.textContent).toContain('gpt-5.5');
-  expect((document.getElementById('md-default-apply') as HTMLButtonElement).disabled).toBe(true);
-  expect((document.getElementById('md-fallback-apply') as HTMLButtonElement).disabled).toBe(true);
+  expect(document.getElementById('md-default-value')?.textContent).toContain('gpt-5.5');
+  expect(document.querySelectorAll('#md-default [role=radio], #md-fallback [role=radio]')).toHaveLength(0);
   expect(document.getElementById('mdl-agent-a-1-model')?.textContent).toContain('gpt-5.5');
   await screen.getByText(en.settingsAdvanced, { exact: true }).click();
   expect((document.getElementById('mdl-sub-a-1-max_concurrent_children') as HTMLInputElement).value).toBe('4');
