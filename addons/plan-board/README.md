@@ -101,12 +101,17 @@ new area named by the rule adds no row.
   `migrations/`.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
   `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
-  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
+  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket; `disorder.mjs`
+  the test stack's seeded disorder (`PLAN_BOARD_DISORDER`, #3082): its API's answers held a moment, the page that wrote
+  told to read its board again.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
   every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it); `page/settled.js`
-  how a region that reads says it settled (`aria-busy`, #2890, `DESIGN.md`'s Settled Rule).
+  how a region that reads says it settled (`aria-busy`, #2890, `DESIGN.md`'s Settled Rule), a write's regions held until its
+  answer is drawn (`write` in `page/board.js`, #3068); `page/read-order.js` the one order of every read that can be asked
+  again while one is open, and `current`/`currentList` in `page/board.js` the card or list the board holds now, by id
+  (#2546, #3082, ADR 0058).
 
 Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is one part per area under
 `public/styles/` (#2402) (a board's background and its printing in `public/backgrounds.css`, #1382), gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`, written from the shared `DESIGN.md` and this folder's own `DESIGN.md` and `design/`, the Plan board's parts of the design system, ADR 0054).

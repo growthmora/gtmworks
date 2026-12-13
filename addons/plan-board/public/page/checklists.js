@@ -165,7 +165,9 @@ function drawItem(card, checklist, item) {
       if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); finish(true); }
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
     });
-    name.addEventListener('blur', () => finish(true));
+    // A blur from the box being drawn over (a read of the board redraws the card, and a removed box loses its focus) is
+    // not the person leaving it: the editor drawn in its place goes on with what they typed (#3082).
+    name.addEventListener('blur', () => queueMicrotask(() => { if (name.isConnected) finish(true); }));
   } else if (changes) {
     name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
       onclick: () => {

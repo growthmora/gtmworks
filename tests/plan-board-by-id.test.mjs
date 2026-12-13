@@ -110,3 +110,34 @@ test('a card merged in from a pick drawn before a read leaves its list, and no o
   card.closeCard(false);
   await drawn();
 });
+
+test('an item being edited when the board is read again stays open with what was typed, though its old box loses the focus (#3082)', async () => {
+  const steps = [{ id: 'k1', name: 'Shoot', position: 16384, hideChecked: false, items: [{ id: 'i1', name: 'Edit', checked: false, member: null, due: null, position: 16384 }] }];
+  board.load();
+  only('GET', 'boards/b1').answer({ ...boardOf('Shoot'), lists: [{ id: 'l1', name: 'Doing', position: 16384, cards: [cardOf('Shoot', { checklists: steps })] }] });
+  await drawn();
+  card.openCard('c1', { push: false });
+  await drawn();
+  cardWindow.querySelector('[data-focus="item-i1"]').click();
+  const box = cardWindow.querySelector('[data-focus="edit-i1"]');
+  box.value = 'Edit the cut';
+  box.dispatchEvent(new Event('input'));
+  board.load();
+  only('GET', 'boards/b1').answer({ ...boardOf('Shoot'), lists: [{ id: 'l1', name: 'Doing', position: 16384, cards: [cardOf('Shoot', { checklists: steps })] }] });
+  await drawn();
+  // The read drew the card again: a browser's focused box, removed, loses its focus.
+  assert.equal(box.isConnected, false);
+  box.dispatchEvent(new Event('blur'));
+  await drawn();
+  const editing = cardWindow.querySelector('[data-focus="edit-i1"]');
+  assert.ok(editing, 'the item is still being edited');
+  assert.equal(editing.value, 'Edit the cut', 'with what was typed');
+  assert.deepEqual(page.open('PATCH', 'items/i1'), [], 'and nothing is saved before the person leaves it');
+  editing.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter', isComposing: false }));
+  await drawn();
+  assert.deepEqual(only('PATCH', 'items/i1').body, { name: 'Edit the cut' });
+  only('PATCH', 'items/i1').answer({ ...cardOf('Shoot'), checklists: [{ ...steps[0], items: [{ ...steps[0].items[0], name: 'Edit the cut' }] }] });
+  await drawn();
+  card.closeCard(false);
+  await drawn();
+});

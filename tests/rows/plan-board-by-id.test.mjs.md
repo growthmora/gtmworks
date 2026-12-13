@@ -1,5 +1,5 @@
 file: `plan-board-by-id.test.mjs`
-promise: A control of the open card drawn before the board was read again writes on the card the board holds when it is used, taken by its id (#2546's rule made general, #3082, ADR 0058): a title typed is saved there, the due tick marks it complete at once, an archive keeps its name now, and a merge takes the merged card off its list and no other
+promise: A control of the open card drawn before the board was read again writes on the card the board holds when it is used, taken by its id (#2546's rule made general, #3082, ADR 0058): a title typed is saved there, the due tick marks it complete at once, an archive keeps its name now, a merge takes the merged card off its list and no other, and an item being edited stays open with what was typed when a read draws the card again
 runtime: 0.4 s
 also guarded by: `plan-board-card-actions.spec.ts` and the disorder run (`.github/workflows/disorder.yml`)
 decision: new (#3082)

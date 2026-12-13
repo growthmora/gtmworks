@@ -4,6 +4,7 @@ import { fileAt, keptHeaders, underAssets } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, uploadAskHeader, uploadPath, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
+import { disorderFromEnvironment } from './disorder.mjs';
 import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
 import { templateCategories } from './workspace-pages.mjs';
@@ -452,9 +453,12 @@ export function planBoardServer({key,store}) {
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
   missing(response);
  }
+ // The test stack's seeded disorder (disorder.mjs, #3082): off unless PLAN_BOARD_DISORDER holds a seed.
+ const disorderly=disorderFromEnvironment();
  const server=createServer((request,response)=>{
   // No other site frames any of it but a Plan card's embed view (frame-ancestors.mjs, #1954, #1789).
   refuseForeignFrames(response,request.url,true);
+  disorderly?.hold(request,response);
   answer(request,response).catch(error=>{
    // The store's missing page from anywhere a route does not answer it itself: a page or a read made while the Plan board
    // was being turned off for the Company is refused as the gate now refuses it (db.mjs inCompany, #1628).
@@ -465,6 +469,6 @@ export function planBoardServer({key,store}) {
   });
  });
 
- liveSocket(server,{key,store});
+ liveSocket(server,{key,store:disorderly?disorderly.watched(store):store});
  return server;
 }
