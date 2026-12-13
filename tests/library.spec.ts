@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMoreSection } from './sign-in';
+import { chooseLanguageInSettings } from './choose-language';
 
 // #2786: the Library in "More sections" lists every file the Agents made in the reader's own Conversations and on the
 // Company's Tasks, read from the Engine each time and kept nowhere in gtmworks. Karim's case: on a phone, Thursday's
@@ -124,4 +125,51 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
  const more=page.getByRole('menu').locator('[role=group] a[role=menuitem]');
  const hrefs=await more.evaluateAll(links=>links.map(link=>link.getAttribute('href')?.split('/').pop()));
  expect(hrefs.indexOf('library')).toBe(hrefs.indexOf('skills')+1);
+});
+
+// The pictures for the delivery record (#2786): the list at 390 and 1440, English and Arabic, light and dark, with a few
+// more Task files beside Karim's, and one file open. In Arabic a file's English name stands at the start of its row, the
+// right, as the row's other words do (the approved design), and keeps its own direction, so a long one is cut at its end.
+test('the Library at 390 and 1440, English and Arabic, light and dark', async({page})=>{
+ const kanban=fake.settings.kanban;
+ const now=Math.floor(Date.now()/1000);
+ const files:[string,string,string][]=[['weekly-report.md','# This week','Weekly report'],['leads.csv','name,source','Weekly report'],['reel-script.md','Hook: one formula','Reel for the Excel course'],['بوست-ورشة-power-query.md','بوست ورشة Power Query','بوست ورشة Power Query']];
+ const listed=fake.settings.files.get(`/opt/data/work/${profile}`)??[];
+ for(const [name,body] of files) { listed.push({name,size:body.length}); fake.settings.fileBytes.set(`/opt/data/work/${profile}/${name}`,{body,type:'text/plain'}); }
+ fake.settings.files.set(`/opt/data/work/${profile}`,listed);
+ for(const title of [...new Set(files.map(([, ,title])=>title))]) {
+  const id=kanban.task({title,status:'done',assignee:profile}).id;
+  const named=files.filter(([, ,owner])=>owner===title).map(([name])=>`MEDIA:/work/${profile}/${name}`).join('\n');
+  kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:now-600,summary:`Done.\n${named}`});
+  query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
+ }
+ await signIn(page,'omar@example.com','/c/rs-learning/library');
+ for(const language of ['en','ar'] as const) {
+  await chooseLanguageInSettings(page,language);
+  await expect(page.locator('html')).toHaveAttribute('lang',language);
+  for(const theme of ['light','dark'] as const) {
+   await page.emulateMedia({colorScheme:theme});
+   await page.goto('/c/rs-learning/library');
+   await page.evaluate(value=>document.documentElement.setAttribute('data-theme',value),theme);
+   await expect(rows(page)).toHaveCount(6,{timeout:30000});
+   if(language==='ar') {
+    const name=rows(page).locator('.lib-t').filter({hasText:'reel-script.md'});
+    expect(await name.evaluate(node=>[getComputedStyle(node).direction,getComputedStyle(node).textAlign])).toEqual(['ltr','right']);
+   }
+   for(const width of [390,1440]) {
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.screenshot({path:`test-results/screenshots/library-${language}-${theme}-${width}.png`,fullPage:true});
+    if(theme==='light') {
+     await rows(page).filter({hasText:'facebook-post-excel-certificate.txt'}).locator('.lib-open').click();
+     await expect(page.getByRole('dialog')).toContainText(post);
+     await page.screenshot({path:`test-results/screenshots/library-file-${language}-${theme}-${width}.png`});
+     await page.keyboard.press('Escape');
+     await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+   }
+  }
+ }
+ await page.emulateMedia({colorScheme:'light'});
+ await chooseLanguageInSettings(page,'en');
 });

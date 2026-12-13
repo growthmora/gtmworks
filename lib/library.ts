@@ -2,10 +2,9 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { personConversations } from './conversation-list';
 import { conversationFiles } from './conversation-messages';
-import { companyEngine } from './engine/handle.mjs';
+import { companyEngine, seenAgents } from './engine/handle.mjs';
 import { readCompanyBoard } from './company-board.mjs';
 import { readTaskLibrary } from './company-card.mjs';
-import { seenAgents } from './engine/handle.mjs';
 import { orderAgents } from './sidebar.mjs';
 import { fileKind, libraryAgents, newestFirst, type LibraryFile } from './library-files.mjs';
 
