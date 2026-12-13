@@ -142,5 +142,6 @@
   "settingsStatusNoModel": "They don’t have a model to answer with yet.",
   "settingsStatusAgentNoModel": "No model yet",
   "providersRemoveUnknown": "We couldn’t check which agents would stop answering.",
-  "providersSignedInOther": "That sign-in was another ChatGPT account, so it was added as its own. {0} still needs to sign in again."
+  "providersSignedInOther": "That sign-in was another account, so it was added as its own. {0} still needs to sign in again.",
+  "providersSignedInUnchecked": "Signed in, but couldn’t check it was {0}. The list shows each account once it’s read."
 }

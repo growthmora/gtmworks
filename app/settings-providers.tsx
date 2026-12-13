@@ -420,9 +420,12 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
    if(answer.ok&&status==='pending') { timer.current=setTimeout(poll,started.interval*1000); return; }
    setStarted(null);
    const listed=answer.body.accounts;
-   const other=answer.ok&&status==='approved'&&!!started.known&&Array.isArray(listed)&&listed.some(id=>!started.known!.includes(String(id)));
-   if(other) setNote({key:'providersSignedInOther',args:[name],alert:true});
-   else if(answer.ok&&status==='approved') toast(t('signInDone'));
+   const approved=answer.ok&&status==='approved';
+   // Checked only when the pool could be read after the approval: an unread one says the account was not checked.
+   const checked=approved&&!!started.known?Array.isArray(listed)?listed.some(id=>!started.known!.includes(String(id)))?'other':'same':'unread':null;
+   if(checked==='other') setNote({key:'providersSignedInOther',args:[name],alert:true});
+   else if(checked==='unread') setNote({key:'providersSignedInUnchecked',args:[name]});
+   else if(approved) toast(t('signInDone'));
    else setNote({key:answer.ok?'signInEnded':String(answer.body.error||'signInFailed'),alert:true});
    redraw.inPlace();
   };

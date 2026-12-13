@@ -4,7 +4,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { settingSaveLine } from '@/lib/diagnostics.mjs';
 import { changeCompanySetting, changeCompanySettings, engineSettings, readAgentSettings } from '@/lib/engine-settings.mjs';
-import { applyCompanySetting } from '@/lib/company-apply.mjs';
+import { applyBodyLimit, applyCompanySetting } from '@/lib/company-apply.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Engine settings gtmworks shows and changes (#125). Any active Member reads the listed settings of one Agent (or of
@@ -78,8 +78,8 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   timing.mark('signIn');
   if(!user) return reply({error:'settingNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'settingNotAllowed'},403);
-  // An Undo names each Agent its apply wrote (#3204): room for a Company of many Agents.
-  const raw=await request.text(); if(raw.length>40000) return reply({error:'settingInvalid'},400);
+  // An Undo names each Agent its apply wrote (#3204): the body has room for every one.
+  const raw=await request.text(); if(raw.length>applyBodyLimit) return reply({error:'settingInvalid'},400);
   const body=JSON.parse(raw);
   if(!isUuid(body?.company)) return reply({error:'settingInvalid'},400);
   // Only a setting name this route knows reaches the log line; anything else a caller sent is logged as none.

@@ -456,7 +456,7 @@ test('two ChatGPT accounts and a Claude one are rows of their own beside a key, 
 // accounts as the Engine lists them now: an id the list did not show is another login, added beside the named one, so the
 // row says the named account still needs its sign-in, never "Signed in". The same account again adds no id.
 test('Sign in again on a named ChatGPT account says when the login was another account, and the named one still needs a sign-in', async () => {
-  for (const [login, listed] of [['other', ['86c091', '61b59d', 'f00ba7']], ['same', ['86c091', '61b59d']]] as const) {
+  for (const [login, listed] of [['other', ['86c091', '61b59d', 'f00ba7']], ['same', ['86c091', '61b59d']], ['unread', null]] as const) {
     const sent: Record<string, unknown>[] = [];
     vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body);
@@ -471,6 +471,8 @@ test('Sign in again on a named ChatGPT account says when the login was another a
     expect(sent).toEqual([{ company, provider: 'openai-codex', intent: 'start' }, { company, provider: 'openai-codex', intent: 'poll', session: 'session-3205', account: '61b59d' }]);
     const said = () => document.querySelector('#pv-d-sub-openai-codex-61b59d [role=alert]')?.textContent ?? null;
     if (login === 'other') await expect.poll(said).toBe(en.providersSignedInOther.replace('{0}', 'ChatGPT · Said'));
+    // A pool the server could not read after the approval checked nothing: the row says so, never "Signed in".
+    else if (login === 'unread') await expect.poll(() => document.querySelector('#pv-d-sub-openai-codex-61b59d [role=status]')?.textContent).toBe(en.providersSignedInUnchecked.replace('{0}', 'ChatGPT · Said'));
     else { await expect.poll(() => refresh.mock.calls.length).toBe(1); expect(said()).toBeNull(); }
     await screen.unmount(); refresh.mockReset();
   }

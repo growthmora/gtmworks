@@ -42,10 +42,10 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  const holdingOther=(of:string|null|undefined)=>agents.filter((_,index)=>values[index]!==undefined&&values[index]!==of);
  const unread=agents.filter((_,index)=>values[index]===undefined).map(agent=>agent.name);
  const differ=holdingOther(common).length;
- // `undo` is the value an Undo of this apply brings back; `undoing` says this apply is that Undo, of which apply.
- const apply=async(sent:string|null,{undo,undoing}:{undo?:string|null|undefined,undoing?:ApplyUndo}={}):Promise<boolean>=>{
+ // `restore` is the value an Undo of this apply would bring back; `undoes` says this apply is such an Undo, and of what.
+ const apply=async(sent:string|null,{restore,undoes}:{restore?:string|null|undefined,undoes?:ApplyUndo}={}):Promise<boolean>=>{
   setApplying(true); setPicked(sent); setSaved(false); setError(''); setMissed([]); setMissing([]);
-  const answer=await request(sent,undoing);
+  const answer=await request(sent,undoes);
   setApplying(false);
   if(!answer.ok) { setPicked(undefined); setError(answer.error||'failed'); return false; }
   const outcomes=Array.isArray(answer.data?.agents)?answer.data.agents as Outcome[]:[];
@@ -65,11 +65,11 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   setSaved(true);
   if(tick.current) clearTimeout(tick.current);
   tick.current=setTimeout(()=>setSaved(false),savedFor);
-  if(undoing) { toast(changed.length?t('settingsUndoneKept',changed.join(', ')):t('settingsUndone')); return true; }
+  if(undoes) { toast(changed.length?t('settingsUndoneKept',changed.join(', ')):t('settingsUndone')); return true; }
   // Undo applies the one value they all held before (`restorable`), to the Agents this apply wrote alone; an Undo itself
   // offers none.
   const wrote=outcomes.filter(row=>row.outcome==='written'&&typeof row.agent==='string').map(row=>String(row.agent));
-  toast(applied,undo!==undefined&&undo!==sent&&wrote.length?{action:{label:t('settingsUndo'),run:()=>{ void apply(undo,{undoing:{agents:wrote,holds:sent}}); }}}:{});
+  toast(applied,restore!==undefined&&restore!==sent&&wrote.length?{action:{label:t('settingsUndo'),run:()=>{ void apply(restore,{undoes:{agents:wrote,holds:sent}}); }}}:{});
   return true;
  };
  // A choice saves at once; the value every read Agent already holds changes nothing.
@@ -77,7 +77,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  // (`writable`: a default model or an image backend is never set back to none, a Fallback model takes one model or none).
  // Agents that held different values are not offered an Undo that would write the most held one over the others.
  const restorable=differ===0&&!unread.length&&common!==undefined&&writable(common)?common:undefined;
- const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{undo:restorable}); };
+ const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{restore:restorable}); };
  return {value,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;

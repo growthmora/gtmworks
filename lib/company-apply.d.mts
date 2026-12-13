@@ -5,3 +5,4 @@ export type ApplyOutcome='written'|'unchanged'|'refused'|'missing'|'unreachable'
 export type ApplyAnswer={state:'applied',value:string|number|boolean|null,agents:{agent:string,name:string,outcome:ApplyOutcome}[]}
  |{state:'unknown'|'invalid'|'notAllowed'|'notEnabled'|'noEngine'|'failed'|'held',problem?:string};
 export function applyCompanySetting(db:SupabaseClient,request:{company:string,setting:unknown,key?:unknown,value:unknown,access?:unknown,undo?:unknown}):Promise<ApplyAnswer>;
+export const applyBodyLimit:number;

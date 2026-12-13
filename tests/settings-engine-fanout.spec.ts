@@ -152,6 +152,9 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
   // Then every read behind what the parts show answers too: nothing left open, and nothing new asked for half a second (the
   // queue asks the next read the moment one answers).
   await expect.poll(()=>pending.size===0&&Date.now()-moved>=500,{message:`${each.name}: every read behind what the parts show answered`,timeout:15000,intervals:[100]}).toBe(true);
+  // Read one at a time, the reads behind still all answer within three seconds of the page (Models' five took 1.35 s here,
+  // #3109): a part that went back to one call per Agent would take seconds on its own.
+  expect(moved-drawn,`${each.name}: every read behind answered within 3 s of the page drawing`).toBeLessThan(3000);
   // Every read that was asked ended in an answer, none in an error: a fast failed read is no read done.
   expect(failed,`${each.name}: every read succeeded`).toEqual([]);
   expect(succeeded,`${each.name}: a read succeeded`).toBeGreaterThan(0);
