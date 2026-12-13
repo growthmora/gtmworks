@@ -370,7 +370,11 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
    await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
    expect(query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toBe(people.manager);
+   // The Viewer's Create menu, once it is wired and open, offers no Create board with AI (#3074): a press made before
+   // page/menus.js wires the button opens nothing, and the missing item would prove nothing.
+   await menusReady(seen,'tb-create','create');
    await seen.locator('#tb-create').click();
+   await expect(seen.locator('#menu-pop')).toBeVisible();
    await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
    // Log out: gtmworks's sign-in, in the whole window.

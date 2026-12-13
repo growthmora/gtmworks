@@ -18,5 +18,6 @@
   "inboxPrivate": "Your Drawer is only visible to you",
   "inboxHasDue": "Has a due date",
   "inboxNoDue": "No due date",
-  "drawerDueSet": "{0} is due {1}."
+  "drawerDueSet": "{0} is due {1}.",
+  "drawerCardLeft": "{0} has left your Drawer, so nothing changed."
 }

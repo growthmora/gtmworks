@@ -48,3 +48,10 @@ for(const [branch,to] of [['the board first read',A],['another board',C]]) {
   assert.ok(!db.locked.includes(B),'the board the card was moved to is not taken for a change the person never asked on it');
  });
 }
+
+test('a move to another board made from a board the card has since left is refused 409 cardMoved, and no board is taken (#3074)',async()=>{
+ // The card is on A at the first read: the page moved it from C, where it showed it before another tab moved it to A.
+ const db=racedConnection();
+ await assert.rejects(changeOne(/** @type {any} */(db),by,cardId,{board:B,list:listOnB,position:1,onBoard:C}),{status:409,reason:'cardMoved'});
+ assert.deepEqual(db.locked,[],'no board is taken for a move from a board the card is not on');
+});

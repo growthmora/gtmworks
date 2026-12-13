@@ -27,6 +27,7 @@ promise: A Guest who reads a board, and a Company Viewer, are refused its copy b
 promise: A hidden mirror names no card in the board read, a card's own read or its `card.created` entry, and making a board private wakes the boards holding its mirrors with a read (#1688).
 promise: Create new board offers library photos only while the install's photo key is set and only to whoever makes boards, and Create Workspace only to the install owner (#2458).
 promise: A board's socket says in its hello the board's newest change once it watched it (#3081).
+promise: Both of a person's socket hellos, the board's and /live's, say the Add-on's version (#3074).
 runtime: 0.5 s
 also guarded by: plan-board.spec.ts (through gtmworks's gate)
 decision: new (#1366)
@@ -35,3 +36,4 @@ decision, extended (#2458)
 decision, extended (#2801)
 decision, extended (#2692)
 decision, extended (#3081)
+decision, extended (#3074)

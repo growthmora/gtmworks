@@ -15,7 +15,7 @@
   "reportMissing": "Write what's wrong first.",
   "reportTooLong": "A report can be at most {0} characters.",
   "reportFailed": "Your report couldn't be sent. Try again.",
-  "reportsTitle": "Reports",
+  "reportsTitle": "Reported content",
   "reportsSaid": "What people reported from a board's menu. Only your Company's administrators see these.",
   "reportsOpen": "Open reports on this page: {0}",
   "reportsNone": "Nobody has reported anything yet.",

@@ -2,7 +2,7 @@ import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
+import { askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { labelsThere, notErasing } from './copies.mjs';
 import { neighbours, origin, positionOf, spreadAfter, step } from './positions.mjs';
@@ -90,7 +90,8 @@ export async function changeDates(db,by,card,dates,seen) {
  *   not, as its front's checkbox does; one marked so that has since been given a due date is not changed.
  * A card in an archived list is out of the board, and is not changed. In the transaction given: a bulk act (#1378)
  * changes each card of its selection in one.
- * `onBoard`, the board the page showed the card on: a card on another board now is refused 409 cardMoved (#1674).
+ * `onBoard`, the board the page showed the card on: a card on another board now is refused 409 cardMoved (#1674), a move
+ * to another board too (#3074).
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown,onBoard?:unknown}} body
  */
 export async function changeOne(db,by,cardId,body) {
@@ -104,6 +105,9 @@ export async function changeOne(db,by,cardId,body) {
  if(to) {
   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
   if(!found) throw notFound();
+  // Made from the board the page showed the card on (#3074), as every other change is (#1674): a card moved to another
+  // board since is moved from nowhere the person saw it, and none of its boards is locked.
+  if(askedElsewhere(body.onBoard,found.board)) throw new Refused(409,'cardMoved');
   if(to!==found.board) {
    for(const one of [found.board,to].sort()) {
     try { await lockedBoard(db,by,one,{cards:one===to}); }

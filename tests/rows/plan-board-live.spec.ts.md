@@ -20,6 +20,7 @@ promise: A Plan card added between the board's read and its socket's watch is on
 promise: An empty board, a refused read and a failed one (tried again) are each said as they are, and a card's own address opens it while the hello waits (#3081).
 promise: A read answered before the person lost the board is not drawn once their dropped socket finds the board out of their reach (#3081).
 promise: A board that shows a mirror, drawn before its socket's hello, says it still reads until the hello's second read is drawn; one whose socket closes for good or drops before it, or whose hello says no newest change, settles (#3119).
+promise: A page drawn by another Add-on than its sockets' hello names reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after that write is answered and saved (#3074).
 runtime: 40 s
 also guarded by: plan-board-addon.test.mjs (the board socket with no database)
 also guarded by, plan-board.spec.ts (the board socket closing within five seconds of a Role, membership or session ending)
@@ -27,6 +28,7 @@ decision: new (#1369)
 decision, extended (#1372, #1373, #1381, #1816)
 decision, extended (#3081)
 decision, extended (#3119)
+decision, extended (#3074)
 
 ## Cases
 | `plan-board-live.spec.ts` "through the gate, a Plan card is renamed, an activity entry with its name before and after, and a rename that cannot be made is refused" | stays | The gate passes who the person is from the real sign-in, and the Add-on writes in its own schema of the real database with its own role: only the running stack shows both. |
@@ -48,3 +50,4 @@ decision, extended (#3119)
 | `plan-board-live.spec.ts` "an empty board, a board read refused and one that fails are each said as they are while the socket's hello waits, never as a board drawn empty, and a Plan card's own address opens it (#3081)" | stays | What the page draws for each answer of its read, with the hello held by the browser, is the browser's. |
 | `plan-board-live.spec.ts` "a board read answered before the person lost the board is not drawn once its dropped socket finds the board out of their reach (#3081)" | stays | The read answered before and handed over after, the socket dropped by the browser's own route, and the board membership ended in the real database through the gate: only the whole app shows what the page then draws. |
 | `plan-board-live.spec.ts` "a board that shows a mirror, drawn before its socket's hello, says it still reads until the hello's second read is drawn, and one whose socket closes for good, drops or says no newest change settles (#3119)" | stays | The hello is held or rewritten, or the socket refused or dropped, by the browser's own routes while the board and its mirror are read through the gate from the real database: only a real browser shows the board's region busy, then settled. |
+| `plan-board-live.spec.ts` "a page drawn by another Add-on than its sockets' hello says reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after its answer (#3074)" | stays | A reload, the page's writes on their way and its two sockets are the browser's; the hello's version is the running Add-on's (`plan-board-live-votes.test.mjs`). |

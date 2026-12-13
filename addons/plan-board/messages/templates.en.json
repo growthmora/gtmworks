@@ -11,5 +11,14 @@
   "templateCategoryEngineering": "Engineering",
   "templateCategoryMarketing": "Marketing",
   "templateCategoryProjects": "Project management",
-  "templateCategoryRemote": "Remote work"
+  "templateCategoryRemote": "Remote work",
+  "builtInCampaignPlan": "Campaign plan",
+  "builtInTemplateSaid": "Ready-made for every Company",
+  "campaignPlanGoal": "Goal and audience",
+  "campaignPlanIdeas": "Ideas",
+  "campaignPlanMaking": "Making",
+  "campaignPlanReview": "Ready for review",
+  "campaignPlanScheduled": "Scheduled",
+  "campaignPlanLive": "Live",
+  "campaignPlanResults": "Results"
 }

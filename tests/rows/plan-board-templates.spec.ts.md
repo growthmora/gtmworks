@@ -13,10 +13,12 @@ promise, each person listing the boards in it that they read, the boards page fi
 promise: The calendar link: none until made, none to make for a board the person does not read; made, it serves with no sign-in, through the gate, the board's open dated cards and their dated checklist items as iCalendar and nothing of another board, an undated or an archived card; each person's is their own; a mark not the key's is missing; regenerated, the old link is missing at once and the new one serves; switched off, missing at once; its person taken off the private board, missing at once, and theirs still to switch off; a Company Viewer has their own.
 promise: In the browser, in English and in Arabic right to left: an Admin makes a board a template from the board menu, and a Member who has it open sees its banner come; the Member makes a board from it from the banner and lands on it, and another from the boards page's gallery; makes a collection on the boards page, puts a board in it from the board menu, and filters the boards page by it; the Admin makes the board's calendar link, a calendar with no sign-in reads its dated card, regenerates it (the old link missing at once) and switches it off (missing at once)
 promise, and turns the template back into a board.
+promise: The gallery's Marketing category offers every Company the built-in Campaign plan, in no other category, and a Member makes a board from it as from the Company's own template: by the name given, its maker its Admin, with the plan's seven lists in order in the maker's language and no cards, its first entry naming the template; in English and Arabic (#3074).
 runtime: 90 s
 also guarded by: plan-board-calendar.test.mjs (the link's mark and its iCalendar text)
 also guarded by, plan-board-board-menu.spec.ts (copying a board)
 decision: new (#1383)
+decision, extended (#3074)
 
 ## Cases
 | `plan-board-templates.spec.ts` "through the gate, a board is made a template by its Admin, boards are made from it without anyone's name or dates, and the gallery lists the Company's templates" | stays | The copy is statements on the real schema, under its policies and the board's lock, and who reads a private template is the gate's read of the real database. |
@@ -25,3 +27,5 @@ decision: new (#1383)
 | `plan-board-templates.spec.ts` "through the gate, a board an Administrator asked to delete is neither copied nor made a board from as a template" | stays | The erasure's cutoff and the Add-on's own erasure worker are the real database's, held by a real lock. |
 | `plan-board-templates.spec.ts` "an Admin makes a board a template, a Member makes boards from it, groups them in a collection and filters by it, and takes the board's calendar link, in English (#1383)" | stays | The banner arriving on another person's open board is the live socket's, and the link the page shows is the browser's own address. |
 | `plan-board-templates.spec.ts` "an Admin makes a board a template, a Member makes boards from it, groups them in a collection and filters by it, and takes the board's calendar link, in Arabic (#1383)" | stays | As above, right to left. |
+| `plan-board-templates.spec.ts` "the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists in their language, in English (#3074)" | stays | The gallery's form, the board made under the real schema and its policies, and the page that opens are the running stack's. |
+| `plan-board-templates.spec.ts` "the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists in their language, in Arabic (#3074)" | stays | As above, right to left, the lists in Arabic. |

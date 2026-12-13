@@ -112,7 +112,9 @@ export function drawPopover(card, list) {
         held.popover = null;
         closeCard();
         draw();
-        write('PATCH', () => `cards/${moving.id}`, () => ({ board: chosen.board, list: chosen.list.id, position: chosen.position() }))
+        // Made from this board (#3074): a card another tab moved to a third board since is refused there, not moved from it.
+        const onBoard = held.board.id;
+        write('PATCH', () => `cards/${moving.id}`, () => ({ board: chosen.board, list: chosen.list.id, position: chosen.position(), onBoard }))
           .then(made => { if (made) say(t('movedTo', chosen.boardName)); });
         return;
       }
@@ -159,9 +161,10 @@ export function drawPopover(card, list) {
         from.cards.splice(from.cards.indexOf(moving), 1);
         moveOf(moving);
         if (ownsWindow) { held.popover = null; held.moveTab = 'board'; closeCard(); }
+        const onBoard = held.board.id;
         draw();
-        // An open Drawer panel beside the board shows the card once it is there.
-        write('PATCH', () => `cards/${moving.id}`, () => ({ board: drawer.board, list: drawer.list, position: between(undefined, drawer.cards[0]?.position) }))
+        // An open Drawer panel beside the board shows the card once it is there. Made from this board, as the board form's (#3074).
+        write('PATCH', () => `cards/${moving.id}`, () => ({ board: drawer.board, list: drawer.list, position: between(undefined, drawer.cards[0]?.position), onBoard }))
           .then(made => { if (made) { say(t('movedToDrawer')); held.drawerChanged?.(); } });
       };
       return shell(t('moveCard'), tabs, el('div', { id: 'move-panel', role: 'tabpanel', 'aria-labelledby': 'move-tab-drawer' },

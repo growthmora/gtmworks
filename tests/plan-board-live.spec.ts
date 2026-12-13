@@ -836,3 +836,58 @@ test('a board read answered before the person lost the board is not drawn once i
   await expect(theirs.getByText('Secret plan')).toHaveCount(0);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('a page drawn by another Add-on than its sockets\' hello says reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after its answer (#3074)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com'), other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,card}=await boardWith(one.page.request,'Upgraded meanwhile',['Ideas']);
+  // Each socket of the person's, the board's and the bell's /live, passed on as it comes; once `upgraded`, its hello says
+  // another version, as the Add-on upgraded while the page was open says.
+  const upgradedFrom=(said:{upgraded:boolean},context:typeof one.context,drops:Array<()=>void>)=>context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    const hello=typeof message==='string'?JSON.parse(message):null;
+    socket.send(said.upgraded&&hello?.kind==='hello'?JSON.stringify({...hello,version:'0.0.0-upgraded'}):message);
+   });
+   drops.push(()=>{ socket.close(); server.close(); });
+  });
+  /** The page's loads: its first, and each reload. */
+  const loadsOf=(page:Page)=>{ const loads={count:0}; page.on('load',()=>{ loads.count++; }); return loads; };
+  /** What the page says of the version it heard: `waiting` to reload, or `kept` as it is after its one reload. */
+  const upgradedSays=(page:Page,state:'waiting'|'kept')=>expect(page.locator('body')).toHaveAttribute('data-addon-upgraded',state);
+
+  // An idle page told another version in its first hello reloads, and its reload, told the same, does not reload again.
+  const idle={upgraded:true};
+  await upgradedFrom(idle,other.context,[]);
+  const idleLoads=loadsOf(other.page);
+  await other.page.goto(`${addon}/b/${board}`);
+  await expect.poll(()=>idleLoads.count).toBe(2);
+  await upgradedSays(other.page,'kept');
+  expect(idleLoads.count).toBe(2);
+
+  // A page with a write on its way: its card's complete mark, held before it reaches the Add-on.
+  const busy={upgraded:false}, drops:Array<()=>void>=[];
+  await upgradedFrom(busy,one.context,drops);
+  const page=one.page, loads=loadsOf(page);
+  await page.goto(`${addon}/b/${board}`);
+  await expect(page.locator('#live')).toHaveAttribute('data-live','open');
+  let release=()=>{}, asked=false;
+  const released=new Promise<void>(resolve=>{ release=resolve; });
+  await page.route(new RegExp(`/api/cards/${card}$`),async route=>{ if(route.request().method()!=='PATCH') return route.continue(); asked=true; await released; await route.continue(); });
+  await page.locator(`#canvas [data-card="${card}"]`).hover();
+  await page.locator(`#canvas [data-card="${card}"] .front-complete`).click();
+  await expect.poll(()=>asked).toBe(true);
+  // Its sockets drop and their next hello says another version: the page waits for its write.
+  busy.upgraded=true;
+  for(const drop of drops.splice(0)) drop();
+  await upgradedSays(page,'waiting');
+  expect(loads.count).toBe(1);
+  // Answered, it has nothing of its own on its way: it reloads once, and the mark it waited for was saved.
+  release();
+  await expect.poll(()=>loads.count).toBe(2);
+  await upgradedSays(page,'kept');
+  expect(loads.count).toBe(2);
+  const read=(await call(page.request,'GET',`boards/${board}`)).body as {lists:{cards:{id:string,complete:boolean}[]}[]};
+  expect(read.lists[0].cards.find(one=>one.id===card)?.complete).toBe(true);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});

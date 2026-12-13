@@ -1,7 +1,7 @@
 import { guest, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
-import { entryColumns, recordActivity } from './activity.mjs';
+import { entryColumns, recordActivity, voterShown } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { copyCommentsByCopier, withdrawMentions } from './comments.mjs';
 import { copyValues } from './custom-fields.mjs';
@@ -285,6 +285,6 @@ export const cardActionsStore=({inCompany,pool})=>({
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
    // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
    const changes=board.role==='admin'||board.role==='member';
-   return {...card,added:new Date(found.created_at).toISOString(),archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
+   return {...card,added:new Date(found.created_at).toISOString(),archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person)),changes};
   },{snapshot:true}),
 });

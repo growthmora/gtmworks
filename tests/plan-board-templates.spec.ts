@@ -389,3 +389,42 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists in their language, in ${language==='en'?'English':'Arabic'} (#3074)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${people.manager}'`);
+  const member=await signedIn(browser,'manager@example.com');
+  try {
+   // Filed under Marketing, ready-made, and in no other category.
+   await member.page.goto(`${frame}/templates?category=design`);
+   const home=member.page.frameLocator('iframe');
+   await expect(home.locator('[data-template="campaign-plan"]')).toHaveCount(0);
+   await member.page.goto(`${frame}/templates?category=marketing`);
+   const tile=home.locator('[data-template="campaign-plan"]');
+   await expect(tile).toContainText(t.builtInCampaignPlan);
+   await expect(tile).toContainText(t.templateCategoryMarketing);
+   // Made from it as from the Company's own template: its name and visibility, and the board opens with its lists in order.
+   await tile.getByText(t.useTemplate,{exact:true}).click();
+   await tile.getByLabel(t.boardName,{exact:true}).fill(`Spring launch ${language}`);
+   await member.page.screenshot({path:test.info().outputPath(`campaign-plan-${language}.png`)});
+   await tile.getByRole('button',{name:t.copyBoardButton,exact:true}).click();
+   const board=member.page.frameLocator('iframe');
+   await expect(board.locator('#board-name')).toHaveText(`Spring launch ${language}`);
+   const lists=['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'].map(key=>t[key]);
+   const madeAt=()=>member.page.frames().map(one=>/\/addon\/b\/([0-9a-f-]{36})/.exec(one.url())?.[1]).find(Boolean);
+   await expect.poll(madeAt).toBeTruthy();
+   const id=madeAt()!;
+   const read=(await call(member.request,'GET',`boards/${id}`)).body as {name:string,lists:{name:string,cards:unknown[]}[]};
+   expect(read.name).toBe(`Spring launch ${language}`);
+   // Its maker is its one member, its Admin.
+   expect(query(`select person_id||' '||role from plan_board.members where board_id='${id}'`).trim()).toBe(`${people.manager} admin`);
+   expect(read.lists.map(list=>[list.name,list.cards.length])).toEqual(lists.map(name=>[name,0]));
+   // Its first entry names the template it was made from.
+   const [made]=((await call(member.request,'GET',`boards/${id}/activity`)).body as {kind:string,after:Record<string,unknown>}[]).slice(-1);
+   expect(made).toMatchObject({kind:'board.created',after:{name:`Spring launch ${language}`,visibility:'company',fromTemplate:'campaign-plan'}});
+  } finally {
+   await member.context.close();
+   query(`update public.people set language='en' where id='${people.manager}'`);
+  }
+ });
+}

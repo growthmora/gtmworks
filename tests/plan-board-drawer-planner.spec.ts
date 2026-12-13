@@ -813,6 +813,9 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    const refused=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Starts later',at:'top'})).body.id as string;
    const tenOn=new Date(); tenOn.setDate(tenOn.getDate()+10); tenOn.setHours(9,0,0,0);
    await call(request,'PATCH',`cards/${refused}`,{dates:{start:tenOn.toISOString(),due:null,repeat:null,reminder:null}});
+   // One that another tab moves to a shared board while it is carried (#3074), and that board's list.
+   const leaves=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Leaves meanwhile',at:'top'})).body.id as string;
+   const otherList=(await call(request,'POST',`boards/${other}/lists`,{name:'Shared'})).body.id as string;
    await page.goto(`${addon}/b/${other}`);
    await page.goto(`${addon}/b/${board}`);
    const planner=page.locator('#planner-panel');
@@ -874,6 +877,22 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    await expect(page.locator('#status')).toHaveText(t.saveFailed);
    expect((await drawerOf(request)).cards.find(one=>one.id===refused)?.due).toBeNull();
    await expect(page.locator(`.drawer-card[data-card="${refused}"]`)).toBeVisible();
+   // Moved to a shared board in another tab while it is carried, it is let go on a day (#3074): the drop is the Drawer's,
+   // so it is refused there, its due date is not set on that board, and the Drawer says so and reads itself again without it.
+   const third=planner.locator(`.planner-day[data-day="${weekdays[2]}"]`);
+   await third.scrollIntoViewIfNeeded();
+   const lifted=(await page.locator(`.drawer-card[data-card="${leaves}"] .drawer-card-name`).boundingBox())!, onto=(await third.boundingBox())!;
+   await page.mouse.move(lifted.x+lifted.width/2,lifted.y+lifted.height/2);
+   await page.mouse.down();
+   await page.mouse.move(lifted.x+lifted.width/2+10,lifted.y+lifted.height/2+10,{steps:3});
+   await page.mouse.move(onto.x+onto.width/2,onto.y+Math.min(onto.height/2,40),{steps:10});
+   await expect(third).toHaveClass(/inbox-drop-target/);
+   expect((await call(request,'PATCH',`cards/${leaves}`,{board:other,list:otherList,position:1,onBoard:drawer.board})).status).toBe(200);
+   await page.mouse.up();
+   await expect(page.locator('#status')).toHaveText(fill(t.drawerCardLeft,'Leaves meanwhile'));
+   await expect(page.locator(`.drawer-card[data-card="${leaves}"]`)).toHaveCount(0);
+   const elsewhere=(await call(request,'GET',`boards/${other}`)).body as {lists:{cards:{id:string,due:string|null}[]}[]};
+   expect(elsewhere.lists[0].cards.map(one=>[one.id,one.due])).toEqual([[leaves,null]]);
    // Escape while carrying puts the card down where it was: nothing is saved.
    const ideas=page.locator(`#canvas .list[data-list="${list}"]`);
    const start=(await page.locator(`.drawer-card[data-card="${toList}"] .drawer-card-name`).boundingBox())!, over=(await ideas.boundingBox())!;

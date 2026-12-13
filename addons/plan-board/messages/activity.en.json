@@ -50,6 +50,8 @@
   "didCardMerged": "{0} merged {3} into {1}",
   "didCardVoted": "{0} voted for {1}",
   "didCardUnvoted": "{0} took back their vote on {1}",
+  "didCardVotedHidden": "Someone voted for {1}",
+  "didCardUnvotedHidden": "Someone took back their vote on {1}",
   "didCardMemberAdded": "{0} added {3} to {1}",
   "didCardMemberRemoved": "{0} took {3} off {1}",
   "didCardLabelAdded": "{0} labelled {1} {3}",

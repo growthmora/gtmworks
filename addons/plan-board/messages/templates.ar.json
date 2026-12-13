@@ -11,5 +11,14 @@
   "templateCategoryEngineering": "هندسة",
   "templateCategoryMarketing": "تسويق",
   "templateCategoryProjects": "إدارة مشاريع",
-  "templateCategoryRemote": "شغل من البيت"
+  "templateCategoryRemote": "شغل من البيت",
+  "builtInCampaignPlan": "خطة حملة",
+  "builtInTemplateSaid": "جاهز لكل شركة",
+  "campaignPlanGoal": "الهدف والجمهور",
+  "campaignPlanIdeas": "أفكار",
+  "campaignPlanMaking": "بنعمله",
+  "campaignPlanReview": "جاهز للمراجعة",
+  "campaignPlanScheduled": "متجدول",
+  "campaignPlanLive": "نزل",
+  "campaignPlanResults": "النتايج"
 }
