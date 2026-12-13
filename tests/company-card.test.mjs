@@ -130,10 +130,36 @@ test('a Card stopped after two failures whose last Run met the provider\'s usage
   assert.deepEqual((await read(stopped('Weekly report',{status:'rate_limited',outcome:'rate_limited',error:'pid 7 exited rate-limited (quota wall)'}))).limit,{resetsAt:null});
   // Any other cause, or a limit that is not the last Run's, says what it said before.
   assert.equal((await read(stopped('Landing page',{status:'crashed',outcome:'crashed',error:'pid 8 exited with code 1'}))).limit,null);
+  // A 429 is the provider's only as an HTTP status: a traceback's line number is any other cause.
+  assert.equal((await read(stopped('Email draft',{status:'crashed',outcome:'crashed',error:'Traceback: File "/opt/hermes/agent/run.py", line 429, in loop\nKeyError: \'x\''}))).limit,null);
+  assert.deepEqual((await read(stopped('Ad set',{status:'crashed',outcome:'crashed',error:'provider answered status 429: Too Many Requests'}))).limit,{resetsAt:null});
   const earlier=kanban.task({title:'Ad copy',status:'blocked',assignee:profileOf(ads),consecutive_failures:2}).id;
   kanban.run(earlier,{profile:profileOf(ads),status:'crashed',outcome:'crashed',error:'HTTP 429: rate limit, retry after 30 s',ended_at:100});
   kanban.run(earlier,{profile:profileOf(ads),status:'timed_out',outcome:'timed_out',error:'elapsed 3600s',ended_at:200});
   assert.equal((await read(earlier)).limit,null);
+ } finally { await fake.close(); }
+});
+
+// #2984 (wish #3045): a person's Complete is gtmworks's own line on the Engine's completion, "Moved to Done by <name>",
+// with their note after it (where the post went). The Activity names them, not the Agent the closing Run was given to, and
+// shows the note; an Agent's own completion is drawn as before.
+test('a Card completed by a person names them in its Activity with the note they wrote, and an Agent\'s completion stays its own', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const done=summary=>{
+   const id=kanban.task({title:'Thursday post',status:'done',assignee:profileOf(ads)}).id;
+   const run=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary,ended_at:5});
+   kanban.event(id,'completed',{summary:summary.split('\n')[0]},run.id);
+   return id;
+  };
+  const completed=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card.activity.find(event=>event.kind==='completed');
+  const noted=await completed(done('Moved to Done by Mona Adel\n\nPosted: https://www.facebook.com/safwa/posts/1'));
+  assert.deepEqual([noted.agent,noted.by,noted.note],[null,'Mona Adel','Posted: https://www.facebook.com/safwa/posts/1']);
+  const bare=await completed(done('Moved to Done by Mona Adel'));
+  assert.deepEqual([bare.agent,bare.by,bare.note],[null,'Mona Adel',null]);
+  const own=await completed(done('Wrote the post and checked it.'));
+  assert.deepEqual([own.agent?.name,own.by,own.note],['Ads',undefined,undefined]);
  } finally { await fake.close(); }
 });
 

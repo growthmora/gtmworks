@@ -43,3 +43,22 @@ test('a "Show more" asked before the list is read again, answering after it, doe
  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
  expect(titles()).toEqual(['Restored since']);
 });
+
+// The other order: a "Show more" answering while the read again is still out is dropped, so the button stays waiting and
+// cannot ask again from the list before; the read again then draws (code-review of #2984).
+test('a "Show more" answering while the list is read again is dropped, and no second one is asked from the older list', async () => {
+ const screen=await render(list(0));
+ const first=Array.from({length:50},(_,n)=>archived(`t_${String(n).padStart(8,'0')}`,`Old task ${n}`));
+ (await nth(1)).answer({cards:first,total:120,next:50});
+ await page.getByRole('button',{name:'Show more'}).click();
+ const more=await nth(2);
+ await screen.rerender(list(1));
+ const again=await nth(3);
+ more.answer({cards:[archived('t_00000050','Old task 50')],total:120,next:100});
+ await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+ expect(titles()).not.toContain('Old task 50');
+ await expect.element(page.getByRole('button',{name:'Show more'})).toBeDisabled();
+ again.answer({cards:[archived('t_0000aaaa','Restored since')],total:1,next:null});
+ await expect.poll(titles).toEqual(['Restored since']);
+ expect(asked.length).toBe(3);
+});

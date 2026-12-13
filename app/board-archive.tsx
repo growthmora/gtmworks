@@ -160,6 +160,9 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  }
  useEffect(()=>{
   let live=true;
+  // A read again fences every read asked before it: a "Show more" still out would answer onto the list before, and the
+  // list waits for the read again (its `reading`), so no "Show more" is asked from that list either (#2984).
+  order.fence();
   const timer=setTimeout(()=>{ const asked=order.next(); void read(0,[]).then(found=>{
    if(!live||order.older(asked)) return;
    if(found&&order.draw(asked)) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }); },query?250:0);

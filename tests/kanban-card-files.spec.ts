@@ -101,7 +101,8 @@ test('a person adds a file to the Card and it is listed; one past the Engine\'s 
  await expect(filesRow(page).locator('.cw-fl .cw-file bdi')).toContainText(['notes.txt']);
  const added=fake.settings.kanban.attachments.at(-1)!;
  expect([added.task_id,added.filename,added.uploaded_by,Buffer.from(added.body).toString()]).toEqual([reel,'notes.txt','عمر','shoot at noon']);
- await expect(fileLink(page,'notes.txt')).toHaveAttribute('title',/^عمر/);
+ // A text file opens in the Library's preview (#2984), its chip still titled with who added it.
+ await expect(filesRow(page).getByRole('button',{name:'Open notes.txt'})).toHaveAttribute('title',/^عمر/);
 });
 
 test('with the work sandbox stopped the Agent\'s files say they cannot be read now, and the person\'s still download',async({page})=>{
@@ -123,7 +124,8 @@ test('a Viewer sees and downloads the Card\'s files and cannot add one; outside 
  await signIn(page,'viewer@example.com',`${board}?card=${reel}`);
  const sheet=windowOf(page);
  await expect(filesRow(page).locator('.cw-fl .cw-file bdi')).toContainText(['brief.pdf','reference.png','final.mp4','frame.png']);
- await expect(filesRow(page).getByRole('button')).toHaveCount(0);
+ // Nothing that writes: no Add files and no Remove; a text file's Open reads it in the preview (#2984).
+ await expect(filesRow(page).getByRole('button',{name:/^(?!Open )/})).toHaveCount(0);
  await expect(sheet.locator('input[type="file"]')).toHaveCount(0);
  const pdf=await page.request.get((await fileLink(page,'brief.pdf').getAttribute('href'))!);
  expect(pdf.status()).toBe(200);
@@ -159,7 +161,13 @@ test('a file a worker handed in from the work sandbox shows in the Card\'s files
   const sheet=windowOf(page);
   await expect(filesRow(page).locator('.cw-fl .cw-file bdi')).toHaveText(['landing-headlines-ar.txt','auth.json']);
   await expect(filesRow(page).getByRole('link',{name:'Download auth.json'})).toHaveCount(0);
-  const href=(await fileLink(page,'landing-headlines-ar.txt').getAttribute('href'))!;
+  // A text file opens in the Library's read-only preview (#2984), whose Download is the file's own address.
+  await filesRow(page).getByRole('button',{name:'Open landing-headlines-ar.txt'}).click();
+  const preview=page.getByRole('dialog',{name:'landing-headlines-ar.txt'});
+  await expect(preview.locator('.pv-text')).toHaveText('وفّر ساعتين كل أسبوع');
+  const href=(await preview.getByRole('link',{name:'Download'}).getAttribute('href'))!;
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
   expect(href).toMatch(new RegExp(`^/c/rs-learning/files/board/${card}/h\\d+-0\\?board=default$`));
   const read=await page.request.get(href);
   expect(read.status()).toBe(200);
@@ -169,4 +177,34 @@ test('a file a worker handed in from the work sandbox shows in the Card\'s files
   expect(await sheet.innerHTML()).not.toMatch(new RegExp(`${adsProfile}|/opt/data|/work/`));
  }
  expect(kanban.attachments.length).toBe(attachments);
+});
+
+// #2984 (wish #3097): on a phone, a Card's text file opens in the same read-only preview as the Library's, its text read
+// there, and Download stays one press away; a file the preview does not draw still downloads from its chip.
+test('at 390 a Card\'s .txt file opens in the Library\'s preview and reads its text, with Download one press away',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Facebook post',status:'ready',assignee:adsProfile}).id;
+ kanban.attach(card,{filename:'post.txt',body:Buffer.from('كورس Excel للمحاسبين يبدأ الأحد.\nسجّل دلوقتي.'),uploaded_by:'Mona'});
+ kanban.attach(card,{filename:'brief.pdf',body:Buffer.from('%PDF the brief'),uploaded_by:'Mona'});
+ await signIn(page,'omar@example.com',`${board}?card=${card}`);
+ await expect(filesRow(page).getByRole('link',{name:'Download brief.pdf'})).toBeVisible();
+ const chip=filesRow(page).getByRole('button',{name:'Open post.txt'});
+ await chip.click();
+ const preview=page.getByRole('dialog',{name:'post.txt'});
+ await expect(preview.locator('.pv-text')).toHaveText('كورس Excel للمحاسبين يبدأ الأحد.\nسجّل دلوقتي.');
+ await expect(preview).toContainText('Read only. Download it to keep or change it.');
+ const download=preview.getByRole('link',{name:'Download'});
+ await expect(download).toBeFocused();
+ const href=(await download.getAttribute('href'))!;
+ expect(href).toMatch(new RegExp(`^/c/rs-learning/files/board/${card}/a\\d+\\?board=default$`));
+ const read=await page.request.get(href);
+ expect(read.headers()['content-disposition']).toMatch(/^attachment;/);
+ expect(await read.text()).toBe('كورس Excel للمحاسبين يبدأ الأحد.\nسجّل دلوقتي.');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.screenshot({path:'test-results/screenshots/card-file-preview-390.png'});
+ await page.keyboard.press('Escape');
+ await expect(preview).toHaveCount(0);
+ await expect(windowOf(page).first()).toBeVisible();
+ await expect(chip).toBeFocused();
 });
