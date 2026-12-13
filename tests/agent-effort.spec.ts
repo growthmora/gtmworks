@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
+import { openRow } from './settings-row';
 
 // #179: the Agent's "Thinks with" gets the Engine's eight thinking levels under its model rows. The Owner picks one and
 // saves it with the page's bar; the Agent's own profile holds it and the log has one row with the old and the new level.
@@ -83,17 +84,21 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
 
 test('"Subscription and models" reads each Agent\'s level beside its model, and the default is read-only Medium with its line',async({page})=>{
  english('20000000-0000-0000-0000-000000000001');
+ // The Owner saved Max for the Lead in the test before this one; it is set here too, so this test holds alone (its
+ // flaky-repeat runs it without the one before, #3275).
+ const main=fake.settings.profiles.get(co)!;
+ main.config={...main.config,agent:{...main.config.agent,reasoning_effort:'max'}};
  await modelsPage('omar@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // Thinking before answering is a closed row showing the level a new Agent starts with (#2705); opened, it lists the three
- // levels with their lines, Medium marked, and nothing to choose.
+ // levels with their lines, Medium marked, and nothing to choose. A row's head is clicked once hydrated (tests/settings-row.ts).
  const effort=overlay.locator('#md-effort');
  await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
- await overlay.locator('#md-effort-head').click();
+ await openRow(overlay,'effort');
  await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-current','true');
  await expect(effort.getByText('A good balance for most daily work.')).toBeVisible();
  await expect(effort.locator('[role=radio]')).toHaveCount(0);
- await overlay.locator('#md-each-head').click();
+ await openRow(overlay,'each');
  await expect(overlay.locator(`#mdl-agent-${lead}-model`)).toContainText('Max');
  await expect(overlay.locator(`#mdl-agent-${writer}-model`)).toContainText('Low');
 });

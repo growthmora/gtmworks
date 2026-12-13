@@ -5,7 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
-import { hydrated } from './hydrated';
+import { openRow } from './settings-row';
 import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -49,11 +49,8 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(()=>{ fake.settings.managedDelay=null; fake.settings.managedFail=null; query(`update public.people set language='en' where id='${omar}'`); });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head. The server draws the head before
-// React has hydrated it, and a click before then is lost: the row stayed closed on two runs of 2026-12-13 (#2720). So the
-// head is clicked once it is hydrated (tests/hydrated.ts, #1418).
+// Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head once it is hydrated (tests/settings-row.ts).
 const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
-const openRow=async(page:Page,id:string)=>{ const head=page.locator(`#md-${id}-head`); await expect(head).toBeVisible({timeout:15000}); await hydrated(head); if(await head.getAttribute('aria-expanded')!=='true') await head.click(); await expect(head).toHaveAttribute('aria-expanded','true'); };
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [1440,390]) {
  test(`with the sign-in read held, the section opens at once and the other parts fill in (${language}, ${width})`,async({page},testInfo)=>{

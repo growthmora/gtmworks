@@ -21,3 +21,14 @@ test('while a Turn is drawn live, a reply the page did not hold when it began wa
 test('with no Turn drawn live, every message is drawn', () => {
  assert.deepEqual(withoutTurnReply([person, before, card, reply], null), [person, before, card, reply]);
 });
+
+// #2695: a page whose live read began on the second of two queued Turns (its read came after the first Turn's end, as a
+// page opened last on a loaded machine does) held no reply of the first when it began. That reply is stored before the
+// second Turn's message, so it is the first Turn's, which ended: it is drawn, and only a reply after the newest message
+// waits for the live Turn's end.
+test('a reply a later message follows is an ended Turn\'s and is drawn, though the page did not hold it when the live Turn began', () => {
+ const second = { id: 5, author: 'person', body: 'Said next' };
+ assert.deepEqual(withoutTurnReply([person, reply, second], new Set()), [person, reply, second]);
+ const own = { id: 6, author: 'agent', body: 'Reply to: Said next' };
+ assert.deepEqual(withoutTurnReply([person, reply, second, own], new Set()), [person, reply, second]);
+});

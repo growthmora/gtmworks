@@ -1,0 +1,6 @@
+{
+ "issue": 2695,
+ "date": "2026-12-13",
+ "en": { "title": "A team chat opened while two messages wait shows the first answer at once", "body": "When two people write to an agent's team chat at the same moment and you open the chat while the second answer is being written, the first answer now shows right away, instead of only after the second one finishes." },
+ "ar": { "title": "شات الفريق اللي بتفتحه وفيه رسالتين مستنيين بيوريك أول رد على طول", "body": "لما اتنين يكتبوا لشات فريق الوكيل في نفس اللحظة وانت تفتح الشات والرد التاني لسه بيتكتب، أول رد بقى بيظهر على طول، بدل ما يستنى لحد ما التاني يخلص." }
+}
