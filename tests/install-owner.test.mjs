@@ -53,7 +53,7 @@ test('install-owner needs an email, and refuses while a restore runs', async t =
 
 const p1='00000000-0000-4000-8000-000000000001', p2='00000000-0000-4000-8000-000000000002';
 // The Supabase server the script talks to: the Auth users, the people row, the two server functions. Every request is kept.
-function supabase(t,{users=[{id:p2,email:'admin@example.com'},{id:p1,email:'owner@example.com'}],person={id:p2},owner=p1,rpcStatus=200,rpcBody=JSON.stringify(p2)}={}) {
+function supabase(t,{users=[{id:p2,email:'admin@example.com'},{id:p1,email:'owner@example.com'}],person={id:p2},owner=p1,rpcStatus=200,rpcBody=JSON.stringify(p2),ownerReadStatus=200}={}) {
  const requests=[];
  let current=owner;
  const server=createServer((request,response)=>{
@@ -67,7 +67,10 @@ function supabase(t,{users=[{id:p2,email:'admin@example.com'},{id:p1,email:'owne
    if(one) return response.end(JSON.stringify(users.find(user=>user.id===one[1])||{}));
    if(url.startsWith('/auth/v1/admin/users')) return response.end(JSON.stringify({users}));
    if(url.startsWith('/rest/v1/people')) return response.end(JSON.stringify(person));
-   if(url.startsWith('/rest/v1/rpc/install_owner_person')) return response.end(JSON.stringify(current));
+   if(url.startsWith('/rest/v1/rpc/install_owner_person')) {
+    if(ownerReadStatus!==200) { response.writeHead(ownerReadStatus); return response.end('{"code":"57014","message":"canceling statement due to statement timeout"}'); }
+    return response.end(JSON.stringify(current));
+   }
    if(url.startsWith('/rest/v1/rpc/set_install_owner')) {
     if(rpcStatus===200) current=JSON.parse(body).person;
     response.writeHead(rpcStatus); return response.end(rpcBody);
@@ -99,6 +102,17 @@ test('the command hands the install to the Administrator and says who owns it no
  assert.equal(answer.stderr,'');
  const call=server.requests.find(request=>request.url.startsWith('/rest/v1/rpc/set_install_owner'));
  assert.deepEqual(JSON.parse(call.body),{person:p2});
+});
+
+// #2992: the write names whom it made the owner, so a read of the owner that fails after it never reports a done handover
+// as not done.
+test('a handover whose owner cannot be read back afterwards is still reported as done', async t => {
+ const server=await supabase(t,{ownerReadStatus:500});
+ const answer=await command(server,['--email','admin@example.com']);
+ assert.equal(answer.status,0,answer.stderr);
+ assert.equal(answer.stdout,'The install owner is admin@example.com. Update now, Backup and each Company\'s Engine dashboard are theirs.\n');
+ assert.equal(answer.stderr,'');
+ assert.equal(server.requests.filter(request=>request.url.startsWith('/rest/v1/rpc/set_install_owner')).length,1);
 });
 
 test('the command refuses an unknown email and a Person who is no Administrator, and names the owner it keeps', async t => {

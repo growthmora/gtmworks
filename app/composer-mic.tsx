@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -22,7 +23,6 @@ const LIMIT_S=120;
 const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
 // The keys as a keyboard prints them, in either language (the reference draws them so). The server and the first draw name
 // Ctrl; a Mac names ⌘ once hydrated, so the server's page and the browser's first draw agree.
-const noChange=()=>()=>{};
 const keysFor=(mac:boolean)=>[mac?'⌘':'Ctrl','Shift','Space'];
 const isShortcut=(event:KeyboardEvent)=>event.code==='Space'&&event.shiftKey&&!event.altKey&&(isMac()?event.metaKey&&!event.ctrlKey:event.ctrlKey&&!event.metaKey);
 // Each box that can dictate: whether it holds a node, and whether it records. The shortcut pressed outside every box starts

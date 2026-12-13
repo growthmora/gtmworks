@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { useSettingsRedraw } from '@/app/settings-redraw';
+import { noChange } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -37,14 +38,13 @@ function liveStore(first:Live):LiveStore {
   set:(live,asking)=>{ if(live===current&&asking===busy) return; current=live; busy=asking; listeners.forEach(listener=>listener()); }};
 }
 const Now=createContext<{store:LiveStore,refresh:()=>void}|null>(null);
-const unsubscribed=()=>()=>{};
 // One part of what the sidebar last read, or `outside` beyond its reach (Settings, a test). While the page's server copy is
 // being matched, it is the part the server drew (#2856); React draws the part again with what was read since at once.
 function useLive<T>(pick:(live:Live)=>T,outside:T):T {
  const store=useContext(Now)?.store;
  const read=()=>store?pick(store.get()):outside;
  const drawn=()=>store?pick(store.first()):outside;
- return useSyncExternalStore(store?store.subscribe:unsubscribed,read,drawn);
+ return useSyncExternalStore(store?store.subscribe:noChange,read,drawn);
 }
 
 // The sidebar's one poll (#699, spec #694): every 5 seconds while the tab is visible, and never while it is hidden, it
@@ -137,7 +137,7 @@ export const useSidebarChats=()=>useLive(live=>live.chats,undefined);
 // Whether the sidebar's poll is out (#2752): false once its answer is drawn, and where there is no sidebar to read.
 function useSidebarBusy():boolean {
  const store=useContext(Now)?.store;
- return useSyncExternalStore(store?store.subscribe:unsubscribed,()=>store?.busy()??false,()=>false);
+ return useSyncExternalStore(store?store.subscribe:noChange,()=>store?.busy()??false,()=>false);
 }
 // A part of the sidebar that reads through the poll: busy while the poll is out, settled once its answer is drawn.
 export function SidebarRegion(props:ComponentPropsWithoutRef<'section'>) {

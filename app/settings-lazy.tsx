@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import { LanguageProvider, useI18n } from '@/lib/i18n-client';
 import { HeldLooks, useCompanyLooks } from '@/lib/agent-looks-client';
 import { DrawnParts, useDrawnParts } from './settings-part-read';
@@ -49,12 +50,11 @@ const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:modu
 // a mismatch (React #418). The kept reads reach only the parts read at /api/settings-parts, and the looks only a face a
 // part draws. A context a part comes to read later is held here the same way.
 // True while React hydrates (it reads the server's value then), false for a part first drawn in the browser.
-const noChange=()=>()=>{}; const inBrowser=()=>false; const onServer=()=>true;
 // Only a part hydrating what the server drew is held: one mounted in the browser (a client navigation) takes its props as
 // they are, so a part whose code arrives after its props changed never starts from the older ones.
 export function Held<P extends object>({part:Part,props}:{part:ComponentType<P>,props:P}) {
  const {language}=useI18n(); const looks=useCompanyLooks(); const drawn=useDrawnParts();
- const hydrating=useSyncExternalStore(noChange,inBrowser,onServer);
+ const hydrating=!useHydrated();
  const [held]=useState(()=>hydrating?{props,language,looks,drawn}:null);
  const [live,setLive]=useState(false);
  const shown=live||!held?{props,language,looks,drawn}:held;

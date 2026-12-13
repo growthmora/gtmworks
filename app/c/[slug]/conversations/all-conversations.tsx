@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted, localeFor } from '@/lib/i18n.mjs';
@@ -18,7 +19,6 @@ import type { ConversationAsked, ConversationCursor, ConversationPage, Conversat
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
 
-const subscribe=()=>()=>{};
 // A search asks the database once typing pauses.
 const searchPause=250;
 // How long a page whose Runs are not read yet waits before it is read again (#1601).
@@ -69,7 +69,7 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  const [loading,setLoading]=useState(false);
  const ask=useRef(0);
  const field=useRef<HTMLInputElement>(null);
- const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
+ const browser=useHydrated();
  useEffect(()=>{ if(searching) field.current?.focus(); },[searching]);
  // An empty search closes when it loses the keyboard; while a press is down it closes once the press ends, so the
  // toolbar does not move under it (on a phone it wraps) and the chip or button pressed gets its click.

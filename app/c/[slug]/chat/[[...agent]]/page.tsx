@@ -6,6 +6,7 @@ import Page from '@/app/page-frame';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { newAgentStart, readyRoleLooks, readyRoles } from '@/lib/ready-roles';
+import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
@@ -84,7 +85,9 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
- const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
+ // The roles the reader already asked Lead for, or had an Agent made from, as the Engine holds them (#2983).
+ const [looks,marks]=mode==='ready'&&newAgent&&agent?await Promise.all([readyRoleLooks(db,company.id),readyRoleMarks(db,{company:company.id,lead:agent.id})]):[{},{}];
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,looks),marks}:null;
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
