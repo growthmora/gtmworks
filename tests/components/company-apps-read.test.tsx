@@ -449,7 +449,7 @@ test('an app\'s test answered for another person each time ends, after its retri
 
 // #3261: a refusal is the person's, of the Company, whatever language it was read in: a list the web process kept in another
 // language, carried forward by a read that failed, is dropped too, and its kept answers are not drawn after it.
-test('a refusal in one language drops another language\'s list a failed read carried forward, and its later kept answer', async () => {
+test('a refusal in one language drops another language\'s list a failed read carried forward, and its later kept answer, and leaves a list read itself', async () => {
  const lists: ((response: Response) => void)[] = [];
  let kept: object = { apps: [item('linear', 'connected')], readAt: 1, kept: true };
  vi.stubGlobal('fetch', (url: string) => {
@@ -459,8 +459,9 @@ test('a refusal in one language drops another language\'s list a failed read car
   return new Promise<Response>(resolve => lists.push(resolve));
  });
  const company = `c-refused-languages-${++companies}`;
- const arabic = { company, person: '', language: 'ar' }; const english = { company, person: '', language: 'en' };
- function Show() { const held = useHeldApps(arabic); return <p data-arabic>{held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading'}</p>; }
+ const arabic = { company, person: '', language: 'ar' }; const english = { company, person: '', language: 'en' }; const french = { company, person: '', language: 'fr' };
+ const words = (held: AppItem[] | null | undefined) => held === null ? 'unreadable' : held ? held.map(each => each.key).join(',') || 'none' : 'reading';
+ function Show() { return <><p data-arabic>{words(useHeldApps(arabic))}</p><p data-french>{words(useHeldApps(french))}</p></>; }
  await render(<LanguageProvider language="ar"><Show/></LanguageProvider>);
  const shown = () => document.querySelector('[data-arabic]')?.textContent;
  void readApps(arabic, { now: true });
@@ -470,16 +471,22 @@ test('a refusal in one language drops another language\'s list a failed read car
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(shown(), 'the failed read carries the kept list forward').toBe('linear');
  kept = { kept: false };
- void readApps(english, { now: true });
+ // A French list this tab read itself (`fresh`) is the person's own read, and the refusal leaves it.
+ void readApps(french, { now: true });
  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
- lists[1](new Response('{}', { status: 403 }));
+ lists[1](Response.json({ apps: [item('klaviyo', 'connected')] }));
+ await expect.poll(() => document.querySelector('[data-french]')?.textContent, { timeout: 2000 }).toBe('klaviyo');
+ void readApps(english, { now: true });
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(3);
+ lists[2](new Response('{}', { status: 403 }));
  await expect.poll(shown, { timeout: 2000 }).toBe('unreadable');
+ expect(document.querySelector('[data-french]')?.textContent, 'a list read itself stays').toBe('klaviyo');
  kept = { apps: [item('notion', 'connected')], readAt: 1, kept: true };
  void readApps(arabic, { now: true });
- await expect.poll(() => lists.length, { timeout: 2000 }).toBe(3);
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(4);
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(shown(), 'a kept answer after the refusal is not drawn').toBe('unreadable');
- lists[2](new Response('{}', { status: 500 }));
+ lists[3](new Response('{}', { status: 500 }));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(shown()).toBe('unreadable');
 });

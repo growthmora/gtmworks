@@ -34,7 +34,7 @@ let changes=0;
 // The person and Company a list read refused (401, or a 403 naming them) in this sign-in (#3252), whatever language it was read
 // in (#3261): each holds the languages a list read has succeeded for since, which the refusal no longer holds back. A list the
 // web process kept that answers after the refusal, in any other language, is not drawn.
-const refusals=new Map<string,Set<string>>();
+const refusedCompanies=new Map<string,Set<string>>();
 const listeners=new Set<()=>void>();
 // The order of this tab's reads (ADR 0063, #2634): a Company's list is read once at a time, shared by every part of the page
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
@@ -56,7 +56,7 @@ const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
 const keyOf=(reader:Reader)=>`${companyOf(reader)}${reader.language}`;
-const refusedNow=(reader:Reader)=>{ const lifted=refusals.get(companyOf(reader)); return !!lifted&&!lifted.has(reader.language); };
+const refusedNow=(reader:Reader)=>{ const lifted=refusedCompanies.get(companyOf(reader)); return !!lifted&&!lifted.has(reader.language); };
 // A read this recent is shown as it is when a page is drawn; opening the sheet or changing an app reads again anyway.
 const freshFor=60_000;
 // A tab come back to after this long reads its list again (#2614); its tests answer from what the web process kept.
@@ -68,7 +68,7 @@ export function useSignedIn(person:string) {
   if(readingFor===person) return;
   readingFor=person; signIns++;
   for(const key of [...going.keys()]) retire(key); listOrders.clear(); testOrders.clear(); latestTests.clear();
-  held.clear(); refusals.clear(); listeners.forEach(listener=>listener());
+  held.clear(); refusedCompanies.clear(); listeners.forEach(listener=>listener());
  },[person]);
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
@@ -189,7 +189,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // A read that failed leaves a list this tab read as it is; one only the web process had read is tested as if it were
  // the read, so its apps never stay checking.
  if(!read&&last?.apps&&!last.kept) return;
- if(read) refusals.get(companyOf(reader))?.add(reader.language);
+ if(read) refusedCompanies.get(companyOf(reader))?.add(reader.language);
  const apps=read??last?.apps??null;
  const list=++lists;
  const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
@@ -205,7 +205,7 @@ function dropKept(key:string) { held.set(key,{apps:null,at:0,list:++lists,testin
 // A refusal is the person's, of the Company (#3261): every language's list this tab did not read itself is dropped, a list read of
 // its own (`fresh`) stays, and no kept answer is drawn in a language until a list read of it succeeds.
 function refuse(reader:Reader) {
- const prefix=companyOf(reader); refusals.set(prefix,new Set());
+ const prefix=companyOf(reader); refusedCompanies.set(prefix,new Set());
  for(const [key,entry] of held) if(key.startsWith(prefix)&&entry.apps&&!entry.fresh) dropKept(key);
 }
 
