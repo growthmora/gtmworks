@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { goodInShape, settledRead } from '../lib/settings-part-good.mjs';
+import { goodInShape, settledRead, waitingInShape } from '../lib/settings-part-good.mjs';
 import { forgetKept, keepRead, keptKey, keptRead } from '../lib/settings-part-kept.mjs';
 
 // #2997: the web process keeps a part's read only when it is good in its own shape, asking the same question the browser
@@ -60,4 +60,21 @@ test('the route and the Models parts ask the one shared definition',async()=>{
  const parts=await readFile(new URL('../app/settings-models-parts.tsx',import.meta.url),'utf8');
  assert.match(parts,/from '@\/lib\/settings-part-good\.mjs'/);
  assert.doesNotMatch(parts,/data\.profiles!=null/,'no second copy of the sign-in question');
+});
+
+test('a stopped Engine and unread model choices are good reads that are still asked again; a found read is not (#3109)',()=>{
+ const stopped={profile:null,profiles:null,signIns:null,noEngine:true};
+ assert.equal(goodInShape('signIns',stopped),true);
+ assert.equal(waitingInShape('signIns',stopped),true);
+ assert.equal(waitingInShape('keysOut',{keysOut:null,noEngine:true}),true);
+ assert.equal(waitingInShape('signIns',good),false);
+ assert.equal(waitingInShape('keysOut',{keysOut:[]}),false);
+ const unread={models:{default:{options:null},agents:[]}};
+ assert.equal(goodInShape('models',unread),true);
+ assert.equal(waitingInShape('models',unread),true);
+ assert.equal(waitingInShape('models',{models:{default:{options:[]},agents:[]}}),false,'no choice offered is a read, not an unread one');
+ assert.equal(waitingInShape('models',{models:null}),false,'an unread part is a failed read, asked again as one');
+ assert.equal(waitingInShape('agentModel',{models:{default:{options:[]},agents:[{options:null}]}}),true);
+ assert.equal(waitingInShape('agentModel',{models:{default:{options:[]},agents:[{options:[]}]}}),false);
+ assert.equal(waitingInShape('usage',[]),false);
 });

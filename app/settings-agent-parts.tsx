@@ -8,7 +8,7 @@ import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
 import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
-import { goodInShape } from '@/lib/settings-part-good.mjs';
+import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
@@ -20,7 +20,7 @@ type How={state:string,own:boolean,instructions:string,sectionChars:number,limit
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
 export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]|null}[]}|null};
-const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good);
+const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
 // One empty list for every draw: StandingPermissions treats a new list as the server's list drawn again.
 const none:StandingPermission[]=[];
 
@@ -61,8 +61,9 @@ export function HowPart({company,agent,name,owner,asked}:{company:string,agent:s
 // learning mode is drawn.
 export function ThinkingPart({company,agent,name,owner,asked}:{company:string,agent:string,name:string,owner:boolean,asked:number}) {
  const {t}=useI18n();
- // Good in the shape the web process keeps it in (lib/settings-part-good.mjs, #2997): choices unread are said by the picker.
- const read=useAgentPart<AgentModelRead>(company,agent,'agentModel',asked,data=>goodInShape('agentModel',data));
+ // Good in the shape the web process keeps it in (lib/settings-part-good.mjs, #2997): choices unread are said by the picker,
+ // and asked again while the tab is open (#3109).
+ const read=useAgentPart<AgentModelRead>(company,agent,'agentModel',asked,data=>goodInShape('agentModel',data),data=>waitingInShape('agentModel',data));
  if(reading(read)) return <PartReading/>;
  const mine=read.data?.models?.agents[0];
  if(!mine) return <Line>{t('settingsModelsUnread')}</Line>;

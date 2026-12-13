@@ -5,7 +5,7 @@ import { CompanyProviders, accountState } from './settings-providers';
 import { AgentsStatus } from './settings-providers-status';
 import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
-import { goodInShape } from '@/lib/settings-part-good.mjs';
+import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
@@ -22,10 +22,12 @@ type Read<T>=PartRead<T>;
 // never a value to keep.
 type Parts={signIns:CompanySignIns,keysOut:CompanyKeysOut,models:{models:ModelsData|null},keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
 const good=<P extends Part>(part:P)=>(data:Parts[P])=>goodInShape(part,data);
+// A good read that says the Engine is stopped or the choices are unread is asked again while the tab is open (#3109).
+const waiting=<P extends Part>(part:P)=>(data:Parts[P])=>waitingInShape(part,data);
 
 // One part, read by the browser after the section is drawn (app/settings-part-read.ts). `asked` is when the overlay was
 // last drawn on the server: a save that draws it again (router.refresh) reads every part again.
-const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]>=>useSettingsPart(partUrl(company,part),asked,good(part));
+const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]>=>useSettingsPart(partUrl(company,part),asked,good(part),waiting(part));
 
 const Line=({children}:{children:ReactNode})=><div className="panel-card"><p className="panel-empty">{children}</p></div>;
 
@@ -46,8 +48,10 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise.
  const subs=signIns.data;
  const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&subs.keysOut==null;
- const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'));
+ const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
  const keysOut=subs?.keysOut??(poolUnread?quota.data?.keysOut??null:null);
+ // The quota is not known now while it is unread, or while its last read failed and an older one is still drawn (#3109).
+ const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed');
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
@@ -63,7 +67,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  // Whether the Agents can answer: drawn once the accounts and the Agents are read; a read that failed with nothing kept
  // is an account whose state is not known.
  // An account read that failed since, its kept read still drawn, is not known now either (the account cannot be reached).
- const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!(poolUnread&&keysOut===null);
+ const accountsKnown=!!subscriptions.signIns&&!!keyRows&&!subscriptions.noEngine&&signIns.state!=='failed'&&keys.state!=='failed'&&!quotaUnread;
  const held=agents.map((agent,at)=>({id:agent.id,name:agent.name,model:heldModels[at].model,fallback:heldFallbacks[at]}));
  // A models read that failed since, its kept read still drawn, says nothing of now: an Agent's model, its Fallback or a
  // provider's reset time may have changed, so whether they answer is not known either.
@@ -91,7 +95,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
    checkedAt={signIns.readAt} check={()=>redraw.inPlace()} openAccount={openAccount}
    addAccount={owner&&!entries.length?()=>setAdding(null):null}/>
   {/* A Company whose Engine is made says, even before any read was good, that it is being read again (#2610). */}
-  {list}{again(signIns)??(listed&&(signIns.state==='failed'||poolUnread&&keysOut===null)&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again">{t('settingsPartReadAgain')}</p>:null)??again(keys)??again(providers)}
+  {list}{again(signIns)??(listed&&(signIns.state==='failed'||quotaUnread)&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again">{t('settingsPartReadAgain')}</p>:null)??again(keys)??again(providers)}
   <section className="dp-sec" aria-labelledby="md-h-settings" id="md-settings"><h4 className="dp-label" id="md-h-settings"><span>{t('settingsModelsAndSettings')}</span></h4>
    <div className="panel-card md-rows">
     {choices?<>

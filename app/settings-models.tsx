@@ -13,7 +13,7 @@ import { AppliedLines, useCompanyApply } from './company-apply';
 import { ModelPicker, SettingRow, moveChoice, type ChoiceGroup } from './settings-models-rows';
 import { sideJobName } from '@/lib/side-job-names.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
-import { goodInShape } from '@/lib/settings-part-good.mjs';
+import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
 // Company's space and for each Agent's own profile, the model written to that profile and read back, and its sub-agent
@@ -393,7 +393,7 @@ type OwnChoices={models:{agents:AgentModels[]}|null};
 // undefined while not read yet, null when unread.
 function useOwnChoices(company:string,agent:AgentModels,asked:number,wanted:boolean):ModelOption[]|null|undefined {
  const given=agent.options!==undefined;
- const read=useSettingsPart<OwnChoices>(wanted&&!given?partUrl(company,'agentModel',{agent:agent.id}):null,asked,data=>goodInShape('agentModel',data));
+ const read=useSettingsPart<OwnChoices>(wanted&&!given?partUrl(company,'agentModel',{agent:agent.id}):null,asked,data=>goodInShape('agentModel',data),data=>waitingInShape('agentModel',data));
  if(given) return agent.options;
  const own=read.data?.models?.agents[0];
  return own?own.options??null:read.state==='failed'?null:undefined;
