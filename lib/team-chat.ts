@@ -20,6 +20,7 @@ import { pastCards, type CardWait } from './team-chat-cards';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
+import { delegationRow } from './turn-cards.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -153,7 +154,7 @@ export async function answeredNames(db:Database,{company,agent,session,messages,
 
 // The messages as the thread draws them: the person's words with the Member's name over them, the Agent's own reply, a
 // Routine's result under its name or its failure as one line, a past question or Permission request as its settled card
-// (#2834), and every other user turn as a plain line. Nothing is dropped.
+// (#2834), and every other user turn as a plain line. Only bookkeeping is dropped: the Engine's hidden and delegation rows, and gtmworks's wake.
 type Agents=Map<string,{id:string,name:string}>;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
 function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
@@ -187,8 +188,9 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   if(exchanged) return exchanged;
   if(message?.role==='user') {
    // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
-   // the same way. The wake gtmworks started is its own words, never a turn of a person's.
-   if(message.display_kind==='hidden'||isWakeTurn(message)) return [];
+   // the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
+   // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488).
+   if(message.display_kind==='hidden'||isWakeTurn(message)||delegationRow(message)) return [];
    const raw=textOf(message?.content).toWellFormed();
    const routine=routineWrapper.exec(raw);
    if(routine) {
@@ -243,6 +245,24 @@ const openTurn=(messages:ConversationMessage[])=>{
  const at=Date.parse(last.created_at);
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
+
+/** A background delegation's result the Agent has not answered yet ends the chat (#3332): its row is not drawn, so the newest
+ * drawn message may be the Agent's acknowledgement, while the Agent still works toward its answer, through calls and their
+ * results, after the row. Open while the newest stored row is under ten minutes old, as `openTurn` takes a turn. */
+export function delegationOpen(stored:SessionMessage[]):boolean {
+ const last=stored.at(-1);
+ if(!last) return false;
+ for(const message of stored.toReversed()) {
+  if(delegationRow(message)) {
+   const at=Date.parse(atOf(last));
+   return !Number.isFinite(at)||Date.now()-at<openSeconds;
+  }
+  // A call and its result are the Turn going on; anything else (the Agent's reply, a person's message) ends the walk.
+  if(message?.role==='tool'||message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) continue;
+  return false;
+ }
+ return false;
+}
 
 /** The drawn message a Run delivered, by the delivery id its record names and the stored message carries as `bot:<delivery_id>`,
  * when nothing the Agent wrote answers it before the next person's message (#3250). In a shared chat the newest message can be
@@ -305,7 +325,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessageId(read.messages,messages,held.delivery):null;
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
-  writing:offset===0&&(held?held.state==='running':openTurn(messages)&&!isStopRow(read.messages.at(-1))),failedMessage,
+  writing:offset===0&&(held?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 

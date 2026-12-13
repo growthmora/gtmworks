@@ -1,0 +1,6 @@
+{
+ "issue": 3332,
+ "date": "2026-12-13",
+ "en": { "title": "Team chat no longer shows an agent's behind-the-scenes helper notes", "body": "When an agent hands work to helpers in the background, the Team chat now shows only the agent's own replies, not the long internal note the helpers' results come back in." },
+ "ar": { "title": "شات الفريق مبقاش بيعرض ملاحظات المساعدين الداخلية بتاعة الوكيل", "body": "لما الوكيل يدّي شغل لمساعدين في الخلفية، شات الفريق بقى بيعرض ردود الوكيل نفسه بس، مش الملاحظة الداخلية الطويلة اللي نتايج المساعدين بترجع فيها." }
+}
