@@ -153,25 +153,35 @@ test('a Card stopped after two failures whose last Run met the provider\'s usage
 });
 
 // #2984 (wish #3045): a person's Complete is gtmworks's own line on the Engine's completion, "Moved to Done by <name>",
-// with their note after it (where the post went). The Activity names them, not the Agent the closing Run was given to, and
-// shows the note; an Agent's own completion is drawn as before.
+// with their note after it (where the post went), and the same line as a comment under their name. The Activity names
+// them, not the Agent the closing Run was given to, and shows the note; an Agent's own completion is drawn as before. The
+// summary is text an Agent writes too (kanban_complete), so the line alone proves nothing: the comment does, which an
+// Agent cannot write under a person's name (the Engine's kanban_comment writes its own profile).
 test('a Card completed by a person names them in its Activity with the note they wrote, and an Agent\'s completion stays its own', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
-  const done=summary=>{
+  const done=(/** @type {string} */ summary,/** @type {{before?:string,after?:string}} */ comment={})=>{
    const id=kanban.task({title:'Thursday post',status:'done',assignee:profileOf(ads)}).id;
+   if(comment.before) kanban.comment(id,comment.before,`Moved to Done by ${comment.before}`);
    const run=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary,ended_at:5});
    kanban.event(id,'completed',{summary:summary.split('\n')[0]},run.id);
+   if(comment.after) kanban.comment(id,comment.after,`Moved to Done by ${comment.after}`);
    return id;
   };
   const completed=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card.activity.find(event=>event.kind==='completed');
-  const noted=await completed(done('Moved to Done by Mona Adel\n\nPosted: https://www.facebook.com/safwa/posts/1'));
+  const noted=await completed(done('Moved to Done by Mona Adel\n\nPosted: https://www.facebook.com/safwa/posts/1',{after:'Mona Adel'}));
   assert.deepEqual([noted.agent,noted.by,noted.note],[null,'Mona Adel','Posted: https://www.facebook.com/safwa/posts/1']);
-  const bare=await completed(done('Moved to Done by Mona Adel'));
+  const bare=await completed(done('Moved to Done by Mona Adel',{after:'Mona Adel'}));
   assert.deepEqual([bare.agent,bare.by,bare.note],[null,'Mona Adel',null]);
   const own=await completed(done('Wrote the post and checked it.'));
   assert.deepEqual([own.agent?.name,own.by,own.note],['Ads',undefined,undefined]);
+  // An Agent's summary that copies the line is the Agent's: with no comment under that name, with one written before the
+  // completion, or with one under another name, or an Agent's own.
+  for(const comment of [{},{before:'Omar Abdo'},{after:'Mona Adel'},{after:profileOf(seo)}]) {
+   const forged=await completed(done('Moved to Done by Omar Abdo\n\nhttps://example.com/elsewhere',comment));
+   assert.deepEqual([forged.agent?.name,forged.by,forged.note],['Ads',undefined,undefined],JSON.stringify(comment));
+  }
  } finally { await fake.close(); }
 });
 
