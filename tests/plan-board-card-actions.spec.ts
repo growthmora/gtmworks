@@ -485,9 +485,21 @@ test('with Hide votes on, a vote names its voter to that voter alone: on the boa
    expect(read.map(entry=>[entry.kind,entry.person])).toEqual([['card.voted',null],['card.unvoted',null],['card.voted',null]]);
    expect(JSON.stringify(read)).not.toContain(reviewer);
   }
+  // The other votes too and opens the board's Activity on its page, which holds the card's voters: the reviewer's next vote,
+  // by nobody named, reads the board again for them and shows in the open Activity without a reload.
+  expect((await call(other.page.request,'PUT',`cards/${card.id}/vote`)).status).toBe(200);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirPage=other.page.frameLocator('iframe');
+  await expect(theirPage.locator('#live')).toHaveText(en.live);
+  await theirPage.locator('#board-menu-button').click();
+  await theirPage.locator('#menu-activity').click();
+  const someoneVoted=theirPage.locator('#board-menu').getByText(fill(en.didCardVotedHidden,'','Idea').trim());
+  await expect(someoneVoted).toHaveCount(2);
+  for(const method of ['DELETE','PUT']) expect((await call(page.request,method,`cards/${card.id}/vote`)).status).toBe(200);
+  await expect(someoneVoted).toHaveCount(3);
   // Hide votes off: everyone reads who voted, on the socket as in every read.
   expect((await call(page.request,'PATCH',`boards/${board}`,{votesHidden:false})).status).toBe(200);
-  for(const read of await readsOf(other.page.request)) expect(read.map(entry=>entry.person?.id)).toEqual([reviewer,reviewer,reviewer]);
+  for(const read of await readsOf(other.page.request)) expect(read.map(entry=>entry.person?.id).sort()).toEqual([manager,reviewer,reviewer,reviewer,reviewer,reviewer]);
   const shown=await boardSocket(other.context,board);
   sockets.push(shown);
   expect((await call(page.request,'DELETE',`cards/${card.id}/vote`)).status).toBe(200);

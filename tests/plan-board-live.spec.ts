@@ -891,3 +891,61 @@ test('a page drawn by another Add-on than its sockets\' hello says reloads itsel
   expect(read.lists[0].cards.find(one=>one.id===card)?.complete).toBe(true);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3213)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ try {
+  const {board,card}=await boardWith(one.page.request,'Held back meanwhile',['Ideas']);
+  expect((await call(one.page.request,'PATCH',`boards/${board}`,{description:'What the board is for'})).status).toBe(200);
+  // The person's sockets, passed on as they come; their hello says `said.version` once it is set.
+  const said={version:''}, drops:Array<()=>void>=[];
+  await one.context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{
+    const hello=typeof message==='string'?JSON.parse(message):null;
+    socket.send(said.version&&hello?.kind==='hello'?JSON.stringify({...hello,version:said.version}):message);
+   });
+   drops.push(()=>{ socket.close(); server.close(); });
+  });
+  const page=one.page, loads={count:0};
+  page.on('load',()=>{ loads.count++; });
+  /** The sockets drop, and the hello of each one that comes back says `version`. */
+  const upgradeTo=async(version:string)=>{ await expect(page.locator('#live')).toHaveAttribute('data-live','open'); said.version=version; for(const drop of drops.splice(0)) drop(); };
+  const upgradedSays=(state:'waiting'|'kept')=>expect(page.locator('body')).toHaveAttribute('data-addon-upgraded',state);
+  await page.goto(`${addon}/b/${board}`);
+
+  // The card is open, its title drawn and not changed: nothing of the person's is on its way, and the page reloads once.
+  await page.locator(`#canvas [data-card="${card}"]`).click();
+  await expect(page.locator('#card-title')).toHaveValue('One');
+  await upgradeTo('0.0.0-upgraded');
+  await expect.poll(()=>loads.count).toBe(2);
+  await upgradedSays('kept');
+
+  // A new rule open in the Automation editor, its choices kept on the page until Save or Cancel: a newer version waits.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#card-title')).toHaveCount(0);
+  await page.locator('#automation-button').click();
+  await page.locator('#automation-panel #rule-new').click();
+  await upgradeTo('0.0.0-newer');
+  await upgradedSays('waiting');
+  expect(loads.count).toBe(2);
+  // The rule cancelled, the page reloads into it.
+  await page.locator('#automation-panel #rule-cancel').click();
+  await expect.poll(()=>loads.count).toBe(3);
+  await upgradedSays('kept');
+
+  // The board's description emptied in About and left without Save: a newer version waits for it.
+  await page.locator('#board-menu-button').click();
+  await page.locator('#menu-about').click();
+  await page.locator('#board-description').fill('');
+  await page.locator('#board-description').blur();
+  await upgradeTo('0.0.0-newest');
+  await upgradedSays('waiting');
+  expect(loads.count).toBe(3);
+  // Saved, the page reloads into the newest version, the description as it was saved.
+  await page.locator('#save-description').click();
+  await expect.poll(()=>loads.count).toBe(4);
+  await upgradedSays('kept');
+  expect(((await call(page.request,'GET',`boards/${board}`)).body as {description:string}).description).toBe('');
+ } finally { await one.context.close(); }
+});

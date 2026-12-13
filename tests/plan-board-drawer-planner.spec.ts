@@ -877,6 +877,9 @@ test('the Planner\'s days ahead and its settings, an Inbox card dragged to a lis
    await expect(page.locator('#status')).toHaveText(t.saveFailed);
    expect((await drawerOf(request)).cards.find(one=>one.id===refused)?.due).toBeNull();
    await expect(page.locator(`.drawer-card[data-card="${refused}"]`)).toBeVisible();
+   // The refusal reads the Drawer and the Planner again: the next drag starts on the cards that read draws.
+   await settled(page.locator('#drawer-panel'),'the Drawer');
+   await settled(planner,'the Planner');
    // Moved to a shared board in another tab while it is carried, it is let go on a day (#3074): the drop is the Drawer's,
    // so it is refused there, its due date is not set on that board, and the Drawer says so and reads itself again without it.
    const third=planner.locator(`.planner-day[data-day="${weekdays[2]}"]`);

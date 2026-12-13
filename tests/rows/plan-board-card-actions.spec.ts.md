@@ -15,6 +15,7 @@ promise: A Company Member who reads the board but is not on it is refused a vote
 promise: Copy offers Trello's Keep list, the parts the card has in Trello's order, Comments unchecked and Custom Fields checked, with no Stickers, and a copy on the board keeps its Custom Fields' values only when checked; Share's footer says when the card was added beside its number, in the reader's language; Move has a Drawer tab that puts the card at the top of the person's own Drawer, taking off its members who cannot read it, which a Guest or a Company Viewer is not offered (#2940).
 promise: With Voting's Hide votes on, a vote names its voter to that voter alone: two people's board sockets, the board's Activity, the card's history and its share read each tell the other that a vote was cast and taken back with no person; with Hide votes off, everyone reads who voted (#3074).
 promise: A move to another board names the board it was made from (`onBoard`): one whose card another tab moved to a third board since is refused 409 cardMoved and leaves the card there, and one made from the board it is on moves it; Move's board form and its Drawer tab name the board the card was moved from (#3074).
+promise: With Hide votes on, a page whose person voted shows another's vote, by nobody named, in its open Activity without a reload (#3213).
 runtime: 120 s
 also guarded by: plan-board-addon.test.mjs (the QR code, the email address and the socket's mirror message, with no database)
 also guarded by, plan-board-board.spec.ts (the open card's fields)
@@ -23,6 +24,7 @@ decision, extended (#1688)
 decision, extended (#2449)
 decision, extended (#2940)
 decision, extended (#3074)
+decision, extended (#3213)
 
 
 ## Cases

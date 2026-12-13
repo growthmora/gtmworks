@@ -191,5 +191,6 @@
   "collectionNameTooLong": "اسم المجموعة ميزيدش عن ١٠٠ حرف.",
   "inCollection": "في {0}",
   "markCompleteShort": "علّم إنه خلص",
-  "markIncomplete": "علّم إنه لسه مخلصش"
+  "markIncomplete": "علّم إنه لسه مخلصش",
+  "boardVisibilityNeeded": "اختار مين يشوف البورد: إنت بس، الشركة، ولا الكل."
 }
