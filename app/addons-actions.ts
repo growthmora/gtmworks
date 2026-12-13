@@ -8,7 +8,8 @@ import { catalogueAddon, type AddonRow } from '@/lib/addons.mjs';
 // the Role again and keeps to gtmworks's official catalogue (lib/addons.mjs). Nothing here reaches Docker: an install or
 // an update the server must carry out is a request the updater on the host takes (ADR 0058). Each answers the page's
 // rows as the database reads them after it, or a message key.
-type Answer = { rows?: AddonRow[], outcome?: string };
+// `done` says the change was made, though its rows may not have been read again after it.
+type Answer = { rows?: AddonRow[], outcome?: string, done?: boolean };
 const known=(addon:string)=>!!catalogueAddon(addon);
 const refusals=new Set(['addonNotAllowed','addonUnknown','addonNotOn','addonNotInstalled','addonStillOn','addonDataNotConfirmed']);
 
@@ -21,7 +22,7 @@ async function rowsOf(db:Awaited<ReturnType<typeof supabase>>,company:string):Pr
 async function answered(db:Awaited<ReturnType<typeof supabase>>,company:string,error:{message?:string}|null):Promise<Answer> {
  if(error) return {outcome:refusals.has(error.message??'')?error.message:'addonActionFailed'};
  const rows=await rowsOf(db,company);
- return rows?{rows}:{outcome:'addonActionFailed'};
+ return rows?{rows,done:true}:{outcome:'addonDoneUnread',done:true};
 }
 
 export const readAddons=withActionLog('readAddons',async function readAddons(company:string):Promise<Answer> {

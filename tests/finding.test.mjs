@@ -4,14 +4,17 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { INTAKE, areas, fileFinding } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
-// #2903: a finding a session or a workflow files lands in its area's one open `needs-triage` issue. An area is one of the
+// #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
+// (the tests below that file `finding()`, which needs Omar); a fault lands on the area's findings ticket (the tests of #3130). An area is one of the
 // repository's `area:` labels (decision 0178), and the issue is found by its labels, never its title. Proved over a
 // stand-in `gh` that answers only REST calls (tests/fake-github-issues.mjs).
 
-const finding = (more = {}) => ({ area: 'area:apps', title: 'The key field loses its focus on save', body: 'Seen on the Apps page: the field blurs.', source: 'review thread https://example.test/pr/5#r1', ...more });
+// The triage path's finding: one that needs Omar's call, so it holds only what is wrong (`wrong`) and why (#3130).
+const brief = wrong => `**What is wrong**\n${wrong}\n\n**Why**\nA person loses what they typed; Omar decides whether the field keeps it.`;
+const finding = ({ wrong = 'Seen on the Apps page: the field blurs.', ...more } = {}) => ({ area: 'area:apps', title: 'The key field loses its focus on save', body: brief(wrong), source: 'review thread https://example.test/pr/5#r1', needsOmar: true, ...more });
 // The findings' lines as a reader sees them: the hidden identity at each one's end left out.
 const lines = body => body.split('\n').filter(line => /^- \[[ x]\] /.test(line) && !line.includes('**Home.**') && !/^- \[ \] (Nothing|Hermes's|Anything)/.test(line)).map(line => line.replace(/ <!-- finding: \S+ -->$/, ''));
 
@@ -33,7 +36,7 @@ test('an area with no triage issue gets one, titled for its area, labelled needs
 test('a second finding of the area is one more line on the same issue and one more comment, not a second issue', () => {
   const { gh, issues } = fakeGithub();
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh });
-  const second = fileFinding({ repository: 'o/r', finding: finding({ title: 'The list jumps when a key is added', source: 'PR #7, round 2', body: 'It jumps.' }), gh });
+  const second = fileFinding({ repository: 'o/r', finding: finding({ title: 'The list jumps when a key is added', source: 'PR #7, round 2', wrong: 'It jumps.' }), gh });
   assert.equal(second.action, 'added');
   assert.equal(second.number, first.number);
   assert.equal(Object.keys(issues).length, 1);
@@ -49,7 +52,7 @@ test('a second finding of the area is one more line on the same issue and one mo
 test('a finding already listed gets a comment on the issue, not a second line', () => {
   const { gh, issues } = fakeGithub();
   const first = fileFinding({ repository: 'o/r', finding: finding(), gh });
-  const again = fileFinding({ repository: 'o/r', finding: finding({ title: '  the key field  loses its focus on save ', source: 'run https://example.test/run/9', body: 'Again.' }), gh });
+  const again = fileFinding({ repository: 'o/r', finding: finding({ title: '  the key field  loses its focus on save ', source: 'run https://example.test/run/9', wrong: 'Again.' }), gh });
   assert.equal(again.action, 'commented');
   assert.equal(again.number, first.number);
   assert.equal(lines(issues[first.number].body).length, 1);
@@ -131,7 +134,7 @@ test('a finding whose line would push the body past GitHub\'s 65,536 characters 
     if (args.includes('PATCH') && JSON.parse(input).body?.length > 65536) throw new Error('HTTP 422: body is too long (maximum is 65536 characters)');
     return working(args, input);
   }, { settle: working.settle });
-  const filed = fileFinding({ repository: 'o/r', finding: finding({ title: 'A finding with a long enough title to pass the limit', body: 'Its details.' }), gh });
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ title: 'A finding with a long enough title to pass the limit', wrong: 'Its details.' }), gh });
   assert.deepEqual([filed.action, filed.number, filed.full], ['commented', first.number, true]);
   assert.equal(issues[first.number].body, full, 'the body is not written');
   assert.match(issues[first.number].comments.at(-1), /Its details\./);
@@ -306,10 +309,189 @@ test('a title with an emoji cut in half is still filed, and a label spelt with c
 
 test('a body longer than GitHub keeps is cut in its comment, with a line that says so', () => {
   const { gh, issues } = fakeGithub();
-  const filed = fileFinding({ repository: 'o/r', finding: finding({ body: 'x'.repeat(70000) }), gh });
+  const filed = fileFinding({ repository: 'o/r', finding: finding({ wrong: 'x'.repeat(70000) }), gh });
   const [comment] = issues[filed.number].comments;
   assert.ok(comment.length <= 65536, `${comment.length}`);
   assert.match(comment, /cut here/);
+});
+
+// #3130 (Omar's decision 0194): a fault is filed as a complete brief and lands on its area's `ready-for-agent` findings
+// ticket; only a wish or a call for Omar waits in the area's triage issue.
+const faultBody = ({ wrong = 'The key field blurs on save in `app/settings/apps/key-field.tsx:40`.', fix = 'Keep the focus where the save started.', proof = 'tests/settings-apps.spec.ts: the field keeps its focus after a save.', home = 'About people: who typed the key.' } = {}) =>
+  [['What is wrong', wrong], ['The fix', fix], ['Proved by', proof], ['Home', home]].filter(([, text]) => text !== null).map(([part, text]) => `## ${part}\n${text}`).join('\n\n');
+const fault = (more = {}) => ({ area: 'area:apps', title: 'The key field loses its focus on save', source: 'review thread https://example.test/pr/5#r1', category: 'bug', body: faultBody(), ...more });
+const TODAY = '2026-12-13';
+const file = (gh, more, options = {}) => fileFinding({ repository: 'o/r', finding: fault(more), gh, today: TODAY, ...options });
+
+test('a fault without its category, or without any of its four parts, is refused before any call, and the error prints the form', () => {
+  const { gh, calls } = fakeGithub();
+  const refusals = [
+    [{ category: undefined }, /category/],
+    [{ category: 'flaky' }, /category is one of/],
+    [{ body: faultBody({ wrong: null }) }, /\*\*What is wrong\*\*/],
+    [{ body: faultBody({ fix: null }) }, /\*\*The fix\*\*/],
+    [{ body: faultBody({ proof: null }) }, /\*\*Proved by\*\*/],
+    [{ body: faultBody({ home: null }) }, /\*\*Home\*\*/],
+    [{ body: faultBody({ home: '' }) }, /\*\*Home\*\*/],
+    [{ body: faultBody({ wrong: 'The field blurs.' }) }, /the file in its \*\*What is wrong\*\*/],
+    [{ body: 'The field blurs in app/x.tsx.' }, /What is wrong.*The fix.*Proved by.*Home/s],
+  ];
+  for (const [more, reason] of refusals) {
+    assert.throws(() => file(gh, more), error => {
+      assert.match(error.message, reason, JSON.stringify(more));
+      if (!/category is one of/.test(error.message)) assert.ok(error.message.includes(FORM), 'the form is printed');
+      return true;
+    });
+  }
+  assert.equal(calls.length, 0, 'nothing is read or written');
+});
+
+test('a part may be a Markdown heading or a bold line, its text below or on the same line; a heading quoted in a fence is no part', () => {
+  assert.deepEqual(briefParts('**What is wrong:** it blurs in `a.tsx`.\n**The fix**\nkeep it\n### proved by\na test\n```\n## Home\n```\n'), { 'What is wrong': 'it blurs in `a.tsx`.', 'The fix': 'keep it', 'Proved by': 'a test\n```\n## Home\n```' });
+  const { gh } = fakeGithub();
+  assert.equal(file(gh, { body: '**What is wrong.** it blurs in `a.tsx`.\n**The fix.** keep it.\n**Proved by** a test.\n**Home** A removal.' }).action, 'opened');
+});
+
+test('a wish, or a finding for Omar, is accepted with what is wrong and why alone, and refused without either', () => {
+  const { gh, issues } = fakeGithub();
+  const why = '**What is wrong**\nThe board has no dark mode.\n\n**Why**\nOmar decides whether a person sees one.';
+  const wish = file(gh, { category: 'wish', body: why, title: 'A dark board' });
+  assert.equal(wish.kind, 'triage');
+  assert.deepEqual(issues[wish.number].labels, ['needs-triage', 'area:apps', 'wish']);
+  const call = file(gh, { category: undefined, needsOmar: true, body: why, title: 'A paid plan' });
+  assert.deepEqual([call.kind, call.number, call.action], ['triage', wish.number, 'added'], 'the area\'s one triage issue');
+  assert.match(issues[wish.number].comments.at(-1), /Needs Omar's call/);
+  const forOmarFault = file(gh, { needsOmar: true, body: why, title: 'A bug only Omar can settle' });
+  assert.equal(forOmarFault.number, wish.number, 'a bug marked --needs-omar waits for triage too');
+  for (const body of ['**What is wrong**\nIt is missing.', '**Why**\nOmar decides.']) {
+    assert.throws(() => file(gh, { category: 'wish', body }), error => /needs its part \*\*(What is wrong|Why)\*\*/.test(error.message) && error.message.includes(FORM));
+    assert.throws(() => file(gh, { category: undefined, needsOmar: true, body }), /finding for Omar needs/);
+  }
+});
+
+test('a fault opens its area\'s findings ticket when none is open: ready-for-agent, its category and its area, the line, the charter and the check-on-main rule', () => {
+  const { gh, issues } = fakeGithub();
+  const filed = file(gh);
+  assert.deepEqual([filed.action, filed.kind], ['opened', 'fault']);
+  const ticket = issues[filed.number];
+  assert.equal(ticket.title, 'apps: findings of 2026-12-13');
+  assert.deepEqual(ticket.labels, ['ready-for-agent', 'bug', 'area:apps']);
+  assert.ok(ticket.body.includes(TICKET), 'it carries the mark');
+  assert.deepEqual(lines(ticket.body), ['- [ ] The key field loses its focus on save — from review thread https://example.test/pr/5#r1']);
+  assert.match(ticket.body, /## Hermes charter[\s\S]*\*\*Home\.\*\* Each line names its own Home/);
+  assert.match(ticket.body, /checks each line on `main` first/);
+  assert.match(ticket.comments[0], /## The fix\nKeep the focus/);
+  assert.match(ticket.comments[0], /Category: `bug`/);
+  const second = file(gh, { title: 'The list jumps when a key is added' });
+  assert.deepEqual([second.action, second.number], ['added', filed.number], 'the next fault of the area is one more line');
+  assert.equal(lines(ticket.body).length, 2);
+  const enhancement = file(gh, { title: 'The list could sort by name', category: 'enhancement' });
+  assert.equal(enhancement.action, 'opened', 'a fault of the other category opens the area\'s ticket of its own category');
+  assert.deepEqual(issues[enhancement.number].labels, ['ready-for-agent', 'enhancement', 'area:apps']);
+  assert.equal(file(gh, { title: 'And by date', category: 'enhancement' }).number, enhancement.number);
+  assert.equal(lines(ticket.body).length, 2, 'the bug ticket holds bugs alone');
+  const other = file(gh, { area: 'area:ci', title: 'The check step is slow', body: faultBody({ wrong: 'scripts/ci-verdict.mjs reads every run.' }) });
+  assert.notEqual(other.number, filed.number, 'another area has its own ticket');
+  assert.equal(Object.values(issues).filter(issue => issue.labels.includes('needs-triage')).length, 0, 'no fault waits for triage');
+});
+
+test('a fault is never written to the triage issue, nor to a ready-for-agent ticket this script did not open, and a wish never to the ticket', () => {
+  const { gh, issues } = fakeGithub({ 40: { title: 'apps: a ticket by hand', body: '## Acceptance\n\n- [ ] x\n', labels: ['ready-for-agent', 'bug', 'area:apps'], state: 'open', comments: [] } });
+  const intake = file(gh, { category: 'wish', body: '**What is wrong** x\n**Why** y', title: 'Wish' });
+  const ticket = file(gh);
+  assert.notEqual(ticket.number, intake.number);
+  assert.notEqual(ticket.number, 40);
+  assert.equal(issues[40].comments.length, 0);
+  assert.equal(file(gh, { category: 'wish', body: '**What is wrong** x\n**Why** y', title: 'Wish 2' }).number, intake.number);
+});
+
+test('a ticket labelled building is never written: the fault opens the area\'s next ticket', () => {
+  const { gh, issues, calls } = fakeGithub();
+  const first = file(gh);
+  issues[first.number].labels.push('building');
+  const before = JSON.stringify(issues[first.number]);
+  const callsBefore = calls.length;
+  const next = file(gh, { title: 'Another fault' });
+  assert.equal(next.action, 'opened');
+  assert.notEqual(next.number, first.number);
+  assert.equal(JSON.stringify(issues[first.number]), before, 'the ticket being built is not changed');
+  assert.ok(calls.slice(callsBefore).every(({ args }) => !args.some(arg => arg.includes(`/issues/${first.number}`))), 'no call names it');
+  assert.equal(file(gh, { title: 'A third' }).number, next.number, 'and the next fault joins the new ticket');
+});
+
+test('a ticket an open pull request closes is never written: the fault opens the area\'s next ticket', () => {
+  const { gh, issues, pulls } = fakeGithub();
+  const first = file(gh);
+  pulls.push({ body: `Builds the findings.\n\nCloses #${first.number}\n` });
+  const before = JSON.stringify(issues[first.number]);
+  const next = file(gh, { title: 'Another fault' });
+  assert.equal(next.action, 'opened');
+  assert.notEqual(next.number, first.number);
+  assert.equal(JSON.stringify(issues[first.number]), before);
+  // The closing keywords GitHub reads; a mention alone, or another repository's issue, closes nothing here.
+  const read = bodies => [...closedByOpenPulls({ repository: 'o/r', gh: fakeGithub({}, { pulls: bodies.map(body => ({ body })) }).gh })];
+  assert.deepEqual(read(['fixes #3003', 'Resolved: #3004', 'closes o/r#3005', 'Closes https://github.com/o/r/issues/3006', 'See #3007', 'Closes x/y#3008', 'Closes https://github.com/x/y/issues/3009']), [3003, 3004, 3005, 3006]);
+});
+
+test('a ticket taken between the list and the write is not written: the fault opens the next ticket', () => {
+  const { gh: working, issues } = fakeGithub();
+  const first = file(working);
+  const gh = Object.assign((args, input) => {
+    const out = working(args, input);
+    if (args.join(' ').includes('issues?state=open') && !issues[first.number].labels.includes('building')) issues[first.number].labels.push('building');
+    return out;
+  }, { settle: working.settle });
+  const next = file(gh, { title: 'Other' });
+  assert.equal(next.action, 'opened');
+  assert.equal(lines(issues[first.number].body).length, 1);
+  assert.equal(issues[first.number].comments.length, 1);
+});
+
+test('--effort high labels the ticket effort:high, opened or found; a medium finding leaves it as it is', () => {
+  const { gh, issues } = fakeGithub();
+  const first = file(gh);
+  assert.ok(!issues[first.number].labels.includes('effort:high'));
+  file(gh, { title: 'A large one', effort: 'high' });
+  assert.ok(issues[first.number].labels.includes('effort:high'), 'added to the open ticket');
+  issues[first.number].labels.push('building');
+  const next = file(gh, { title: 'Large too', effort: 'high' });
+  assert.deepEqual(issues[next.number].labels, ['ready-for-agent', 'bug', 'area:apps', 'effort:high'], 'opened with it');
+  assert.throws(() => file(gh, { effort: 'low' }), /effort is high/);
+});
+
+test('a fault filed again under the same title is a comment on its ticket, not a second line', () => {
+  const { gh, issues } = fakeGithub();
+  const first = file(gh);
+  const again = file(gh, { title: ' the key field loses its FOCUS on save', source: 'run https://example.test/run/9' });
+  assert.deepEqual([again.action, again.number], ['commented', first.number]);
+  assert.equal(lines(issues[first.number].body).length, 1);
+  assert.match(issues[first.number].comments.at(-1), /met again[\s\S]*run https:\/\/example\.test\/run\/9/);
+});
+
+test('faults filed while GitHub\'s list lags behind a new ticket converge on one ticket', () => {
+  const { gh, issues, lagging } = fakeGithub();
+  const opening = (args, input) => {
+    const out = gh(args, input);
+    if (args.join(' ') === 'api --method POST repos/o/r/issues --input -') lagging.add(JSON.parse(out).number);
+    return out;
+  };
+  const first = file(opening, {}, { settle: () => {} });
+  const second = file(opening, { title: 'Second' }, { settle: () => lagging.clear() });
+  assert.deepEqual([second.action, second.number], ['added', first.number]);
+  const extra = Object.keys(issues).map(Number).find(number => number !== first.number);
+  assert.equal(issues[extra].state_reason, 'duplicate');
+  assert.match(issues[extra].comments.at(-1), /the area's findings ticket/);
+});
+
+test('the areas list names each area\'s open findings ticket beside its triage issue, and not a taken one', () => {
+  const { gh, issues, pulls } = fakeGithub();
+  const ticket = file(gh);
+  assert.deepEqual(areas({ repository: 'o/r', gh }).find(({ name }) => name === 'area:apps').ticket, { number: ticket.number, url: `https://example.test/${ticket.number}` });
+  pulls.push({ body: `Closes #${ticket.number}` });
+  assert.equal(areas({ repository: 'o/r', gh }).find(({ name }) => name === 'area:apps').ticket, undefined);
+  pulls.pop();
+  issues[ticket.number].labels.push('building');
+  assert.equal(areas({ repository: 'o/r', gh }).find(({ name }) => name === 'area:apps').ticket, undefined);
 });
 
 // The command line, with a `gh` on PATH that records its arguments and what it was given on stdin.
@@ -323,14 +505,14 @@ const input = process.argv.includes('--input') ? fs.readFileSync(0, 'utf8') : un
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');
 const line = process.argv.slice(2).join(' ');
 if (line.includes('/labels?')) process.stdout.write(JSON.stringify([{ name: 'area:team-chat', description: 'The Team chat' }, { name: 'bug', description: '' }]));
-else if (line.includes('/issues?')) process.stdout.write('[]');
+else if (line.includes('/issues?') || line.includes('/pulls?')) process.stdout.write('[]');
 else if (line.endsWith('/comments --input -')) process.stdout.write('{"html_url":"https://example.test/77#c"}');
 else process.stdout.write('{"number":77,"html_url":"https://example.test/77"}');
 `);
     chmodSync(join(dir, 'gh'), 0o755);
-    writeFileSync(join(dir, 'body.md'), 'The body, from a file.\n`with` a backtick.');
+    writeFileSync(join(dir, 'body.md'), '## What is wrong\nThe body, from a file.\n`with` a backtick.\n\n## Why\nOmar decides.');
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
-    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'area:team-chat', '--title', 'A title', '--source', 'PR #3', '--body-file', join(dir, 'body.md')], { encoding: 'utf8', env });
+    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'area:team-chat', '--title', 'A title', '--source', 'PR #3', '--body-file', join(dir, 'body.md'), '--needs-omar'], { encoding: 'utf8', env });
     assert.equal(filed.status, 0, filed.stderr);
     assert.match(filed.stdout, /opened #77/);
     const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
@@ -341,8 +523,8 @@ else process.stdout.write('{"number":77,"html_url":"https://example.test/77"}');
     assert.match(comment.body, /`with` a backtick\./);
     const listed = spawnSync('node', ['scripts/finding.mjs', 'areas'], { encoding: 'utf8', env });
     assert.equal(listed.status, 0, listed.stderr);
-    assert.equal(listed.stdout.trim(), 'area:team-chat\tThe Team chat\tno triage issue open');
-    const unknown = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'Team chat ui', '--title', 'A', '--source', 'B'], { encoding: 'utf8', env });
+    assert.equal(listed.stdout.trim(), 'area:team-chat\tThe Team chat\tno triage issue open\tno findings ticket open');
+    const unknown = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'Team chat ui', '--title', 'A', '--source', 'B', '--category', 'wish', '--body', '**What is wrong** a.\n**Why** b.'], { encoding: 'utf8', env });
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /area:team-chat\s+The Team chat/);
     const wrong = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'x'], { encoding: 'utf8', env });
@@ -366,18 +548,55 @@ const line = process.argv.slice(2).join(' ');
 const issue = fs.readFileSync(${JSON.stringify(join(dir, 'issue.json'))}, 'utf8');
 if (line.includes('/labels?')) process.stdout.write(JSON.stringify([{ name: 'area:ci', description: 'CI' }]));
 else if (line.includes('/issues?')) process.stdout.write('[' + issue + ']');
+else if (line.includes('/pulls?')) process.stdout.write('[]');
 else if (line.includes('PATCH')) { process.stderr.write('HTTP 422: body is too long (maximum is 65536 characters)'); process.exit(1); }
 else if (line.endsWith('/comments --input -')) process.stdout.write('{"html_url":"https://example.test/50#c"}');
 else process.stdout.write(issue);
 `);
     chmodSync(join(dir, 'gh'), 0o755);
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
-    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A new finding', '--source', 'PR #3', '--body', 'Details.'], { encoding: 'utf8', env });
+    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A new finding', '--source', 'PR #3', '--body', '**What is wrong** Details.\n**Why** Omar decides.', '--needs-omar'], { encoding: 'utf8', env });
     assert.equal(filed.status, 0, filed.stderr);
     assert.match(filed.stdout, /^commented #50 https:\/\/example\.test\/50\nthe list of #50 is full/);
     const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     assert.equal(calls.filter(call => call.args.includes('PATCH')).length, 0, 'no write of the body is tried');
     assert.match(JSON.parse(calls.find(call => call.args.join(' ').endsWith('/comments --input -')).input).body, /Details\.[\s\S]*is full/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the command files a fault with --category and --effort high on a findings ticket, prints the form, and refuses an incomplete fault with it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finding-fault-'));
+  try {
+    const log = join(dir, 'calls.jsonl');
+    writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const input = process.argv.includes('--input') ? fs.readFileSync(0, 'utf8') : undefined;
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');
+const line = process.argv.slice(2).join(' ');
+if (line.includes('/labels?')) process.stdout.write(JSON.stringify([{ name: 'area:ci', description: 'CI' }]));
+else if (line.includes('/issues?') || line.includes('/pulls?')) process.stdout.write('[]');
+else if (line.endsWith('/comments --input -')) process.stdout.write('{"html_url":"https://example.test/78#c"}');
+else process.stdout.write('{"number":78,"html_url":"https://example.test/78"}');
+`);
+    chmodSync(join(dir, 'gh'), 0o755);
+    writeFileSync(join(dir, 'brief.md'), faultBody({ wrong: '`scripts/ci-verdict.mjs` reads every run.' }));
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
+    const filed = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'Slow verdict', '--source', 'PR #3', '--body-file', join(dir, 'brief.md'), '--category', 'bug', '--effort', 'high'], { encoding: 'utf8', env });
+    assert.equal(filed.status, 0, filed.stderr);
+    assert.match(filed.stdout, /opened #78/);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const created = JSON.parse(calls.find(call => call.args.join(' ') === 'api --method POST repos/o/r/issues --input -').input);
+    assert.match(created.title, /^ci: findings of \d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual(created.labels, ['ready-for-agent', 'bug', 'area:ci', 'effort:high']);
+    const form = spawnSync('node', ['scripts/finding.mjs', 'form'], { encoding: 'utf8', env });
+    assert.equal(form.stdout.trim(), FORM);
+    const incomplete = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A', '--source', 'B', '--body', 'It is slow.', '--category', 'bug'], { encoding: 'utf8', env });
+    assert.equal(incomplete.status, 1);
+    assert.ok(incomplete.stderr.includes(FORM), 'the form is printed');
+    const flagLast = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A', '--source', 'B', '--body', '**What is wrong** a\n**Why** b', '--needs-omar'], { encoding: 'utf8', env });
+    assert.equal(flagLast.status, 0, flagLast.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
