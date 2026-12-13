@@ -182,8 +182,16 @@ work_sandbox_tag=gtmworks-work-sandbox:local
 # the registry again: an automatic update downloaded it before its last quiet check (scripts/get.sh automatic_images), and
 # a registry that is slow or does not answer neither widens the gap before the Engines' recreation nor fails the run
 # (#3195). A reference without a digest is pulled as before.
+# Whether Docker holds the image for the platform it runs (#3212): a digest pulled once with --platform for another one
+# resolves to that foreign image, which this host cannot run, so a held image counts only when its platform is the
+# server's. Either platform it cannot read counts as not held, and the image is pulled as before.
+held_for_host() {
+  held_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$1" 2> /dev/null) && [ -n "$held_platform" ] || return 1
+  host_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) && [ -n "$host_platform" ] || return 1
+  [ "$held_platform" = "$host_platform" ]
+}
 pull_unless_held() {
-  case "$1" in *@sha256:*) if docker image inspect --format present "$1" > /dev/null 2>&1; then return 0; fi;; esac
+  case "$1" in *@sha256:*) if held_for_host "$1"; then return 0; fi;; esac
   docker pull "$1"
 }
 work_sandbox_image() {

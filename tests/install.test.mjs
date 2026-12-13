@@ -354,11 +354,12 @@ esac
 // #3195: an automatic update downloads its images before its last quiet check (scripts/get.sh automatic_images), so the
 // installer it runs pulls neither the release image nor the work sandbox image when Docker already holds it by the
 // digest the release pins: a pull by digest still asks the registry, which would widen the gap before the Engines'
-// recreation and fail the update while the registry does not answer. An image Docker lacks is pulled as before.
+// recreation and fail the update while the registry does not answer. An image Docker lacks is pulled as before, and so
+// is one it holds for another platform than its own (#3212): this host could not run it.
 test('a release update pulls neither the release image nor the work sandbox image Docker already holds by digest', t => {
  const image=`ghcr.io/${repository}:1.2.3@sha256:${'a'.repeat(64)}`;
  const sandboxImage=`ghcr.io/${repository}-sandbox:1.2.3@sha256:${'b'.repeat(64)}`;
- const update=held=>{
+ const update=(held,heldPlatform='linux/amd64')=>{
   const directory=mkdtempSync(join(tmpdir(),'gtmworks-held-images-'));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   for(const folder of ['bin','lib','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
@@ -368,8 +369,9 @@ test('a release update pulls neither the release image nor the work sandbox imag
   writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
- # Whether Docker holds an image, answered from HELD.
- 'image inspect --format present '*) case " $HELD " in *" $5 "*) exit 0;; esac; exit 1;;
+ # Whether Docker holds an image, answered from HELD, and the platform it holds it for (HELD_PLATFORM) and runs (#3212).
+ 'image inspect --format {{.Os}}/{{.Architecture}} '*) case " $HELD " in *" $5 "*) echo "$HELD_PLATFORM"; exit 0;; esac; exit 1;;
+ 'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64;;
  *' ps -q --status running worker') echo worker-id;;
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
  *'.State.Health.Status'*) echo healthy;;
@@ -386,7 +388,7 @@ esac
   const commands=join(directory,'commands');
   writeFileSync(commands,'');
   const result=spawnSync('sh',['install.sh','update'],{cwd:directory,encoding:'utf8',
-   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GH_TOKEN:'',HELD:held.join(' ')}});
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GH_TOKEN:'',HELD:held.join(' '),HELD_PLATFORM:heldPlatform}});
   return {...result,lines:readFileSync(commands,'utf8').split('\n')};
  };
  const extracted=line=>line.startsWith('run --rm --user ')&&line.includes(` ${image} sh -ec `);
@@ -400,6 +402,10 @@ esac
  assert.equal(cold.status,0,cold.stderr);
  assert.deepEqual(cold.lines.filter(line=>line.startsWith('pull ')),[`pull ${image}`,`pull ${sandboxImage}`],'an image Docker lacks is pulled');
  assert.ok(cold.lines.findIndex(line=>line===`pull ${image}`)<cold.lines.findIndex(extracted),'the release image is pulled before its files are extracted');
+ const foreign=update([image,sandboxImage],'linux/arm64');
+ assert.equal(foreign.status,0,foreign.stderr);
+ assert.deepEqual(foreign.lines.filter(line=>line.startsWith('pull ')),[`pull ${image}`,`pull ${sandboxImage}`],'an image held for another platform is pulled');
+ assert.ok(foreign.lines.findIndex(line=>line===`pull ${image}`)<foreign.lines.findIndex(extracted),'the release image is pulled before its files are extracted');
 });
 
 // #1058: a source update to v0.3.0, the newest release whose worker still moves Agents, must be allowed to pass through
