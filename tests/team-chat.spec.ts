@@ -383,6 +383,38 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
 
+// #2434: the page's own read of the session saw the Run fail first, and only then did the live read bring the Turn's end.
+// The read that end asks for names no Run any more, and the session alone guesses the Agent is still writing a turn with
+// no reply: the page knows this turn was not answered, so its Stop goes at once, not after that read's retries. The live
+// read is held until the page says the turn was not answered, then gives one Turn: a line it waits on, and its end.
+test('a failed turn whose live end comes after the page read it as not answered lets the Stop go at once',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ let notAnswered=()=>{}; const said=new Promise<void>(resolve=>{ notAnswered=resolve; });
+ let held=false;
+ await page.route('**/api/team-chat-live?**',async route=>{
+  if(held) { await route.continue(); return; }
+  held=true; await said;
+  await route.fulfill({status:200,contentType:'application/x-ndjson',body:`${JSON.stringify({wait:'Thinking'})}\n${JSON.stringify({end:'ended',outcome:'failed'})}\n`});
+ });
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Unanswered again');
+ const note=page.getByText('The Agent did not answer this turn');
+ await expect(note).toBeVisible({timeout:15000});
+ await expect.poll(()=>held,'the live read is held').toBe(true);
+ // The live Turn is drawn, its Stop with it, before its end lets them go: noted as it happens, since it may last a moment.
+ await page.evaluate(()=>{
+  const seen=window as unknown as {stopSeen?:boolean};
+  const look=()=>{ if(document.querySelector('.composer__send.is-stop')) seen.stopSeen=true; };
+  new MutationObserver(look).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+ });
+ notAnswered();
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {stopSeen?:boolean}).stopSeen===true),'the live Turn drew its Stop').toBe(true);
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0,{timeout:5000});
+ await expect(note).toBeVisible();
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+});
+
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);

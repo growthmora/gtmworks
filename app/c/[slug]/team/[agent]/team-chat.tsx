@@ -117,8 +117,20 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
   for(const id of repliesIn(body.messages)) seenReplies.current.add(id);
   covered(body.messages);
+  // The Run this page started is its own answer: once a read sees it ended, the session speaks for the chat again, and a
+  // Run that ended with no reply marks its turn as not answered. Whichever read sees it first (the poll's, or the live
+  // Turn's end) records it, so a read after it, which no longer names the Run and gets the session's aged guess that the
+  // Agent is writing, does not take that turn for an open one (#2434).
+  const newestId=body.messages.at(-1)?.id??null;
+  if(failedTurnRef.current!==null&&newestId!==failedTurnRef.current) { setFailedTurn(null); failedTurnRef.current=null; }
+  if(run.current&&!body.writing) {
+   if(body.failed) { setFailedTurn(newestId); failedTurnRef.current=newestId; }
+   run.current=null;
+  }
   return body;
  };
+ // The newest message is a turn of this reader's that ended with no reply: the session's guess that it is open is not used.
+ const failedNewest=(messages:ConversationMessage[])=>failedTurnRef.current!==null&&messages.at(-1)?.id===failedTurnRef.current;
  const syncRef=useRef(sync); useEffect(()=>{ syncRef.current=sync; });
 
  // The session is read while the page is open: every couple of seconds while a turn is open, and every five seconds
@@ -139,16 +151,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      if(body) {
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
       // a failed or stopped turn does not keep a page asking twice a second.
-      const newestId=body.messages.at(-1)?.id??null;
-      const stuck=failedTurnRef.current!==null&&newestId===failedTurnRef.current;
-      if(failedTurnRef.current!==null&&newestId!==failedTurnRef.current) { setFailedTurn(null); failedTurnRef.current=null; }
-      if(run.current) {
-       // The Run this page started is its own answer: once it ended, the session speaks for the chat again.
-       if(!body.writing) {
-        if(body.failed) { setFailedTurn(newestId); failedTurnRef.current=newestId; }
-        run.current=null;
-       }
-      }
+      const stuck=failedNewest(body.messages);
       if(body.writing&&!open&&!stuck) { setOpen(true); return; }
       if(open&&Date.now()-started>pollFor) { setOpen(false); return; }
       if((!body.writing||stuck)&&!sentRef.current.length&&open) { setOpen(false); return; }
@@ -175,7 +178,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
   if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
   // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
-  return body.writing&&!body.failed?'again':'read';
+  // A turn of this reader's that ended unanswered is not open, whatever the session's guess (#2434): the Stop goes with it.
+  return body.writing&&!body.failed&&!failedNewest(body.messages)?'again':'read';
  }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.

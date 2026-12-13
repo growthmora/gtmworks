@@ -45,11 +45,16 @@ test.afterAll(async()=>{ await fake?.close(); });
 // The page's own request: when its first byte left the server, in ms from the request's start, and when the last load
 // began. A page that waits on the held Engine sends no first byte while the read is held, so the quickest load is the
 // page's own: the other lanes' load can slow one load past half a second, and never makes a page that waits on the Engine
-// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute.
-async function firstByte(page:Page,address:string) {
+// pass (#971). The page is loaded again while its first byte was slow, for at most half a minute. `fresh` runs before each
+// load, the page before it settled: a load left behind keeps its Engine reads held on the server (the route reads on when
+// the browser leaves), and one answered at last past `drawnWithin` was kept by the web process, so a later load drew
+// that part from it with no "Reading…" line (#1565: Learning, on two runs of 2026-12-13). A save before each load makes
+// every read begun before it one that is never kept (lib/settings-part-kept.mjs `keepRead`).
+async function firstByte(page:Page,address:string,fresh:()=>Promise<void>) {
  let quickest=Infinity, began=Date.now();
  await expect.poll(async()=>{
   await settled(page);
+  await fresh();
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
@@ -76,17 +81,26 @@ async function settled(page:Page) {
 // Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine, as a
 // slow Engine answers at last: a page that waits for it still misses the budget, and the reads of the loads before the
 // measured one do not pile up on the server. The limit is a deadline the runtime keeps (`AbortSignal.timeout`), not a
-// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken.
+// wait of the test's. A read after the release answers at once. `count` is how many reads the hold has taken. `aside`
+// runs work whose own Engine reads are not held (a save that drops what the web process kept); reads held already stay held.
+// A read is a GET, or the one call gtmworks's plugin answers many reads in (#2478), a POST: Learning reads its Skills and
+// learning graph that way alone, so a hold of GETs never held it, and its read landed before its "Reading…" line was
+// looked for (#1565, two runs of 2026-12-13).
+const batchedReads=/^\/api\/plugins\/gtmworks\/reads(\?|$)/;
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
- const held={count:0,release:()=>release()};
- fake.settings.managedDelay=method=>{
-  if(method!=='GET') return null;
+ const hold=(method:string,path:string)=>{
+  if(method!=='GET'&&!(method==='POST'&&batchedReads.test(path))) return null;
   held.count++;
   const answeredAtLast=new Promise<void>(answer=>{ AbortSignal.timeout(drawnWithin).addEventListener('abort',()=>answer()); });
   return Promise.race([gate,answeredAtLast]);
  };
+ const held={count:0,release:()=>release(),aside:async(work:()=>Promise<void>)=>{
+  fake.settings.managedDelay=null;
+  try { await work(); } finally { fake.settings.managedDelay=hold; }
+ }};
+ fake.settings.managedDelay=hold;
  return held;
 }
 // The most Engine-backed reads of Settings open at once in one page load: a load drops what the page before it left open.
@@ -139,18 +153,18 @@ test('with every management read held until the page has drawn, each Settings pa
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
   // A save written to the Engine drops what the web process kept of this Company's parts (#2477, lib/settings-part-kept.mjs),
-  // so each page below reads its parts from the Engine again, as a first open does.
-  await dropKept(page,company,lead);
-  holding=holdReads();
-  const {ms,began}=await firstByte(page,each.address);
+  // so each load below reads its parts from the Engine again, as a first open does: before every load, not once, so no
+  // read a load before it left held is kept and drawn by it (#1565).
+  const hold=holding=holdReads();
+  const {ms,began}=await firstByte(page,each.address,()=>hold.aside(()=>dropKept(page,company,lead)));
   expect(ms,`${each.name}: first byte`).toBeLessThan(500);
   await expect(each.stored(page),`${each.name}: what gtmworks stores`).toBeVisible();
   expect(Date.now()-began,`${each.name}: drawn without the Engine`).toBeLessThan(drawnWithin);
   // A part's read reaches the Engine after the page has drawn and asked for it; an app's test is not a read (a POST).
-  if(each.name!=='Company'&&each.name!=='Apps') await expect.poll(()=>holding!.count,`${each.name}: an Engine read held`).toBeGreaterThan(0);
+  if(each.name!=='Company'&&each.name!=='Apps') await expect.poll(()=>hold.count,`${each.name}: an Engine read held`).toBeGreaterThan(0);
   // Each part the Engine backs says it is being read, and takes its line's place once its read lands.
   if(each.name!=='Company') await expect(reading.first(),`${each.name}: reading`).toBeVisible();
-  holding.release();
+  hold.release();
   await expect(reading,`${each.name}: filled in`).toHaveCount(0,{timeout:60000});
   await expect(each.filled(page).first()).toBeVisible();
   expect(asked.filter(address=>address===addressOf(each.address)),`${each.name}: drawn once`).toEqual([]);
