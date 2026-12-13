@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 # because the time is the machine unpacking the layers, not their download, and restoring the mirror cost 20–27 s more.
 #   images   every image the install proof pulls: the compose file, the Engine template, the fixed older releases' own
 #            mailbox, the app's build bases and the checks' helper images
-#   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first
+#   start    start the machine on 127.0.0.1:2375, removing what an earlier run on a reused runner left first; it reads
+#            Docker Hub through Google's mirror for availability, not speed (#3159), unlike the cache rejected above
 #   stop     remove the machine, whatever of it is there
 machine=tcp://127.0.0.1:2375
 
