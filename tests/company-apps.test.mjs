@@ -46,7 +46,7 @@ const helperRow={agent:helper,name:'Helper',connection:'f0000000-0000-0000-0000-
 // The person's own session as the database answers it: is_company_owner, company_engine_target, the three app
 // functions, and the sign-ins row-level security shows an Owner. The service role only reads the Connection's key.
 function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow]}) {
- const asked=[]; const logged=[]; const calls=[];
+ const asked=[]; const logged=[]; const calls=[]; const loggedAt=new WeakMap();
  // #3042: `logFails` Activity log writes fail before one is written again.
  const control={logFails:0};
  const db={rpc:async(name,args)=>{
@@ -68,7 +68,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    // As the database writes it: an empty key list is no keys (nullif, #2908).
-   if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
+   if(name==='record_app_disconnected') { const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]; loggedAt.set(row,Date.now()); logged.push(row); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
    if((name==='record_app_connected'||name==='record_app_connected_missing')&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_connected') { logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:null,error:null}; }
@@ -77,6 +77,8 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='record_app_connected_missing') {
     const latest=logged.filter(row=>(row[0]==='app_connected'||row[0]==='app_disconnected')&&row[1]===args.app_key&&row[2]===args.agent).at(-1);
     if(latest?.[0]==='app_connected') return {data:false,error:null};
+    // #3111: a turn-off logged since the step began writes no line.
+    if(latest&&typeof args.began==='string'&&(loggedAt.get(latest)??0)>=Date.parse(args.began)) return {data:false,error:null};
     logged.push(['app_connected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]); return {data:true,error:null};
    }
    return {data:null,error:{message:'unexpected'}};
@@ -865,6 +867,51 @@ test('an Add whose Activity line failed answers added with its line missing, and
  } finally { await fake.close(); }
 });
 
+// #3111: the missing line's write passes when the Add began, before its profile read, so a turn-off logged since writes none.
+test('an Add that finds its server on asks for the missing line with the time it began', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const add=()=>changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'});
+  omar.control.logFails=1;
+  await add();
+  const before=Date.now();
+  assert.deepEqual(await add(),{status:200,body:{key:'my-crm',state:'had',log:'written'}});
+  const began=omar.calls.find(([name])=>name==='record_app_connected_missing')?.[1].began;
+  assert.equal(typeof began,'string');
+  assert.ok(Date.parse(began)>=before-1000&&Date.parse(began)<=Date.now(),'the time the Add began');
+ } finally { await fake.close(); }
+});
+
+// #3111: a preset's App page (Odoo) has no Add for an Agent that has the server on, so the missing line is finished there by
+// its own step: it checks the server is on for that Agent in its profile and writes the line, sending no key again.
+test('the App page finishes an Add whose line is missing: written once while on, refused once off', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  omar.control.logFails=1;
+  assert.deepEqual((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'My CRM',url:'https://crm.example/mcp',kind:'none'})).body.log,'missing');
+  const record=()=>changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'my-crm',action:'record'});
+  assert.deepEqual(await record(),{status:200,body:{log:'written'}},'the missing line is written');
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+  assert.equal(typeof omar.calls.find(([name])=>name==='record_app_connected_missing')?.[1].began,'string','with the time the step began');
+  assert.deepEqual(await record(),{status:200,body:{log:'present'}},'a second press writes none');
+  assert.deepEqual(omar.logged,[['app_connected','my-crm',lead]]);
+  // A step for an Agent with no Agent named, or an App gtmworks connects itself, is no such step.
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,app:'my-crm',action:'record'}),{status:400,body:{error:'appsInvalid'}});
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'klaviyo',action:'record'}),{status:400,body:{error:'appsInvalid'}});
+  assert.deepEqual(await changeCompanyApp(omar.db,{company,agent:lead,person:owner,app:'my-crm',action:'disconnect'}),{status:200,body:{status:'off'}});
+  const count=omar.calls.filter(([name])=>name==='record_app_connected_missing').length;
+  assert.deepEqual(await record(),{status:409,body:{error:'appsLogNotOn'}},'a server off for that Agent writes no line');
+  assert.equal(omar.calls.filter(([name])=>name==='record_app_connected_missing').length,count,'the database is not asked');
+  // A member who is not an Owner writes nothing.
+  const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
+  assert.deepEqual(await changeCompanyApp(someone.db,{company,agent:lead,person:member,app:'my-crm',action:'record'}),{status:403,body:{error:'appsNotAllowed'}});
+ } finally { await fake.close(); }
+});
+
 // #3042: a list whose every Engine call answered can still hold an Agent whose own read failed (a settings body that is no
 // JSON, #3071): that Agent has no state in it, so the list is no read to keep over a whole one.
 test('a Company Apps list in which one Agent\'s own read failed is not a good read', async () => {
@@ -878,6 +925,25 @@ test('a Company Apps list in which one Agent\'s own read failed is not a good re
   const partial=await measuredRead(()=>readCompanyApps(omar.db,{company,test:false}));
   assert.deepEqual(partial.value?.find(app=>app.key==='klaviyo')?.agents.map(agent=>[agent.name,agent.state]),[['Lead','off'],['Writer',null]],'Writer\'s read failed');
   assert.equal(partial.good,false,'a partial list is not good');
+ } finally { await fake.close(); }
+});
+
+// #3111: the main profile reads its own catalogue, so its settings were not checked: a body that is no JSON read as found
+// with its own servers missing, a partial list that could be kept over a whole one. It is a failed read.
+test('a main profile whose settings body is no JSON is a failed Apps read, never a found one without its servers', async () => {
+ const fake=await engineServing(company);
+ try {
+  makeProfile(fake,companyProfile(company));
+  fake.settings.profiles.get(companyProfile(company)).config.mcp_servers={'my-crm':{url:'https://crm.example/mcp',enabled:true}};
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
+  const whole=await measuredRead(()=>readCompanyApps(omar.db,{company,test:false}));
+  assert.equal(whole.value?.some(app=>app.key==='my-crm'),true,'its own server is listed');
+  fake.settings.configGarbleAt.set(companyProfile(company),1);
+  const read=await readApps({address:fake.address,managementAddress:fake.managementAddress,profile:companyProfile(company),key:'test-only-key'},{test:false});
+  assert.deepEqual(read,{state:'failed',apps:null},'the main profile\'s own read fails');
+  fake.settings.configGarbleAt.set(companyProfile(company),1);
+  const garbled=await measuredRead(()=>readCompanyApps(omar.db,{company,test:false}));
+  assert.equal(garbled.value,null,'no list without the main profile\'s servers, so none replaces a kept one');
  } finally { await fake.close(); }
 });
 

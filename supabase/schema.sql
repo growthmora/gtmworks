@@ -6864,7 +6864,7 @@ begin
     when new.action in ('app_connected','app_disconnected','app_keys_replaced') then jsonb_build_object('app',new.app)
      ||case when new.agent_id is null then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
      ||case when new.env_names is null then '{}'::jsonb else jsonb_build_object('keys',to_jsonb(new.env_names)) end
-     ||jsonb_strip_nulls(jsonb_build_object('was',new.app_was,'now',new.app_now))
+     ||jsonb_strip_nulls(jsonb_build_object('was',new.app_was,'now',new.app_now,'recorded_later',case when new.app_recorded_later then true end))
     when new.action in ('tool_key_entered','tool_key_replaced','tool_key_removed') then jsonb_build_object('keys',to_jsonb(new.env_names))
     when new.action='business_line_made' then jsonb_build_object('slug',new.line_slug,'name',new.new_name)
     when new.action='business_line_edited' then jsonb_build_object('slug',new.line_slug,'old_name',new.old_name,'name',new.new_name)
@@ -9499,6 +9499,19 @@ ALTER FUNCTION public.record_app_connected(c uuid, app_key text, agent uuid, env
 --
 
 CREATE FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select public.record_app_connected_missing(c,app_key,agent,env_names,null::timestamptz);
+$$;
+
+ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+
+--
+-- Name: record_app_connected_missing(uuid, text, uuid, text[], timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -9510,19 +9523,21 @@ begin
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=record_app_connected_missing.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_connected_missing:'||c::text||':'||app_key||':'||agent::text,0));
  -- A line the Apps screen wrote names its Agent on its audit row; one the main Agent wrote names it on the log row.
- select g.action, g.details->>'now' as now into latest from public.company_log g
+ select g.action, g.details->>'now' as now, g.created_at into latest from public.company_log g
   left join public.company_audit a on g.source='company_audit' and a.id=g.source_id
   where g.company_id=c and g.subject='company' and g.action in ('app_connected','app_disconnected') and g.details->>'app'=app_key
    and coalesce(g.agent_id,a.agent_id)=record_app_connected_missing.agent
   order by g.created_at desc, g.id desc limit 1;
  if latest.action='app_connected' then return false; end if;
- insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was)
+ -- A turn-off or removal logged since the step began came after its profile read: the App may be off now.
+ if latest.action='app_disconnected' and began is not null and latest.created_at>=began then return false; end if;
+ insert into public.company_audit(company_id,actor_id,action,app,agent_id,env_names,app_was,app_recorded_later)
   values (c,auth.uid(),'app_connected',app_key,record_app_connected_missing.agent,nullif(record_app_connected_missing.env_names,'{}'),
-   case when latest.now in ('off','absent') then latest.now else 'absent' end);
+   case when latest.now in ('off','absent') then latest.now else 'absent' end,true);
  return true;
 end $_$;
 
-ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: record_app_disconnected(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13907,7 +13922,9 @@ CREATE TABLE public.company_audit (
     board_slug text,
     app_was text,
     app_now text,
+    app_recorded_later boolean,
     CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text, 'live_voice_on'::text, 'live_voice_off'::text, 'board_made'::text, 'board_renamed'::text, 'board_deleted'::text, 'board_exported'::text, 'board_imported'::text]))),
+    CONSTRAINT company_audit_app_recorded_later CHECK (((app_recorded_later IS NULL) OR (app_recorded_later AND (action = 'app_connected'::text)))),
     CONSTRAINT company_audit_app_states CHECK ((((app_was IS NULL) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text])) AND (app_was = ANY (ARRAY['absent'::text, 'off'::text, 'on'::text])))) AND ((app_now IS NULL) OR ((action = 'app_disconnected'::text) AND (app_now = ANY (ARRAY['absent'::text, 'off'::text])))))),
     CONSTRAINT company_audit_board_slug CHECK (
 CASE
@@ -22521,6 +22538,13 @@ GRANT ALL ON FUNCTION public.record_app_connected(c uuid, app_key text, agent uu
 
 REVOKE ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[]) TO authenticated;
+
+--
+-- Name: FUNCTION record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_app_connected_missing(c uuid, app_key text, agent uuid, env_names text[], began timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION record_app_disconnected(c uuid, app_key text); Type: ACL; Schema: public; Owner: postgres
