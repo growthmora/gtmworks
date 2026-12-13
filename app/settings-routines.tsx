@@ -35,6 +35,11 @@ export function revealRoutine(row:HTMLElement|null,focus=false) {
  if(focus) (row.querySelector<HTMLElement>(':scope > .switch')??row).focus({preventScroll:true});
 }
 
+// The Routine an add in Settings just made, until its row is drawn and marked (#1782). Kept out of the list's own state:
+// the read that draws the row is, at Settings' own address, the page read afresh under a new address (app/settings-redraw.ts),
+// which draws the list anew and would forget a ref of its own (#3140).
+let justMade:{company:string,id:string}|null=null;
+
 // Recurring tasks (#31; design-reference/app.js: sovRoutinesHTML, routineRowHTML). Every Routine of every Agent the
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
@@ -56,18 +61,17 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  },[adding]);
  // The row the add made is drawn when the page is read again; then it is brought into view and marked, its switch focused
  // (#1782), so a Routine added to an Agent far down the list is found without a search. The mark starts with the row, not
- // with the answer, so a slow read does not eat its moment.
+ // with the answer, so a slow read does not eat its moment. What was made is kept beside the list (`justMade`), since
+ // that read can draw the list anew.
  const [flash,setFlash]=useFlash();
- const made=useRef<string|null>(null);
- const revealed=useRef<string|null>(null);
  useEffect(()=>{
-  const id=made.current;
-  if(!id||revealed.current===id) return;
+  const id=justMade?.company===company?justMade.id:null;
+  if(!id) return;
   if(!agents.some(agent=>agent.routines?.some(routine=>routine.id===id))) return;
   const row=document.getElementById(`rt-${id}`)?.closest<HTMLElement>('.rt-row');
   if(!row) return;
-  revealed.current=id; setFlash(id); revealRoutine(row,true);
- },[agents,setFlash]);
+  justMade=null; setFlash(id); revealRoutine(row,true);
+ },[company,agents,setFlash]);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
  const addable=agents.filter(agent=>agent.state==='found');
@@ -76,7 +80,7 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const unread=agents.filter(agent=>agent.state!=='found');
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ if(routine) made.current=routine.id; }}/>}
+   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id}:null; }}/>}
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
