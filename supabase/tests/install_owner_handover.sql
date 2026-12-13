@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(18);
 -- #2685: the server's command (the service role) hands the install to another Administrator and refuses anyone else; the
 -- former owner can then delete their account; a deleted (banned) account cannot claim an invitation open for its email.
 -- In the seed Omar (…0001) owns the install and is the only Administrator of every Company; Manager (…0002) is made an
@@ -32,6 +32,14 @@ select lives_ok($$select public.delete_my_account()$$,'an Administrator who is n
 reset role;
 set local role service_role;
 select throws_ok($$select public.set_install_owner('20000000-0000-0000-0000-000000000003')$$,'42501','installOwnerNotAdministrator','a recipient whose Delete account committed is refused');
+reset role;
+-- #3127: a closed (banned) account is refused even while it still holds an active Owner membership, as a Company add
+-- that raced its Delete account could once leave it.
+select set_config('request.jwt.claim.sub','',true);
+update public.members set role='owner', removed_at=null where person_id='20000000-0000-0000-0000-000000000005';
+update auth.users set banned_until='2999-12-31 00:00:00+00' where id='20000000-0000-0000-0000-000000000005';
+set local role service_role;
+select throws_ok($$select public.set_install_owner('20000000-0000-0000-0000-000000000005')$$,'42501','installOwnerNotAdministrator','a closed account that still holds an active Owner membership is refused');
 reset role;
 select ok(pg_get_functiondef('public.set_install_owner(uuid)'::regprocedure) ~ 'removed_at is null\s+for share','the handover locks the recipient''s active Administrator memberships against Delete account');
 set local role service_role;
