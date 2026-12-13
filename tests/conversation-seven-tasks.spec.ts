@@ -51,11 +51,15 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
 const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
 const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
-// The newest row the fake Engine keeps for the Conversation's session, in ms: the reply's own time.
-const lastStoredAt=async(conversation:string)=>{
- const stored=await storedOf(conversation);
- const messages=(fake.settings.sessions.get(stored)?.messages??[]) as {timestamp?:number}[];
- return Math.max(0,...messages.map(message=>Number(message.timestamp)||0))*1000;
+// Whether the sidebar's own read (/api/sidebar, what the list on every page is drawn from) says the Conversation is
+// unread for Nour. It dates the row by what the web server heard, on the server's clock (lib/sidebar.mjs, conversationAt),
+// so it is the one answer a test can wait on: the fake Engine's own times run on the real clock, behind the lane's (#2050).
+const unreadInSidebar=async(page:Page,conversation:string)=>{
+ const answer=await page.request.get(`/api/sidebar?company=${company}&person=${nour}`);
+ if(!answer.ok()) return 'unanswered';
+ const {chats}=await answer.json() as {chats:{id:string,unread?:boolean}[]|null};
+ const chat=chats?.find(each=>each.id===conversation);
+ return chat?!!chat.unread:'unlisted';
 };
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
@@ -383,11 +387,9 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
  // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
- const replyAt=await lastStoredAt(conversation);
- await expect.poll(async()=>{
-  const [left]=await laneRowsAsync<{read_at:string|null}>(`select read_at from public.conversations where id='${conversation}'`);
-  return left?.read_at?Date.parse(left.read_at):0;
- },{timeout:20000}).toBeGreaterThan(replyAt);
+ // The Turn's end is heard after its reply is drawn, and the read must cover it too: the wait is on the sidebar's own
+ // answer, which dates the row by the last thing the server heard, not on the database's read time against the reply's.
+ await expect.poll(()=>unreadInSidebar(page,conversation),{timeout:30000}).toBe(false);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});
