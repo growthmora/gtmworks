@@ -6,6 +6,7 @@ promise; since #2082 any Member who may write stops a Turn through the watch and
 promise; since #2083 an Agent's question and Permission request are drawn as cards for every Member and answered there, the first of two answers at once counts and both Members see who answered, a Viewer sees the cards with no way to answer and the route refuses one; since #2084 a Member attaches, pastes or drops a file with a message, the Agent reads it, every Member sees it, a Viewer cannot and gtmworks keeps no copy.
 promise; since #3122 the stored stop and answer rows name the Bot Chat session the Engine took them in.
 promise; since #2434 a failed turn says it was not answered and drops its Stop at once, whichever read sees the Run end first (the page's own or the live Turn's end), and a read that named no Run never ends it.
+promise; since #3250 a failed turn is said under the message its Run delivered, never under another Member's newer one, which goes on being answered.
 runtime: 60 s
 also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
 also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
@@ -19,6 +20,7 @@ decision, extended (#2081)
 decision, extended (#2082)
 decision, extended (#2083)
 decision, extended (#2084)
+decision, extended (#3250)
 decision, extended (#2725)
 decision, extended (#2745)
 decision, extended (#2434)
@@ -38,6 +40,7 @@ decision, extended (#3244)
 | `team-chat.spec.ts` "a turn the Agent could not answer stops saying it is writing, and says it was not answered" | stays | New (#1027): a failed Run's state, named by the sender's page, ends the writing line and shows one line that it was not answered. |
 | `team-chat.spec.ts` "a failed turn whose live end comes after the page read it as not answered lets the Stop go at once" | stays | New (#2434): the page's own read sees the Run fail before the live read brings the Turn's end (the live read held, then given one Turn); the read that end asks for names no Run, and the session's aged guess says the Agent is writing, yet the Stop goes at once and the not-answered line stays. Before the fix the Stop stayed through that read's retries, about fifteen seconds. |
 | `team-chat.spec.ts` "a read sent before the send answered does not end the Run, and the failed turn still says it was not answered" | stays | New (#2434): a read of the session sent while the send is on its way names no Run and lands after the send's answer saying no one writes (held by the test, answered as the session was before the message was stored); the page keeps its Run, a later read names it, and the failed turn says it was not answered with no Stop. Before the fix the page let the Run go on that read and never said so: 1 of 50 CI repeats, reproduced 1 of 50 locally under load. |
+| `team-chat.spec.ts` "a failed turn is said under its own message, while another Member's newer message goes on being answered" | stays | New (#3250): the failed Run is tied to its own message by its delivery, so another Member's newer message is neither called not answered nor kept from its writing line. |
 | `team-chat.spec.ts` "the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other" | stays | New (#2081): an Agent that is no Agent of the Company answers 404, a Company the reader is not in is refused, a malformed id is 400, and the Engine holds no watch for any of them. |
 | `team-chat.spec.ts` "a Viewer reads the team chat and cannot write in it" | stays | New (#1027), changed by #1477: the View-only line, no composer, and the route refused with no Run started; the Viewer copies the Agent's reply by keyboard and a Member's message, each as written. |
 | `team-chat.spec.ts` "a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden" | stays | New (#1027), changed by #1031: a message from a profile that is no Agent of the Company is a line naming its handle, with no head of the Engine's; a user turn of no shape gtmworks draws is a plain line, not dropped and not a person's message (a Routine's result was the example until #1029 drew it as that Routine's). |

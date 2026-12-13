@@ -11,9 +11,11 @@ promise: An answer asked before a write, in this read or another, is not used by
 promise, nor is asking a board's socket ticket, which every open board does (#3216).
 promise, a read takes the answer of a route another read asked of the Engine since its page was drawn and asks only the rest, says what it asked and took, and says it is only as new as the oldest answer it took (#3216); a read with no page, one whose page was drawn after the answer, one after a write and one past `landedFor` ask the Engine.
 promise, a revealed key never lands for another read, which asks it of the Engine again (#3216).
+promise, an app's connection test, started and ended while a batch is in flight, drops neither the batch's answers nor the landed ones; batches asked together take turns, so one of two routes asked behind one of forty is answered after a few of its routes; a read counts its own Engine calls, names the slowest by its route alone with its time, and counts a batch a write dropped (#3266).
 runtime: 1 s
 also guarded by: scripts/check-install-main-agent.mjs (each answer equals the route's own, on the pinned Engine)
 decision: new
 decision, extended (#2499)
 decision, extended (#2478, the production reading)
 decision, extended (#3216)
+decision, extended (#3266)

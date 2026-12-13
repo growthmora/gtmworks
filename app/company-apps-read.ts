@@ -214,11 +214,20 @@ type Tested={state:AppState,agents:TestedAgent[]};
 // A test that fails is asked again after a pause, longer each time, a few times, while its list still waits for it. One
 // that never answers leaves the app as its list read it, checking, not a kept state no test confirmed.
 const testAgain=[3000,10000,30000];
+// A test is sent only while it still speaks for its reader and its list still waits for the app (#3272): a retry whose list was
+// read again, or whose person signed out, sends nothing, takes no place in Settings' queue's calls to the Engine, and never takes
+// the latest-test slot from the newer list's own test. Checked when asked and again when the queue lets it go.
+const stillAwaited=(reader:Reader,key:string,app:string,asked:number,list:number)=>{ const entry=held.get(key); return stillFor(reader,asked)&&entry?.list===list&&entry.testing.has(app); };
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
+ if(!stillAwaited(reader,key,app,asked,list)) return;
  const id=`${key}:${app}`; const order=orderOf(testOrders,id); const mine=order.next(); latestTests.set(id,mine);
- const read=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
-  .then(response=>response.ok?response.json() as Promise<Tested>:null)).catch(()=>null);
- if(!stillFor(reader,asked)) return;
+ let dropped=false;
+ const read=await settingsReads(()=>{
+  if(!stillAwaited(reader,key,app,asked,list)) { dropped=true; return Promise.resolve(null); }
+  return fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
+   .then(response=>response.ok?response.json() as Promise<Tested>:null);
+ }).catch(()=>null);
+ if(dropped||!stillFor(reader,asked)) return;
  // A test answered for another person says nothing of this one's app: it is a test that failed (#3261), asked again a few times,
  // then the app is left as its list read it and no longer awaited.
  const answer=read!==null&&readFor(reader,read)?read:null;

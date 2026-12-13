@@ -47,7 +47,13 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   on gtmworks's plugin's answers, its own call or another read's it joined; the plugin answers every call's routes two at a
   time, so this holds the plugin's queue too), `asked` (routes the read asked itself), `joined` (routes another read was
   asking at the time) and `landed` (routes another part of the same page had asked of the Engine since the page was drawn,
-  taken as answered); the rest of `ms` is the server's own work. The answer carries the same in its `Server-Timing`
+  taken as answered); the rest of `ms` is the server's own work. It names the call the read waited on (#3266): `calls`
+  (its own calls of the Engine: the plugin's batch, and each route it read one by one), `slowest` (the route of the
+  longest of them, its path alone: no profile, app, query or id, each put as `:name`) with `slowestMs` (from when it was
+  asked, its wait for a turn on the Engine's listener included), written only when it made a call, and
+  `dropped` (its batches a write to the Engine overlapped, whose answers were dropped and read one by one; an app's
+  connection test, a reveal and a board's ticket are no write; any write by this web process counts, another Company's
+  too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
   waited in the browser's own queue before it was asked.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
