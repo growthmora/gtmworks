@@ -181,7 +181,7 @@ test('a profile\'s own or hub Skill on a reserved name is renamed, its text kept
 // each profile, so a rename read under the home contextvar alone (_config_profile_scope) took the space's folder and renamed
 // the shared company-knowledge away. The plugin's own _engine() runs here against stand-in Hermes modules with v0.23.0's
 // semantics, while a request on the space holds the Engine's scope.
-const concurrent=String.raw`
+const renameBesideSpaceWrite=String.raw`
 import contextlib, contextvars, importlib.util, json, pathlib, sys, tempfile, threading, time, types
 
 base = pathlib.Path(tempfile.mkdtemp())
@@ -267,20 +267,20 @@ def route():
 writer = threading.Thread(target=route)
 writer.start()
 entered.wait(5)
-threading.Timer(0.3, release.set).start()
+threading.Timer(0.1, release.set).start()
 answer = reserved.rename(company, ['company-knowledge', 'business-lines', 'task-drafts'])
 writer.join()
 print(json.dumps({
     'answer': answer,
     'space': sorted(p.name for p in (profiles / space / 'skills').iterdir()),
     'company': sorted(p.name for p in (profiles / company / 'skills').iterdir() if not p.name.startswith('.')),
-    'locks': sorted({str(pathlib.Path(p).parent.parent.parent.name) for p in locked}),
+    'locks': sorted({pathlib.Path(p).relative_to(profiles).parts[0] for p in locked}),
     'restored': str(mgr.SKILLS_DIR) == str(launch / 'skills'),
 }))
 `;
 
 test('a rename on a profile while the Engine writes the shared space renames in that profile alone, and the space keeps its shared Skills (#3158)', () => {
- const run=spawnSync('python3',['-c',concurrent,plugin],{encoding:'utf8'});
+ const run=spawnSync('python3',['-c',renameBesideSpaceWrite,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr||run.stdout);
  const a=JSON.parse(run.stdout);
  assert.deepEqual(a.space,['company-knowledge'],'the shared Skill stays in the space under its name');
