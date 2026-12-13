@@ -194,6 +194,15 @@ export function listed(body, title) {
   });
 }
 
+/** The findings lines an issue's body lists, each as written with its identity left out (`<title> — from <source>`): a
+ * title may hold ` — from ` itself, so `check` reads an answered line against these whole (#3179). */
+export function findingTexts(body) {
+  return String(body ?? '').split(/\r?\n/).flatMap(line => {
+    const item = line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1];
+    return item !== undefined && ID.test(item) ? [item.replace(ID, '').trim()] : [];
+  });
+}
+
 function intakeBody(area, finding) {
   return [
     INTAKE,
@@ -397,14 +406,19 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
   // A ticket whose label could not be added is closed too: no list would find it again, and the retry opens another.
+  // A label write whose answer was lost may have landed, though: the ticket is read again first and closed only while it
+  // still lacks its label; one that has it is ready, with its brief (the label follows it), and is kept (#3179).
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
-    if (where.afterBrief.length) {
+    if (!where.afterBrief.length) throw error;
+    let ready = false;
+    try { const { labels } = readIssue({ repository, number: opened.number, gh }); ready = where.afterBrief.every(label => labels.includes(label)); } catch { /* unread: closed as before */ }
+    if (!ready) {
       try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
+      throw error;
     }
-    throw error;
   }
   const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.

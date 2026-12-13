@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding, findingTexts } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -516,6 +516,29 @@ test('a new findings ticket is ready-for-agent only once its first brief is post
   }, { settle: base2.settle });
   assert.throws(() => file(noLabel), /label write failed/);
   assert.ok(Object.values(unlabelled).every(issue => issue.state === 'closed'), 'a ticket that could not be made ready is closed, never left for no list to find');
+});
+
+// #3179 (CodeRabbit's review of #3170): a label write whose answer was lost may have landed; the ticket is then ready, with
+// its brief, and another filing may already write to it, so it is read again and closed only while it lacks the label.
+test('a new findings ticket whose label write landed though its answer was lost stays open, ready, with its brief', () => {
+  const { gh: base, issues, calls } = fakeGithub();
+  const lost = Object.assign((args, input) => {
+    const out = base(args, input);
+    if (/\/labels --input -$/.test(args.join(' '))) throw new Error('HTTP 502: the answer was lost');
+    return out;
+  }, { settle: base.settle });
+  const filed = file(lost);
+  assert.equal(filed.action, 'opened');
+  const ticket = issues[filed.number];
+  assert.equal(ticket.state, 'open', 'the ready ticket is not closed');
+  assert.ok(ticket.labels.includes('ready-for-agent'));
+  assert.ok(calls.some(({ args }) => args.join(' ') === `api --method POST repos/o/r/issues/${filed.number}/comments --input -`), 'its brief is posted');
+  assert.ok(!calls.some(({ args }) => args.join(' ') === `api --method PATCH repos/o/r/issues/${filed.number} --input -`), 'and nothing closes it');
+});
+
+test('findingTexts lists each findings line as written, its identity left out, a title that holds the separator whole', () => {
+  const body = `${TICKET}\n\n## Acceptance\n\n- [ ] A — from B — from PR #1 <!-- finding: a%20%E2%80%94%20from%20b -->\n- [x] C — from D <!-- finding: c -->\n\n## Hermes charter\n\n- [ ] **Home.** Each line names its own Home.\n`;
+  assert.deepEqual(findingTexts(body), ['A — from B — from PR #1', 'C — from D']);
 });
 
 // #3145: a fault's comment is its whole brief, so one too long for a comment is refused before any write, never cut.

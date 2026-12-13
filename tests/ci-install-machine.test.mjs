@@ -18,7 +18,10 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
     'supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00',
     'nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284',
     'nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002',
-    'alpine:3.21', 'node:22.14.0-alpine3.21', 'curlimages/curl:8.12.1', 'registry:2.8.3',
+    'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab',
+    'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
+    'curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6',
+    'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373',
     'mcr.microsoft.com/playwright:v1.64.1-noble',
   ]) assert.ok(images.includes(image), `${image} is listed`);
   for (const image of images) {
@@ -30,13 +33,36 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
   assert.deepEqual(images, [...new Set(images)].sort(), 'each once, in order');
 });
 
+// CI's install machine resolves Docker Hub tags through mirror.gcr.io first (#3159), so an image the proof runs from
+// Docker Hub by tag alone runs whatever bytes the registry that answers holds; a digest fixes them (#3164). The checks'
+// helpers are named once each, in scripts/ci-install-lib.sh, and the proof's files run them by those names only.
+// install.sh and get.sh are the installer's own: they still run alpine and node by tag on every install, which is
+// filed as an install finding (#3186), so only those two tags are listed unpinned.
+const installerTags = ['alpine:3.21', 'node:22.14.0-alpine3.21'];
+test('every Docker Hub image the proof lists is pinned by digest, the installer\'s own two tags aside', () => {
+  const images = run('images').stdout.trim().split('\n');
+  const dockerHub = images.filter(image => !/^[a-z0-9.-]+\.[a-z]+(:\d+)?\//.test(image));
+  for (const image of dockerHub) {
+    if (installerTags.includes(image)) continue;
+    assert.match(image, /^[\w./-]+:[\w.-]+@sha256:[a-f0-9]{64}$/, `${image} is pinned by digest`);
+  }
+  const lib = readFileSync('scripts/ci-install-lib.sh', 'utf8');
+  const helpers = [...lib.matchAll(/^([a-z]+_image)='([^']+)'$/gm)];
+  assert.deepEqual(helpers.map(([, name]) => name), ['node_image', 'alpine_image', 'curl_image', 'registry_image']);
+  for (const [, , image] of helpers) assert.ok(images.includes(image), `${image} is listed as the lib names it`);
+  for (const file of ['scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh']) {
+    const code = readFileSync(file, 'utf8').split('\n').filter(line => !/^\s*#/.test(line) && !/^[a-z]+_image='/.test(line)).join('\n');
+    assert.doesNotMatch(code, /\b(alpine:3|node:22\.14|curlimages\/curl:|registry:2)/, `${file} runs each helper by its pinned name`);
+  }
+});
+
 // A stand-in `docker` that writes each call on a line of its own and answers `info` once the machine has been started.
-function withDocker(body) {
+function withDocker(body, { failMirror = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'install-machine-'));
   try {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${dir}/calls"
-case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; esac
+case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; ${failMirror ? "'pull -q mirror.gcr.io/'*) exit 1;;" : ''} esac
 `);
     chmodSync(join(dir, 'docker'), 0o755);
     const call = (...args) => spawnSync('bash', ['scripts/ci-install-machine.sh', ...args], {
@@ -49,14 +75,26 @@ case "$*" in *' info') grep -q -- '--name install-docker' "${dir}/calls";; esac
   }
 }
 
-test('start removes what a reused runner kept, starts the machine on 127.0.0.1:2375 and waits for it', () => withDocker(({ call, calls }) => {
+const machineImage = 'docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd';
+const machineRun = image => new RegExp(`^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\\.0\\.0\\.1:2375:2375 -v \\S+ ${image.replace(/[.]/g, '\\.')}$`);
+
+test('start removes what a reused runner kept, starts the machine from the mirror, pinned by digest, on 127.0.0.1:2375 and waits for it', () => withDocker(({ call, calls }) => {
   const out = call('start');
   assert.equal(out.status, 0, out.stderr);
-  const [leftover, machine, ...waits] = calls();
+  const [leftover, pull, machine, ...waits] = calls();
   assert.equal(leftover, 'rm -fv install-docker', 'an earlier run\'s machine goes first');
-  assert.match(machine, /^run -d --privileged --name install-docker -e DOCKER_TLS_CERTDIR= -p 127\.0\.0\.1:2375:2375 -v \S+ docker:28\.5\.1-dind$/);
+  // Docker Hub's 502s and token-server outages fail no install area through this pull (#3164, #2817).
+  assert.equal(pull, `pull -q mirror.gcr.io/library/${machineImage}`);
+  assert.match(machine, machineRun(`mirror.gcr.io/library/${machineImage}`));
   assert.ok(waits.length > 0 && waits.every(line => line === '--host tcp://127.0.0.1:2375 info'), 'it waits for the machine');
 }));
+
+test('start falls back to Docker Hub by the same digest when the mirror cannot answer', () => withDocker(({ call, calls }) => {
+  const out = call('start');
+  assert.equal(out.status, 0, out.stderr);
+  const machine = calls().find(line => line.startsWith('run '));
+  assert.match(machine, machineRun(machineImage));
+}, { failMirror: true }));
 
 test('stop removes the machine and is no failure when there is none', () => withDocker(({ call, calls }) => {
   const out = call('stop');

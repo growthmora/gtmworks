@@ -21,17 +21,28 @@ images() {
     printf '%s\n' "$older_release_images"
     # The app's base images, and the Plan board Add-on's, which every source install builds (#1366).
     awk '/^FROM/ && $2 ~ /[:@]/ {print $2}' Dockerfile addons/plan-board/Dockerfile
-    grep -o -h -E '(alpine:[0-9.]+|node:[0-9][0-9a-z.-]*|curlimages/curl:[0-9.]+|registry:[0-9.]+|mcr\.microsoft\.com/playwright:[^ "]+)' scripts/ci-install-check.sh scripts/ci-install-lib.sh scripts/install.sh scripts/get.sh; } | sort -u
+    # The checks' helper images, pinned by digest where scripts/ci-install-lib.sh names each once (#3164).
+    sed -n -E "s/^[a-z]+_image='([^']+@sha256:[a-f0-9]{64})'$/\1/p" scripts/ci-install-lib.sh
+    # The helpers install.sh and get.sh run by tag on an install, and the browser image (not Docker Hub's) one check runs.
+    grep -o -h -E '(alpine:[0-9.]+|node:[0-9][0-9a-z.-]*)' scripts/install.sh scripts/get.sh
+    grep -o -h -E 'mcr\.microsoft\.com/playwright:[^ "]+' scripts/ci-install-check.sh || true; } | sort -u
 }
 
 # A removal of nothing is no failure.
 stop() { docker rm -fv install-docker > /dev/null 2>&1 || true; }
 
+# The machine's own image, pinned by digest (#3164): read through mirror.gcr.io first, as CI's builder and emulator images
+# are (#2817), so a Docker Hub outage does not fail every install area before the machine exists; Docker Hub by the same
+# digest, so the same bytes, when the mirror cannot answer.
+machine_image='docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd'
+
 start() {
   stop
+  local image="mirror.gcr.io/library/$machine_image"
+  docker pull -q "$image" > /dev/null || image=$machine_image
   docker run -d --privileged --name install-docker \
     -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:2375:2375 \
-    -v "$PWD:$PWD" docker:28.5.1-dind > /dev/null
+    -v "$PWD:$PWD" "$image" > /dev/null
   for _ in $(seq 1 60); do docker --host "$machine" info > /dev/null 2>&1 && break; sleep 1; done
   docker --host "$machine" info > /dev/null || { echo 'install check failed: DinD readiness' >&2; exit 1; }
 }

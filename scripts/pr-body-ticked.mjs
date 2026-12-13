@@ -9,11 +9,12 @@
 // another issue, a box with no link, or a line that is no findings line (a charter line, an ordinary acceptance line) still fails.
 // The step reads, with `gh api` over REST and the job's token (`issues: read`, #3136), the closed issue and the comment the
 // link names, and accepts the line only when the issue is a findings ticket (the mark scripts/finding.mjs writes in it), it
-// lists the line's title, and the comment is on that issue: a made-up link, or a line the ticket never wrote, fails. A read
+// lists the line (one of its findings lines, as written, starts it, as a title may hold ` — from `: #3179; or, for a line a
+// person shortened, its title), and the comment is on that issue: a made-up link, or a line the ticket never wrote, fails. A read
 // that fails fails the step with its reason. A body with every box ticked reads nothing. The answer's text is the
 // reviewer's to read; `docs/agents/issue-tracker.md` says which lines may be answered so.
 import { closedBy, isRepository } from './closing-keywords.mjs';
-import { FROM, TICKET, listed } from './finding.mjs';
+import { FROM, TICKET, findingTexts, listed } from './finding.mjs';
 import { firstLineOf, realGh } from './gh-rest.mjs';
 
 const quote = /^(?: {0,3}>\s?)*/;
@@ -24,13 +25,18 @@ const body = process.env.PR_BODY ?? '';
 const repository = process.env.GITHUB_REPOSITORY ?? '';
 const closed = closedBy(body, repository);
 const reasons = [];
-/** Why a link does not answer a findings line titled `title`, or nothing when it does: the issue it names is a findings
- * ticket that lists the title, and the comment is on that issue. */
-function refusal(title, name, number, id) {
+/** Whether the ticket lists the line: one of its findings lines, as written (`findingTexts`), starts it, so a title that
+ * holds ` — from ` itself is read whole (#3179); else, for a line a person shortened, its text before its first ` — from `
+ * is a title the ticket lists. */
+const lists = (ticketBody, text, title) => findingTexts(ticketBody).some(written => text.startsWith(written) && !/^\w/.test(text.slice(written.length)))
+  || listed(ticketBody, title);
+/** Why a link does not answer a findings line (`text`, its first ` — from ` cutting `title`), or nothing when it does: the
+ * issue it names is a findings ticket that lists the line, and the comment is on that issue. */
+function refusal(text, title, name, number, id) {
   let issue;
   try { issue = JSON.parse(realGh(['api', `repos/${name}/issues/${number}`])); } catch (error) { return `could not read #${number}: ${firstLineOf(error)}`; }
   if (!String(issue.body ?? '').includes(TICKET)) return `#${number} is no findings ticket (it carries no \`${TICKET}\` mark)`;
-  if (!listed(issue.body, title)) return `#${number} does not list ${JSON.stringify(title)}`;
+  if (!lists(issue.body, text, title)) return `#${number} does not list ${JSON.stringify(title)}`;
   let comment;
   try { comment = JSON.parse(realGh(['api', `repos/${name}/issues/comments/${id}`])); } catch (error) { return `could not read comment ${id} on #${number}: ${firstLineOf(error)}`; }
   const on = String(comment.issue_url ?? '').match(/\/issues\/(\d+)$/)?.[1];
@@ -41,12 +47,13 @@ function refusal(title, name, number, id) {
 function answered(line) {
   const at = line.indexOf(FROM);
   if (at === -1) return false;
+  const text = line.replace(unticked, '').trim();
   const title = line.slice(0, at).replace(unticked, '').trim();
   const links = [...line.matchAll(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)#issuecomment-(\d+)/g)]
     .filter(([, name, number]) => isRepository(name, repository) && closed.has(number));
   const why = [];
   for (const [, name, number, id] of links) {
-    const reason = refusal(title, name, number, id);
+    const reason = refusal(text, title, name, number, id);
     if (!reason) return true;
     why.push(reason);
   }

@@ -18,16 +18,27 @@ export const labelNames = issue => (issue?.labels ?? []).map(label => typeof lab
 /** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
 export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
 
+/** The mark scripts/finding.mjs writes in each findings ticket it opens: kept equal to its `TICKET` (the test reads both),
+ * and written here because the workflow checks out this one file. */
+export const FINDINGS_TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
+
 const warn = (what, error) => console.log(`::warning::could not ${what}: ${String(error.stderr || error.message).trim()}`);
 
 /** 'labelled', 'left' or 'failed'. */
 export function run({ issue, repository, gh }) {
   let labels;
+  let body;
   try {
-    labels = labelNames(JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`])));
+    const read = JSON.parse(gh(['api', `repos/${repository}/issues/${issue}`]));
+    labels = labelNames(read);
+    body = String(read.body ?? '');
   } catch (error) {
     warn(`read #${issue}`, error);
     return 'failed';
+  }
+  if (body.includes(FINDINGS_TICKET)) {
+    console.log(`#${issue} is a findings ticket: its filer (scripts/finding.mjs) gives it its state, so it is left as it is`);
+    return 'left';
   }
   if (!needsState(labels)) {
     console.log(`#${issue} has a state or is flaky (${labels.join(', ')}): left as it is`);

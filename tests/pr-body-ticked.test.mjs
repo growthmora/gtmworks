@@ -98,12 +98,13 @@ test('an unticked line passes only with the link to a comment on an issue the bo
   const refused = [
     ['no link', 'Closes #3012\n- [ ] A line judged wrong, with no link\n'],
     ['the issue, not a comment on it', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/o/r/issues/3012\n'],
-    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] A — from B, judged wrong: ${answer}\n`],
-    ['a body that only mentions the issue', `See #3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    // The closing rule's own cases name the line the ticket lists, so only that rule can refuse them (#3179).
+    ['a comment on an issue the body does not close', `Closes #3013\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
+    ['a body that only mentions the issue', `See #3012\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
     ['a charter line, which is no findings line', `Closes #3012\n- [ ] **Home.** Each line names its own Home: ${answer}\n`],
     ['an ordinary acceptance line', `Closes #3012\n- [ ] A unit test of each case: ${answer}\n`],
     ['a comment in another repository', 'Closes #3012\n- [ ] A — from B, judged wrong: https://github.com/x/y/issues/3012#issuecomment-1\n'],
-    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] A — from B, judged wrong: ${answer}\n`],
+    ['the issue of another repository closed', `Closes x/y#3012\n- [ ] The key field blurs — from PR #3001, judged wrong: ${answer}\n`],
   ];
   for (const [why, body] of refused) {
     const result = run(body, 'o/r', answered());
@@ -134,6 +135,22 @@ test('an unticked line passes only when its answer is a real comment on a findin
   }
   const ticked = run('Closes #3012\n\n- [x] Done: tests/a.test.mjs:3\n', 'o/r');
   assert.deepEqual([ticked.status, ticked.calls], [0, []], 'a body with every box ticked reads nothing');
+});
+
+// #3179 (CodeRabbit's review of #3170): scripts/finding.mjs accepts a title that holds ` — from ` itself, so the line is
+// read as the ticket wrote it, its identity left out, not cut at its first ` — from `.
+test('an answered line whose title holds the source separator passes as the ticket wrote it, and fails with its source changed', () => {
+  const answer = 'https://github.com/o/r/issues/3012#issuecomment-345';
+  const github = answered({ 'repos/o/r/issues/3012': ticket(['A — from B']) });
+  const ok = run(`Closes #3012\n\n- [ ] A — from B — from PR #3001: judged wrong, answered at ${answer}\n`, 'o/r', github);
+  assert.equal(ok.status, 0, ok.stderr);
+  const changed = run(`Closes #3012\n\n- [ ] A — from B — from PR #3999: judged wrong, answered at ${answer}\n`, 'o/r', github);
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /#3012 does not list/);
+  const longer = run(`Closes #3012\n\n- [ ] A — from B — from PR #30011: judged wrong, answered at ${answer}\n`, 'o/r', github);
+  assert.equal(longer.status, 1, 'a source the ticket\'s only begins is another source');
+  // A line a person shortened to its title still passes by its title.
+  assert.equal(run(`Closes #3012\n\n- [ ] The key field blurs — from the review: judged wrong, answered at ${answer}\n`, 'o/r', answered()).status, 0);
 });
 
 test('an empty or missing body passes: a push or a merge-queue group has no body to read', () => {

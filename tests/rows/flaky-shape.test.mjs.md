@@ -9,6 +9,7 @@ promise; an issue whose test last failed before the newest closed design issue o
 promise; `count` reads each stamped issue's comments with a stand-in `gh`, and a read that fails leaves that issue counted by its stamp, with a warning, while the count goes on (#2927).
 promise; an issue whose comments cannot be read now sits out that count instead of counting by its stamp, with a warning, while the count goes on for every other issue (#3113).
 promise; an issue's last failure is the newest of its comments and its tests' entries in the flaky test ledger, so a retry the ledger holds after the design issue closed keeps its issue counted though its comment failed; an entry goes to the issue the recorder gives it, among every flaky issue (#3113).
+promise; an issue stamped longer ago than 14 days is read and dated by a retry its test's ledger entries hold inside the window, and one with neither costs no comment read; an issue closed as a duplicate sits out the count unread, so the issue it duplicates holds its test and one problem is one vote (#3179).
 promise; only a design issue closed as completed or as a duplicate moves the cutoff; one closed as not planned moves no count, and the 2026-12-12 case (#2858 completed, #2848 a duplicate) keeps its result (#3113).
 promise; `stamp` writes the time of a close into the issue as it is now, and leaves one with its shape unknown; `backfill`, with a stand-in `gh`, gives each open `flaky` issue with no `Shape:` line `Shape: unknown` and leaves one that has it, so a second run changes nothing; `set` writes a shape and refuses a name that is no shape or an issue that is not `flaky` (#2757).
 promise; `docs/testing.md` lists every shape with its fault and the example from the spec, and the workflow's condition runs the count only for a `flaky` issue a person closed as completed; `check` runs the shape check on a pull request with the issues permission (#2757).
@@ -18,3 +19,4 @@ decision: new (#2757)
 decision, extended (#2902)
 decision, extended (#2927)
 decision, extended (#3113)
+decision, extended (#3179)
