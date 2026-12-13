@@ -61,6 +61,12 @@ const boardActEnded=async(request:APIRequestContext)=>{
  return seen.act as BoardAct;
 };
 const inside=(page:Page)=>page.frameLocator('iframe');
+/**
+ * Waits until the top bar's menus answer a press. page/menus.js is the page's last module and wires each button as it
+ * runs, `#tb-account` last; the board is drawn by an earlier one, so a button pressed as soon as the board shows can
+ * do nothing, and the menu it should open never appears (#3091).
+ */
+const menusReady=(inner:FrameLocator)=>expect(inner.locator('#tb-account')).toHaveAttribute('data-menu','account');
 async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
  if(!await inner.locator('#board-menu').isVisible()) await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
  else if(await inner.locator('#board-menu-back').isVisible()) await inner.locator('#board-menu-back').click();
@@ -308,6 +314,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByText(t.overLimit)).toHaveCount(0);
 
    // #2451: the top bar. The apps switcher names the Plan board as where the person is.
+   await menusReady(inner);
    await inner.locator('#tb-apps').click();
    await expect(inner.locator('#menu-pop')).toBeVisible();
    await expect(inner.locator('#apps-here')).toHaveAttribute('aria-current','page');
@@ -349,6 +356,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
    // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
+   await menusReady(inner);
    await inner.locator('#tb-create').click();
    await inner.locator('#menu-create-ai').click();
    await inner.locator('#ai-text').fill('A content calendar for our December campaigns');
@@ -358,12 +366,16 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#ai-lists > li')).toHaveCount(3);
    if(language==='en') await member.page.screenshot({path:test.info().outputPath('plan-board-create-ai-en.png')});
    await inner.locator('#ai-make').click();
-   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
+   // Made, the new board opens as a new page. The board left has an Ideas list too, so the new one is known by its name:
+   // a press made before the new page shows lands on the one about to go, and its menu goes with it (#3091).
+   await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
+   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas');
    expect(query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`)).toBe(people.manager);
    await seen.locator('#tb-create').click();
    await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
    // Log out: gtmworks's sign-in, in the whole window.
+   await menusReady(inner);
    await inner.locator('#tb-account').click();
    await inner.locator('#menu-log-out').click();
    await expect(member.page).toHaveURL(/\/sign-in/);
