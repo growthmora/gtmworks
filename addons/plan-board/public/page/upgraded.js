@@ -16,11 +16,15 @@ export const holdsReload = check => { holds.push(check); };
 const reloadedFor = 'plan-board-reloaded-for';
 let told = false;
 
-/** A text being typed: a field with the focus, or a text box holding words it was not drawn with (a draft). */
+/**
+ * A text being typed: a box holding words it was not drawn with (a draft, a name being changed, a search typed), or an
+ * editable region with the focus. A field that only has the focus, its words as drawn, holds nothing back.
+ */
 const typing = () => {
   const at = document.activeElement;
-  if (at && at !== document.body && at.matches('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable]:not([contenteditable="false"])')) return true;
-  return [...document.querySelectorAll('textarea')].some(box => box.value.trim() !== '' && box.value !== box.defaultValue);
+  if (at?.isContentEditable) return true;
+  return [...document.querySelectorAll('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"]')]
+    .some(box => box.value !== box.defaultValue && (box.value.trim() !== '' || box === at));
 };
 /** Whether anything of the page's own is on its way. */
 export const onItsWay = () => writing() || document.body.classList.contains('dragging') || typing() || holds.some(check => check());

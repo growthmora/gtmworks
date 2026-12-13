@@ -755,7 +755,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await moving.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
    await expect(moving.getByRole('combobox',{name:t.position}).locator('option')).toHaveCount(3);
    await moving.getByRole('combobox',{name:t.position}).selectOption('2');
+   const sent=page.waitForRequest(asked=>asked.method()==='PATCH'&&asked.url().endsWith(`/api/cards/${cards.Leaving}`));
    await moving.getByRole('button',{name:t.move,exact:true}).click();
+   // Made from this board, the move names it (#3074): one the card has left since is refused, not moved from there.
+   expect((await sent).postDataJSON()).toMatchObject({board:elsewhere,onBoard:board});
    await expect(leaving).toHaveCount(0);
    await expect(page).toHaveURL(`${frame}/b/${board}`);
    await expect(inner.locator('#status')).toHaveText(fill(t.movedTo,`Elsewhere ${language}`));
@@ -849,7 +852,10 @@ test('Move\'s Drawer tab puts the open card at the top of the person\'s own Draw
   await expect(moving.getByRole('tab',{name:en.drawer})).toHaveAttribute('aria-selected','true');
   await expect(moving.getByRole('tabpanel')).toContainText(en.drawerOnlyYou);
   await expect(moving.getByRole('combobox')).toHaveCount(0);
+  const sent=page.waitForRequest(asked=>asked.method()==='PATCH'&&asked.url().endsWith(`/api/cards/${card}`));
   await moving.getByRole('button',{name:en.move,exact:true}).click();
+  // Made from this board, as the board form's move is (#3074).
+  expect((await sent).postDataJSON()).toMatchObject({board:(await call(request,'GET','me/drawer')).body.board,onBoard:board});
   await expect(open).toHaveCount(0);
   await expect(inner.locator('#status')).toHaveText(en.movedToDrawer);
   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['For the Guest']);
