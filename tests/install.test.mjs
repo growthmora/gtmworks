@@ -84,7 +84,7 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *alpine:3.21*) while [ "$1" != alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab ]; do shift; done; shift; "$@";;
+ *alpine:3.21*) while [ "$1" != ${alpineImage} ]; do shift; done; shift; "$@";;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
@@ -2934,7 +2934,7 @@ case "$*" in
   *'moved main agents'*) echo 0;; *'moved main companies'*) ;;
   *'count(*) from public.companies'*) echo 1;;
   *'exec -T db psql'*) cat >> "$MIGRATION_SQL";;
-  *alpine:3.21*) while [ "$1" != alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab ]; do shift; done; shift; "$@";;
+  *alpine:3.21*) while [ "$1" != ${alpineImage} ]; do shift; done; shift; "$@";;
 esac
 `,{mode:0o755});
  writeFileSync(join(directory,'bin/wget'),'#!/bin/sh\nexit 0\n',{mode:0o755});

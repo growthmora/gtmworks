@@ -769,7 +769,10 @@ ROW
 automatic_images() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
   template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml) || return 1
+  # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
+  # read stops the update rather than leave the Engine's download after the last asking.
   engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
+  [ -n "$engine_image" ] || return 1
   helpers=$(sed -n 's/^node_image=//p; s/^sandbox_image=//p' "$stage/install.sh")
   gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
   for one in $helpers $gateway_image $engine_image; do docker pull "$one" || return 1; done
