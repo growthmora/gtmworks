@@ -403,3 +403,22 @@ test('a list answered for another person than the one the tab draws is not drawn
  await new Promise(resolve => setTimeout(resolve, 200));
  expect(document.querySelector('[data-whose]')?.textContent).toBe('reading');
 });
+
+test('an app\'s test answered for another person than the one the tab draws does not change the app', async () => {
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false, person: 'p-mine' }));
+  if (address.searchParams.has('test')) return Promise.resolve(Response.json({ state: 'connected', agents: [{ id: 'a-1', state: 'connected' }], person: 'p-other' }));
+  return Promise.resolve(Response.json({ apps: [item('linear', 'checking')], person: 'p-mine' }));
+ });
+ const company = `c-other-test-${++companies}`;
+ const reader = { company, person: 'p-mine', language: 'en' };
+ const asked = vi.fn();
+ const real = globalThis.fetch; vi.stubGlobal('fetch', (url: string) => { if (url.includes('&test=')) asked(); return real(url); });
+ function Show() { useSignedIn('p-mine'); const held = useCompanyApps(reader, { shows: true }); return <p data-test-whose>{held?.find(each => each.key === 'linear')?.state ?? 'none'}</p>; }
+ await render(<LanguageProvider language="en"><Show/></LanguageProvider>);
+ await expect.poll(() => document.querySelector('[data-test-whose]')?.textContent, { timeout: 2000 }).toBe('checking');
+ await expect.poll(() => asked.mock.calls.length, { timeout: 2000 }).toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(document.querySelector('[data-test-whose]')?.textContent).toBe('checking');
+});

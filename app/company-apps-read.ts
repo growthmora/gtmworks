@@ -70,6 +70,8 @@ export function useSignedIn(person:string) {
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
 const current=({person}:Pick<Reader,'person'>)=>!person||person===readingFor;
+// A read asked under sign-in `asked` still speaks for its reader: the same person is shown and no sign-in came since.
+const stillFor=(reader:Pick<Reader,'person'>,asked:number)=>current(reader)&&!(reader.person&&asked!==signIns);
 // An answer is the reader's when the server read it for them (#3252): the request is signed in by the cookie, which another tab
 // may have changed before this tab's Shell redraws. An answer for anyone else is dropped like one from before a sign-in.
 const readFor=(reader:Pick<Reader,'person'>,body:unknown)=>!reader.person||(typeof body==='object'&&body!==null&&Reflect.get(body,'person')===reader.person);
@@ -129,7 +131,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
   // The read landed first, an app changed while the ask was on its way (the answer may be from before the change), or
   // this is no longer the person's page: nothing is shown from it.
   // Nor is anything after a read refused this person (#3252), even one retired before the refusal landed.
-  if(!kept||landed||changes!==changesThen||!current(reader)||(reader.person&&asked!==signIns)||held.get(key)?.apps||refusedKeys.has(key)) return;
+  if(!kept||landed||changes!==changesThen||!stillFor(reader,asked)||held.get(key)?.apps||refusedKeys.has(key)) return;
   held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
  }).then(()=>!!held.get(key)?.apps);
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
@@ -156,18 +158,18 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // An answer read for another person (another tab signed in meanwhile) says nothing for this one: it is dropped as one from
  // before a sign-in is, and the Shell's next draw names the new person.
  if(foreign) return;
- const ours=current(reader)&&!(reader.person&&asked!==signIns);
+ const ours=stillFor(reader,asked);
  if(refused&&ours) refusedKeys.add(key);
  // A retired read still says when the person was refused: a list this tab did not read itself is no longer theirs to see,
  // unless a read since has drawn a list of its own (it is then `fresh`).
  if(retired) { const last=held.get(key); if(refused&&ours&&last&&!last.fresh) dropKept(key); return; }
  // A list answered after a list asked later already drew says nothing new. A read that failed says nothing of the apps, so it
  // takes no place in the order.
- if(!current(reader)||(reader.person&&asked!==signIns)) return;
+ if(!stillFor(reader,asked)) return;
  if(read&&!orderOf(listOrders,key).draw(mine)) return;
  // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
  if(read) landed=true; else await shown;
- if(!current(reader)||(reader.person&&asked!==signIns)) return;
+ if(!stillFor(reader,asked)) return;
  const last=held.get(key);
  // The read refused this person (signed out, or no longer a Member): what the web process kept for them is no longer
  // theirs to see, and is dropped, not kept as an Engine that could not be read.
@@ -198,7 +200,7 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  const id=`${key}:${app}`; const order=orderOf(testOrders,id); const mine=order.next(); latestTests.set(id,mine);
  const answer=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
   .then(response=>response.ok?response.json() as Promise<Tested>:null)).catch(()=>null);
- if(!current(reader)||(reader.person&&asked!==signIns)||(answer!==null&&!readFor(reader,answer))) return;
+ if(!stillFor(reader,asked)||(answer!==null&&!readFor(reader,answer))) return;
  const entry=held.get(key);
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
  if(entry?.list!==list||!entry.apps?.some(item=>item.key===app)) return;
