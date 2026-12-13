@@ -386,6 +386,7 @@ test('a Stop on a Turn whose model is slow goes through the watch with the Turn\
  const asked=stored().findLast(message=>message.role==='user').id;
  await until(()=>fake.settings.turnStops.some(call=>call.session===chat),'the mark to be asked for');
  assert.deepEqual(fake.settings.turnStops.filter(call=>call.session===chat),[{profile:PROFILE,session:chat,after:asked}]);
+ await until(()=>stored().at(-1)?.display_metadata?.interrupted===true,'the stopped Turn\'s boundary to carry the stop\'s mark');
  reader.leave();
 });
 
