@@ -86,7 +86,9 @@ All paths are in the pinned image, under `/opt/hermes`.
 - **An image is a file here.** The model does not see it as a picture; the stored message names its place on disk, on
   the Engine (`/opt/data/profiles/<profile>/attachments/`), and nothing here measured an Agent opening it: under the
   managed configuration file sync to the Work sandbox is off, so the path the message names may not exist where the
-  Agent's file tools look. The ticket measures an Agent's read of that path before it promises one. That is the same
+  Agent's file tools look. The ticket measures an Agent's read of that path before it promises one. Measured since
+  (#3255, `docs/engine-probes/team-chat-file-read.md`): the path is not in the sandbox, so gtmworks also copies each Team
+  chat file into the Agent's own folder of the work folder and gives the Agent that path. That is the same
   question as for a private Conversation's non-image file. Whether that is good enough for a Team chat's image is the ticket's question
   for Omar, if he wants pictures seen by the model.
 - **Not asked here.** What `session.resume` on the management socket does to a Bot Chat's turn already running there, and

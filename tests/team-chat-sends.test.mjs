@@ -13,9 +13,9 @@ const brief=[file('brief.txt','Launch on Sunday')];
 function engine({attachWait}={}) {
  const attached=[]; const runs=new Map();
  return {attached,runs,
-  attach:async files=>{ await attachWait; return {state:'attached',refs:files.map(one=>`@file:/a/${one.name}#${attached.push(one.name)}`)}; },
-  start:key=>async refs=>{
-   const words=`${refs.join('\n')}\n\nMessage from Omar: hi`;
+  attach:async files=>{ await attachWait; const numbers=files.map(one=>attached.push(one.name)); return {state:'attached',refs:files.map((one,n)=>`@file:/a/${one.name}~${numbers[n]}`),paths:files.map((one,n)=>`/work/a/attachments/${one.name}~${numbers[n]}`)}; },
+  start:key=>async ({refs,paths})=>{
+   const words=`${refs.join('\n')}\n\nMessage from Omar: hi\n${paths.join('\n')}`;
    const first=runs.get(key);
    if(first&&first.words!==words) return {state:'keyConflict'};
    if(!first) runs.set(key,{run:`run-${runs.size+1}`,words});
@@ -29,6 +29,7 @@ test('a send tried again with its key names the files the first try staged, and 
  const again=await send({key:'a:1',files:brief,attach:hermes.attach,start:hermes.start('1')});
  assert.deepEqual([first,again],[{state:'started',run:'run-1'},{state:'started',run:'run-1'}]);
  assert.equal(hermes.attached.length,1);
+ assert.equal(hermes.runs.get('1').words,'@file:/a/brief.txt~1\n\nMessage from Omar: hi\n/work/a/attachments/brief.txt~1','the Run names each file\'s line and its copy\'s path, staged once');
 });
 
 test('two tries of one send at once stage the files once and start one Run', async () => {

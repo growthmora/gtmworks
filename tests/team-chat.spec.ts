@@ -322,8 +322,13 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('Launch on Sunday 2084')}]);
  await box.fill('When do we launch?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
- // The Run's words open with the line the Engine answered for the file, then the words under the sender's name.
- expect(String(runsIn().at(-1)!.input)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.txt\n\nMessage from Omar: When do we launch\?$/);
+ // The Run's words open with the line the Engine answered for the file, then the words under the sender's name, then where
+ // the Agent's tools open its copy in the Agent's own folder of the work folder (#3255), which holds the same bytes.
+ const words=String(runsIn().at(-1)!.input);
+ expect(words).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.txt\n\nMessage from Omar: When do we launch\?\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/brief(-\d+)?\.txt$/);
+ const copy=words.split('\n').at(-1)!.slice('- /work/'.length);
+ expect(String(fake.settings.fileBytes.get(`/opt/data/work/${copy}`)?.body)).toBe('Launch on Sunday 2084');
+ const uploads=()=>fake.settings.libraryWrites.filter((write:{act:string})=>write.act==='upload').length;
  await fire(page,'paste',[{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'}]);
  await box.fill('And this one?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
@@ -335,32 +340,33 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
   const sent=each.locator('.msg[data-author=person]').filter({hasText:'When do we launch?'}).last();
   await expect(sent.locator('.file-chip')).toHaveText(['brief.txt'],{timeout:20000});
   await expect(each.locator('.msg[data-author=person]').filter({hasText:'And the sheet?'}).last().locator('.file-chip')).toHaveText(['dropped.csv'],{timeout:20000});
-  expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\/|Attached Context|Launch on Sunday/);
+  expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\/|Attached Context|Your copies|Launch on Sunday/);
  }
  await page.reload();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'And this one?'}).last().locator('.file-chip')).toHaveText(['pasted.txt'],{timeout:20000});
  // A send tried again with its key is the same Run: its file is not put on the Engine a second time under another name.
  const again={company,agent:lead,message:'Once only',sendKey:randomUUID(),files:{name:'again.txt',mimeType:'text/plain',buffer:Buffer.from('Again 2084')}};
  expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
- const once={runs:runsIn().length,staged:fake.settings.chat.staged.size};
+ const once={runs:runsIn().length,staged:fake.settings.chat.staged.size,copies:uploads()};
  expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
- expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual(once);
+ expect({runs:runsIn().length,staged:fake.settings.chat.staged.size,copies:uploads()}).toEqual(once);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Again 2084',{timeout:30000});
  // Two tries of one send at once are one Run too, its file staged once.
  const together={...again,message:'Together',sendKey:randomUUID(),files:{...again.files,buffer:Buffer.from('Together 2084')}};
  const answers=await Promise.all([1,2].map(()=>page.request.post('/api/team-chat',{multipart:together})));
  expect(answers.map(answer=>answer.ok())).toEqual([true,true]);
- expect({runs:runsIn().length,staged:fake.settings.chat.staged.size}).toEqual({runs:once.runs+1,staged:once.staged+1});
+ expect({runs:runsIn().length,staged:fake.settings.chat.staged.size,copies:uploads()}).toEqual({runs:once.runs+1,staged:once.staged+1,copies:once.copies+1});
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Together 2084',{timeout:30000});
  // A Viewer has no box to attach with, and the route refuses a message with a file from a Viewer.
  const viewer=await browser.newPage();
  await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await expect(viewer.locator('.composer')).toHaveCount(0);
- const runs=runsIn().length; const staged=fake.settings.chat.staged.size;
+ const runs=runsIn().length; const staged=fake.settings.chat.staged.size; const copies=uploads();
  const refused=await viewer.request.post('/api/team-chat',{multipart:{company,agent:lead,message:'not allowed',sendKey:randomUUID(),files:{name:'v.txt',mimeType:'text/plain',buffer:Buffer.from('viewer file')}}});
  expect(refused.status()).toBe(403);
  expect(runsIn().length).toBe(runs);
  expect(fake.settings.chat.staged.size).toBe(staged);
+ expect(uploads()).toBe(copies);
  // gtmworks keeps no copy: no stored object or attachment row was made, and no text column holds a file's words.
  expect(await kept()).toEqual(before);
  expect(()=>query(`do $$ declare r record; n bigint; bad text[]:='{}'; begin
