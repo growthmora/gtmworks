@@ -248,10 +248,14 @@ test('Providers shows its real controls within a second of drawing on a cold vis
   // No route is asked of the Engine twice by the page's parts for one visit: a part takes what another part of the page asked
   // since it was drawn. The routes the parts asked themselves (their Server-Timing) are then no more than the different routes
   // the Engine was asked; the fake Engine also counts what the lane's own worker asks meanwhile, which can only add to those.
+  // A revealed key alone is asked again by the part that needs it: it never lands for another read (#3216, a secret, and
+  // half of a key and address pair), so each reveal asked again is allowed once more.
   const routes=new Set(fake.settings.batches.flat());
+  const reveals=fake.settings.batches.flat().filter(path=>path.startsWith('/api/env/reveal'));
+  const revealedAgain=reveals.length-new Set(reveals).size;
   const own=reads.reduce((sum,read)=>sum+Number(/asked (\d+)/.exec(read.server)?.[1]??Infinity),0);
-  console.log(`${name}: the parts asked ${own} routes themselves; ${routes.size} different routes asked of the plugin in ${fake.settings.batches.length} calls`);
-  expect.soft(own,`${name}: no route asked of the Engine twice by the page's parts`).toBeLessThanOrEqual(routes.size);
+  console.log(`${name}: the parts asked ${own} routes themselves; ${routes.size} different routes asked of the plugin in ${fake.settings.batches.length} calls, ${revealedAgain} reveals asked again`);
+  expect.soft(own,`${name}: no route but a reveal asked of the Engine twice by the page's parts`).toBeLessThanOrEqual(routes.size+revealedAgain);
   expect.soft(reads.filter(read=>!read.good),`${name}: no read failed`).toEqual([]);
   expect.soft(at,`${name}: the real controls, with nothing left reading`).toBeGreaterThanOrEqual(0);
   expect.soft(at,`${name}: time after the page drew`).toBeLessThan(1000);
