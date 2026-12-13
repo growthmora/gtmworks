@@ -10,9 +10,10 @@ const messages='/api/conversations?company=acme&conversation=c1&intent=read&offs
 const live='/api/conversation-live?company=acme&conversation=c1';
 const encoder=new TextEncoder();
 const line=value=>encoder.encode(`${JSON.stringify(value)}\n`);
+const decoded=async read=>JSON.parse(new TextDecoder().decode((await read).value));
 
 // A page with no DOM to draw, a Send to press, and a live body the test feeds line by line (or fails).
-const page=t=>{
+const stubbedPage=t=>{
  const saved={window:globalThis.window,document:globalThis.document,MutationObserver:globalThis.MutationObserver,Element:globalThis.Element,setInterval:globalThis.setInterval};
  const timers=[]; const clicks=[]; let feed;
  class Element { closest() { return this; } }
@@ -24,13 +25,13 @@ const page=t=>{
  let follows=0; // the first live read is the one fed; a later one is an empty follow
  globalThis.window={fetch:async url=>!url.startsWith('/api/conversation-live')?new Response('[]'):new Response(follows++?'':body)};
  t.after(()=>{ for(const id of timers) clearInterval(id); Object.assign(globalThis,saved); });
- memberLoadProbe({delayEndMs:30});
+ memberLoadProbe({delayEndMs:100});
  return {fetch:window.fetch,feed,press:()=>{ for(const fn of clicks) fn({target:new Element()}); }};
 };
 const settled=(promise,ms)=>Promise.race([promise.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),ms))]);
 
 test('a messages read answered after Send is pressed waits for the held end, though the Turn\'s first line has not come',async t=>{
- const {fetch,feed,press}=page(t);
+ const {fetch,feed,press}=stubbedPage(t);
  const follow=await fetch(live);
  const reader=follow.body.getReader();
  press();
@@ -40,15 +41,16 @@ test('a messages read answered after Send is pressed waits for the held end, tho
  assert.equal(await settled(read,100),false,'a messages read before the first `began` line drew the reply ahead of the held end');
  feed.enqueue(line({run:'r1',steps:[],began:1}));
  feed.enqueue(line({run:'r1',end:'ended'}));
- assert.ok(JSON.parse(new TextDecoder().decode((await reader.read()).value)).began);
+ assert.ok((await decoded(reader.read())).began);
  const end=reader.read();
- assert.equal(await settled(read,10),false);
- assert.equal(JSON.parse(new TextDecoder().decode((await end).value)).end,'ended');
+ // Held while the end is held (100 ms): a shorter wait finds it still waiting.
+ assert.equal(await settled(read,20),false);
+ assert.equal((await decoded(end)).end,'ended');
  assert.equal(await settled(read,200),true,'the end let through releases the read');
 });
 
 test('a live body whose read fails after a Turn began lets the messages reads go',async t=>{
- const {fetch,feed}=page(t);
+ const {fetch,feed}=stubbedPage(t);
  const reader=(await fetch(live)).body.getReader();
  feed.enqueue(line({run:'r1',steps:[],began:1}));
  await reader.read();

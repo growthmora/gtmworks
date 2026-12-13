@@ -33,7 +33,9 @@ export function memberLoadProbe(fault) {
  // delayEndMs: the Turns begun on this page whose end line is not yet let through, and the reads waiting for them. An end
  // line naming no Turn (`none`, `closed`) ends every Turn, and a live read that closes, fails or is cancelled ends those it
  // began, so a Turn whose end never comes cannot hold the page's reads for good. A press of Send counts as a Turn
- // (`pressed`) until its first `began` line or an end line comes (#3239); only messages reads wait, never a live read.
+ // (`pressed`) until its first `began` line or an end line comes (#3239), never a live read's close: following the sent
+ // Turn cancels the read open before it. A press that starts no Turn is released by the next end line. Only messages
+ // reads wait, never a live read.
  const running=new Set(); let waiting=[]; const pressed=Symbol('pressed');
  const ended=runs=>{ for(const run of runs) running.delete(run); if(!running.size) { for(const resolve of waiting) resolve(); waiting=[]; } };
  const turnsEnded=()=>running.size?new Promise(resolve=>waiting.push(resolve)):Promise.resolve();
