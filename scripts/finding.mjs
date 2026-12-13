@@ -35,12 +35,17 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // (`--input -`), so no length of it meets the limit of one argument.
 // The issue is read again just before it is written, and left for a new one if it was moved on or taken meanwhile; the
 // comment goes first and the line second, so a filing cut between the two leaves the details and a retry adds only the line.
+// A findings ticket is opened without `ready-for-agent`, the label the dispatcher launches a session on, and gets it only
+// once the comment holding its first brief is posted; one whose comment fails is closed (#3136).
 // GitHub's labels-filtered list shows a new issue only a couple of seconds after it is opened (three issues opened for
 // four findings filed in a row, 2026-12-12, #2927), so a filing that opens an issue waits for the list to settle, lists
 // again, and when the area has a lower-numbered issue of the same kind it files there and closes its own as a duplicate:
-// two filings that each opened one converge on the lowest.
+// two filings that each opened one converge on the lowest. It reads its own issue again first and keeps it open, its
+// finding with it, when another filing added a line or a comment there or a session took it meanwhile (#3145).
 // GitHub keeps 65,536 characters of an issue's body: a finding whose line would pass that is filed as its comment alone,
-// which says the list is full, so the area keeps its one issue and no later finding is refused (#2927).
+// which says the list is full, so the area keeps its one issue and no later finding is refused (#2927). A comment is kept
+// to as many: a wish's or a call's is cut, but a fault's is its whole brief, so a fault too long for one is refused before
+// any call, naming the part to shorten (#3145).
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
 //
@@ -174,7 +179,7 @@ const lineOf = ({ title, source }) => `- [ ] ${title}${FROM}${source} ${idOf(tit
 
 /** Whether an issue's body lists the title already: a checklist line with its identity, or one a person wrote whose text
  * before its first ` — from ` (or the whole line) is the title. */
-function listed(body, title) {
+export function listed(body, title) {
   const key = titleKey(title);
   return String(body ?? '').split(/\r?\n/).some(line => {
     const item = line.match(/^\s*[-*] \[[ xX]\] (.+)$/)?.[1];
@@ -226,14 +231,29 @@ const cut = '\n\n… cut here: GitHub keeps 65,536 characters of a comment.';
 
 const fullNote = '\n\nThe list of findings above is full (GitHub keeps 65,536 characters of an issue\'s body), so this finding has no line there: it is filed in this comment alone.';
 
-function commentOf({ title, source, body, category, needsOmar }, again, full = false) {
+/** A finding's comment before any cut: its title, where it came from, its marks and its body. */
+function commentText({ title, source, body, category, needsOmar }, again) {
   const marks = [...(category ? [`Category: \`${category}\``] : []), ...(needsOmar ? ['**Needs Omar\'s call**'] : [])];
-  const text = [
+  return [
     `**${title}**${again ? ', met again' : ''}`,
     '',
     `From ${source}.${marks.length ? ` ${marks.join('. ')}.` : ''}`,
     ...(oneLine(body) ? ['', String(body).trim()] : []),
   ].join('\n');
+}
+
+/** A fault's comment is its whole brief, so a cut would lose its fix, proof or Home after `kindOf` checked them (#3145): a
+ * brief whose comment would pass the limit, however it is written (met again, or into a full list), is refused before any
+ * call, naming its longest part to shorten. A wish's or a call's comment is still cut. */
+function fitsOneComment(clean) {
+  const length = commentText(clean, true).length + fullNote.length;
+  if (length <= LIMIT) return;
+  const [longest] = Object.entries(briefParts(clean.body)).sort(([, a], [, b]) => b.length - a.length);
+  throw new Error(`a fault's brief is one comment, and GitHub keeps 65,536 characters of a comment: this one would be ${length} with its title, source and notes; shorten its **${longest[0]}** (${longest[1].length} characters), or link a long log instead of pasting it (#3145).`);
+}
+
+function commentOf(clean, again, full = false) {
+  const text = commentText(clean, again);
   const note = full ? fullNote : '';
   const room = LIMIT - note.length;
   return `${text.length > room ? `${text.slice(0, room - cut.length)}${cut}` : text}${note}`;
@@ -258,6 +278,8 @@ function destination({ repository, area, kind, category, effortHigh, today, gh }
       labels: [TRIAGE, area],
       fits: issue => issue.labels.includes(area) && waitingIntake(issue),
       opened: clean => ({ title: `Findings to triage: ${area}`, body: intakeBody(area, clean), labels: [TRIAGE, area, ...(category ? [category] : [])] }),
+      afterBrief: [],
+      refresh: () => {},
       adds: [],
       name: 'triage issue',
     };
@@ -267,7 +289,11 @@ function destination({ repository, area, kind, category, effortHigh, today, gh }
   return {
     labels: [READY, category, area],
     fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && openTicket(issue) && !takenNow(issue.number),
-    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}`, body: ticketBody(area, clean), labels: [READY, category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
+    // `ready-for-agent` is what the dispatcher launches a session on, so it goes on only once the brief is posted (#3136).
+    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}`, body: ticketBody(area, clean), labels: [category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
+    afterBrief: [READY],
+    // The open pull requests are read again after the settle: one opened meanwhile takes the ticket it closes.
+    refresh: () => { taken = undefined; },
     adds: effortHigh ? [EFFORT_HIGH] : [],
     name: 'findings ticket',
   };
@@ -304,12 +330,24 @@ function areaOf(given, labels) {
   throw new Error([`${JSON.stringify(given)} is no area: an area is one of the repository's \`area:\` labels (a new one is made at triage):`, ...labels.map(({ name, description }) => `  ${name}  ${description}`)].join('\n'));
 }
 
+/** The issue as it is now: open or not, its body, labels and number of comments. */
+function read({ repository, number, gh }) {
+  const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
+  return { number, open: issue.state === 'open', body: issue.body, url: issue.html_url, labels: labelNames(issue), comments: Number(issue.comments ?? 0) };
+}
+
 /** The issue as it is now, if it still fits; otherwise nothing. */
 function current({ repository, number, fits, gh }) {
-  const issue = JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
-  const now = { number, body: issue.body, url: issue.html_url, labels: labelNames(issue) };
-  return issue.state === 'open' && fits(now) ? now : undefined;
+  const now = read({ repository, number, gh });
+  return now.open && fits(now) ? now : undefined;
 }
+
+/** The findings' lines of a body: its checklist lines before the charter. */
+const findingLines = body => {
+  const text = String(body ?? '');
+  const at = text.indexOf(`\n${CHARTER}`);
+  return (at === -1 ? text : text.slice(0, at)).split(/\r?\n/).filter(line => /^\s*[-*] \[[ xX]\] /.test(line));
+};
 
 /** How long GitHub's labels-filtered list takes to show a new issue, with room to spare (measured about 2 s). */
 const SETTLE_MS = Number(process.env.FINDING_SETTLE_MS ?? 6000);
@@ -344,6 +382,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const needsOmar = Boolean(finding.needsOmar);
   const kind = kindOf({ category: finding.category, needsOmar, body: finding.body });
   const clean = { title, source, body: finding.body ?? '', category: finding.category, needsOmar };
+  if (kind === 'fault') fitsOneComment(clean);
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
   const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', today, gh });
   const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
@@ -352,15 +391,31 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const issue = listedIssue && current({ repository, number: listedIssue.number, fits: where.fits, gh });
   if (issue) return { ...addTo({ repository, issue, clean, adds: where.adds, gh }), kind };
   const opened = post(gh, 'POST', `repos/${repository}/issues`, where.opened(clean));
+  // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
+  // session is launched on a line without its brief, and the retry opens the area's ticket again.
+  try {
+    post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
+  } catch (error) {
+    if (where.afterBrief.length) {
+      try { post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'not_planned' }); } catch { /* the error below names what failed */ }
+    }
+    throw error;
+  }
+  if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
+  const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
   settle();
+  where.refresh();
   const lowest = list();
   const earlier = lowest && lowest.number < opened.number && current({ repository, number: lowest.number, fits: where.fits, gh });
-  if (!earlier) {
-    post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
-    return { action: 'opened', number: opened.number, url: opened.html_url, kind };
-  }
+  if (!earlier) return kept;
+  // Read its own issue again before closing it (#3145): another filing may have added its line there, or a session taken
+  // it, since it was opened. Then it stays open, the finding with it: two issues of the area are allowed.
+  const own = read({ repository, number: opened.number, gh });
+  const onlyOwn = findingLines(own.body).every(line => listed(line, title)) && own.comments <= 1;
+  if (own.open && (!where.fits(own) || !onlyOwn)) return kept;
   const filed = addTo({ repository, issue: earlier, clean, adds: where.adds, gh });
+  if (!own.open) return { ...filed, kind };
   post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: `Duplicate of #${earlier.number}, the area's ${where.name}, which GitHub's list did not show yet when this was opened; the finding is filed there.` });
   post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'duplicate' });
   return { ...filed, kind };
